@@ -8,7 +8,12 @@
  * parcel the person asked from, else the middle of the result), and its label
  * says so. Same rule and number as the app (src/utils/addAllLimit.js there).
  */
-export const ADD_ALL_LIMIT = 100
+/** Owner 11/29: a report holds at most 50 sales — however they are added. */
+export const REPORT_MAX = 50
+export const ADD_ALL_LIMIT = REPORT_MAX
+
+/** How many more sales a report with `count` rows can take. */
+export function reportRoom(count: number | null | undefined): number { return Math.max(0, REPORT_MAX - (Number(count) || 0)) }
 
 type Dot = { lat: number; lng: number }
 
@@ -18,6 +23,7 @@ export function pickDotsToAdd<T extends Dot>(
   limit: number = ADD_ALL_LIMIT,
 ): T[] {
   const list = (dots || []).filter((d) => typeof d?.lat === 'number' && typeof d?.lng === 'number')
+  if (limit <= 0) return []
   if (list.length <= limit) return list
   let c = center
   if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) {
@@ -34,5 +40,6 @@ export function pickDotsToAdd<T extends Dot>(
 
 export function addAllLabel(total: number, progress: { done: number; total: number } | null, limit: number = ADD_ALL_LIMIT): string {
   if (progress) return `Adding ${progress.done}/${progress.total}…`
+  if (limit <= 0) return `Report is full (${REPORT_MAX})`
   return total > limit ? `Add ${limit} Closest to Report` : 'Add All to Report'
 }
