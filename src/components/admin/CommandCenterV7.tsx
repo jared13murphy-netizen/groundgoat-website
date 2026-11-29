@@ -784,6 +784,18 @@ const dayTime = (iso?: string | null) => {
   return Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-US',
     { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: TZ })
 }
+/** +16185548611 -> (618) 554-8611; anything else as given. */
+const phoneFmt = (p?: string | null) => {
+  const d = String(p || '').replace(/\D/g, '')
+  const t = d.length === 11 && d.startsWith('1') ? d.slice(1) : d
+  return t.length === 10 ? `(${t.slice(0, 3)}) ${t.slice(3, 6)}-${t.slice(6)}` : (p || DASH)
+}
+/** Exact time when we have it; otherwise the hour they were active in. */
+const lastActive = (iso?: string | null, exact?: boolean) => {
+  if (!iso || exact !== false) return dayTime(iso)
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? DASH : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', timeZone: TZ })} hour`
+}
 const LONG_ROWS = new Set(['Stack trace', 'Last steps before the crash', 'Search details', 'Report settings', 'Error', 'Asked'])
 
 function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any) => void; onClose: () => void }) {
@@ -842,14 +854,14 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
               {p ? <>
                 <div><span>Name</span><b>{p.name}</b></div>
                 <div><span>Email</span><b>{p.email}</b></div>
-                {p.phone ? <div><span>Phone</span><b>{p.phone}</b></div> : null}
+                {p.phone ? <div><span>Phone</span><b>{phoneFmt(p.phone)}</b></div> : null}
                 <div><span>Home county</span><b>{p.place || DASH}</b></div>
                 <div><span>Plan</span><b><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{PLAN_SHORT[p.plan] || p.plan}</b></div>
                 <div><span>Subscribed</span><b>{p.plan === 'none' ? DASH : since(p.subscribed_days)}</b></div>
                 <div><span>Actions / day</span><b>{n0(p.actions_per_day, 1)}</b></div>
                 <div><span>Days used (30)</span><b>{n0(p.days_used_30d)}</b></div>
                 <div><span>Signed up</span><b>{dayTime(p.signed_up)}</b></div>
-                <div><span>Last active</span><b>{dayTime(p.last_active)}</b></div>
+                <div><span>Last active</span><b>{lastActive(p.last_active, p.last_active_exact)}</b></div>
                 {p.came_from ? <div><span>Came from</span><b>{p.came_from}</b></div> : null}
               </> : <div><span className="v-mut">{!d && !err ? 'Loading…' : `${DASH} no account for this one`}</span><b /></div>}
             </div>
@@ -949,6 +961,25 @@ const EV: Record<string, [string, string]> = {
   tract: ['MAP', 'i-map'], parcel: ['MAP', 'i-map'], subscribe: ['$', 'i-sub'],
   signup: ['NEW', 'i-sign'], save: ['PIN', 'i-map'], crash: ['ERR', 'i-err'],
   checkout_failed: ['ERR', 'i-err'],
+}
+/* Happening-now filters (owner 11/29). Goat Search = rows from the search
+   log (gs:); an owner search shares the "search" type but is not one. */
+type FeedFilter = 'all' | 'users' | 'subs' | 'gs' | 'reports' | 'land' | 'errors'
+const FEED_FILTERS: [FeedFilter, string][] = [
+  ['all', 'All'], ['users', 'New users'], ['subs', 'New subscriptions'], ['gs', 'Goat Search'],
+  ['reports', 'Reports'], ['land', 'Map & land'], ['errors', 'Errors'],
+]
+const isGoatSearch = (e: any) => String(e.ref || '').startsWith('gs:')
+const feedMatch = (f: FeedFilter, e: any): boolean => {
+  switch (f) {
+    case 'users': return e.type === 'signup'
+    case 'subs': return e.type === 'subscribe' || e.type === 'checkout_failed'
+    case 'gs': return isGoatSearch(e)
+    case 'reports': return e.type === 'report'
+    case 'land': return ['tract', 'parcel', 'save'].includes(e.type) || (e.type === 'search' && !isGoatSearch(e))
+    case 'errors': return e.type === 'crash' || e.type === 'checkout_failed' || e.level === 'red'
+    default: return true
+  }
 }
 const COHORT_RAMP = ['#184f95', '#1c5cab', '#256abf', '#2a78d6', '#3987e5', '#5598e7']
 
@@ -1056,6 +1087,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
   const liveEvents: any[] = liveD?.events || []
   const [older, setOlder] = useState<any[]>([])
   const [olderMore, setOlderMore] = useState(true)
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all')
   const olderBusy = useRef(false)
   const events: any[] = useMemo(() => {
     const cut = liveEvents.length ? liveEvents[liveEvents.length - 1].t : null
@@ -1088,6 +1120,13 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
       return { e, k }
     })
   }, [events])
+  const shown = useMemo(() => (feedFilter === 'all' ? keyed : keyed.filter(x => feedMatch(feedFilter, x.e))),
+    [keyed, feedFilter])
+  /* A filter can leave only a few rows on screen, too few to scroll, so keep
+     reading older pages until there is a screenful or the 3 days run out. */
+  useEffect(() => {
+    if (feedFilter !== 'all' && shown.length < 40 && olderMore) loadOlder()
+  }, [feedFilter, shown.length, olderMore, loadOlder])
   const flash = (k: string) => seen.current !== null && !seen.current.has(k)
   useEffect(() => { seen.current = new Set(keyed.map(x => x.k)) }, [keyed])
   /* The feed scrolls (owner 11/25). Someone reading further down must not be
@@ -1208,8 +1247,15 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1fr)' }}>
           <div className="v-card">
             <div className="v-ct"><h3><span className="v-livedot" />Happening now</h3><small>every action, live</small><Info k="happening" /></div>
+            <div className="v-ff" role="tablist" aria-label="Show">
+              {FEED_FILTERS.map(([v, label]) => (
+                <button key={v} type="button" role="tab" aria-selected={feedFilter === v}
+                  className={feedFilter === v ? 'on' : ''}
+                  onClick={() => { setFeedFilter(v); if (feedRef.current) feedRef.current.scrollTop = 0 }}>{label}</button>
+              ))}
+            </div>
             <div className="v-feed" ref={feedRef} onScroll={onFeedScroll}>
-              {keyed.length ? keyed.map(({ e, k }) => {
+              {shown.length ? shown.map(({ e, k }) => {
                 const [tag, cls] = EV[e.type] || ['•', 'i-map']
                 return (
                   <div key={k} className={`v-ev ${flash(k) && (!liveEvents.length || e.t >= liveEvents[liveEvents.length - 1].t) ? 'new' : ''} ${openEvent === e ? 'sel' : ''}`}
@@ -1219,8 +1265,10 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
                     <time>{feedTime(e.t)}</time>
                   </div>
                 )
-              }) : <span className="v-mut">{DASH} {live.error || (liveD ? 'nothing has happened yet today' : 'no live reading yet')}</span>}
-              {keyed.length ? <div className="v-feedend">{olderMore ? 'scroll for older' : 'that is everything from the last 3 days'}</div> : null}
+              }) : <span className="v-mut">{DASH} {feedFilter !== 'all' && keyed.length
+                ? (olderMore ? 'looking further back…' : 'none of these in the last 3 days')
+                : live.error || (liveD ? 'nothing has happened yet today' : 'no live reading yet')}</span>}
+              {shown.length ? <div className="v-feedend">{olderMore ? 'scroll for older' : 'that is everything from the last 3 days'}</div> : null}
             </div>
           </div>
         </div>
@@ -1277,7 +1325,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             <div className="v-fr v-fh"><span>Feature</span><span>People</span><span>Requests</span><span>14 d</span><span>Worked</span><span>Speed</span><span>vs wk</span></div>
             {feats.length ? feats.map(f => {
               const w = f.worked_pct
-              const wc = !isNum(w) ? '' : w >= 99 ? '' : w < 97 ? 'bad' : 'warn'
+              const wc = !isNum(w) ? '' : w >= 99 ? '' : w < 95 ? 'bad' : 'warn'   // same cut-offs as the dot
               const col = f.status === 'red' ? BAD : f.status === 'amber' ? WARN : PINK
               const crashes = isNum(f.crashes_today) && f.crashes_today > 0
               return (
@@ -1486,6 +1534,11 @@ const V7_CSS = `
 .v7 .v-more{font-size:.74em;margin-top:.1em}.v7 .v-inc .v-s b{color:var(--ink)}
 .v7 .v-feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-feedend{flex:none;text-align:center;font-size:.72em;color:var(--ink3);padding:.6em 0}
+.v7 .v-ff{display:flex;gap:.3em;flex:none;overflow-x:auto;overflow-y:hidden;white-space:nowrap;margin:0 0 .45em;padding-bottom:.1em;scrollbar-width:none}
+.v7 .v-ff::-webkit-scrollbar{display:none}
+.v7 .v-ff button{flex:none;font:inherit;font-size:.7em;line-height:1;padding:.42em .7em;border-radius:999px;border:0;cursor:pointer;background:#E4E4E7;color:#111}
+.v7 .v-ff button.on{background:var(--pink);color:#111;font-weight:600}
+.v7 .v-ff button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v7 .v-attr{position:absolute;right:.5em;bottom:.3em;font-size:.6em;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none;z-index:2}
 .v7 .v-ev{cursor:pointer;border-radius:.35em}.v7 .v-ev:hover{background:rgba(255,255,255,.04)}.v7 .v-ev.sel{background:rgba(245,140,222,.10)}
 .v7 .v-evd h2 .v-ic{font-size:.5em;margin-right:.3em}

@@ -120,6 +120,8 @@ export const CARD_INFO = {
       'Sign-ups, new plans (price, trial, Apple or Stripe), Goat Searches, reports, app crashes, failed checkouts.',
       'Plus opening tracts and parcels, comps, report PDFs, saving ground, notes and owner searches. Requests that failed are not shown.',
       'Signed-out Goat Searches are shown too.',
+      'A plan bought in one checkout is one row. A state added later reads "added MO · +$20/mo · now $99.99/mo for 4" — $20 is the extra-state price, not a plan.',
+      'Buttons along the top filter the list: New users, New subscriptions (and failed checkouts), Goat Search, Reports, Map & land (tracts, parcels, saved ground, notes, owner searches), Errors (crashes, failed checkouts, failed searches and reports).',
       'Updates every 2 seconds. Scroll down to load older rows. Click a row for its detail.',
     ],
     note: COMMON,
