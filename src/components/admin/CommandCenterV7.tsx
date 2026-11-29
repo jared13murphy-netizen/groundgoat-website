@@ -34,6 +34,7 @@ import {
   BarChart, Bar,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const TZ = 'America/Chicago'
@@ -305,6 +306,43 @@ function Delta({ v, text }: { v: any; text: string }) {
   return <span className={`v-d ${cls}`}>{arrow} {text}</span>
 }
 
+/* ── Card info (owner 11/29: a blue "i" on every card says what it shows
+   and how each number on it is worked out) ───────────────────────────── */
+
+const InfoCtx = React.createContext<(k: CardInfoKey) => void>(() => {})
+
+function Info({ k }: { k: CardInfoKey }) {
+  const open = React.useContext(InfoCtx)
+  return (
+    <button type="button" className="v-info" aria-label={`What is ${CARD_INFO[k].title}?`}
+      onClick={(e) => { e.stopPropagation(); open(k) }}>i</button>
+  )
+}
+
+function InfoPanel({ k, onClose }: { k: CardInfoKey | null; onClose: () => void }) {
+  useEffect(() => {
+    if (!k) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [k, onClose])
+  if (!k) return null
+  const c: CardInfo = CARD_INFO[k]
+  return (
+    <>
+      <div className="v-scrim on" onClick={onClose} />
+      <div className="v-infop" role="dialog" aria-modal="true" aria-label={c.title}>
+        <div className="v-infoh"><span className="v-info v-info-s">i</span><h2>{c.title}</h2>
+          <button type="button" className="v-infox" onClick={onClose} aria-label="Close">×</button></div>
+        <p className="v-infos">{c.shows}</p>
+        <h4>How it&apos;s calculated</h4>
+        <ul>{c.calc.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        {c.note && <p className="v-infon">{c.note}</p>}
+      </div>
+    </>
+  )
+}
+
 /* ── North star ───────────────────────────────────────────────────── */
 
 /** "3 customers · 2 us · 1 signed-out" — who makes up On now (owner 11/27:
@@ -326,7 +364,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
   return (
     <section className="v-ns">
       <div className="v-card v-k v-hero">
-        <div className="v-lab"><span>Paying subscribers</span><span>vs last week</span></div>
+        <div className="v-lab"><span>Paying subscribers</span><span>vs last week</span><Info k="paying" /></div>
         <div className="v-num">{n0(p?.now)}</div>
         <div className="v-cmp">
           {p ? <><Delta v={p.vs_week} text={n0(Math.abs(Number(p.vs_week)))} />
@@ -337,7 +375,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>On now</span><span>app or website open</span></div>
+        <div className="v-lab"><span>On now</span><span>app or website open</span><Info k="onNow" /></div>
         <div className="v-num">{n0(onNowN)}</div>
         <div className="v-cmp">
           {isNum(o?.vs_same_time_last_week)
@@ -349,7 +387,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>New users</span><span>today</span></div>
+        <div className="v-lab"><span>New users</span><span>today</span><Info k="newUsers" /></div>
         <div className="v-num">{n0(nu?.today)}</div>
         <div className="v-cmp">
           <Delta v={nu?.vs_usual} text={`${n0(Math.abs(Number(nu?.vs_usual)))} vs usual`} />
@@ -359,7 +397,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>Revenue</span><span>month</span></div>
+        <div className="v-lab"><span>Revenue</span><span>month</span><Info k="revenue" /></div>
         <div className="v-num">{usd(rv?.month)}</div>
         <div className="v-cmp">
           {isNum(rv?.month) ? <>
@@ -371,7 +409,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>Active today</span><span>DAU</span></div>
+        <div className="v-lab"><span>Active today</span><span>DAU</span><Info k="active" /></div>
         <div className="v-num">{n0(ac?.dau)}</div>
         <div className="v-cmp">
           <Delta v={ac?.dau_vs_week_pct} text={`${n0(Math.abs(Number(ac?.dau_vs_week_pct)))}%`} />
@@ -381,7 +419,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>Cancelled / renewal off</span><span>today</span></div>
+        <div className="v-lab"><span>Cancelled / renewal off</span><span>today</span><Info k="cancels" /></div>
         <div className="v-num">{n0(cn?.today)}</div>
         <div className="v-cmp">
           {cn && <><span className="v-d v-fl">Wk {n0(cn.week)} · Mo {n0(cn.month)}</span>
@@ -391,11 +429,11 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>Trials that pay</span><span>ended last 30 d</span></div>
+        <div className="v-lab"><span>Trials that pay</span><span>all finished trials</span><Info k="trials" /></div>
         <div className="v-num">{isNum(tp?.pct_30d) ? `${n0(tp.pct_30d)}%` : DASH}</div>
         <div className="v-cmp">
           <Delta v={tp?.vs_prior_pts} text={`${n0(Math.abs(Number(tp?.vs_prior_pts)))} pts`} />
-          {tp && <span className="v-sub">{n0(tp.ending_this_week)} end in next 7 d</span>}
+          {tp && <span className="v-sub">{isNum(tp.ended) ? `${n0(tp.paid)} of ${n0(tp.ended)} paid · ` : ''}{isNum(tp.on_trial) ? `${n0(tp.on_trial)} on trial` : `${n0(tp.ending_this_week)} end in next 7 d`}</span>}
         </div>
         <div className="v-sp"><Spark vals={series(tp?.series_30d)} color={AQUA} /></div>
       </div>
@@ -925,6 +963,8 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 }) {
   const root = useRef<HTMLDivElement | null>(null)
   const fs = useEmPx(root)
+  const [infoKey, setInfoKey] = useState<CardInfoKey | null>(null)
+  const closeInfo = useCallback(() => setInfoKey(null), [])
   const [mode, setMode] = useState<Mode>('new')
   /* Map / Satellite, remembered on this screen only. */
   const [view, setViewRaw] = useState<'map' | 'sat'>('map')
@@ -1082,6 +1122,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
   const trendTick = { fill: '#6b7788', fontSize: fs * 0.7 }
 
   return (
+    <InfoCtx.Provider value={setInfoKey}>
     <div className="v7" ref={root}>
       <style dangerouslySetInnerHTML={{ __html: V7_CSS }} />
 
@@ -1117,6 +1158,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
           <div className="v-mapbox">
             <CountyMap features={features} nowCounties={liveD?.now_counties || null} cfg={cfg} onPick={pickCounty} sat={view === 'sat'} />
             {view === 'sat' && <div className="v-attr">Imagery © Esri</div>}
+            <div className="v-mapinfo"><Info k="map" /></div>
 
             <div className="v-ovl v-big">
               <b>{head.big}</b>
@@ -1165,7 +1207,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 
         <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1fr)' }}>
           <div className="v-card">
-            <div className="v-ct"><h3><span className="v-livedot" />Happening now</h3><small>every action, live</small></div>
+            <div className="v-ct"><h3><span className="v-livedot" />Happening now</h3><small>every action, live</small><Info k="happening" /></div>
             <div className="v-feed" ref={feedRef} onScroll={onFeedScroll}>
               {keyed.length ? keyed.map(({ e, k }) => {
                 const [tag, cls] = EV[e.type] || ['•', 'i-map']
@@ -1185,7 +1227,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 
         <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1.25fr) minmax(0,1fr)' }}>
           <div className="v-card">
-            <div className="v-ct"><h3>Needs attention</h3><small>what went wrong · who it hit</small></div>
+            <div className="v-ct"><h3>Needs attention</h3><small>what went wrong · who it hit</small><Info k="attention" /></div>
             <div className="v-incs">
               {!ov ? <span className="v-mut">{DASH} {why}</span>
                 : att.length ? att.slice(0, ATT_MAX).map((a, i) => {
@@ -1209,7 +1251,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             </div>
           </div>
           <div className="v-card">
-            <div className="v-ct"><h3>Growth</h3><small>paying · 12 months</small></div>
+            <div className="v-ct"><h3>Growth</h3><small>paying · 12 months</small><Info k="growth" /></div>
             <div className="v-fill">
               {growth12.length ? (
                 <ResponsiveContainer width="100%" height="100%">
@@ -1230,7 +1272,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 
       <section className="v-bot">
         <div className="v-card">
-          <div className="v-ct"><h3>Features</h3><small>today · click a row for detail</small></div>
+          <div className="v-ct"><h3>Features</h3><small>today · click a row for detail</small><Info k="features" /></div>
           <div className="v-ft">
             <div className="v-fr v-fh"><span>Feature</span><span>People</span><span>Requests</span><span>14 d</span><span>Worked</span><span>Speed</span><span>vs wk</span></div>
             {feats.length ? feats.map(f => {
@@ -1261,7 +1303,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Paid ads · worth the spend?</h3><small>last 30 days</small></div>
+          <div className="v-ct"><h3>Paid ads · worth the spend?</h3><small>last 30 days</small><Info k="ads" /></div>
           <div className="v-ads">
             <div className="v-ar v-fh"><span>Platform</span><span>Spend</span><span>Clicks</span><span>Sign-ups</span><span>Paid</span><span>Per paying</span><span>Return</span></div>
             {ads?.platforms?.length ? ads.platforms.map((p: any) => (
@@ -1292,7 +1334,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Quality</h3><small>today</small></div>
+          <div className="v-ct"><h3>Quality</h3><small>today</small><Info k="quality" /></div>
           <div className="v-ql">
             {!q ? <span className="v-mut">{DASH} {why}</span> : <>
               <div className="v-qh">Goat Search</div>
@@ -1318,7 +1360,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Do they come back?</h3><small>% active</small></div>
+          <div className="v-ct"><h3>Do they come back?</h3><small>% active</small><Info k="cohorts" /></div>
           <div className="v-coh">
             {coh.length ? <>
               <div className="v-cr"><span /><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
@@ -1338,7 +1380,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Systems</h3><small>right now</small></div>
+          <div className="v-ct"><h3>Systems</h3><small>right now</small><Info k="systems" /></div>
           <div className="v-sys">
             {sys.length ? sys.map((s, i) => (
               <div className="v-su" key={i}>
@@ -1353,7 +1395,9 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
       <CountyDrawer pick={openCounty} onClose={closeCounty} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
+      <InfoPanel k={infoKey} onClose={closeInfo} />
     </div>
+    </InfoCtx.Provider>
   )
 }
 
@@ -1414,7 +1458,7 @@ const V7_CSS = `
 .v7 .v-big b{display:block;font-size:2.4em;font-weight:700;color:var(--pink);line-height:1;font-variant-numeric:tabular-nums}
 .v7 .v-big span{font-size:.78em;color:var(--ink2)}
 .v7 .v-big em{display:flex;flex-direction:column;align-items:flex-start;gap:.2em;font-style:normal;font-size:.76em;margin-top:.3em}
-.v7 .v-topc{right:.7em;top:.7em;width:15.5em}
+.v7 .v-topc{right:.7em;top:2.6em;width:15.5em}
 .v7 .v-topc h4,.v7 .v-wk h4{margin:0 0 .35em;font-size:.74em;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em}
 .v7 .v-tr{display:grid;grid-template-columns:1.1em minmax(0,1fr) auto auto;gap:.45em;align-items:center;font-size:.8em;padding:.2em 0}
 .v7 .v-tr i{font-style:normal;color:var(--ink3);font-size:.9em}
@@ -1530,4 +1574,24 @@ const V7_CSS = `
 .v7 .v-cpm{padding:.8em .7em}
 .v7 .v-dl{background:var(--card);border:1px solid var(--line);border-radius:.6em;padding:.5em .7em;font-size:.84em}
 .v7 .v-dl div{display:flex;justify-content:space-between;padding:.3em 0;border-bottom:1px solid var(--grid)}.v7 .v-dl div:last-child{border:0}.v7 .v-dl span{color:var(--ink2)}
+
+/* Card info button + panel (owner 11/29) */
+.v7 .v-info{flex:none;margin-left:auto;align-self:center;width:1.35em;height:1.35em;border-radius:50%;border:0;padding:0;
+  background:var(--blue);color:#fff;font:700 .82em/1.35em Georgia,serif;font-style:italic;text-align:center;cursor:pointer}
+.v7 .v-info:hover{filter:brightness(1.15)}.v7 .v-info:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.v7 .v-k .v-lab{justify-content:flex-start;align-items:center}.v7 .v-k .v-lab>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis}
+.v7 .v-k .v-lab .v-info{margin-left:.15em}
+.v7 .v-ct small{flex:0 1 auto;min-width:0}
+.v7 .v-mapinfo{position:absolute;right:.7em;top:.7em;z-index:3;display:flex}
+.v7 .v-mapinfo .v-info{font-size:1em}
+.v7 .v-infop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,40em);max-height:84vh;overflow-y:auto;
+  background:#10151d;border:1px solid var(--line);border-radius:.9em;padding:1.1em 1.3em 1.2em;z-index:320;font-size:1.05em;box-shadow:0 1em 3em rgba(0,0,0,.5)}
+.v7 .v-infoh{display:flex;align-items:center;gap:.55em}
+.v7 .v-infoh h2{margin:0;font-size:1.3em;font-weight:700;flex:1}
+.v7 .v-info-s{margin:0;cursor:default;font-size:1em}
+.v7 .v-infox{background:#2a3446;color:var(--ink);border:0;border-radius:.4em;width:1.8em;height:1.8em;font-size:1.1em;cursor:pointer}
+.v7 .v-infos{margin:.75em 0 .9em;color:var(--ink);line-height:1.45}
+.v7 .v-infop h4{margin:0 0 .4em;font-size:.82em;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3)}
+.v7 .v-infop ul{margin:0;padding-left:1.15em;display:flex;flex-direction:column;gap:.45em;color:var(--ink2);line-height:1.45}
+.v7 .v-infon{margin:.9em 0 0;padding:.6em .75em;background:var(--card);border-radius:.5em;color:var(--ink2);font-size:.9em;line-height:1.45}
 `
