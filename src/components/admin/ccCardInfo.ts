@@ -1,0 +1,217 @@
+/**
+ * What each Command Center card shows and how its numbers are worked out —
+ * the text behind the blue "i" on every card (owner 11/29).
+ *
+ * Checked line by line against the backend (cc_overview.py, command_center.py,
+ * tv_wall.py, request_metrics.py) on 11/29. If a card's math changes, change
+ * its entry here in the same PR.
+ *
+ * Every card: Chicago time; "today" starts at midnight, "week" on Monday,
+ * "month" on the 1st. Our own staff accounts and test accounts are left out
+ * unless an entry says otherwise. A firm counts once (its admin), not per seat.
+ */
+
+export type CardInfo = { title: string; shows: string; calc: string[]; note?: string }
+
+const COMMON =
+  'All times are Chicago time. Ground Goat staff accounts and test accounts are left out unless this says otherwise. A firm counts once, not once per seat.'
+
+export const CARD_INFO = {
+  paying: {
+    title: 'Paying subscribers',
+    shows: 'How many people are paying for Ground Goat right now. People still on their free trial are not in this number.',
+    calc: [
+      'Counts people, not plans. Someone with two plans counts once.',
+      'A plan counts once its free trial is over and it is active (a card that just failed and is being retried still counts).',
+      'Arrow: paying now minus paying exactly 7 days ago.',
+      '"+N today": paying now minus paying at midnight.',
+      '"N on trial": people on a free trial right now.',
+      'Line: paying people at the end of each of the last 30 days.',
+    ],
+    note: COMMON,
+  },
+  onNow: {
+    title: 'On now',
+    shows: 'Everyone who has the Ground Goat app or website open right now — customers, us, and people who are not signed in.',
+    calc: [
+      'Open = the app or website checked in within the last 5 minutes. Both check in about once a minute while they are on screen.',
+      'Sub-line splits it: customers · us (staff and test accounts — counted here on purpose) · signed-out visitors.',
+      'Arrow: now compared with the busiest reading at this same time of day one week ago.',
+      'Line: signed-in people using it in each of the last 24 hours (signed-out visitors are not in the line).',
+    ],
+  },
+  newUsers: {
+    title: 'New users',
+    shows: 'Accounts created today, whether or not they picked a plan.',
+    calc: [
+      'Arrow: today so far compared with the usual for this weekday — the average of the same weekday, up to the same time, over the last 4 weeks.',
+      '"Wk" = since Monday, "Mo" = since the 1st.',
+      'Bars: sign-ups per day for 30 days (the last bar can trail the big number by up to 5 minutes).',
+    ],
+    note: COMMON,
+  },
+  revenue: {
+    title: 'Revenue',
+    shows: 'Money collected since the 1st of this month, from Stripe (website) and Apple (iPhone).',
+    calc: [
+      'Stripe: every successful charge this month, minus refunds.',
+      'Apple: each paying purchase counted once, at its price, on the day its current billing period began.',
+      'Arrow: Stripe this month so far vs Stripe last month over the same number of days (Apple is not in the arrow — Apple does not give us renewal history).',
+      'ARR: one year of billing for everyone paying today — annual price, or monthly price × 12, after discounts.',
+      'Line: running total for each day of this month.',
+      'Updates every 5 minutes. If Stripe cannot be reached, the last good numbers stay and the card says so.',
+    ],
+    note: COMMON,
+  },
+  active: {
+    title: 'Active today',
+    shows: 'How many different people used Ground Goat today (DAU = daily active users). Having the app or website open counts.',
+    calc: [
+      'Arrow: % change vs the same weekday last week, up to the same hour.',
+      '"7-day" and "30-day": different people active over the last 7 and 30 days, today included.',
+      'Bars: active people per day for 30 days.',
+    ],
+    note: COMMON,
+  },
+  cancels: {
+    title: 'Cancelled / renewal off',
+    shows: 'People who cancelled today or turned off auto-renew. Many still have days left on their plan when they do this.',
+    calc: [
+      'Each person once, on the day of their latest cancel. Switching plans is not a cancel.',
+      'Trial cancels are included in today, "Wk" and "Mo".',
+      '"% monthly churn": paying people (not trials) who cancelled this month ÷ people paying on the 1st.',
+      'Bars: cancels per day for 30 days.',
+    ],
+    note: COMMON,
+  },
+  trials: {
+    title: 'Trials that pay',
+    shows: 'Of everyone whose 30-day free trial is over, the share who went on to pay. People still on their trial are not counted.',
+    calc: [
+      '% = people who paid ÷ people whose trial has ended. Each person counts once, from their first trial.',
+      'Paid = charged after the free month: still on an active paid plan, or cancelled after the trial ran out. A card that failed is not a payment.',
+      'Cancelled during the trial, or let it lapse = did not pay.',
+      'Sub-line: "N of M paid" and how many are on a trial right now.',
+      'Arrow: this % compared with the same % 30 days ago, in points.',
+      'Line: the % as it stood on each of the last 30 days.',
+      'Checked against Stripe invoices and Apple renewals on 11/29: 25 of 32 finished trials paid.',
+    ],
+    note: COMMON,
+  },
+  map: {
+    title: 'Where we’re growing',
+    shows: 'A county map of where people live (their home county), coloured by the view you pick.',
+    calc: [
+      'New users: sign-ups in the last 7 / 30 / 90 days. Arrow = % vs the 7 / 30 / 90 days before.',
+      'Growth vs last period: change per county, this period minus the one before (green up, red down).',
+      'On now: the same people as the On now card, placed by home county. Signed-out visitors are not on the map.',
+      'All customers: everyone paying or on a free trial today, by home county.',
+      'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
+      'People with no home county are counted as "not on the map".',
+      '"New users per week": sign-ups for each of the last 12 weeks (Monday to Sunday). Plan and period buttons do not change it.',
+      'Updates every minute.',
+    ],
+    note: COMMON,
+  },
+  happening: {
+    title: 'Happening now',
+    shows: 'Every customer action as it happens, newest first, for the last 3 days.',
+    calc: [
+      'Sign-ups, new plans (price, trial, Apple or Stripe), Goat Searches, reports, app crashes, failed checkouts.',
+      'Plus opening tracts and parcels, comps, report PDFs, saving ground, notes and owner searches. Requests that failed are not shown.',
+      'Signed-out Goat Searches are shown too.',
+      'Updates every 2 seconds. Scroll down to load older rows. Click a row for its detail.',
+    ],
+    note: COMMON,
+  },
+  attention: {
+    title: 'Needs attention',
+    shows: 'What went wrong in the last 24 hours and how many customers it hit, worst first.',
+    calc: [
+      'App crashes (test phones and emulators left out).',
+      'Goat Searches that failed, found nothing, or took 30 seconds or more.',
+      'Reports that failed, waited over 5 minutes, or stopped responding.',
+      'Declined cards and failed checkouts.',
+      'Same problem = one row. "Customers" = different people it hit.',
+      'System alerts (backups, scraper, billing, AWS and others) appear when red or amber, marked "No customer impact".',
+      'Red first, then the most customers. 5 rows, then "+N more".',
+    ],
+    note: COMMON,
+  },
+  growth: {
+    title: 'Growth',
+    shows: 'Paying subscribers and people on a free trial at the end of each of the last 12 months.',
+    calc: [
+      'Paying = same rule as the Paying subscribers card, at each month’s last moment. This month = right now.',
+      'On trial = people on a free trial at that moment.',
+    ],
+    note: COMMON,
+  },
+  features: {
+    title: 'Features',
+    shows: 'How much each part of Ground Goat is being used today, and whether it is working.',
+    calc: [
+      'People: different customers who used it today. Requests: how many times.',
+      'Only things people did on purpose count — background loading is not.',
+      'Worked: % of requests that did not fail. Green 99%+, amber 95%+, red below.',
+      'Speed: average time to answer.',
+      'vs wk: people so far today vs the same time last week.',
+      'App on iPhone / Android: people who used the app today. Worked = % who did not have a crash (test phones left out).',
+      'Sign-up + checkout: Worked = % of sign-ups and checkouts that did not fail.',
+      'Click a row for its 14-day chart.',
+    ],
+    note: COMMON,
+  },
+  ads: {
+    title: 'Paid ads · worth the spend?',
+    shows: 'Sign-ups from each ad platform over the last 30 days, and how many of them pay.',
+    calc: [
+      'Sign-ups: new accounts that came from that platform (Google needs a paid click; Facebook, Instagram, TikTok and LinkedIn by source).',
+      'Paid: how many of those are paying today (not on a trial).',
+      'Spend, clicks, per-paying cost and return stay "—" until the ad accounts are connected.',
+      '"This week" row, since Monday: website visitors (any source) → sign-ups (any source) → of those, who started a trial → of those, who pay today.',
+    ],
+    note: COMMON,
+  },
+  quality: {
+    title: 'Quality',
+    shows: 'How well Goat Search and reports did their job today.',
+    calc: [
+      'Goat Search answered %: searches that gave an answer ÷ all searches. Searches stopped for a missing plan are not counted.',
+      'Typical results: the middle number of results a search returned.',
+      'avg / slowest: average and longest search time.',
+      'Reports: comp, tract and parcel reports made today. Build avg = average time to build. 95% and longest = queued reports only.',
+      'Failed = reports that errored.',
+      'Data accuracy: tracts with no boundary or flagged bad, listings with no location, past auctions with no price, impossible acres, duplicate listings. Green = none.',
+    ],
+    note: COMMON,
+  },
+  cohorts: {
+    title: 'Do they come back?',
+    shows: 'Of the people who signed up in a given week, the % who used Ground Goat again in each week after.',
+    calc: [
+      'Each row = people who signed up that week (the date is its Monday). Hover for how many.',
+      'Column 0 = the sign-up week itself, 1 = the week after, and so on.',
+      'Cell = % of that group who used it at all that week (having the app or website open counts).',
+      'Blank = that week has not happened yet. Darker blue = more came back.',
+    ],
+    note: COMMON,
+  },
+  systems: {
+    title: 'Systems',
+    shows: 'Whether the servers and the data pipeline are healthy right now.',
+    calc: [
+      'Customer requests / min: this clock hour so far.',
+      'Customer errors: % of requests this hour that failed. Green under 1%, amber under 5%.',
+      'Slowest 5%: how long the slowest 1 in 20 requests take (last 2–3 hours). Green 1 second or less.',
+      'Crash-free users: % of app users today with no crash. Green 99.5%+.',
+      'Auctions today · 7 d: auctions today, and in the next 7 days.',
+      'Overnight auctions to review: what the last scraper run sent to staging. Red if the scraper keeps failing.',
+      'Waiting staff review: items in staging. Amber if the oldest is over a day, red over 3 days.',
+      'Reports waiting: reports queued or running now. Red if one is stuck.',
+      'AWS spend this month: the AWS bill so far this month.',
+    ],
+  },
+} satisfies Record<string, CardInfo>
+
+export type CardInfoKey = keyof typeof CARD_INFO
