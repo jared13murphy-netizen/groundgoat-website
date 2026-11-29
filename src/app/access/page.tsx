@@ -1,6 +1,6 @@
 'use client'
 
-import { pickDotsToAdd, addAllLabel } from '@/lib/addAllLimit'
+import { pickDotsToAdd, addAllLabel, reportRoom, REPORT_MAX } from '@/lib/addAllLimit'
 import AddToCalendarButton from '@/components/AddToCalendarButton'
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -355,7 +355,7 @@ function AccessPortalPageInner() {
   const addAllOwnedToReport = async () => {
     // At most ADD_ALL_LIMIT parcels, closest to the parcel the person asked
     // from (owner 11/29 — 2,810 lookups closed the app). See lib/addAllLimit.
-    const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor)
+    const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor, reportRoom(reportIds.size))
     if (!dots.length || addingAllOwned) return
     setAddingAllOwned({ done: 0, total: dots.length })
     const queue = [...dots]
@@ -375,7 +375,7 @@ function AccessPortalPageInner() {
     setReportIds(prev => { const next = new Set(prev); added.forEach(r => next.add(r.id)); return next })
     setReportTracts(prev => {
       const have = new Set(prev.map(t => t.id))
-      return [...prev, ...added.filter(r => !have.has(r.id))]
+      return [...prev, ...added.filter(r => !have.has(r.id))].slice(0, REPORT_MAX)
     })
     setAddingAllOwned(null)
     if (added.length) setShowMainReportPanel(true)
@@ -460,7 +460,7 @@ function AccessPortalPageInner() {
   const compModeOn = Boolean(subjectTractId || subjectParcel)
   // Result bar stays over the visible map, off a right-docked panel's buttons (owner 11/17).
   const rightInset = useRightPanelInset()
-  const addAllOwnedLabel = addAllLabel(ownerParcelsResult?.data?.dots?.length || 0, addingAllOwned)
+  const addAllOwnedLabel = addAllLabel(ownerParcelsResult?.data?.dots?.length || 0, addingAllOwned, reportRoom(reportIds.size))
   const canAddAllOwned = !!ownerParcelsResult?.data?.dots?.length && !compModeOn
   const [subjectTractLocation, setSubjectTractLocation] = useState<{ lat: number; lng: number } | null>(null)
   const [comparablesSubjectInfo, setComparablesSubjectInfo] = useState<any>(null)
@@ -825,6 +825,11 @@ function AccessPortalPageInner() {
     // The subject parcel is never its own comparable.
     if (subjectParcel && tract.id === subjectParcel.ll_uuid) return
     const isAdding = !reportIds.has(tract.id)
+    // A report holds at most REPORT_MAX sales (owner 11/29). Removing is always allowed.
+    if (isAdding && reportIds.size >= REPORT_MAX) {
+      window.alert(`A report holds up to ${REPORT_MAX} sales. Remove one to add another.`)
+      return
+    }
     // Both updaters are PURE and independent. They used to be nested —
     // setReportTracts was called from inside the setReportIds updater —
     // which is a side effect in a place React is allowed to run twice.
