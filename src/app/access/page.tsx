@@ -1,5 +1,6 @@
 'use client'
 
+import { pickDotsToAdd, addAllLabel } from '@/lib/addAllLimit'
 import AddToCalendarButton from '@/components/AddToCalendarButton'
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -340,7 +341,10 @@ function AccessPortalPageInner() {
     reply: string
     nonce: number
   } | null>(null)
-  const handleOwnerParcels = (data: OwnerParcelsResponse, reply: string) => {
+  // Where the person asked from ([lng, lat]) — Add All keeps the closest parcels to it.
+  const [ownerAnchor, setOwnerAnchor] = useState<[number, number] | null>(null)
+  const handleOwnerParcels = (data: OwnerParcelsResponse, reply: string, anchor: [number, number] | null = null) => {
+    setOwnerAnchor(anchor)
     setOwnerParcelsResult({ data, reply, nonce: Date.now() })
   }
   // Owner 11/2: "Add All to Report" after Show Owned Ground — every dot
@@ -349,7 +353,9 @@ function AccessPortalPageInner() {
   // report slide-out opens.
   const [addingAllOwned, setAddingAllOwned] = useState<{ done: number; total: number } | null>(null)
   const addAllOwnedToReport = async () => {
-    const dots = ownerParcelsResult?.data?.dots || []
+    // At most ADD_ALL_LIMIT parcels, closest to the parcel the person asked
+    // from (owner 11/29 — 2,810 lookups closed the app). See lib/addAllLimit.
+    const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor)
     if (!dots.length || addingAllOwned) return
     setAddingAllOwned({ done: 0, total: dots.length })
     const queue = [...dots]
@@ -392,7 +398,8 @@ function AccessPortalPageInner() {
       const body = await res.json()
       const orp = body?.owner_parcels_response
       if (orp?.dots?.length) {
-        handleOwnerParcels(orp as OwnerParcelsResponse, body?.reply || `Land owned by ${ownerName}`)
+        handleOwnerParcels(orp as OwnerParcelsResponse, body?.reply || `Land owned by ${ownerName}`,
+          Number.isFinite(lat) && Number.isFinite(lng) ? [lng as number, lat as number] : null)
         // The active-search bubble is the ONLY way out of owner-search
         // mode (its X calls clearActiveSearch). The chat path sets it via
         // onSearchQueryStart; this button path must too, or the user is
@@ -453,7 +460,7 @@ function AccessPortalPageInner() {
   const compModeOn = Boolean(subjectTractId || subjectParcel)
   // Result bar stays over the visible map, off a right-docked panel's buttons (owner 11/17).
   const rightInset = useRightPanelInset()
-  const addAllOwnedLabel = addingAllOwned ? `Adding ${addingAllOwned.done}/${addingAllOwned.total}…` : 'Add All to Report'
+  const addAllOwnedLabel = addAllLabel(ownerParcelsResult?.data?.dots?.length || 0, addingAllOwned)
   const canAddAllOwned = !!ownerParcelsResult?.data?.dots?.length && !compModeOn
   const [subjectTractLocation, setSubjectTractLocation] = useState<{ lat: number; lng: number } | null>(null)
   const [comparablesSubjectInfo, setComparablesSubjectInfo] = useState<any>(null)
