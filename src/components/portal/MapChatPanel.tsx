@@ -264,6 +264,44 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       answer. No auto-dismiss — stays until the user taps a chip or
       closes it. */
   const [outOfScope, setOutOfScope] = useState<OutOfScopeResponse | null>(null)
+  // "Let us know" slide-out under the search box (owner 11/30): a free-text
+  // note to the team — a search that found nothing, or an auction company
+  // to add. POST /api/map/goat-search-feedback {message} -> {ok: true}.
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackText, setFeedbackText] = useState('')
+  const [feedbackState, setFeedbackState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [feedbackError, setFeedbackError] = useState('')
+  const feedbackCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (feedbackCloseTimer.current) clearTimeout(feedbackCloseTimer.current) }, [])
+  const closeFeedback = () => {
+    if (feedbackCloseTimer.current) clearTimeout(feedbackCloseTimer.current)
+    setFeedbackOpen(false)
+    setFeedbackState(st => (st === 'sending' ? st : 'idle'))
+  }
+  const sendFeedback = async () => {
+    const message = feedbackText.trim()
+    if (!message || feedbackState === 'sending') return
+    setFeedbackState('sending'); setFeedbackError('')
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/map/goat-search-feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok || body?.ok !== true) {
+        // The backend's own plain sentence when it has one ("Type a note first.", too many notes, ...).
+        setFeedbackError(typeof body?.detail === 'string' ? body.detail : '')
+        throw new Error(`HTTP ${res.status}`)
+      }
+      setFeedbackText('')
+      setFeedbackState('sent')
+      feedbackCloseTimer.current = setTimeout(() => { setFeedbackOpen(false); setFeedbackState('idle') }, 1400)
+    } catch (e) {
+      console.error('goat-search-feedback failed:', e)
+      setFeedbackState('error')
+    }
+  }
   /** Typewriter — incrementally reveals the analytics answer text. See
       src/lib/typewriterProgress.ts for the pure progress math and the
       full writeup of the bug this fixes (owner incident 2026-09-09,
@@ -403,6 +441,8 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
+      // The "Let us know" box and its slide-out keep the search open.
+      if ((e.target as Element | null)?.closest?.('[data-gs-keep]')) return
       if (formRef.current && !formRef.current.contains(e.target as Node)) {
         if (!input && !loading) setOpen(false)
       }
@@ -798,6 +838,28 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       )}
       </AnimatePresence>
 
+      {/* "Let us know" (owner 11/30): always directly under the search box
+          while it is open — it sits in the same bottom-anchored column, so
+          toasts and results stack ABOVE the box and never cover this. */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            data-gs-keep=""
+            data-testid="goat-search-let-us-know"
+            initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.15 }}
+            className="rounded-2xl bg-black/80 backdrop-blur-md border border-white/15 px-4 py-2 text-[12px] leading-snug text-white/85 text-center"
+            style={{ maxWidth: 'min(620px, calc(100vw - 32px))', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.5))' }}
+          >
+            Not finding what you&apos;re looking for, or need an auction company added?{' '}
+            <button type="button" onClick={() => { setFeedbackState('idle'); setFeedbackOpen(true) }}
+              className="font-semibold text-gg-pink underline underline-offset-2 hover:text-white">
+              Let us know!
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Analytics RIGHT-SIDE slide-out pane — PORTALED to document.body
           because the chat-panel wrapper above has CSS transform
           (-translate-x-1/2). Any ancestor with `transform` becomes the
@@ -1016,6 +1078,71 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
                   This analysis is based on Ground Goat&apos;s data and may not encompass all real estate transactions in the area.
                 </p>
               </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>,
+      document.body
+      )}
+
+      {/* "Let us know" RIGHT-SIDE slide-out — same portaled shell and
+          mechanics as the out-of-scope pane below. */}
+      {typeof document !== 'undefined' && createPortal(
+      <AnimatePresence>
+        {feedbackOpen && (
+          <>
+            <motion.div
+              data-gs-keep=""
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={closeFeedback}
+              className="fixed inset-0 z-[680] bg-black/55 backdrop-blur-[2px]"
+            />
+            <motion.div
+              data-gs-keep=""
+              data-testid="goat-search-feedback-panel"
+              initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 30, stiffness: 240 }}
+              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
+            >
+              <div className="relative flex items-start justify-between gap-3 px-7 pt-7 pb-4">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.18em] font-bold text-white/60 mb-2">Goat Search</p>
+                  <h3 className="text-2xl font-extrabold text-white tracking-[0.01em] leading-tight">Let us know</h3>
+                </div>
+                <button onClick={closeFeedback} aria-label="Close"
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition-colors flex-shrink-0">
+                  <X size={20} />
+                </button>
+              </div>
+              <form className="relative px-7 pb-8 overflow-y-auto flex-1 flex flex-col gap-3"
+                onSubmit={(e) => { e.preventDefault(); void sendFeedback() }}>
+                <label htmlFor="gs-feedback" className="text-white/85 text-sm leading-relaxed">
+                  Tell us what you were looking for, or the auction company you want added.
+                </label>
+                <textarea
+                  id="gs-feedback"
+                  rows={6}
+                  maxLength={4000}
+                  value={feedbackText}
+                  onChange={(e) => { setFeedbackText(e.target.value); if (feedbackState === 'error') setFeedbackState('idle') }}
+                  disabled={feedbackState === 'sending'}
+                  placeholder="Type your note here"
+                  className="w-full rounded-xl bg-white border border-gray-300 text-[#111] placeholder-gray-500 text-sm p-3 outline-none focus:border-gray-400 resize-y"
+                />
+                {feedbackState === 'error' && (
+                  <p className="text-sm text-red-400">{feedbackError || 'Your note did not send. Please try again.'}</p>
+                )}
+                {feedbackState === 'sent' && (
+                  <p className="text-sm text-white flex items-center gap-2"><Check size={16} className="text-gg-pink" /> Thanks, we got it.</p>
+                )}
+                <button type="submit"
+                  disabled={!feedbackText.trim() || feedbackState === 'sending'}
+                  className="self-start px-5 py-2.5 rounded-full bg-[#F58CDE] text-black text-sm font-semibold disabled:opacity-40 flex items-center gap-2">
+                  {feedbackState === 'sending' && <Loader2 size={15} className="animate-spin" />}
+                  {feedbackState === 'sending' ? 'Sending…' : 'Submit'}
+                </button>
+              </form>
             </motion.div>
           </>
         )}

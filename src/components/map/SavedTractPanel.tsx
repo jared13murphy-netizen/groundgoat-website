@@ -286,7 +286,8 @@ export default function SavedTractPanel({
                 <Layers size={16} /> Map It
               </button>
             )}
-            {onFindComparables && canUseReports && !compMode && (
+            {/* Owner 11/30: shown on every plan; Basic State gets the upgrade screen. */}
+            {onFindComparables && !compMode && (
               <button
                 data-testid="saved-tract-find-comps"
                 onClick={() => onFindComparables({
@@ -299,7 +300,7 @@ export default function SavedTractPanel({
                 <BarChart3 size={16} /> Find Comps
               </button>
             )}
-            {onToggleReport && (canUseReports || compMode) && (
+            {onToggleReport && (
               <button
                 data-testid="saved-tract-add-comp"
                 onClick={handleToggleReport}

@@ -13,6 +13,7 @@
 // hand-off, and the "sent"/"downloaded" confirmation.
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { reportJobStarted } from '@/lib/reportJobStore'
+import { ensureReportAccess } from '@/lib/reportGate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -24,6 +25,12 @@ export default async function reportJobEnqueue(
   delivery: ReportDelivery,
   params: Record<string, unknown>,
 ): Promise<Response> {
+  // Basic State (owner 11/30): no job is created — the upgrade screen opens.
+  // The 403 is only what the caller sees while the page changes.
+  if (!(await ensureReportAccess())) {
+    return new Response(JSON.stringify({ detail: { code: 'premium_required', message: 'Reports are part of Premium.' } }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } })
+  }
   const createRes = await fetchWithAuth(`${API_URL}/api/reports/jobs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

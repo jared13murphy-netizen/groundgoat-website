@@ -12,6 +12,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import useFreshParcelFigures from '@/lib/useFreshParcelFigures'
 import SaveReportChooser from './SaveReportChooser'
 import reportJobEnqueue from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from '@/lib/soilRatingLabel'
@@ -200,6 +201,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   const compTotals = useServerCompTotals(buildReportBody, reportTracts.length)
 
   const handleEmail = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', buildReportBody())
@@ -218,6 +220,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   }
 
   const handleDownload = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setDownloading(true)
     try {
       const res = await reportJobEnqueue('comparables', 'download', buildReportBody())

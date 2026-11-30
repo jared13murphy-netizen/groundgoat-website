@@ -33,6 +33,7 @@ import {
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import reportJobFetch from '@/lib/reportJobs'
+import { guardReport } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
@@ -5018,6 +5019,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [selectedSale?.tractId])
 
   const toggleSelection = (tract: SaleDetail) => {
+    // Basic State: "+ Add to Report" opens the upgrade screen (owner 11/30).
+    if (!selectedIds.has(tract.id) && !guardReport()) return
     setSelectedIds(prev => {
       const next = new Set(prev)
       if (next.has(tract.id)) {
@@ -14095,6 +14098,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           </span>
           <button
             onClick={() => {
+              if (!guardReport()) return  // Basic State: upgrade screen (owner 11/30)
               const reportData = {
                 comparables: selectedTracts.map(t => ({
                   id: t.id,

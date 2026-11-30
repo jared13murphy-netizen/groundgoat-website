@@ -10,6 +10,7 @@ import { formatAcres, toNum } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
 import { isAllowedForExplore } from '@/lib/stateAccess'
+import { guardReport } from '@/lib/reportGate'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import {
   Loader2, ArrowLeft, MapPin, Calendar, Clock, Building2,
@@ -528,15 +529,15 @@ export default function ListingDetailPage({ params }: { params: { id: string } }
 
                   {/* Find Comparables Button — opens the real comp map on
                       /access (comp mode), not the orphaned /comparables page */}
-                  {user?.can_use_reports !== false && (
+                  {/* Owner 11/30: shown on every plan; Basic State gets the upgrade screen. */}
                   <Link
                     href={`/access?comparablesTractId=${tract.id}&county=${encodeURIComponent(listing.county)}&state=${encodeURIComponent(listing.state)}`}
+                    onClick={(e) => { if (!guardReport(user)) e.preventDefault() }}
                     className="mt-3 flex items-center justify-center gap-2 w-full py-2 bg-gg-pink/10 text-gg-pink border border-gg-pink/30 rounded-lg hover:bg-gg-pink/20 transition-colors text-sm font-medium"
                   >
                     <BarChart3 size={16} />
                     Find Comparables
                   </Link>
-                  )}
                 </div>
               ))}
             </div>

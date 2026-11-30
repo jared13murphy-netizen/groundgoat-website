@@ -1,3 +1,5 @@
+import { noteReportResponse } from './reportGate'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 // Outcome of a refresh attempt:
@@ -234,6 +236,10 @@ export async function fetchWithAuth(
     // result.kind === 'transient' → return the original 401 response. We
     // DO NOT wipe tokens or redirect; the caller surfaces the error.
   }
+
+  // Report gate (owner 11/30): remembers /api/auth/me, and a report call's
+  // 403 "premium required" opens the upgrade screen. Reads a clone only.
+  noteReportResponse(url, options.method, response)
 
   return response
 }

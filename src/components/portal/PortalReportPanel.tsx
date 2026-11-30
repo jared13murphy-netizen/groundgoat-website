@@ -12,6 +12,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import useFreshParcelFigures from '@/lib/useFreshParcelFigures'
 import { saveReport } from '@/lib/configurableMapping'
 import reportJobEnqueue from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from '@/lib/soilRatingLabel'
@@ -150,6 +151,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   // can be reopened from Saved Projects. Email/Download save it too.
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const handleSaveReport = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     if (saveState === 'saving' || tracts.length === 0) return
     setSaveState('saving')
     try {
@@ -167,6 +169,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   const compTotals = useServerCompTotals(buildReportBody, tracts.length)
 
   const handleEmail = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', buildReportBody())
@@ -185,6 +188,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   }
 
   const handleDownload = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setDownloading(true)
     try {
       const res = await reportJobEnqueue('comparables', 'download', buildReportBody())

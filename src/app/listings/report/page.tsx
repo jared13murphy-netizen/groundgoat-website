@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Mail, Check } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import reportJobEnqueue from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
 import { formatAcres, toNum } from '@/lib/format'
 import CompSummaryGrid from '@/components/CompSummaryGrid'
 import { formatTillable } from '@/lib/tillable'
@@ -69,6 +70,8 @@ export default function ExploreReportPage() {
   // confirmation from here on, so the user is free to navigate away
   // immediately. The button just flashes a brief "Queued ✓".
   const handleEmail = async () => {
+    // Basic State: the upgrade screen opens instead (owner 11/30).
+    if (!(await ensureReportAccess())) return
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', {
