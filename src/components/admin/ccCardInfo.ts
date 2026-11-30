@@ -14,7 +14,7 @@
 export type CardInfo = { title: string; shows: string; calc: string[]; note?: string }
 
 const COMMON =
-  'All times are Chicago time. Ground Goat staff accounts and test accounts are left out unless this says otherwise. A firm counts once, not once per seat.'
+  'Small charts: the left edge shows the top of the scale and 0; under the chart, where time runs from and to, and what each point is. All times are Chicago time. Ground Goat staff accounts and test accounts are left out unless this says otherwise. A firm counts once, not once per seat.'
 
 export const CARD_INFO = {
   paying: {
@@ -117,11 +117,12 @@ export const CARD_INFO = {
     title: 'Happening now',
     shows: 'Every customer action as it happens, newest first, for the last 3 days.',
     calc: [
-      'Sign-ups, new plans (price, trial, Apple or Stripe), Goat Searches, reports, app crashes, failed checkouts.',
+      'Sign-ups, new plans (price, trial, Apple or Stripe), cancellations, Goat Searches, reports, app crashes, failed checkouts.',
+      'Cancellations: "cancelled" (Stripe) or "turned off renewal" (Apple — the only way Apple allows), with the plan, states, price, whether it was during the free trial, and the date they keep it until.',
       'Plus opening tracts and parcels, comps, report PDFs, saving ground, notes and owner searches. Requests that failed are not shown.',
       'Signed-out Goat Searches are shown too.',
       'A plan bought in one checkout is one row. A state added later reads "added MO · +$20/mo · now $99.99/mo for 4" — $20 is the extra-state price, not a plan.',
-      'Buttons along the top filter the list: New users, New subscriptions (and failed checkouts), Goat Search, Reports, Map & land (tracts, parcels, saved ground, notes, owner searches), Errors (crashes, failed checkouts, failed searches and reports).',
+      'Buttons along the top filter the list: New users, Subscriptions (new plans, cancellations, failed checkouts), Goat Search, Reports, Map & land (tracts, parcels, saved ground, notes, owner searches), Errors (crashes, failed checkouts, failed searches and reports).',
       'Updates every 2 seconds. Scroll down to load older rows. Click a row for its detail.',
     ],
     note: COMMON,
