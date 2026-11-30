@@ -39,6 +39,26 @@ interface SubscriptionData {
   manual_access?: boolean
 }
 
+// The one self-serve way this account reaches Premium (owner 11/30: every
+// Basic user upgrades by themselves, never "email us"). From the server's
+// GET /api/subscriptions/premium-upgrade (backend premium_upgrade.py).
+interface UpgradeRoute {
+  path: 'already_premium' | 'upgrade_plan' | 'card_checkout' | 'apple_device' | 'choose_plan'
+  states: string[]
+  billing_cycle: string
+  apple_billed: boolean
+  apple_renewal_off: boolean
+  apple_access_until: string | null
+  reason: string | null
+  apple_cancel_url?: string
+}
+
+// Apple's own page for managing or cancelling an App Store subscription with
+// no Apple device — named by Apple Support, "Cancel a subscription from
+// Apple" (https://support.apple.com/en-us/118428), for the web and Android.
+const APPLE_CANCEL_URL = 'https://account.apple.com/account/manage/section/subscriptions'
+const APPLE_CANCEL_HELP_URL = 'https://support.apple.com/en-us/118428'
+
 interface PromoValidation {
   valid: boolean
   code: string
@@ -122,6 +142,13 @@ export default function SubscriptionPage() {
   // Reactivate (undo pending cancellation)
   const [reactivating, setReactivating] = useState(false)
 
+  // Self-serve Premium by card (owner 11/30): granted Basic, Apple Basic
+  // with renewal off, and ended plans buy Premium State through Stripe.
+  const [upgradeRoute, setUpgradeRoute] = useState<UpgradeRoute | null>(null)
+  const [showPremiumCheckout, setShowPremiumCheckout] = useState(false)
+  const [startingCheckout, setStartingCheckout] = useState(false)
+  const [showNoIphoneSteps, setShowNoIphoneSteps] = useState(false)
+
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
     if (!token) {
@@ -157,6 +184,16 @@ export default function SubscriptionPage() {
       }
       const data = await response.json()
       setSubscriptionData(data)
+      // How this person upgrades to Premium. Best effort: without it the
+      // page behaves exactly as before.
+      try {
+        const r = await fetch(`${API_URL}/api/subscriptions/premium-upgrade`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        setUpgradeRoute(r.ok ? await r.json() : null)
+      } catch {
+        setUpgradeRoute(null)
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load subscriptions')
     } finally {
@@ -301,6 +338,39 @@ export default function SubscriptionPage() {
       setError(err.message || 'Failed to remove state')
     } finally {
       setRemovingId(null)
+    }
+  }
+
+  // Buy Premium State by card for the route's states (owner 11/30). The
+  // server lets a granted Basic row, or an Apple Basic plan whose renewal is
+  // already off, be taken over by the paid Premium plan (the old row is
+  // retired when the payment completes); a renewing Apple plan is never
+  // offered this (it would bill twice).
+  const handlePremiumCheckout = async () => {
+    const states = upgradeRoute?.states || []
+    if (!states.length) { router.push('/signup?step=2'); return }
+    setStartingCheckout(true)
+    setError('')
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscription_type: 'premium_state',
+          state: states[0],
+          additional_areas: states.slice(1).map((st) => ({ state: st })),
+          billing_cycle: upgradeRoute?.billing_cycle === 'monthly' ? 'monthly' : 'annual',
+          is_upgrade: true,
+        }),
+      }, PAYMENT_TIMEOUT_MS)
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data?.checkout_url) {
+        throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
+      }
+      window.location.assign(data.checkout_url)
+    } catch (err: any) {
+      setError(err.message || 'Could not start checkout. Please try again.')
+      setStartingCheckout(false)
     }
   }
 
@@ -455,13 +525,21 @@ export default function SubscriptionPage() {
     if (loading || typeof window === 'undefined') return
     if (new URLSearchParams(window.location.search).get('upgrade') !== 'premium') return
     const active = subscriptionData?.areas?.filter((sub: any) => sub.status === 'active' || sub.status === 'trialing' || sub.status === 'past_due') || []
+    // The server's route decides first (owner 11/30: every Basic user gets
+    // a working path): card checkout for granted / Apple-renewal-off /
+    // ended plans, the Apple steps for a renewing Apple plan.
+    if (upgradeRoute?.path === 'card_checkout' && canManageSubscription()) { setShowPremiumCheckout(true); return }
+    if (upgradeRoute?.path === 'apple_device') {
+      setTimeout(() => document.getElementById('apple-upgrade')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+      return
+    }
     const basic = active[0]?.subscription_type === 'basic_state'
     const apple = active.some((sub: any) => sub.payment_platform === 'apple')
-    if (basic && active.length > 0 && !apple && canBuyMore()) setShowUpgradeConfirm(true)
+    if (basic && active.length > 0 && !apple && canBuyMore() && upgradeRoute?.path !== 'already_premium') setShowUpgradeConfirm(true)
     // Re-run when the signed-in user arrives too: coming from the app's
     // link, the subscription can load before the user object does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, subscriptionData, user])
+  }, [loading, subscriptionData, user, upgradeRoute])
 
   // Arriving from the Account page's "Add a State" (?addState=1): open the
   // Add State picker. Apple-billed plans can only change in the app.
@@ -543,6 +621,15 @@ export default function SubscriptionPage() {
   const currentPlanType = activeSubscriptions[0]?.subscription_type || null
   const currentBillingCycle = activeSubscriptions[0]?.billing_cycle || null
   const isBasicPlan = currentPlanType === 'basic_state'
+  // Owner 11/30: Apple plan with the renewal already turned off (server route).
+  const appleRenewalOff = isAppleManaged && upgradeRoute?.path === 'card_checkout' && !!upgradeRoute?.apple_renewal_off
+  const appleAccessUntil = upgradeRoute?.apple_access_until || activeSubscriptions.find(sub => sub.payment_platform === 'apple')?.current_period_end || null
+  // Granted (set up by Ground Goat) Basic plans buy Premium by card: there is
+  // no Stripe plan to upgrade in place (upgrade-plan would answer "No active
+  // subscription found").
+  const premiumByCard = upgradeRoute?.path === 'card_checkout' && !upgradeRoute?.apple_billed
+  const premiumStates = upgradeRoute?.states || []
+  const premiumCycle: BillingCycle = upgradeRoute?.billing_cycle === 'monthly' ? 'monthly' : 'annual'
   // The trialing sub (if any) drives the upgrade modal's "you keep your trial,
   // $0 today" reassurance so an upgrade never reads as an immediate charge.
   const trialingSub = activeSubscriptions.find(sub => sub.status === 'trialing' && sub.trial_end)
@@ -613,35 +700,87 @@ export default function SubscriptionPage() {
           </div>
         )}
 
-        {/* App Store managed banner */}
+        {/* App Store managed banner. Owner 11/30: only Apple can change an
+            Apple plan, so an Apple-billed person on Android or the website
+            gets (1) "upgrade on your iPhone" and (2) for someone with no
+            iPhone any more, the steps to turn the renewal off at Apple's own
+            page — after which Premium can be bought by card right here. */}
         {isAppleManaged && (
-          <div className="card bg-gradient-to-r from-gg-gray-700/40 to-gg-gray-800/40 border-gg-gray-600 mb-8">
+          <div id="apple-upgrade" className="card bg-gradient-to-r from-gg-gray-700/40 to-gg-gray-800/40 border-gg-gray-600 mb-8">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 bg-gg-gray-700 rounded-xl flex items-center justify-center shrink-0">
                 <CreditCard className="text-gg-gray-300" size={24} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-semibold text-white">Managed through the App Store</h3>
-                <p className="text-gg-gray-400 text-sm mt-1">
-                  You subscribed through the Ground Goat iPhone app, so billing is handled by Apple.
-                  To add a state or upgrade to Premium, open the Ground Goat app and go to
-                  <span className="text-white"> Profile</span>. To update your payment method or cancel, open
-                  <span className="text-white"> Settings &gt; [your name] &gt; Subscriptions</span> on your iPhone.
-                </p>
+                {appleRenewalOff ? (
+                  <>
+                    <p className="text-gg-gray-400 text-sm mt-1">
+                      Your Apple plan is set to end{appleAccessUntil ? <> on <span className="text-white">{formatDate(appleAccessUntil)}</span></> : null}. Apple will not charge you again.
+                    </p>
+                    {isBasicPlan && canManageSubscription() && (
+                      <>
+                        <p className="text-gg-gray-400 text-sm mt-2">
+                          Get Premium State by card now. Premium starts today and replaces your Apple plan. Apple does not refund the unused part of the Apple plan.
+                        </p>
+                        <button onClick={() => { setError(''); setShowPremiumCheckout(true) }} className="btn-primary text-sm py-2.5 px-4 mt-3">
+                          Get Premium by card
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-gg-gray-400 text-sm mt-1">
+                      You subscribed through the Ground Goat iPhone app, so Apple handles your billing and only Apple can change it.
+                    </p>
+                    <p className="text-white text-sm font-medium mt-3">Have your iPhone?</p>
+                    <p className="text-gg-gray-400 text-sm mt-1">
+                      Open Ground Goat on it and go to <span className="text-white">Profile</span> to upgrade to Premium or add a state. To change your payment method or cancel, open
+                      <span className="text-white"> Settings &gt; [your name] &gt; Subscriptions</span>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowNoIphoneSteps(v => !v)}
+                      className="text-gg-pink hover:underline text-sm font-medium mt-3 inline-flex items-center gap-1"
+                    >
+                      No longer have an iPhone?
+                      <ChevronDown size={14} className={showNoIphoneSteps ? 'rotate-180 transition' : 'transition'} />
+                    </button>
+                    {showNoIphoneSteps && (
+                      <ol className="text-gg-gray-400 text-sm mt-2 space-y-1 list-decimal list-inside">
+                        <li>Open Apple&apos;s subscriptions page below and sign in with the Apple Account you subscribed with.</li>
+                        <li>Choose Ground Goat, then Cancel Subscription. You keep your plan until the end of the time you paid for.</li>
+                        <li>Come back to this page. Once Apple tells us the renewal is off, you can get Premium State by card right here.</li>
+                      </ol>
+                    )}
+                  </>
+                )}
                 {applePastDue && (
                   <p className="text-gg-gray-400 text-sm mt-2">
                     Apple will retry automatically once your payment method is updated.
                   </p>
                 )}
-                <a
-                  href="https://apps.apple.com/account/subscriptions"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-gg-pink hover:underline text-sm mt-3"
-                >
-                  Manage Apple Subscriptions
-                  <ExternalLink size={14} />
-                </a>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3">
+                  <a
+                    href={upgradeRoute?.apple_cancel_url || APPLE_CANCEL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-gg-pink hover:underline text-sm"
+                  >
+                    Open Apple&apos;s subscriptions page
+                    <ExternalLink size={14} />
+                  </a>
+                  <a
+                    href={APPLE_CANCEL_HELP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-gg-gray-400 hover:underline text-sm"
+                  >
+                    Apple&apos;s instructions
+                    <ExternalLink size={14} />
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -758,11 +897,32 @@ export default function SubscriptionPage() {
           <div className="card text-center py-12 mb-8">
             <CreditCard size={48} className="text-gg-gray-600 mx-auto mb-4" />
             <h3 className="font-display text-xl font-semibold text-white mb-2">No Active Subscription</h3>
-            <p className="text-gg-gray-400 mb-6">Subscribe to access auction alerts and sale data.</p>
-            <Link href="/signup?step=2" className="btn-primary inline-flex items-center gap-2">
-              <Plus size={18} />
-              Choose a Plan
-            </Link>
+            {premiumByCard && premiumStates.length > 0 && canManageSubscription() ? (
+              <>
+                {/* Owner 11/30: an ended plan goes straight to Premium for the
+                    state(s) it had, not a generic "subscribe" dead end. */}
+                <p className="text-gg-gray-400 mb-6">
+                  Your plan has ended. Get Premium State for {premiumStates.map(getStateName).join(', ')}: reports, comparable sales, soil ratings and everything in Basic.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button onClick={() => { setError(''); setShowPremiumCheckout(true) }} className="btn-primary inline-flex items-center gap-2">
+                    <Crown size={18} />
+                    Get Premium State
+                  </button>
+                  <Link href="/signup?step=2" className="text-gg-pink hover:underline text-sm">
+                    Choose a different plan
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-gg-gray-400 mb-6">Subscribe to access auction alerts and sale data.</p>
+                <Link href="/signup?step=2" className="btn-primary inline-flex items-center gap-2">
+                  <Plus size={18} />
+                  Choose a Plan
+                </Link>
+              </>
+            )}
           </div>
         )}
 
@@ -857,7 +1017,8 @@ export default function SubscriptionPage() {
         )}
 
         {/* Upgrade Plan Card */}
-        {isBasicPlan && canBuyMore() && activeSubscriptions.length > 0 && !isAppleManaged && (
+        {isBasicPlan && activeSubscriptions.length > 0 && !isAppleManaged
+          && (premiumByCard ? canManageSubscription() : canBuyMore()) && upgradeRoute?.path !== 'already_premium' && (
           <div className="card mb-8 bg-gradient-to-r from-purple-500/10 to-gg-pink/10 border-purple-500/20">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
@@ -872,7 +1033,7 @@ export default function SubscriptionPage() {
                 </div>
               </div>
               <button
-                onClick={() => setShowUpgradeConfirm(true)}
+                onClick={() => { setError(''); premiumByCard ? setShowPremiumCheckout(true) : setShowUpgradeConfirm(true) }}
                 className="btn-primary text-sm py-2 px-4"
               >
                 Upgrade
@@ -1244,6 +1405,49 @@ export default function SubscriptionPage() {
                   ) : (
                     'Confirm Upgrade'
                   )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Premium State by card (owner 11/30): granted Basic, Apple Basic
+            with renewal off, or an ended plan. */}
+        {showPremiumCheckout && (
+          <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
+            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 bg-gg-pink/20 rounded-full flex items-center justify-center">
+                  <Crown className="text-gg-pink" size={20} />
+                </div>
+                <h3 className="text-xl font-semibold text-white">Get Premium State</h3>
+              </div>
+              {premiumStates.length > 0 ? (
+                <p className="text-gg-gray-400 mb-3">
+                  Premium State for {premiumStates.map(getStateName).join(', ')}:{' '}
+                  <span className="text-white font-medium">${formatPrice(planTotal('premium_state', premiumCycle, premiumStates.length))}/{cycleUnit(premiumCycle)}</span>, paid by card.
+                </p>
+              ) : (
+                <p className="text-gg-gray-400 mb-3">Choose the states for your Premium State plan.</p>
+              )}
+              <p className="text-gg-gray-500 text-sm mb-6">
+                {upgradeRoute?.apple_renewal_off
+                  ? `Premium starts as soon as you pay and replaces your Apple plan${appleAccessUntil ? ` (set to end ${formatDate(appleAccessUntil)})` : ''}. Apple does not refund the unused Apple time, and Apple will not charge you again.`
+                  : upgradeRoute?.reason === 'granted'
+                    ? 'Premium starts as soon as you pay and replaces the Basic access Ground Goat set up for you.'
+                    : 'You enter your card on the next, secure page. You can cancel anytime.'}
+              </p>
+              {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
+              <div className="flex gap-3">
+                <button onClick={() => { setShowPremiumCheckout(false); setError('') }} className="btn-secondary flex-1" disabled={startingCheckout}>
+                  Cancel
+                </button>
+                <button
+                  onClick={handlePremiumCheckout}
+                  disabled={startingCheckout}
+                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {startingCheckout ? (<><Loader2 size={16} className="animate-spin" /> Opening...</>) : 'Continue to checkout'}
                 </button>
               </div>
             </div>

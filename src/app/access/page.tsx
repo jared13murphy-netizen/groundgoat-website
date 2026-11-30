@@ -835,8 +835,10 @@ function AccessPortalPageInner() {
     if (subjectParcel && tract.id === subjectParcel.ll_uuid) return
     const isAdding = !reportIds.has(tract.id)
     // Basic State: every add button shows, but opens the upgrade screen
-    // instead of adding (owner 11/30). Removing is always allowed.
-    if (isAdding && !guardReport(user)) return
+    // instead of adding (owner 11/30). Removing is always allowed. Per state
+    // too: a sale in one of the person's Basic states opens the upgrade even
+    // when they have Premium elsewhere (mixed plans, 11/30).
+    if (isAdding && !guardReport(user, tract.state)) return
     // A report holds at most REPORT_MAX sales (owner 11/29). Removing is always allowed.
     if (isAdding && reportIds.size >= REPORT_MAX) {
       window.alert(`A report holds up to ${REPORT_MAX} sales. Remove one to add another.`)
@@ -982,7 +984,7 @@ function AccessPortalPageInner() {
   }
 
   const handleFindComparables = async (tractId: string, county: string, state: string) => {
-    if (!guardReport(user)) return
+    if (!guardReport(user, state)) return
     beginCompMode()
     setSubjectParcel(null)
     setSubjectTractId(tractId)
@@ -1062,7 +1064,7 @@ function AccessPortalPageInner() {
   // id, p.ll_uuid is its report row id `cm:<id>` (so it is never its own comp),
   // and the subject card comes from /api/comparables/saved/{id}.
   const handleFindParcelComparables = async (p: { ll_uuid: string; county: string; state: string; lat: number | null; lng: number | null; saved_id?: string }) => {
-    if (!guardReport(user)) return
+    if (!guardReport(user, p.state)) return
     beginCompMode()
     setSubjectTractId(null)
     setSubjectParcel(p)

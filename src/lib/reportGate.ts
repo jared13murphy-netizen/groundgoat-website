@@ -33,12 +33,47 @@ export type ReportDecision = 'allow' | 'upgrade'
 
 /** What a report button does for this /api/auth/me payload.
  *  Unknown user (not loaded yet, or /me failed) = allow: the server decides,
- *  and a 403 from it still lands on the upgrade screen. */
-export function reportDecision(me: unknown): ReportDecision {
+ *  and a 403 from it still lands on the upgrade screen.
+ *
+ *  `state` (owner 11/30, mixed plans): the 2-letter state of the tract or
+ *  parcel the button is on, when the screen knows it. /me's `report_states`
+ *  lists the ONLY states reports may be made in (the person's Premium
+ *  states); a button on ground in any other state opens the upgrade screen
+ *  even when the person has Premium somewhere else. No state, or no
+ *  `report_states` list (older server, staff, firm) = the plan-wide answer. */
+export function reportDecision(me: unknown, state?: string | null): ReportDecision {
   if (me == null || typeof me !== 'object') return 'allow'
-  const m = me as { account_type?: unknown; can_use_reports?: unknown }
+  const m = me as { account_type?: unknown; can_use_reports?: unknown; report_states?: unknown }
   if (typeof m.account_type === 'string' && REPORT_ROLES.includes(m.account_type)) return 'allow'
-  return m.can_use_reports === true ? 'allow' : 'upgrade'
+  if (m.can_use_reports !== true) return 'upgrade'
+  const st = normalizeState(state)
+  if (st && Array.isArray(m.report_states)) {
+    const allowed = m.report_states.map((s) => normalizeState(String(s)))
+    if (!allowed.includes(st)) return 'upgrade'
+  }
+  return 'allow'
+}
+
+const STATE_NAMES: Record<string, string> = {
+  alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO',
+  connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID',
+  illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA',
+  maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN',
+  mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV',
+  'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY',
+  'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR',
+  pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD',
+  tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA',
+  'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY',
+}
+
+/** 'Iowa' / 'ia' / 'IA' -> 'IA'; anything unrecognised -> null (= unknown). */
+export function normalizeState(state: unknown): string | null {
+  if (typeof state !== 'string') return null
+  const s = state.trim()
+  if (!s) return null
+  if (s.length === 2) return s.toUpperCase()
+  return STATE_NAMES[s.toLowerCase()] || null
 }
 
 /** True when a response body is the server's "reports need Premium" 403.
@@ -62,9 +97,13 @@ export function isPremiumRequired(status: number, body: unknown): boolean {
 export function isReportCall(url: string, method?: string): boolean {
   let path = url
   try { path = new URL(url, 'http://x').pathname } catch { /* keep raw */ }
-  if (!/report|comparables/i.test(path)) return false
+  if (!/report|comparables|market-analysis/i.test(path)) return false
   if (/\/api\/admin\//.test(path) || /crash-report/.test(path)) return false
   const m = (method || 'GET').toUpperCase()
+  // Comparables reads (owner 11/30): the comp map / Find Comps answer a
+  // Basic user with 403 premium_required — open the upgrade screen rather
+  // than show an empty comp map. Only ever fired by a person's own action.
+  if (m === 'GET' && /^\/api\/(comparables|listings\/comparables|market-analysis)(\/|$)/.test(path)) return true
   if (m === 'GET' && !/\/download$/.test(path)) return false
   return true
 }
@@ -89,15 +128,15 @@ export function openReportUpgrade(): void {
 /** Click guard: true = go ahead; false = the upgrade screen is opening, do
  *  nothing. Pass the /me payload when the screen has it; otherwise the last
  *  one fetchWithAuth saw is used. */
-export function guardReport(me?: unknown): boolean {
-  if (reportDecision(me === undefined ? knownUser : me) === 'allow') return true
+export function guardReport(me?: unknown, state?: string | null): boolean {
+  if (reportDecision(me === undefined || me === null ? knownUser : me, state) === 'allow') return true
   openReportUpgrade()
   return false
 }
 
 /** Same as guardReport, for screens that may not have loaded /me yet (the
  *  stand-alone report pages): asks /me first when nothing is known. */
-export async function ensureReportAccess(): Promise<boolean> {
+export async function ensureReportAccess(state?: string | null): Promise<boolean> {
   if (knownUser == null) {
     try {
       const { fetchWithAuth } = await import('./fetchWithAuth')
@@ -105,7 +144,7 @@ export async function ensureReportAccess(): Promise<boolean> {
       if (res.ok) knownUser = await res.json()
     } catch { /* unknown = allow; the server still says no */ }
   }
-  return guardReport()
+  return guardReport(undefined, state)
 }
 
 /** Called by fetchWithAuth for every response: remembers /me, and turns a

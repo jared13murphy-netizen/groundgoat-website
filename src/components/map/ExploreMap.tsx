@@ -5020,7 +5020,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
   const toggleSelection = (tract: SaleDetail) => {
     // Basic State: "+ Add to Report" opens the upgrade screen (owner 11/30).
-    if (!selectedIds.has(tract.id) && !guardReport()) return
+    // Per state too (mixed plans, 11/30): a Basic-state sale opens the upgrade.
+    if (!selectedIds.has(tract.id) && !guardReport(undefined, tract.state)) return
     setSelectedIds(prev => {
       const next = new Set(prev)
       if (next.has(tract.id)) {

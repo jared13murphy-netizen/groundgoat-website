@@ -36,6 +36,22 @@ assert.ok(!isReportCall(`${API}/api/listings/1`, 'POST'))
 
 assert.equal(REPORT_UPGRADE_PATH, '/account/subscription?upgrade=premium')
 
+// Mixed plans (owner 11/30): Premium in IA, Basic in NE.
+const mixed = { account_type: 'individual', can_use_reports: true, report_states: ['IA'] }
+assert.equal(reportDecision(mixed, 'IA'), 'allow', 'Premium state -> allow')
+assert.equal(reportDecision(mixed, 'Iowa'), 'allow', 'full state name')
+assert.equal(reportDecision(mixed, 'NE'), 'upgrade', 'Basic state of a mixed plan -> upgrade')
+assert.equal(reportDecision(mixed), 'allow', 'state unknown -> plan-wide answer')
+assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true, report_states: null }, 'NE'), 'allow', 'unlimited')
+assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true }, 'NE'), 'allow', 'older server: no list')
+assert.equal(reportDecision({ account_type: 'firm_user', report_states: [] }, 'NE'), 'allow', 'firm always')
+assert.equal(reportDecision({ account_type: 'individual', can_use_reports: false, report_states: ['IA'] }, 'IA'), 'upgrade')
+// Comparables reads now open the upgrade on premium_required (FIX 2)
+assert.ok(isReportCall(`${API}/api/comparables/tract/abc`), 'GET comp map for a tract')
+assert.ok(isReportCall(`${API}/api/comparables/map-view?subject_tract_id=1`))
+assert.ok(isReportCall(`${API}/api/market-analysis/IA`))
+assert.ok(isReportCall(`${API}/api/listings/comparables?state=IA`))
+
 // Wiring: the shared gate is what every entry point uses, and no report
 // button is hidden for Basic any more.
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -44,7 +60,7 @@ assert.ok(read('./reportJobs.ts').includes('ensureReportAccess()'), 'report queu
 assert.ok(read('./reportsPanel.ts').includes('guardReport()'), 'Reports panel is gated')
 const access = read('../app/access/page.tsx')
 assert.ok(!access.includes('canUseReportsFor(user)'), '/access no longer hides report buttons')
-assert.ok((access.match(/guardReport\(user\)/g) || []).length >= 6, '/access gates add, Add All, Find Comps x2, saved report, panel')
+assert.ok((access.match(/guardReport\(user[,)]/g) || []).length >= 6, '/access gates add, Add All, Find Comps x2, saved report, panel')
 for (const p of ['../components/map/LandDetailPanel.tsx', '../components/map/SavedTractPanel.tsx']) {
   assert.ok(!/canUseReports \|\| compMode/.test(read(p)) && !/onFindComparables && canUseReports/.test(read(p)), `${p} shows the buttons on every plan`)
 }
