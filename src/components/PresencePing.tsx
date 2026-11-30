@@ -16,7 +16,9 @@
 import { useEffect } from 'react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
-export const PRESENCE_PING_MS = 60_000
+/** Every 15 s while the tab is visible (owner 11/30: On now current to 15 s
+ *  at the least). The server counts anyone who checked in within 60 s. */
+export const PRESENCE_PING_MS = 15_000
 const DEVICE_KEY = 'gg_device_id'
 
 function deviceId(): string {
