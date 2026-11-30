@@ -34,6 +34,7 @@ import {
   BarChart, Bar, Legend,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
 
@@ -1022,6 +1023,10 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 }) {
   const root = useRef<HTMLDivElement | null>(null)
   const fs = useEmPx(root)
+  /* Full screen: the whole page, or just the map (owner 11/30). */
+  const mapCard = useRef<HTMLDivElement | null>(null)
+  const pageFs = useFullscreen(root)
+  const mapFs = useFullscreen(mapCard)
   const [infoKey, setInfoKey] = useState<CardInfoKey | null>(null)
   const closeInfo = useCallback(() => setInfoKey(null), [])
   const [mode, setMode] = useState<Mode>('new')
@@ -1038,7 +1043,13 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
   const [openQuality, setOpenQuality] = useState<QualityPick>(null)
   const closeQuality = useCallback(() => setOpenQuality(null), [])
-  const pickCounty = useCallback((state: string, county: string) => setOpenCounty({ state, county }), [])
+  // The county panel slides out over the page, so leave map-only full screen to show it.
+  const mapFsRef = useRef(mapFs)
+  mapFsRef.current = mapFs
+  const pickCounty = useCallback((state: string, county: string) => {
+    if (mapFsRef.current.on) mapFsRef.current.toggle()
+    setOpenCounty({ state, county })
+  }, [])
   const closeCounty = useCallback(() => setOpenCounty(null), [])
 
   const growth = useGrowth(per, mode)
@@ -1203,6 +1214,12 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </button>
         <div className="v-logo">Ground <span>Goat</span></div>
         {!ov && <span className="v-mut">numbers unavailable: {why}</span>}
+        {pageFs.supported && (
+          <button type="button" className="v-fsbtn v-fspage" onClick={pageFs.toggle}
+            title={pageFs.on ? 'Exit full screen (Esc)' : 'Full screen'} aria-pressed={pageFs.on}>
+            <FsIcon on={pageFs.on} /><span>{pageFs.on ? 'Exit full screen' : 'Full screen'}</span>
+          </button>
+        )}
         <div className="v-clock">
           <b>{clock || DASH}</b>
           <div>
@@ -1215,7 +1232,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
       <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} />
 
       <section className="v-main">
-        <div className="v-card v-mapcard">
+        <div className="v-card v-mapcard" ref={mapCard}>
           <div className="v-maptools">
             <h3 className="v-maptitle">Where we&apos;re growing</h3>
             <Seg value={mode} on={setMode} items={[['new', 'New users'], ['growth', 'Growth vs last period'], ['now', 'On now'], ['all', 'All customers']]} />
@@ -1227,7 +1244,14 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
           <div className="v-mapbox">
             <CountyMap features={features} nowCounties={liveD?.now_counties || null} cfg={cfg} onPick={pickCounty} sat={view === 'sat'} />
             {view === 'sat' && <div className="v-attr">Imagery © Esri</div>}
-            <div className="v-mapinfo"><Info k="map" /></div>
+            <div className="v-mapinfo">
+              {mapFs.supported && (
+                <button type="button" className="v-fsbtn v-fsmap" onClick={mapFs.toggle}
+                  title={mapFs.on ? 'Exit full screen (Esc)' : 'Map full screen'} aria-pressed={mapFs.on}
+                  aria-label={mapFs.on ? 'Exit full screen' : 'Map full screen'}><FsIcon on={mapFs.on} /></button>
+              )}
+              <Info k="map" />
+            </div>
 
             <div className="v-ovl v-big">
               <b>{head.big}</b>
@@ -1520,6 +1544,15 @@ const V7_CSS = `
 .v7 .v-hd{display:flex;align-items:center;gap:1em;min-height:0}
 .v7 .v-logo{font-weight:700;font-size:1.3em}.v7 .v-logo span{color:var(--pink)}
 .v7 .v-clock{margin-left:auto;text-align:right}
+.v7 .v-fsbtn{display:inline-flex;align-items:center;gap:.4em;border:0;border-radius:.45em;cursor:pointer;background:#E4E4E7;color:#111;font:inherit;font-weight:600}
+.v7 .v-fsbtn:hover{background:#fff}.v7 .v-fsbtn:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.v7 .v-fspage{margin-left:auto;font-size:.78em;padding:.42em .75em}
+.v7 .v-fspage+.v-clock{margin-left:1em}
+.v7 .v-fsmap{font-size:.95em;padding:.3em;line-height:0}
+.v7:fullscreen{width:100vw;height:100vh}
+.v7:-webkit-full-screen{width:100vw;height:100vh}
+.v7 .v-mapcard:fullscreen{border-radius:0;border:0;padding:.7em .9em}
+.v7 .v-mapcard:-webkit-full-screen{border-radius:0;border:0;padding:.7em .9em}
 .v7 .v-clock b{font-size:1.25em;font-weight:600;font-variant-numeric:tabular-nums}
 .v7 .v-clock div{font-size:.74em;color:var(--ink3)}
 
@@ -1692,7 +1725,7 @@ const V7_CSS = `
 .v7 .v-k .v-lab{justify-content:flex-start;align-items:center}.v7 .v-k .v-lab>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-k .v-lab .v-info{margin-left:.15em}
 .v7 .v-ct small{flex:0 1 auto;min-width:0}
-.v7 .v-mapinfo{position:absolute;right:.7em;top:.7em;z-index:3;display:flex}
+.v7 .v-mapinfo{position:absolute;right:.7em;top:.7em;z-index:3;display:flex;align-items:center;gap:.4em}
 .v7 .v-mapinfo .v-info{font-size:1em}
 .v7 .v-infop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,40em);max-height:84vh;overflow-y:auto;
   background:#10151d;border:1px solid var(--line);border-radius:.9em;padding:1.1em 1.3em 1.2em;z-index:320;font-size:1.05em;box-shadow:0 1em 3em rgba(0,0,0,.5)}
