@@ -31,7 +31,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
   ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-  BarChart, Bar,
+  BarChart, Bar, Legend,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
@@ -298,6 +298,32 @@ function Spark({ vals, color, bars, max }: { vals: (number | null)[]; color: str
 const series = (s: any): (number | null)[] => Array.isArray(s)
   ? s.map((p: any) => (p === null || p?.v === null ? null : Number(p?.v) || 0)) : []
 
+/** A small chart with its axes named (owner 11/29: "I need the x-axis and
+ *  y-axis labels so I know what the chart is telling me"). Left: the top of
+ *  the scale and 0. Under it: where the time runs from and to, and what one
+ *  point is. `max` must match what Spark scales to. */
+function Axed({ vals, max, fmt, from, to, what, children }: {
+  vals: (number | null)[]; max?: number; fmt?: (v: number) => string
+  from: string; to: string; what: string; children: React.ReactNode
+}) {
+  const known = vals.filter((v): v is number => v !== null)
+  const hi = known.length ? Math.max(max || 0, ...known, 1) : null
+  const f = fmt || ((v: number) => n0(v))
+  return (
+    <div className="v-ax">
+      <div className="v-axy" aria-hidden={hi === null}><span>{hi === null ? '' : f(hi)}</span><span>{hi === null ? '' : f(0)}</span></div>
+      <div className="v-axp">{children}</div>
+      <div className="v-axx"><span>{from}</span><span className="c">{what}</span><span>{to}</span></div>
+    </div>
+  )
+}
+const shortDay = (ymd?: string) => {
+  if (!ymd) return ''
+  const d = new Date(`${String(ymd).slice(0, 10)}T12:00:00Z`)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+const firstDay = (s: any) => (Array.isArray(s) && s.length ? shortDay(s[0]?.d) : '')
+
 function Delta({ v, text }: { v: any; text: string }) {
   if (!isNum(v)) return null
   const x = Number(v)
@@ -371,7 +397,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
             <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span></>
             : <span className="v-mut">{why}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(p?.series_30d)} color={PINK} /></div>
+        <div className="v-sp"><Axed vals={series(p?.series_30d)} from={firstDay(p?.series_30d)} to="today" what="paying, end of each day"><Spark vals={series(p?.series_30d)} color={PINK} /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -383,7 +409,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
             : reason(null, 'no same-time comparison yet')}
           {onNowParts(live, o) && <span className="v-sub">{onNowParts(live, o)}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(o?.series_24h)} color={PINK} /></div>
+        <div className="v-sp"><Axed vals={series(o?.series_24h)} from="24 h ago" to="now" what="signed-in people each hour"><Spark vals={series(o?.series_24h)} color={PINK} /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -393,7 +419,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
           <Delta v={nu?.vs_usual} text={`${n0(Math.abs(Number(nu?.vs_usual)))} vs usual`} />
           {nu && <span className="v-sub">Wk {n0(nu.week)} · Mo {n0(nu.month)}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(nu?.series_30d)} color={AQUA} bars /></div>
+        <div className="v-sp"><Axed vals={series(nu?.series_30d)} from={firstDay(nu?.series_30d)} to="today" what="sign-ups per day"><Spark vals={series(nu?.series_30d)} color={AQUA} bars /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -405,7 +431,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
             <span className="v-sub">ARR {usdShort(rv?.arr)}</span></>
             : <span className="v-mut">{rv?.basis || why}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(rv?.series_month)} color={BLUE} /></div>
+        <div className="v-sp"><Axed vals={series(rv?.series_month)} fmt={usdShort} from={firstDay(rv?.series_month) || "1st"} to="today" what="collected so far this month"><Spark vals={series(rv?.series_month)} color={BLUE} /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -415,7 +441,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
           <Delta v={ac?.dau_vs_week_pct} text={`${n0(Math.abs(Number(ac?.dau_vs_week_pct)))}%`} />
           {ac && <span className="v-sub">7-day {n0(ac.wau)} · 30-day {n0(ac.mau)}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(ac?.series_30d)} color={BLUE} bars /></div>
+        <div className="v-sp"><Axed vals={series(ac?.series_30d)} from={firstDay(ac?.series_30d)} to="today" what="people active per day"><Spark vals={series(ac?.series_30d)} color={BLUE} bars /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -425,7 +451,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
           {cn && <><span className="v-d v-fl">Wk {n0(cn.week)} · Mo {n0(cn.month)}</span>
             <span className="v-sub">{isNum(cn.monthly_churn_pct) ? `${n0(cn.monthly_churn_pct, 1)}% monthly churn` : ''}</span></>}
         </div>
-        <div className="v-sp"><Spark vals={series(cn?.series_30d)} color={ORANGE} bars max={3} /></div>
+        <div className="v-sp"><Axed vals={series(cn?.series_30d)} max={3} from={firstDay(cn?.series_30d)} to="today" what="cancels per day"><Spark vals={series(cn?.series_30d)} color={ORANGE} bars max={3} /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -435,7 +461,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
           <Delta v={tp?.vs_prior_pts} text={`${n0(Math.abs(Number(tp?.vs_prior_pts)))} pts`} />
           {tp && <span className="v-sub">{isNum(tp.ended) ? `${n0(tp.paid)} of ${n0(tp.ended)} paid · ` : ''}{isNum(tp.on_trial) ? `${n0(tp.on_trial)} on trial` : `${n0(tp.ending_this_week)} end in next 7 d`}</span>}
         </div>
-        <div className="v-sp"><Spark vals={series(tp?.series_30d)} color={AQUA} /></div>
+        <div className="v-sp"><Axed vals={series(tp?.series_30d)} fmt={(v) => `${n0(v)}%`} from={firstDay(tp?.series_30d)} to="today" what="% paid, as it stood each day"><Spark vals={series(tp?.series_30d)} color={AQUA} /></Axed></div>
       </div>
     </section>
   )
@@ -776,7 +802,7 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
 const EV_NAME: Record<string, string> = {
   report: 'Report', search: 'Goat Search', search_empty: 'Goat Search', tract: 'Tract', parcel: 'Parcel',
   subscribe: 'Subscription', signup: 'New sign-up', save: 'Saved', crash: 'App crash',
-  checkout_failed: 'Checkout failed',
+  checkout_failed: 'Checkout failed', cancel: 'Cancellation',
 }
 const dayTime = (iso?: string | null) => {
   if (!iso) return DASH
@@ -919,7 +945,7 @@ function Drawer({ f, fs, onClose }: { f: any; fs: number; onClose: () => void })
             <div><span>Speed</span><b>{secs(f.speed_ms)}</b></div>
           </div>
           <div className="v-dchart">
-            <div className="v-dtitle">People per day · last {days.length || 14} days</div>
+            <div className="v-dtitle">Different people using it (up) per day (across) · last {days.length || 14} days</div>
             {days.length ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
@@ -960,20 +986,20 @@ const EV: Record<string, [string, string]> = {
   report: ['RPT', 'i-rep'], search: ['GS', 'i-gs'], search_empty: ['GS', 'i-gs'],
   tract: ['MAP', 'i-map'], parcel: ['MAP', 'i-map'], subscribe: ['$', 'i-sub'],
   signup: ['NEW', 'i-sign'], save: ['PIN', 'i-map'], crash: ['ERR', 'i-err'],
-  checkout_failed: ['ERR', 'i-err'],
+  checkout_failed: ['ERR', 'i-err'], cancel: ['END', 'i-can'],
 }
 /* Happening-now filters (owner 11/29). Goat Search = rows from the search
    log (gs:); an owner search shares the "search" type but is not one. */
 type FeedFilter = 'all' | 'users' | 'subs' | 'gs' | 'reports' | 'land' | 'errors'
 const FEED_FILTERS: [FeedFilter, string][] = [
-  ['all', 'All'], ['users', 'New users'], ['subs', 'New subscriptions'], ['gs', 'Goat Search'],
+  ['all', 'All'], ['users', 'New users'], ['subs', 'Subscriptions'], ['gs', 'Goat Search'],
   ['reports', 'Reports'], ['land', 'Map & land'], ['errors', 'Errors'],
 ]
 const isGoatSearch = (e: any) => String(e.ref || '').startsWith('gs:')
 const feedMatch = (f: FeedFilter, e: any): boolean => {
   switch (f) {
     case 'users': return e.type === 'signup'
-    case 'subs': return e.type === 'subscribe' || e.type === 'checkout_failed'
+    case 'subs': return e.type === 'subscribe' || e.type === 'cancel' || e.type === 'checkout_failed'
     case 'gs': return isGoatSearch(e)
     case 'reports': return e.type === 'report'
     case 'land': return ['tract', 'parcel', 'save'].includes(e.type) || (e.type === 'search' && !isGoatSearch(e))
@@ -1219,13 +1245,13 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             </div>
 
             <div className="v-ovl v-wk">
-              <h4>New users per week</h4>
+              <h4>New users per week <span className="v-axt">· sign-ups (up) by week starting (across)</span></h4>
               <div className="v-wkc">
                 {weekly.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={weekly} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-                      <XAxis dataKey="w" hide />
-                      <YAxis hide domain={[0, 'auto']} />
+                      <XAxis dataKey="w" tick={{ fill: '#6b7788', fontSize: fs * 0.6 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={fs * 2} />
+                      <YAxis domain={[0, 'auto']} tick={{ fill: '#6b7788', fontSize: fs * 0.6 }} tickLine={false} axisLine={false} width={fs * 1.8} allowDecimals={false} tickCount={3} />
                       <Tooltip cursor={{ fill: 'rgba(255,255,255,.05)' }}
                         contentStyle={{ background: '#0b0e13', border: '1px solid #2b3444', fontSize: fs * 0.8 }}
                         labelFormatter={(l) => `Week of ${l}`} />
@@ -1299,14 +1325,16 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             </div>
           </div>
           <div className="v-card">
-            <div className="v-ct"><h3>Growth</h3><small>paying · 12 months</small><Info k="growth" /></div>
+            <div className="v-ct"><h3>Growth</h3><small>people paying / on trial at each month&apos;s end</small><Info k="growth" /></div>
             <div className="v-fill">
               {growth12.length ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={growth12} margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
                     <CartesianGrid vertical={false} stroke="#1d2532" />
                     <XAxis dataKey="m" tick={trendTick} tickLine={false} axisLine={{ stroke: '#1d2532' }} interval="preserveStartEnd" minTickGap={fs * 2} />
-                    <YAxis tick={trendTick} tickLine={false} axisLine={false} width={fs * 3} tickCount={4} domain={[0, 'auto']} allowDecimals={false} />
+                    <YAxis tick={trendTick} tickLine={false} axisLine={false} width={fs * 3.6} tickCount={4} domain={[0, 'auto']} allowDecimals={false}
+                      label={{ value: 'people', angle: -90, position: 'insideLeft', fill: '#6b7788', fontSize: fs * 0.66, dy: fs * 1.2 }} />
+                    <Legend verticalAlign="top" align="right" height={fs * 1.3} iconSize={fs * 0.6} wrapperStyle={{ fontSize: fs * 0.66, color: '#a9b3c1' }} />
                     <Tooltip contentStyle={{ background: '#0b0e13', border: '1px solid #2b3444', fontSize: fs * 0.8 }} />
                     <Area type="monotone" dataKey="paying" name="Paying" stroke={PINK} fill={PINK} fillOpacity={0.13} strokeWidth={2} dot={false} isAnimationActive={false} />
                     <Line type="monotone" dataKey="trialing" name="On trial" stroke={BLUE} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -1322,7 +1350,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         <div className="v-card">
           <div className="v-ct"><h3>Features</h3><small>today · click a row for detail</small><Info k="features" /></div>
           <div className="v-ft">
-            <div className="v-fr v-fh"><span>Feature</span><span>People</span><span>Requests</span><span>14 d</span><span>Worked</span><span>Speed</span><span>vs wk</span></div>
+            <div className="v-fr v-fh"><span>Feature</span><span>People</span><span>Requests</span><span title="Line: different people using it each day over the last 14 days (left = 14 days ago, right = today)">People/day 14 d</span><span>Worked</span><span>Speed</span><span>vs wk</span></div>
             {feats.length ? feats.map(f => {
               const w = f.worked_pct
               const wc = !isNum(w) ? '' : w >= 99 ? '' : w < 95 ? 'bad' : 'warn'   // same cut-offs as the dot
@@ -1492,7 +1520,13 @@ const V7_CSS = `
 .v7 .v-sub{color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
 .v7 .v-d{font-weight:600;padding:.05em .4em;border-radius:.35em;white-space:nowrap}
 .v7 .v-up{color:#80e3ad;background:rgba(47,191,113,.12)}.v7 .v-dn{color:#ffb0ae;background:rgba(239,83,80,.13)}.v7 .v-fl{color:var(--ink2);background:rgba(255,255,255,.06)}
-.v7 .v-k .v-sp{height:2.2em;margin-top:.3em;position:relative}
+.v7 .v-k .v-sp{height:3.3em;margin-top:.3em;position:relative}
+.v7 .v-ax{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:100%;column-gap:.25em}
+.v7 .v-axy{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:.56em;color:var(--ink3);font-variant-numeric:tabular-nums;line-height:1;min-width:1.2em}
+.v7 .v-axp{position:relative;min-height:0;border-left:1px solid #2a3343;border-bottom:1px solid #2a3343}
+.v7 .v-axx{grid-column:2;display:flex;justify-content:space-between;gap:.4em;font-size:.56em;color:var(--ink3);line-height:1.5;white-space:nowrap;overflow:hidden}
+.v7 .v-axx .c{overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.v7 .v-axt{text-transform:none;letter-spacing:0;font-weight:400}
 .v7 .v-k.v-hero .v-num{font-size:2.5em;color:var(--pink)}
 
 .v7 .v-main{display:grid;grid-template-columns:minmax(0,7.2fr) minmax(0,2.9fr) minmax(0,2.9fr);gap:.6em;min-height:0}
@@ -1562,7 +1596,7 @@ const V7_CSS = `
 .v7 .v-m{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v7 .v-m b{color:var(--ink);font-weight:600}.v7 .v-m em{font-style:normal;color:var(--ink3)}
 .v7 .v-ev time{font-size:.85em;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v7 .i-sub{background:rgba(47,191,113,.16);color:#80e3ad}.v7 .i-rep{background:rgba(57,135,229,.18);color:#8dbbf2}
-.v7 .i-gs{background:rgba(245,140,222,.15);color:var(--pink)}.v7 .i-err{background:var(--badbg);color:#ffb0ae}
+.v7 .i-gs{background:rgba(245,140,222,.15);color:var(--pink)}.v7 .i-can{background:var(--warnbg);color:#ffd88a}.v7 .i-err{background:var(--badbg);color:#ffb0ae}
 .v7 .i-sign{background:rgba(25,158,112,.16);color:#6fd3ac}.v7 .i-map{background:rgba(255,255,255,.07);color:var(--ink2)}
 .v7 .v-fill{position:relative;flex:1;min-height:0}
 .v7 .recharts-wrapper{font-family:Inter,system-ui,sans-serif}
