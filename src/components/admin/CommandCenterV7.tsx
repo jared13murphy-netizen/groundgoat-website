@@ -1351,25 +1351,25 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Paid ads · worth the spend?</h3><small>last 30 days</small><Info k="ads" /></div>
+          <div className="v-ct"><h3>Where sign-ups come from</h3><small>last 30 days</small><Info k="ads" /></div>
           <div className="v-ads">
-            <div className="v-ar v-fh"><span>Platform</span><span>Spend</span><span>Clicks</span><span>Sign-ups</span><span>Paid</span><span>Per paying</span><span>Return</span></div>
-            {ads?.platforms?.length ? ads.platforms.map((p: any) => (
-              <div key={p.key} className="v-ar">
-                <span><i className={`v-st ${dotClass(p.status)}`} />{p.name}</span>
-                <span>{usd(p.spend)}</span>
-                <span>{n0(p.clicks)}</span>
-                <span>{n0(p.signups)}</span>
-                <span>{n0(p.paid)}</span>
-                <span>{usd(p.per_paying)}</span>
-                <span>{isNum(p.return_x)
-                  ? <b className={`v-ret ${dotClass(p.status)}`}>{n0(p.return_x, 1)}×</b> : DASH}</span>
-              </div>
-            )) : <span className="v-mut">{DASH} {why}</span>}
+            <div className="v-ar v-ach v-fh"><span>Source</span><span>Visitors</span><span>Sign-ups</span><span>On trial</span><span>Paying</span></div>
+            {ads?.channels?.length ? ads.channels
+              // Facebook ads and posts always show; any other row only when something came from it.
+              .filter((c: any) => c.key.startsWith('facebook') || c.signups > 0 || (c.visitors || 0) > 0)
+              .map((c: any) => (
+                <div key={c.key} className={`v-ar v-ach ${c.key.startsWith('unknown') ? 'v-dim' : ''}`}>
+                  <span title={c.name}>{c.name}</span>
+                  <span>{c.visitors == null ? DASH : n0(c.visitors)}</span>
+                  <span>{n0(c.signups)}</span>
+                  <span>{n0(c.trial)}</span>
+                  <span>{n0(c.paid)}</span>
+                </div>
+              )) : <span className="v-mut">{DASH} {why}</span>}
           </div>
-          {ads && ads.spend_connected === false && (
-            <div className="v-mut v-adnote">Spend and clicks: connect ad accounts</div>
-          )}
+          {ads?.channels?.length ? (
+            <div className="v-mut v-adnote">{n0(ads.signups_30d)} sign-ups in all · ad spend not connected</div>
+          ) : null}
           {ads?.funnel_week && (
             <div className="v-adfoot">
               <span>This week</span>
@@ -1408,17 +1408,20 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
 
         <div className="v-card">
-          <div className="v-ct"><h3>Do they come back?</h3><small>% active</small><Info k="cohorts" /></div>
+          <div className="v-ct"><h3>Do they come back?</h3><small>% · people active, by week after sign-up</small><Info k="cohorts" /></div>
           <div className="v-coh">
             {coh.length ? <>
               <div className="v-cr"><span /><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
               {coh.map((c, i) => (
                 <div className="v-cr" key={i}>
-                  <span className="l" title={isNum(c.size) ? `${n0(c.size)} sign-ups` : undefined}>{weekLabel(c.week)}</span>
+                  <span className="l" title={isNum(c.size) ? `${n0(c.size)} signed up the week of ${weekLabel(c.week)}` : undefined}>
+                    {weekLabel(c.week)}{isNum(c.size) ? <small>{n0(c.size)}</small> : null}</span>
                   {[0, 1, 2, 3, 4].map(j => {
-                    const v = c.pct?.[j]
+                    const v = c.pct?.[j], a = c.active?.[j]
                     return isNum(v)
-                      ? <span key={j} style={{ background: COHORT_RAMP[Math.min(5, Math.max(0, Math.round((Number(v) - 50) / 10)))] }}>{n0(v)}</span>
+                      ? <span key={j} title={isNum(a) ? `${n0(a)} of ${n0(c.size)} used it that week` : undefined}
+                          style={{ background: COHORT_RAMP[Math.min(5, Math.max(0, Math.round((Number(v) - 50) / 10)))] }}>
+                          {n0(v)}%{isNum(a) ? <small>{n0(a)}</small> : null}</span>
                       : <span key={j} style={{ background: '#151b24' }} />
                   })}
                 </div>
@@ -1587,6 +1590,8 @@ const V7_CSS = `
 .v7 .v-ret{font-weight:700;padding:.08em .4em;border-radius:.3em}
 .v7 .v-ret.g{background:var(--goodbg);color:#80e3ad}.v7 .v-ret.w{background:var(--warnbg);color:#ffd88a}.v7 .v-ret.r{background:var(--badbg);color:#ffb0ae}.v7 .v-ret.x{background:rgba(255,255,255,.06);color:var(--ink2)}
 .v7 .v-adnote{padding:.2em 0;flex:none}
+.v7 .v-ar.v-ach{grid-template-columns:minmax(0,2.3fr) .9fr .9fr .9fr .9fr}
+.v7 .v-ar.v-ach>span:first-child{font-weight:500}
 .v7 .v-adfoot{display:flex;gap:.6em;font-size:.7em;color:var(--ink3);padding-top:.3em;border-top:1px solid var(--grid);white-space:nowrap;flex:none;overflow:hidden}.v7 .v-adfoot b{color:var(--ink)}
 .v7 .v-ql{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;overflow:hidden}
 .v7 .v-qh{font-size:.68em;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin-top:.2em}
@@ -1594,7 +1599,8 @@ const V7_CSS = `
 .v7 .v-qr span{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-qr b{font-variant-numeric:tabular-nums;white-space:nowrap}.v7 .v-qr b.g{color:#80e3ad}.v7 .v-qr b.w{color:var(--warn)}
 .v7 .v-coh{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;font-size:.72em}
-.v7 .v-cr{display:grid;grid-template-columns:3.6em repeat(5,1fr);gap:2px;flex:1;min-height:0}
+.v7 .v-cr{display:grid;grid-template-columns:5.4em repeat(5,1fr);gap:2px;flex:1;min-height:0}
+.v7 .v-cr>span small{font-size:.8em;opacity:.75;margin-left:.35em;font-weight:400}
 .v7 .v-cr:first-child{flex:none}
 .v7 .v-cr>span{display:flex;align-items:center;justify-content:center;border-radius:3px;font-variant-numeric:tabular-nums;color:#fff;min-height:0}
 .v7 .v-cr:first-child>span{color:var(--ink3);font-weight:500}
