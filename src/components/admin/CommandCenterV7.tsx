@@ -243,7 +243,8 @@ function useLive() {
       }
     }
     load()
-    const t = setInterval(load, 2000)
+    // Every second (owner 11/30: On now and the On now map, exact to the second).
+    const t = setInterval(load, 1000)
     return () => { stop = true; clearInterval(t) }
   }, [])
   return { data, error }

@@ -34,7 +34,8 @@ export const CARD_INFO = {
     title: 'On now',
     shows: 'Everyone who has the Ground Goat app or website open right now — customers, us, and people who are not signed in.',
     calc: [
-      'Open = the app or website checked in within the last 5 minutes. Both check in about once a minute while they are on screen.',
+      'Open = the app or website checked in within the last minute. Both check in every 15 seconds while on screen, so someone who closes Ground Goat drops off within a minute.',
+      'The number refreshes every second, and counts everyone on every server.',
       'Sub-line splits it: customers · us (staff and test accounts — counted here on purpose) · signed-out visitors.',
       'Arrow: now compared with the busiest reading at this same time of day one week ago.',
       'Line: signed-in people using it in each of the last 24 hours (signed-out visitors are not in the line).',
@@ -104,7 +105,7 @@ export const CARD_INFO = {
     calc: [
       'New users: sign-ups in the last 7 / 30 / 90 days. Arrow = % vs the 7 / 30 / 90 days before.',
       'Growth vs last period: change per county, this period minus the one before (green up, red down).',
-      'On now: the same people as the On now card, placed by home county. Signed-out visitors are not on the map.',
+      'On now: the same people as the On now card (refreshed every second), placed by home county. Signed-out visitors are not on the map.',
       'All customers: everyone paying or on a free trial today, by home county.',
       'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
       'People with no home county are counted as "not on the map".',
