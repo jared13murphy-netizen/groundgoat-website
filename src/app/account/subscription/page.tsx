@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/trialCancel'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -334,6 +335,8 @@ export default function SubscriptionPage() {
     }
   }
 
+  const [trialPortal, setTrialPortal] = useState<{ url: string; notice: string } | null>(null)
+
   const handleManageBilling = async () => {
     const token = localStorage.getItem('auth_token')
     if (!token) { router.push('/signin'); return }
@@ -344,7 +347,15 @@ export default function SubscriptionPage() {
       })
       if (response.ok) {
         const data = await response.json()
-        window.location.href = data.url
+        // Owner 11/29: on a free trial, say that cancelling ends access at
+        // once BEFORE the Stripe billing page opens.
+        const pageSeesTrial = (subscriptionData?.areas || []).some(
+          (sub: any) => sub.status === 'trialing' && sub.payment_platform !== 'apple')
+        if (needsTrialWarning(data.on_trial, pageSeesTrial)) {
+          setTrialPortal({ url: data.url, notice: data.trial_cancel_notice || TRIAL_CANCEL_NOTICE })
+        } else {
+          window.location.href = data.url
+        }
       } else {
         setError('Unable to open billing portal')
       }
@@ -833,9 +844,9 @@ export default function SubscriptionPage() {
                   </div>
                   {showRemoveConfirm === sub.id && activeSubscriptions.length === 1 && (
                     <div className="mt-3 pt-3 border-t border-gg-gray-700">
-                      <p className="text-yellow-400 text-xs flex items-center gap-1">
-                        <AlertTriangle size={12} />
-                        This is your only state. Removing it will cancel your entire subscription.
+                      <p className="text-yellow-400 text-sm flex items-start gap-2">
+                        <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                        <span>{cancelWarning(sub.status, sub.current_period_end ? formatDate(sub.current_period_end) : null)}</span>
                       </p>
                     </div>
                   )}
@@ -1151,6 +1162,34 @@ export default function SubscriptionPage() {
         )}
 
         {/* Upgrade Confirmation Modal */}
+        {trialPortal && (
+          <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
+            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 bg-yellow-500/20 rounded-full flex items-center justify-center">
+                  <AlertTriangle className="text-yellow-400" size={20} />
+                </div>
+                <h3 className="text-xl font-semibold text-white">Before you go to billing</h3>
+              </div>
+              <p className="text-white mb-6">{trialPortal.notice}</p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setTrialPortal(null)}
+                  className="flex-1 bg-gg-pink hover:bg-gg-pink/80 text-gg-black font-semibold py-2.5 px-4 rounded-lg transition"
+                >
+                  Keep My Free Trial
+                </button>
+                <button
+                  onClick={() => { window.location.href = trialPortal.url }}
+                  className="flex-1 bg-[#E4E4E7] hover:bg-white text-black font-semibold py-2.5 px-4 rounded-lg transition"
+                >
+                  Continue to Billing
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {showUpgradeConfirm && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
             <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
