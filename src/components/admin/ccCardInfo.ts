@@ -191,6 +191,7 @@ export const CARD_INFO = {
       'Reports: comp, tract and parcel reports made today. Build avg = average time to build. 95% and longest = queued reports only.',
       'Failed = reports that errored.',
       'Data accuracy: tracts with no boundary or flagged bad, listings with no location, past auctions with no price, impossible acres, duplicate listings. Green = none.',
+      'Click any Data accuracy line to see every listing or tract behind its number; click one to open it in a new tab. The list and the number use the same rule, so they always match.',
     ],
     note: COMMON,
   },

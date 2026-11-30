@@ -35,6 +35,7 @@ import {
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
+import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const TZ = 'America/Chicago'
@@ -1035,6 +1036,8 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
   const [per, setPer] = useState(30)
   const [openFeature, setOpenFeature] = useState<any>(null)
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
+  const [openQuality, setOpenQuality] = useState<QualityPick>(null)
+  const closeQuality = useCallback(() => setOpenQuality(null), [])
   const pickCounty = useCallback((state: string, county: string) => setOpenCounty({ state, county }), [])
   const closeCounty = useCallback(() => setOpenCounty(null), [])
 
@@ -1429,7 +1432,12 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
                 <b className={!isNum(q.reports?.failed) ? '' : q.reports.failed === 0 ? 'g' : 'w'}>{n0(q.reports?.failed)}</b></div>
               {(q.data || []).length > 0 && <div className="v-qh">Data accuracy</div>}
               {(q.data || []).map((d: any, i: number) => (
-                <div className="v-qr" key={i}><span>{d.label}</span>
+                // Click for every listing / tract behind the number (owner 11/30).
+                <div className={`v-qr ${d.key ? 'q-click' : ''}`} key={i} role={d.key ? 'button' : undefined} tabIndex={d.key ? 0 : undefined}
+                  title={d.key ? 'Click to see them all' : undefined}
+                  onClick={d.key ? () => setOpenQuality({ key: d.key, label: d.label, value: d.value }) : undefined}
+                  onKeyDown={d.key ? (e) => { if (e.key === 'Enter' || e.key === ' ') setOpenQuality({ key: d.key, label: d.label, value: d.value }) } : undefined}>
+                  <span>{d.label}</span>
                   <b className={d.status === 'green' ? 'g' : d.status === 'amber' || d.status === 'red' ? 'w' : ''}>{isNum(d.value) ? n0(d.value) : (d.value ?? DASH)}</b></div>
               ))}
             </>}
@@ -1474,6 +1482,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
 
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
       <CountyDrawer pick={openCounty} onClose={closeCounty} />
+      <CcQualityDrawer pick={openQuality} onClose={closeQuality} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
       <InfoPanel k={infoKey} onClose={closeInfo} />
     </div>
@@ -1631,6 +1640,13 @@ const V7_CSS = `
 .v7 .v-ql{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;overflow:hidden}
 .v7 .v-qh{font-size:.68em;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin-top:.2em}
 .v7 .v-qr{display:flex;justify-content:space-between;gap:.5em;font-size:.76em}
+.v7 .v-qr.q-click{cursor:pointer;border-radius:.3em;margin:0 -.3em;padding:0 .3em}.v7 .v-qr.q-click:hover{background:var(--card2)}
+.v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
+.v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+.v7 .q-why{font-size:.84em;color:var(--ink2);margin-top:-.3em}
+.v7 .q-r{color:inherit;text-decoration:none;cursor:pointer}.v7 .q-r:hover{background:var(--card2)}
+.v7 .q-c{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v7 .q-grp{padding:.45em .7em .2em;font-size:.8em;color:var(--warn);font-weight:600;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-qr span{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-qr b{font-variant-numeric:tabular-nums;white-space:nowrap}.v7 .v-qr b.g{color:#80e3ad}.v7 .v-qr b.w{color:var(--warn)}
 .v7 .v-coh{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;font-size:.72em}
