@@ -531,7 +531,14 @@ function AccessPortalPageInner() {
     try {
       const token = localStorage.getItem('auth_token')
       if (!token) {
-        router.replace('/')
+        // A deep link (an old /listings/... link, an email, a staff "View
+        // Listing") goes through sign-in and comes back here; a bare /access
+        // still goes home as before.
+        if (searchParams.get('listing') || searchParams.get('comparablesTractId')) {
+          router.replace(`/signin?redirect=${encodeURIComponent(`/access?${searchParams.toString()}`)}`)
+        } else {
+          router.replace('/')
+        }
         return
       }
 
@@ -1127,6 +1134,19 @@ function AccessPortalPageInner() {
     const state = searchParams.get('state') || ''
     comparablesParamHandledRef.current = true
     handleFindComparables(tractId, county, state)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, searchParams])
+
+  // Deep-link a listing: ?listing=<id> opens that listing's panel on the map
+  // (the retired /listings/[id] pages redirect here — see next.config.js).
+  // Same once-only pattern as the comp-mode link above.
+  const listingParamHandledRef = useRef(false)
+  useEffect(() => {
+    if (listingParamHandledRef.current || !user) return
+    const listingId = searchParams.get('listing')
+    if (!listingId || searchParams.get('comparablesTractId')) return
+    listingParamHandledRef.current = true
+    handleViewListingFromMap(listingId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, searchParams])
 

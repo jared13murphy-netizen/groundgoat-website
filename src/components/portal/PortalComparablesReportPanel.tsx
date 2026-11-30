@@ -492,7 +492,11 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         </div>
         <div className="px-5 py-4 shrink-0 flex gap-2">
           <button
-            onClick={() => setChooserOpen(v => !v)}
+            onClick={async () => {
+              // Basic State: the upgrade screen opens instead, like Download/Email.
+              if (!chooserOpen && !(await ensureReportAccess())) return
+              setChooserOpen(v => !v)
+            }}
             title="Save this report, or save its parcels and tracts as a project"
             data-testid="save-report"
             className={`py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
