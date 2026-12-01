@@ -70,7 +70,7 @@ test('useTractEditor resets on the session id (guard against a revert)', () => {
 
 test('the prompt card and the bar never share a React key (sandbox 12/1: duplicated cards)', () => {
   const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
-  const keys = [...src.matchAll(/key=\{`(mapit-[a-z]+):\$\{mapItSessionId/g)].map((m) => m[1])
+  const keys = Array.from(src.matchAll(/key=\{`(mapit-[a-z]+):\$\{mapItSessionId/g), (m) => m[1])
   assert.deepEqual(keys.sort(), ['mapit-bar', 'mapit-prompt'])
 })
 
