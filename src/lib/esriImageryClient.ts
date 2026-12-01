@@ -108,7 +108,7 @@ export function setSourceAttribution(source: unknown, attribution: string): void
   src.attribution = attribution
   if (src._options && typeof src._options === 'object') src._options.attribution = attribution
 }
-type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove', fn: () => void) => unknown;
+type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove' | 'load', fn: () => void) => unknown;
   getContainer?: () => HTMLElement }
 
 /** "Powered by Esri" must stay visible while the paid imagery shows. MapLibre
@@ -125,10 +125,21 @@ function poweredByEsriBadge(map: MapLike, isPaid: () => boolean): { update: () =
   const badge = document.createElement('div')
   badge.className = 'gg-esri-powered-by'
   badge.textContent = 'Powered by Esri'
-  badge.setAttribute('style', 'position:absolute;left:6px;bottom:4px;z-index:2;pointer-events:none;'
-    + 'font:10px/14px system-ui,sans-serif;color:#222;background:rgba(255,255,255,0.75);'
-    + 'padding:0 5px;border-radius:3px;display:none')
-  container.appendChild(badge)
+  // Sits in MapLibre's bottom-right control corner, just left of the "i"
+  // attribution button. Bottom-left was covered by the Explore Map's
+  // left-side panels (Listing Detail, Comparable Sales) on desktop, so the
+  // credit vanished whenever a panel was open (sandbox 12/1).
+  const corner = container.querySelector('.maplibregl-ctrl-bottom-right')
+  const style = 'pointer-events:none;font:10px/14px system-ui,sans-serif;color:#222;'
+    + 'background:rgba(255,255,255,0.75);padding:0 5px;border-radius:3px;display:none'
+  if (corner) {
+    badge.classList.add('maplibregl-ctrl')
+    badge.setAttribute('style', `${style};margin:0 6px 15px 0;float:right;clear:none`)
+    corner.appendChild(badge)
+  } else {
+    badge.setAttribute('style', `position:absolute;left:6px;bottom:4px;z-index:2;${style}`)
+    container.appendChild(badge)
+  }
   // A compact control opens expanded (MapLibre) — on the admin maps that
   // is a long white box over the map's legend until the first drag
   // (sandbox 11/30). While the paid imagery is on, fold it once; this
@@ -168,28 +179,42 @@ export function attachEsriImagery(map: MapLike, sourceId: string,
   // attribution control when the paid imagery arrives after the map was
   // built; built in paid mode, imageryAttributionControl() already did.
   let paidSeen = currentImagery().mode === 'esri'
+  let waitingForLoad = false
+  let done = false
   const apply = (s: ImageryState) => {
     if (s.mode === 'esri' && !paidSeen) {
       paidSeen = true
       try { onPaid?.() } catch { /* never break the map over a credit line */ }
     }
     if (isOverridden() || s.tileUrl === applied) return
-    try {
-      const src = map.getSource(sourceId) as RasterLike | undefined
-      if (src?.setTiles) {
-        // The attribution control re-reads this on the source's data event,
-        // which setTiles fires — "Powered by Esri" follows the swap.
-        setSourceAttribution(src, s.attribution)
-        src.setTiles([s.tileUrl])
-        applied = s.tileUrl
+    let src: RasterLike | undefined
+    try { src = map.getSource(sourceId) as RasterLike | undefined } catch { src = undefined }
+    if (!src?.setTiles) {
+      // MapLibre builds an inline style on the NEXT animation frame, so a
+      // session that lands before that finds no source yet. There is no
+      // later state change to retry on, and the map stayed on today's
+      // keyless imagery for good (sandbox 12/1: 2 of 9 Explore Map loads).
+      // Retry once the style has loaded.
+      if (!waitingForLoad && !done) {
+        waitingForLoad = true
+        try {
+          map.once?.('load', () => { waitingForLoad = false; if (!done) apply(currentImagery()) })
+        } catch { waitingForLoad = false }
       }
-    } catch { /* map gone or style not loaded yet: next change retries */ }
+      return
+    }
+    try {
+      // The attribution control re-reads this on the source's data event,
+      // which setTiles fires — "Powered by Esri" follows the swap.
+      setSourceAttribution(src, s.attribution)
+      src.setTiles([s.tileUrl])
+      applied = s.tileUrl
+    } catch { /* map gone: nothing to do */ }
   }
   // The session may have arrived between the style being built and now.
   apply(m.state())
   const badge = poweredByEsriBadge(map, () => currentImagery().mode === 'esri')
   const unsub = m.subscribe((s) => { apply(s); badge.update() })
-  let done = false
   const unsubscribe = () => { if (done) return; done = true; unsub(); badge.remove() }
   try { map.once?.('remove', unsubscribe) } catch { /* fine: caller unsubscribes */ }
   return unsubscribe
