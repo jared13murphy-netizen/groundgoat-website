@@ -372,6 +372,17 @@ function InfoPanel({ k, onClose }: { k: CardInfoKey | null; onClose: () => void 
   )
 }
 
+/** "1 signed-out visitor · 1 with no home county — not on the map" (owner
+ *  12/1: dots + this line always add up to On now). Names on hover. */
+function offMapNote(off: any): string {
+  if (!off) return ''
+  const v = Number(off.visitors) || 0, nc = Number(off.no_county) || 0
+  const parts: string[] = []
+  if (v) parts.push(`${n0(v)} signed-out visitor${v === 1 ? '' : 's'}`)
+  if (nc) parts.push(`${n0(nc)} with no home county${off.no_county_names?.length ? ` (${off.no_county_names.join(', ')})` : ''}`)
+  return parts.length ? `${parts.join(' · ')} — not on the map` : ''
+}
+
 /* ── North star ───────────────────────────────────────────────────── */
 
 /** "3 customers · 2 us · 1 signed-out" — who makes up On now (owner 11/27:
@@ -1083,7 +1094,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         label: isNum(liveD?.states) ? `on now · ${n0(liveD.states)} states` : 'on now',
         delta: isNum(o?.vs_same_time_last_week)
           ? { v: Number(o.vs_same_time_last_week), text: `${n0(Math.abs(o.vs_same_time_last_week))} vs this time ${weekdayNow()}` } : null,
-        note: liveD ? '' : (live.error || 'no live reading yet'),
+        note: !liveD ? (live.error || 'no live reading yet') : offMapNote(liveD.off_map),
       }
     }
     const g = growth.data
@@ -1690,7 +1701,14 @@ const V7_CSS = `
 .v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
 .v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .v7 .q-why{font-size:.84em;color:var(--ink2);margin-top:-.3em}
-.v7 .q-r{color:inherit;text-decoration:none;cursor:pointer}.v7 .q-r:hover{background:var(--card2)}
+.v7 .v-cph.q-6,.v7 .v-cpr.q-6{grid-template-columns:minmax(0,2.2fr) 1fr 1fr .85fr .7fr auto}
+.v7 .v-cpr.q-6>span:last-child{text-align:right}
+.v7 .q-act{display:flex;gap:.35em;justify-content:flex-end}
+.v7 .q-fix,.v7 .q-up{display:inline-block;padding:.32em .7em;border-radius:.4em;font-weight:600;font-size:.88em;text-decoration:none;white-space:nowrap}
+.v7 .q-fix{background:var(--pink);color:#111}.v7 .q-fix:hover{filter:brightness(1.08)}
+.v7 .q-up{background:#E4E4E7;color:#111}.v7 .q-up:hover{background:#fff}
+.v7 .q-refresh{margin-left:.8em;font:inherit;font-size:.5em;font-weight:600;padding:.4em .8em;border-radius:.4em;border:0;background:#E4E4E7;color:#111;cursor:pointer}
+.v7 .q-refresh:disabled{opacity:.6;cursor:default}
 .v7 .q-c{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v7 .q-grp{padding:.45em .7em .2em;font-size:.8em;color:var(--warn);font-weight:600;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-qr span{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
