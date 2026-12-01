@@ -108,7 +108,41 @@ export function setSourceAttribution(source: unknown, attribution: string): void
   src.attribution = attribution
   if (src._options && typeof src._options === 'object') src._options.attribution = attribution
 }
-type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove', fn: () => void) => unknown }
+type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove', fn: () => void) => unknown;
+  getContainer?: () => HTMLElement }
+
+/** "Powered by Esri" must stay visible while the paid imagery shows. MapLibre
+ *  collapses its attribution to an "i" button on narrow maps (< 640 px, so
+ *  every phone) and on maps built with { compact: true } once the user
+ *  moves the map, which hid the credit (sandbox 11/30). This small label sits
+ *  bottom-left only while the paid imagery is on AND the attribution text is
+ *  collapsed; otherwise it is hidden. Returns a cleanup function. */
+function poweredByEsriBadge(map: MapLike, isPaid: () => boolean): { update: () => void; remove: () => void } {
+  const noop = { update: () => {}, remove: () => {} }
+  let container: HTMLElement | undefined
+  try { container = map.getContainer?.() } catch { container = undefined }
+  if (!container || typeof document === 'undefined') return noop
+  const badge = document.createElement('div')
+  badge.className = 'gg-esri-powered-by'
+  badge.textContent = 'Powered by Esri'
+  badge.setAttribute('style', 'position:absolute;left:6px;bottom:4px;z-index:2;pointer-events:none;'
+    + 'font:10px/14px system-ui,sans-serif;color:#222;background:rgba(255,255,255,0.75);'
+    + 'padding:0 5px;border-radius:3px;display:none')
+  container.appendChild(badge)
+  const update = () => {
+    const attrib = container!.querySelector('.maplibregl-ctrl-attrib')
+    const textShown = !!attrib && (!attrib.classList.contains('maplibregl-compact')
+      || attrib.classList.contains('maplibregl-compact-show'))
+    badge.style.display = isPaid() && !textShown ? 'block' : 'none'
+  }
+  let obs: MutationObserver | null = null
+  try {
+    obs = new MutationObserver(update)
+    obs.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+  } catch { obs = null }
+  update()
+  return { update, remove: () => { try { obs?.disconnect(); badge.remove() } catch { /* gone */ } } }
+}
 
 /** Keep `sourceId` on the current imagery. `isOverridden()` lets a page that
  *  shows another imagery in the same source (Explore Map's past-year
@@ -142,7 +176,10 @@ export function attachEsriImagery(map: MapLike, sourceId: string,
   }
   // The session may have arrived between the style being built and now.
   apply(m.state())
-  const unsubscribe = m.subscribe(apply)
+  const badge = poweredByEsriBadge(map, () => currentImagery().mode === 'esri')
+  const unsub = m.subscribe((s) => { apply(s); badge.update() })
+  let done = false
+  const unsubscribe = () => { if (done) return; done = true; unsub(); badge.remove() }
   try { map.once?.('remove', unsubscribe) } catch { /* fine: caller unsubscribes */ }
   return unsubscribe
 }
