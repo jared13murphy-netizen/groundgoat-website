@@ -3,12 +3,24 @@
  *   node src/lib/esriImagery.test.ts
  */
 import assert from 'node:assert/strict'
-import { ImagerySessionManager, KEYLESS_IMAGERY_TILE_URL, addToken, type SessionResponse } from './esriImagery.ts'
+import {
+  ImagerySessionManager, KEYLESS_IMAGERY_TILE_URL, PENDING_IMAGERY_TILE_URL, addToken, tileUrlForMap,
+  type SessionResponse,
+} from './esriImagery.ts'
 
 const PAID = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 const H = 3600_000
 
-function harness(responses: Array<SessionResponse | Error>) {
+type Deferred = { promise: Promise<SessionResponse>; resolve: (r: SessionResponse) => void; reject: (e: Error) => void }
+function deferred(): Deferred {
+  let resolve!: (r: SessionResponse) => void
+  let reject!: (e: Error) => void
+  const promise = new Promise<SessionResponse>((a, b) => { resolve = a; reject = b })
+  return { promise, resolve, reject }
+}
+const flush = () => new Promise(r => setImmediate(r))
+
+function harness(responses: Array<SessionResponse | Error | Deferred>) {
   let t = 1_000_000
   const timers: Array<{ at: number; fn: () => void; id: number }> = []
   let ids = 0
@@ -22,6 +34,7 @@ function harness(responses: Array<SessionResponse | Error>) {
       calls.push(runId)
       const r = responses.shift()
       if (!r || r instanceof Error) throw r ?? new Error('no more')
+      if ('promise' in r) return r.promise
       return r
     },
   })
@@ -146,6 +159,116 @@ async function main(): Promise<void> {
     assert.equal(h.m.state().mode, 'esri')
     h.m.dispose()
     assert.equal(h.timers.length, 0)
+  }
+
+  // ---- Signed-in first load (owner 12/1): no keyless current imagery while
+  //      the paid session is on its way.
+  const PAGE_KEYLESS = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+  const isKeyless = (u: string) => u.includes('server.arcgisonline.com')
+
+  // 8. Signed in + session pending: the map is handed NO keyless URL; the
+  //    session answers in time: paid URL, and the keyless one is never used.
+  {
+    const d = deferred()
+    const h = harness([d])
+    const urls: string[] = []
+    h.m.subscribe(s => urls.push(tileUrlForMap(s, PAGE_KEYLESS)))
+    const started = h.m.start({ waitForPaid: true })
+    assert.equal(h.m.state().mode, 'pending')
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PENDING_IMAGERY_TILE_URL)
+    assert.ok(!isKeyless(tileUrlForMap(h.m.state(), PAGE_KEYLESS)))
+    assert.ok(!PENDING_IMAGERY_TILE_URL.startsWith('http'))       // answered locally, no network
+    assert.equal(h.m.state().attribution, '')
+    await h.advance(3_000)                                          // under the 4 s cap: still waiting
+    assert.equal(h.m.state().mode, 'pending')
+    d.resolve(esri('tok1', h.now() + 12 * H))
+    await started
+    assert.equal(h.m.state().mode, 'esri')
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PAID)
+    await h.advance(10_000)                                         // the cap timer is gone
+    assert.equal(h.m.state().mode, 'esri')
+    assert.ok(urls.every(u => !isKeyless(u)), urls.join(','))
+  }
+
+  // 9. Session slower than 4 s: keyless at the cap (never blank), then paid
+  //    when the late answer arrives.
+  {
+    const d = deferred()
+    const h = harness([d])
+    const modes: string[] = []
+    h.m.subscribe(s => modes.push(s.mode))
+    const started = h.m.start({ waitForPaid: true })
+    await h.advance(3_999)
+    assert.equal(h.m.state().mode, 'pending')
+    await h.advance(1)
+    assert.equal(h.m.state().mode, 'fallback')
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PAGE_KEYLESS)
+    d.resolve(esri('tok1', h.now() + 12 * H))
+    await started
+    assert.equal(h.m.state().mode, 'esri')
+    assert.deepEqual(modes, ['pending', 'fallback', 'esri'])
+  }
+
+  // 10. Session call fails while waiting: keyless at once (no 4 s blank), and
+  //     the quick retry still switches to paid.
+  {
+    const h = harness([new Error('network'), esri('tok2', 1_000_000 + 12 * H)])
+    await h.m.start({ waitForPaid: true })
+    assert.equal(h.m.state().mode, 'fallback')
+    assert.equal(h.m.state().tileUrl, KEYLESS_IMAGERY_TILE_URL)
+    await h.advance(10_000)
+    assert.equal(h.calls.length, 2)
+    assert.equal(h.m.state().mode, 'esri')
+    await h.advance(60_000)                                         // stale cap timer changes nothing
+    assert.equal(h.m.state().mode, 'esri')
+  }
+
+  // 11. Server says off/fallback while waiting: today's imagery at once.
+  {
+    const h = harness([{ enabled: false, mode: 'fallback', reason: 'flag_off' }])
+    await h.m.start({ waitForPaid: true })
+    assert.equal(h.m.state().mode, 'fallback')
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PAGE_KEYLESS)
+    assert.equal(h.timers.length, 0)
+  }
+
+  // 12. A valid session already held (moving between maps in one page run):
+  //     paid at once, no wait, no second call.
+  {
+    const h = harness([esri('tok1', 1_000_000 + 12 * H)])
+    await h.m.start({ waitForPaid: true })
+    assert.equal(h.m.state().mode, 'esri')
+    await h.m.start({ waitForPaid: true })                          // a second map
+    assert.equal(h.calls.length, 1)
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PAID)
+  }
+
+  // 13. Signed out (no wait): keyless at once, exactly as before.
+  {
+    const d = deferred()
+    const h = harness([d])
+    const started = h.m.start({ waitForPaid: false })
+    assert.equal(h.m.state().mode, 'fallback')
+    assert.equal(tileUrlForMap(h.m.state(), PAGE_KEYLESS), PAGE_KEYLESS)
+    d.resolve({ enabled: false, mode: 'fallback' })
+    await started
+    assert.equal(h.m.state().mode, 'fallback')
+  }
+
+  // 14. stopWaiting (e.g. sign-in turned out missing): keyless now; dispose
+  //     while waiting leaves no timers.
+  {
+    const d = deferred()
+    const h = harness([d])
+    void h.m.start({ waitForPaid: true })
+    h.m.stopWaiting()
+    assert.equal(h.m.state().mode, 'fallback')
+    const d2 = deferred()
+    const h2 = harness([d2])
+    void h2.m.start({ waitForPaid: true })
+    h2.m.dispose()
+    assert.equal(h2.timers.length, 0)
+    await flush()
   }
 }
 
