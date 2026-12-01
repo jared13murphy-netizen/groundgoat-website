@@ -12,6 +12,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import useFreshParcelFigures from '@/lib/useFreshParcelFigures'
 import SaveReportChooser from './SaveReportChooser'
 import reportJobEnqueue from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from '@/lib/soilRatingLabel'
@@ -200,6 +201,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   const compTotals = useServerCompTotals(buildReportBody, reportTracts.length)
 
   const handleEmail = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', buildReportBody())
@@ -218,6 +220,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   }
 
   const handleDownload = async () => {
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setDownloading(true)
     try {
       const res = await reportJobEnqueue('comparables', 'download', buildReportBody())
@@ -489,7 +492,11 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         </div>
         <div className="px-5 py-4 shrink-0 flex gap-2">
           <button
-            onClick={() => setChooserOpen(v => !v)}
+            onClick={async () => {
+              // Basic State: the upgrade screen opens instead, like Download/Email.
+              if (!chooserOpen && !(await ensureReportAccess())) return
+              setChooserOpen(v => !v)
+            }}
             title="Save this report, or save its parcels and tracts as a project"
             data-testid="save-report"
             className={`py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${

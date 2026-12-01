@@ -20,7 +20,7 @@ import PortalListPanel from '@/components/portal/PortalListPanel'
 import PortalAnalyticsPanel from '@/components/portal/PortalAnalyticsPanel'
 import PortalListingDetail from '@/components/portal/PortalListingDetail'
 import PortalTractDetail, { TractDetailActionBar, TractMediaSlot, tractHasMedia } from '@/components/portal/PortalTractDetail'
-import { canUseReportsFor } from '@/lib/reportAccess'
+import { guardReport } from '@/lib/reportGate'
 import { decodeArea } from '@/lib/shareLink'
 import PortalComparablesReportPanel from '@/components/portal/PortalComparablesReportPanel'
 import PortalReportPanel from '@/components/portal/PortalReportPanel'
@@ -357,6 +357,8 @@ function AccessPortalPageInner() {
     // from (owner 11/29 — 2,810 lookups closed the app). See lib/addAllLimit.
     const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor, reportRoom(reportIds.size))
     if (!dots.length || addingAllOwned) return
+    // Basic State: the button shows, but opens the upgrade screen (owner 11/30).
+    if (!guardReport(user)) return
     setAddingAllOwned({ done: 0, total: dots.length })
     const queue = [...dots]
     const added: TractSaleData[] = []
@@ -529,7 +531,14 @@ function AccessPortalPageInner() {
     try {
       const token = localStorage.getItem('auth_token')
       if (!token) {
-        router.replace('/')
+        // A deep link (an old /listings/... link, an email, a staff "View
+        // Listing") goes through sign-in and comes back here; a bare /access
+        // still goes home as before.
+        if (searchParams.get('listing') || searchParams.get('comparablesTractId')) {
+          router.replace(`/signin?redirect=${encodeURIComponent(`/access?${searchParams.toString()}`)}`)
+        } else {
+          router.replace('/')
+        }
         return
       }
 
@@ -825,6 +834,11 @@ function AccessPortalPageInner() {
     // The subject parcel is never its own comparable.
     if (subjectParcel && tract.id === subjectParcel.ll_uuid) return
     const isAdding = !reportIds.has(tract.id)
+    // Basic State: every add button shows, but opens the upgrade screen
+    // instead of adding (owner 11/30). Removing is always allowed. Per state
+    // too: a sale in one of the person's Basic states opens the upgrade even
+    // when they have Premium elsewhere (mixed plans, 11/30).
+    if (isAdding && !guardReport(user, tract.state)) return
     // A report holds at most REPORT_MAX sales (owner 11/29). Removing is always allowed.
     if (isAdding && reportIds.size >= REPORT_MAX) {
       window.alert(`A report holds up to ${REPORT_MAX} sales. Remove one to add another.`)
@@ -970,6 +984,7 @@ function AccessPortalPageInner() {
   }
 
   const handleFindComparables = async (tractId: string, county: string, state: string) => {
+    if (!guardReport(user, state)) return
     beginCompMode()
     setSubjectParcel(null)
     setSubjectTractId(tractId)
@@ -1049,6 +1064,7 @@ function AccessPortalPageInner() {
   // id, p.ll_uuid is its report row id `cm:<id>` (so it is never its own comp),
   // and the subject card comes from /api/comparables/saved/{id}.
   const handleFindParcelComparables = async (p: { ll_uuid: string; county: string; state: string; lat: number | null; lng: number | null; saved_id?: string }) => {
+    if (!guardReport(user, p.state)) return
     beginCompMode()
     setSubjectTractId(null)
     setSubjectParcel(p)
@@ -1123,10 +1139,24 @@ function AccessPortalPageInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, searchParams])
 
+  // Deep-link a listing: ?listing=<id> opens that listing's panel on the map
+  // (the retired /listings/[id] pages redirect here — see next.config.js).
+  // Same once-only pattern as the comp-mode link above.
+  const listingParamHandledRef = useRef(false)
+  useEffect(() => {
+    if (listingParamHandledRef.current || !user) return
+    const listingId = searchParams.get('listing')
+    if (!listingId || searchParams.get('comparablesTractId')) return
+    listingParamHandledRef.current = true
+    handleViewListingFromMap(listingId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, searchParams])
+
   // Owner 11/3: reopen a saved report. The subject opens exactly the way a
   // fresh Find Comps does (live figures), then the saved rows — each rebuilt
   // from its live record — replace the report. Nothing cached is shown.
   const handleOpenSavedReport = async (id: string) => {
+    if (!guardReport(user)) return
     let data: Awaited<ReturnType<typeof getSavedReport>>
     try { data = await getSavedReport(id) } catch (e) { console.error('saved report load failed', e); return }
     const subj = data.report?.subject || {}
@@ -1222,11 +1252,9 @@ function AccessPortalPageInner() {
           // Drag-to-report (owner 2026-10-27): same add path as + Report; a
           // drag never removes. The panel opens the moment a drag is captured
           // so there is always a drop target.
-          onDragToReport={canUseReportsFor(user) || showComparablesReportPanel
-            ? (row) => { const t = row as unknown as TractSaleData; if (!reportIds.has(t.id)) handleToggleReport(t) }
-            : undefined}
-          onDragToReportStart={() => { if (!showComparablesReportPanel) setShowMainReportPanel(true) }}
-          onOpenReportPanel={() => { if (!showComparablesReportPanel) setShowMainReportPanel(true) }}
+          onDragToReport={(row) => { const t = row as unknown as TractSaleData; if (!reportIds.has(t.id)) handleToggleReport(t) }}
+          onDragToReportStart={() => { if (!showComparablesReportPanel && guardReport(user)) setShowMainReportPanel(true) }}
+          onOpenReportPanel={() => { if (!showComparablesReportPanel && guardReport(user)) setShowMainReportPanel(true) }}
           onView3DTerrain={handleView3DTerrain}
           isInReport={(id) => reportIds.has(id)}
           reportIds={reportIds}
@@ -1489,10 +1517,9 @@ function AccessPortalPageInner() {
                    through the map handler, which clears the list first. */
                 onViewListing={(listingId) => handleViewListingFromMap(listingId)}
                 onView3DTerrain={handleView3DTerrain}
-                /* Report actions are premium (owner 2026-08-17): passing undefined
-                   hides "+ Report" entirely, matching the parcel panel and the
-                   mobile tract sheet, which already gate on premium access. */
-                onToggleReport={!canUseReportsFor(user) ? undefined : (tract) => {
+                /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+                   the upgrade screen from handleToggleReport. */
+                onToggleReport={(tract) => {
                   handleToggleReport(tract)
                   // Close tract detail panel after adding/removing from report
                   setSelectedTract(null)
@@ -1509,10 +1536,9 @@ function AccessPortalPageInner() {
             <TractDetailActionBar
               tract={selectedTract}
               onView3DTerrain={handleView3DTerrain}
-              /* Report actions are premium (owner 2026-08-17): passing undefined
-                 hides "+ Report" entirely, matching the parcel panel and the
-                 mobile tract sheet, which already gate on premium access. */
-              onToggleReport={(!canUseReportsFor(user) && !compModeOn) ? undefined : (tract) => {
+              /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+                 the upgrade screen from handleToggleReport. */
+              onToggleReport={(tract) => {
                 handleToggleReport(tract)
                 setSelectedTract(null)
               }}

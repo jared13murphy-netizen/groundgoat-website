@@ -14,6 +14,11 @@ function SignInContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const justRegistered = searchParams.get('registered') === 'true'
+  // Map users return to the map deep link they came from (e.g. an old
+  // /listings/<id> link -> /access?listing=<id>). Only /access paths are
+  // honored; everyone else keeps their normal landing page.
+  const redirectParam = searchParams.get('redirect') || ''
+  const mapDest = /^\/access(\?|$)/.test(redirectParam) ? redirectParam : '/access'
   
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -73,16 +78,16 @@ function SignInContent() {
         // Redirect based on account type
         if (userData.account_type === 'groundgoat_admin' || userData.account_type === 'groundgoat_sales') {
           // Admin/Sales - go to access portal
-          router.push('/access')
+          router.push(mapDest)
         } else if (userData.account_type === 'firm_admin' || userData.account_type === 'firm_user') {
           // Firm users - go to access portal
-          router.push('/access')
+          router.push(mapDest)
         } else if (isAllowedForExplore(userData)) {
           // Premium State subscribers (owner 2026-09-15, item 18) get the
           // website map for their state(s). Sending them to /account used to
           // tell them their plan "lives in the app" with no way to the map —
           // Trevor Frain, 2026-10-22: "takes him to our paywall".
-          router.push('/access')
+          router.push(mapDest)
         } else {
           // Individual users - check if they have an active subscription
           const subsResponse = await fetch(`${API_URL}/api/subscriptions/areas`, {

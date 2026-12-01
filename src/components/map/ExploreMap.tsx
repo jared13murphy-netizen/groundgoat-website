@@ -33,6 +33,7 @@ import {
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import reportJobFetch from '@/lib/reportJobs'
+import { guardReport } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
@@ -5018,6 +5019,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [selectedSale?.tractId])
 
   const toggleSelection = (tract: SaleDetail) => {
+    // Basic State: "+ Add to Report" opens the upgrade screen (owner 11/30).
+    // Per state too (mixed plans, 11/30): a Basic-state sale opens the upgrade.
+    if (!selectedIds.has(tract.id) && !guardReport(undefined, tract.state)) return
     setSelectedIds(prev => {
       const next = new Set(prev)
       if (next.has(tract.id)) {
@@ -10947,7 +10951,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       return
     }
     if (tract.listing_id) {
-      window.location.href = `/listings/${tract.listing_id}`
+      window.location.href = `/access?listing=${encodeURIComponent(tract.listing_id)}`
     }
   }, [portalMode, onTractSelected])
 
@@ -14028,7 +14032,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 </button>
               ) : (
                 <a
-                  href={`/listings/${selectedSale.listingId}`}
+                  href={`/access?listing=${encodeURIComponent(selectedSale.listingId)}`}
                   className="sale-modal-action-btn"
                   style={{ textDecoration: 'none', marginBottom: '8px' }}
                 >
@@ -14079,56 +14083,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               {selectedIds.has(selectedSale.id) ? '− Remove from Report' : '+ Add to Report'}
             </button>
           </div>
-        </div>
-      )}
-
-      {/* Floating Report Bar */}
-      {selectedIds.size > 0 && (
-        <div style={{
-          position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)',
-          display: 'flex', alignItems: 'center', gap: 12,
-          backgroundColor: '#F58CDE', borderRadius: 30, padding: '12px 24px',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.4)', zIndex: 500, cursor: 'pointer',
-        }}>
-          <span style={{ color: '#0a0a0a', fontWeight: 700, fontSize: 15 }}>
-            {selectedIds.size} Selected
-          </span>
-          <button
-            onClick={() => {
-              const reportData = {
-                comparables: selectedTracts.map(t => ({
-                  id: t.id,
-                  county: t.county,
-                  state: t.state,
-                  total_acres: t.totalAcres,
-                  tillable_acres: t.tillableAcres,
-                  soil_rating: t.soilRating,
-                  soil_rating_type: t.soilRatingType,
-                  price_per_acre: t.pricePerAcre,
-                  sale_price: t.salePrice,
-                  auction_date: t.auctionDate,
-                  company_name: t.companyName,
-                })),
-              }
-              sessionStorage.setItem('exploreReport', JSON.stringify(reportData))
-              window.location.href = '/listings/report'
-            }}
-            style={{
-              background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 20,
-              padding: '8px 16px', color: '#fff', fontWeight: 600, cursor: 'pointer',
-            }}
-          >
-            Create Report
-          </button>
-          <button
-            onClick={() => { setSelectedIds(new Set()); setSelectedTracts([]) }}
-            style={{
-              background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)',
-              cursor: 'pointer', fontSize: 18,
-            }}
-          >
-            ✕
-          </button>
         </div>
       )}
 

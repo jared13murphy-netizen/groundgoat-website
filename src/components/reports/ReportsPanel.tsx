@@ -24,6 +24,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { getProject, queueAndDownloadReport, queueReport, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
@@ -218,6 +219,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
 
   const send = async (delivery: 'download' | 'email') => {
     if (!ready || busy) return
+    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
     setBusy(delivery); setMsg(null)
     const notes_print = notesPrintBody(notes)
     const list = jobs

@@ -827,6 +827,19 @@ const lastActive = (iso?: string | null, exact?: boolean) => {
 }
 const LONG_ROWS = new Set(['Stack trace', 'Last steps before the crash', 'Search details', 'Report settings', 'Error', 'Asked'])
 
+/* Goat Search rows (owner 11/30): what it answered, right under what was
+   asked. The backend sends `answer` beside `question` (null for old rows). */
+const GS_ANSWER = 'Goat Search answered'
+function gsRows(ev: any, d: any): [string, any][] {
+  const rows: [string, any][] = d?.rows || []
+  if (!d || !String(ev?.ref || '').startsWith('gs:')) return rows
+  const out = rows.filter(([k]) => k !== 'Answer')
+  const a = d.answer ?? ev?.answer
+  const i = out.findIndex(([k]) => k === 'Asked')
+  out.splice(i + 1, 0, [GS_ANSWER, a == null || a === '' ? 'Answer not recorded' : String(a)])
+  return out
+}
+
 function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any) => void; onClose: () => void }) {
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState('')
@@ -851,7 +864,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
   }, [ev])
   const open = !!ev
   const [tag, cls] = (ev && EV[ev.type]) || ['•', 'i-map']
-  const rows: [string, any][] = d?.rows || []
+  const rows: [string, any][] = gsRows(ev, d)
   const act = ev?.act
   const actRows: [string, any][] = act ? [
     ['Request', act.endpoint], ['Took', isNum(act.ms) ? secs(act.ms) : null],
@@ -873,7 +886,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
             <div className="v-dl">
               <div><b>What happened</b><span /></div>
               {[...actRows, ...rows].length ? [...actRows, ...rows].map(([k, v], i) => (
-                LONG_ROWS.has(k) && String(v).length > 60
+                (LONG_ROWS.has(k) && String(v).length > 60) || (k === GS_ANSWER && /\n|.{61}/.test(String(v)))
                   ? <div key={i} className="v-long"><span>{k}</span><pre>{String(v)}</pre></div>
                   : <div key={i}><span>{k}</span><b>{String(v)}</b></div>
               )) : <div><span className="v-mut">{err ? `${DASH} ${err}` : !d ? 'Loading…' : `${DASH} nothing more was saved for this one`}</span><b /></div>}

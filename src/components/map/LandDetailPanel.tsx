@@ -1125,7 +1125,8 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                   <Layers size={16} /> Map It
                 </button>
               )}
-              {onFindComparables && canUseReports && !compMode && llUuid && (
+              {/* Owner 11/30: shown on every plan; Basic State gets the upgrade screen. */}
+              {onFindComparables && !compMode && llUuid && (
                 <button
                   data-testid="parcel-find-comps"
                   onClick={() => onFindComparables({
@@ -1141,7 +1142,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                   <BarChart3 size={16} /> Find Comps
                 </button>
               )}
-              {onToggleReport && (canUseReports || compMode) && (
+              {onToggleReport && (
                 <button
                   data-testid="parcel-add-comp"
                   onClick={handleToggleReport}
