@@ -32,6 +32,23 @@ const WHY: Record<string, string> = {
   duplicates: 'Open listings sharing the same title, county and state. Each group is one duplicate.',
 }
 
+/** Where each problem gets fixed (owner 12/1: "how can she get from this
+ *  Command Center screen to a screen where she can add the missing boundary?").
+ *  Boundaries go to Missing Boundaries opened on that tract (draw / align /
+ *  tillable / soil rating / approve); the rest to the record's edit page. */
+function fixLinks(key: string, r: any): { fix: string | null; fixLabel: string; upload: string | null } {
+  const lid = r.listing_id, tid = r.tract_id
+  if ((key === 'no_boundary' || key === 'flagged_bad') && tid) {
+    const q = new URLSearchParams({ ...(lid ? { listing_id: lid } : {}), focus_tract: tid })
+    return { fix: `/admin/missing-boundaries?${q}`, fixLabel: 'Draw', upload: `/admin/upload-boundary-tract/${tid}` }
+  }
+  if (key === 'bad_acres' && tid) return { fix: `/admin/tracts/${tid}`, fixLabel: 'Fix acres', upload: null }
+  if (key === 'no_price') return { fix: lid ? `/admin/listings/${lid}` : null, fixLabel: 'Add price', upload: null }
+  if (key === 'no_location') return { fix: lid ? `/admin/listings/${lid}` : null, fixLabel: 'Set location', upload: null }
+  if (key === 'duplicates') return { fix: lid ? `/admin/listings/${lid}` : null, fixLabel: 'Open', upload: null }
+  return { fix: lid ? `/admin/listings/${lid}` : null, fixLabel: 'Open', upload: null }
+}
+
 export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; onClose: () => void }) {
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState('')
@@ -40,15 +57,28 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
+  const [tick, setTick] = useState(0)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!pick) return
     let alive = true
-    setD(null); setErr('')
+    setErr(''); setBusy(true)
     fetchWithAuth(`${API_URL}/api/admin/command-center/quality?check=${encodeURIComponent(pick.key)}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then(j => { if (alive) { if (j?.available === false) setErr(j.reason || 'not available'); else setD(j) } })
       .catch(e => { if (alive) setErr(String(e?.message || e)) })
+      .finally(() => { if (alive) setBusy(false) })
     return () => { alive = false }
+  }, [pick, tick])
+  useEffect(() => { setD(null) }, [pick])
+  // Coming back from fixing one in another tab: read the list again, so the
+  // fixed row drops off without a click.
+  useEffect(() => {
+    if (!pick) return
+    const back = () => { if (document.visibilityState === 'visible') setTick(t => t + 1) }
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back) }
   }, [pick])
   const open = !!pick
   const rows: any[] = d?.rows || []
@@ -59,7 +89,9 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
       <div className={`v-scrim ${open ? 'on' : ''}`} onClick={onClose} />
       <aside className={`v-drawer ${open ? 'on' : ''}`} aria-hidden={!open}>
         {pick && <>
-          <h2>{pick.label}<span className="v-hint">click outside to close</span></h2>
+          <h2>{pick.label}
+            <button type="button" className="q-refresh" onClick={() => setTick(t => t + 1)} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
+            <span className="v-hint">click outside to close</span></h2>
           <div className="q-why">{WHY[pick.key] || ''}</div>
           <div className="v-dk">
             <div><span>{isDupe ? 'Duplicate groups' : isTract ? 'Tracts' : 'Listings'}</span><b>{d ? d.total.toLocaleString('en-US') : DASH}</b></div>
@@ -67,8 +99,8 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
             {d && d.shown < (isDupe ? 0 : d.total) ? <div><span>Showing</span><b>{d.shown.toLocaleString('en-US')}</b></div> : null}
           </div>
           <div className="v-cp">
-            <div className="v-cph q-h">
-              <span>{isTract ? 'Tract · listing' : 'Listing'}</span><span>Where</span><span>Company</span><span>Auction</span><span>{isTract ? 'Acres' : 'Status'}</span>
+            <div className="v-cph q-6">
+              <span>{isTract ? 'Tract · listing' : 'Listing'}</span><span>Where</span><span>Company</span><span>Auction</span><span>{isTract ? 'Acres' : 'Status'}</span><span>Fix it</span>
             </div>
             <div className="v-cpb">
               {err ? <div className="v-mut v-cpm">{DASH} {err}</div>
@@ -76,12 +108,11 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
                 : !rows.length ? <div className="v-mut v-cpm">Nothing here — this row is 0.</div>
                 : rows.map((r, i) => {
                   const newGroup = isDupe && (i === 0 || rows[i - 1].group !== r.group)
-                  const href = isTract && r.tract_id ? `/admin/tracts/${r.tract_id}` : r.listing_id ? `/admin/listings/${r.listing_id}` : null
+                  const fx = fixLinks(pick.key, r)
                   return (
                     <React.Fragment key={`${r.tract_id || ''}${r.listing_id || ''}${i}`}>
                       {newGroup && <div className="q-grp">Group {r.group} · {r.title}</div>}
-                      <a className="v-cpr q-r" href={href || undefined} target="_blank" rel="noreferrer"
-                        title={href ? 'Open in a new tab' : undefined}>
+                      <div className="v-cpr q-6">
                         <span className="v-cpn">
                           <b>{isTract ? (r.tract || 'Tract') : (r.title || 'Untitled listing')}</b>
                           <i>{isTract ? (r.title || DASH) : r.listing_id?.slice(0, 8)}</i>
@@ -90,7 +121,12 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
                         <span className="q-c" title={r.company || ''}>{r.company || DASH}</span>
                         <span>{day(r.auction)}</span>
                         <span>{isTract ? acres(r.acres) : (r.status || DASH)}</span>
-                      </a>
+                        <span className="q-act">
+                          {fx.fix && <a className="q-fix" href={fx.fix} target="_blank" rel="noreferrer" title="Opens in a new tab">{fx.fixLabel}</a>}
+                          {fx.upload && <a className="q-up" href={fx.upload} target="_blank" rel="noreferrer"
+                            title="Trace the boundary from an auction-website screenshot">Upload</a>}
+                        </span>
+                      </div>
                     </React.Fragment>
                   )
                 })}

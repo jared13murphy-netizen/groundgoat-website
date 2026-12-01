@@ -105,7 +105,7 @@ export const CARD_INFO = {
     calc: [
       'New users: sign-ups in the last 7 / 30 / 90 days. Arrow = % vs the 7 / 30 / 90 days before.',
       'Growth vs last period: change per county, this period minus the one before (green up, red down).',
-      'On now: the same people as the On now card (refreshed every second), placed by home county. Signed-out visitors are not on the map.',
+      'On now: the same people as the On now card (refreshed every second), placed by home county. Signed-out visitors and people with no home county have no dot; the line under the number says how many, so dots + that line = On now.',
       'All customers: everyone paying or on a free trial today, by home county.',
       'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
       'People with no home county are counted as "not on the map".',
@@ -191,7 +191,8 @@ export const CARD_INFO = {
       'Reports: comp, tract and parcel reports made today. Build avg = average time to build. 95% and longest = queued reports only.',
       'Failed = reports that errored.',
       'Data accuracy: tracts with no boundary or flagged bad, listings with no location, past auctions with no price, impossible acres, duplicate listings. Green = none.',
-      'Click any Data accuracy line to see every listing or tract behind its number; click one to open it in a new tab. The list and the number use the same rule, so they always match.',
+      'Click any Data accuracy line to see every listing or tract behind its number. The list and the number use the same rule, so they always match.',
+      'Each row has a Fix button that opens the right editor in a new tab: boundaries open Missing Boundaries on that tract (Upload traces one from a screenshot); acres, prices, locations and duplicates open the tract or listing edit page. Come back and the list refreshes, so fixed rows drop off.',
     ],
     note: COMMON,
   },
