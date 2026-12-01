@@ -5754,7 +5754,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Street names from z14 (owner 11/23). Starts here, low in the stack;
       // placeStreetNames() lifts it to just under the parcel labels once
       // the parcel layers mount.
-      addStreetNames(map)
+      addStreetNames(map, undefined, () => placeStreetNames(map, parcelLayers(map, 'label')))
       // Township outlines + names (owner 10/26): right above highways, below labels/pins.
       addTownships(map)
 
