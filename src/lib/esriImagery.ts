@@ -21,7 +21,8 @@
  * is on its way. start({ waitForPaid: true }) puts the manager in 'pending'
  * — the tile template is PENDING_IMAGERY_TILE_URL, which the browser side
  * answers locally with a see-through tile (no network) — until the session
- * call settles or `firstWaitMs` (4 s) passes. Then: paid tiles, or today's
+ * call settles or `firstWaitMs` (4 s; 6 s while the call is still in
+ * flight) passes. Then: paid tiles, or today's
  * keyless imagery exactly as before (the map is never left blank), and a
  * later successful retry still switches to paid. Signed-out visitors start
  * with waitForPaid false: keyless at once, as before.
@@ -41,6 +42,12 @@ export const PENDING_IMAGERY_TILE_URL = `${PENDING_IMAGERY_PROTOCOL}://tile/{z}/
 /** Longest a signed-in first load waits for the paid session before it
  *  shows today's keyless imagery. */
 export const FIRST_WAIT_MS = 4_000
+/** Extra wait, once, when the session call is still in flight at the 4 s
+ *  cap. A cold Explore Map load keeps the page busy for seconds, so an
+ *  answer the server sent in 0.3 s can sit unread past the cap; falling
+ *  back then pulled ~30 keyless tiles and swapped to paid 0.7 s later
+ *  (sandbox 12/1, 3 of 4 cold loads). */
+export const FIRST_WAIT_GRACE_MS = 2_000
 export const ESRI_ATTRIBUTION_HTML =
   'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>'
 
@@ -156,8 +163,17 @@ export class ImagerySessionManager {
     this.started = true
     if (o.waitForPaid) {
       this.set({ ...this.st, mode: 'pending', tileUrl: PENDING_IMAGERY_TILE_URL, attribution: '' })
-      this.waitTimer = this.opts.setTimer(() => { this.waitTimer = null; this.stopWaiting() },
-        this.opts.firstWaitMs)
+      let graced = false
+      const onCap = () => {
+        this.waitTimer = null
+        if (this.inflight && !graced && this.st.mode === 'pending') {
+          graced = true
+          this.waitTimer = this.opts.setTimer(onCap, FIRST_WAIT_GRACE_MS)
+          return
+        }
+        this.stopWaiting()
+      }
+      this.waitTimer = this.opts.setTimer(onCap, this.opts.firstWaitMs)
     }
     return this.fetchNow()
   }
@@ -277,10 +293,12 @@ export class ImagerySessionManager {
         // A call that failed outright (network, time limit). The server
         // keeps the session it may already have started for this run, so
         // asking again costs nothing: the first few retries come quickly
-        // (10 s), then every 5 minutes as before.
+        // (10 s), then once a minute (retryMs) — not every 5 minutes, which
+        // left a map on keyless imagery for minutes after a short outage
+        // (sandbox 12/1: session call unblocked at 40 s, still keyless at 65 s).
         if (r === null) {
           this.failedCalls += 1
-          this.schedule(this.failedCalls <= 3 ? 10_000 : this.opts.retryMs * 5)
+          this.schedule(this.failedCalls <= 3 ? 10_000 : this.opts.retryMs)
         }
       }
     })().finally(() => { this.inflight = null })
