@@ -85,8 +85,11 @@ export default function EngineTestMap() {
           if (r.status === 204) cache.current[l].set(keyOf(c), null)
           else if (r.ok) {
             const d = await r.json()
-            cache.current[l].set(keyOf(c), Object.entries(d).filter(([, g]) => g)
-              .map(([cls, g]) => ({ type: 'Feature', properties: { cls }, geometry: g })))
+            // fills shade the ground; edges are the outlines without the
+            // straight cut along each map piece's border (no seam lines)
+            const f = (kind: string, m: any) => Object.entries(m || {}).filter(([, g]) => g)
+              .map(([cls, g]) => ({ type: 'Feature', properties: { cls, kind }, geometry: g }))
+            cache.current[l].set(keyOf(c), [...f('fill', d.fills), ...f('edge', d.edges)])
           } else failed++
         } catch { failed++ }
         done++
@@ -121,8 +124,9 @@ export default function EngineTestMap() {
     map.on('load', () => {
       for (const l of ['today', 'fix'] as Layer[]) {
         map.addSource(l, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2 })
-        map.addLayer({ id: `${l}_fill`, type: 'fill', source: l, paint: { 'fill-color': COLOR, 'fill-opacity': 0.35 } })
-        map.addLayer({ id: `${l}_line`, type: 'line', source: l,
+        map.addLayer({ id: `${l}_fill`, type: 'fill', source: l, filter: ['==', ['get', 'kind'], 'fill'],
+          paint: { 'fill-color': COLOR, 'fill-opacity': 0.35, 'fill-antialias': false } })
+        map.addLayer({ id: `${l}_line`, type: 'line', source: l, filter: ['==', ['get', 'kind'], 'edge'],
           paint: { 'line-color': COLOR, 'line-width': 2, ...(l === 'fix' ? { 'line-dasharray': [2, 1] } : {}) } })
       }
       apply(); void loadView()
@@ -157,7 +161,7 @@ export default function EngineTestMap() {
   if (denied) return <div style={{ padding: 24 }}>Not found.</div>
 
   return (
-    <div style={{ position: 'fixed', inset: 0, display: 'flex', fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div style={{ height: 'calc(100vh - 80px)', minHeight: 480, display: 'flex', fontFamily: 'Inter, system-ui, sans-serif' }}>
       <aside style={{ width: 280, padding: 16, background: '#fff', color: '#111', borderRight: '1px solid #e4e4e7',
                       display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
         <div>
@@ -183,7 +187,7 @@ export default function EngineTestMap() {
         </div>
         {status && <div style={{ fontSize: 13, color: '#555' }}>{status}</div>}
       </aside>
-      <div ref={box} style={{ flex: 1 }} />
+      <div ref={box} style={{ flex: 1, minWidth: 0 }} />
     </div>
   )
 }
