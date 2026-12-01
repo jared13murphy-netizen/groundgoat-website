@@ -12473,7 +12473,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           a modal — the map stays free to pan and zoom under it. */}
       {mappingMode && promptStage && (
         <MapItPrompt
-          key={mapItSessionId ?? 'prompt'}
+          key={`mapit-prompt:${mapItSessionId ?? ''}`}
           stage={promptStage}
           projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
           top={portalMode ? 76 : 16}
@@ -12499,7 +12499,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         <MapItToolbar
           // One toolbar per session: its name box / project pick start fresh
           // for "Add another tract".
-          key={mapItSessionId ?? 'mapit'}
+          key={`mapit-bar:${mapItSessionId ?? ''}`}
           suggestedName={mappingMode.projectId && mappingMode.start.kind !== 'tract'
             ? uniqueTractName(tractEditor.defaultName, projectTractNames) : tractEditor.defaultName}
           editor={tractEditor} onExit={() => setMappingMode(null)}
