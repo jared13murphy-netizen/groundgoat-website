@@ -5754,7 +5754,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Street names from z14 (owner 11/23). Starts here, low in the stack;
       // placeStreetNames() lifts it to just under the parcel labels once
       // the parcel layers mount.
-      addStreetNames(map)
+      addStreetNames(map, undefined, () => placeStreetNames(map, parcelLayers(map, 'label')))
       // Township outlines + names (owner 10/26): right above highways, below labels/pins.
       addTownships(map)
 
@@ -6468,13 +6468,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (!e.features?.length) return
       const props = e.features[0].properties
       map.getCanvas().style.cursor = 'pointer'
-      // Attribution: Regrid TOS requires crediting them when their data is
-      // displayed. We only show it when the parcel actually came from Regrid
-      // (either a live call or a cached Regrid row).
-      const src = (props.source || '').toString()
-      const attribution = src.includes('regrid')
-        ? `<div style="color:#9ca3af;font-size:10px;margin-top:6px;padding-top:6px;border-top:1px solid #e5e7eb;">Parcel data by <a href="https://regrid.com" target="_blank" rel="noopener noreferrer" style="color:#6b7280;text-decoration:underline;">Regrid</a></div>`
-        : ''
+      // Owner 12/1: Regrid is not mentioned anywhere a user can see.
+      const attribution = ''
       // Popup content: owner, acres, plus county and township when
       // available (nice-to-have — they often won't be populated for
       // parcels coming from local cache rather than a live Regrid call).
