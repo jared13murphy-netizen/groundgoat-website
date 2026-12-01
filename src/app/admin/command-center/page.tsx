@@ -44,6 +44,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatTillable } from '@/lib/tillable'
 import CommandCenterV7 from '@/components/admin/CommandCenterV7'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -3133,12 +3134,13 @@ function LiveMap({ points, full, onToggleFull, tv }: {
     let alive = true
 
     const m = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container,
       style: {
         version: 8,
         sources: {
           base: { type: 'raster', tiles: [BASEMAP_DARK], tileSize: 256, attribution: BASEMAP_ATTRIBUTION },
-          aerial: { type: 'raster', tiles: [BASEMAP_AERIAL], tileSize: 256, attribution: BASEMAP_ATTRIBUTION },
+          aerial: { type: 'raster', tiles: [imageryTileUrl(BASEMAP_AERIAL)], tileSize: 256, attribution: imageryAttribution(BASEMAP_ATTRIBUTION) },
           /* COUNTIES ONLY WHEN THEY MEAN SOMETHING.
              Every county line in the country at national zoom is a grey
              haze, and the Census service was also holding the map's `load`
@@ -3171,9 +3173,10 @@ function LiveMap({ points, full, onToggleFull, tv }: {
       },
       bounds: US_BOUNDS,
       fitBoundsOptions: { padding: 24 },
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
       dragRotate: false,
     })
+    attachEsriImagery(m, 'aerial', undefined, () => { m.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     map.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
 

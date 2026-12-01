@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Save, RotateCcw, Trash2, Loader2, ExternalLink, X } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -181,15 +182,16 @@ export default function BoundaryDrawPage() {
     const initLat = Number(tract.latitude) || Number(sd.listing?.latitude) || 41.9
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: {
         version: 8,
         sources: {
           imagery: {
             type: 'raster',
-            tiles: [TILE_URL],
+            tiles: [imageryTileUrl(TILE_URL)],
             tileSize: 256,
-            attribution: TILE_ATTRIBUTION,
+            attribution: imageryAttribution(TILE_ATTRIBUTION),
           },
         },
         layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
@@ -197,6 +199,7 @@ export default function BoundaryDrawPage() {
       center: [initLng, initLat],
       zoom: tract.latitude ? 16 : 14,
     })
+    attachEsriImagery(map, 'imagery')  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
 
     map.on('load', () => {

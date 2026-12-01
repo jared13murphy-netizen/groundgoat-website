@@ -55,6 +55,7 @@ import { countyCentroids } from '@/data/countyCentroids'
 import { fetchWithAuth, fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { fetchRegridConfig } from '@/components/map/regridLayer'
 import { parcelSourceSpecs, parcelLayerId, parcelLayers, usesStateTiles } from '@/lib/parcelSources'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 // "County, ST" → [lat, lng], built once (view-only map start fallback)
 const countyCentreLookup = makeCountyCentreLookup(countyCentroids)
@@ -1073,9 +1074,9 @@ export default function TractMapEditor({
         sources: {
           imagery: {
             type: 'raster',
-            tiles: [TILE_URL],
+            tiles: [imageryTileUrl(TILE_URL)],
             tileSize: 256,
-            attribution: TILE_ATTRIBUTION,
+            attribution: imageryAttribution(TILE_ATTRIBUTION),
           },
           'labels-roads': { type: 'raster', tiles: [LABELS_ROADS_URL], tileSize: 256 },
           'labels-places': { type: 'raster', tiles: [LABELS_PLACES_URL], tileSize: 256 },
@@ -1090,10 +1091,12 @@ export default function TractMapEditor({
       },
       center: [centerLng, centerLat],
       zoom: initZoom,
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
       // Attach the admin bearer token to our parcel vector-tile requests
       // (the /api/tiles/parcels endpoint is admin-only).
-      transformRequest: (url: string) => {
+      transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
+        const esri = esriTransformRequest(url, resourceType)
+        if (esri) return esri
         if (url.includes(`${API_URL}/api/tiles/parcels/`) || url.includes(`${API_URL}/api/tiles/soils/`)
             || url.includes(`${API_URL}/api/regrid/tile/`)) {
           const token = localStorage.getItem('auth_token')
@@ -1102,6 +1105,7 @@ export default function TractMapEditor({
         return { url }
       },
     })
+    attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 

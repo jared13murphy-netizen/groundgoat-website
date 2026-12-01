@@ -6,6 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './CountySalesMap.css'
 import { TILE_URL, TILE_ATTRIBUTION, GLYPH_URL } from './mapConstants'
 import { STATE_FIPS_TO_ABBR, STATE_ABBR_TO_FIPS } from '@/data/stateFips'
+import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 // Deterministic color palette for companies
 export const COMPANY_COLORS = [
@@ -103,15 +104,16 @@ export default function CountySalesMap({
     if (!containerRef.current) return
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: {
         version: 8,
         sources: {
           osm: {
             type: 'raster',
-            tiles: [TILE_URL],
+            tiles: [imageryTileUrl(TILE_URL)],
             tileSize: 256,
-            attribution: TILE_ATTRIBUTION,
+            attribution: imageryAttribution(TILE_ATTRIBUTION),
           },
         },
         layers: [
@@ -123,6 +125,7 @@ export default function CountySalesMap({
       zoom: 4,
       maxZoom: 12,
     })
+    attachEsriImagery(map, 'osm')  // paid Esri imagery: swaps once if the session arrives later
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
 

@@ -14,6 +14,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const SCRAPER_URL =
@@ -352,17 +353,18 @@ function EditableExtractMap({
     }
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: {
         version: 8,
         sources: {
-          imagery: { type: 'raster', tiles: [TILE_URL], tileSize: 256, attribution: TILE_ATTRIBUTION },
+          imagery: { type: 'raster', tiles: [imageryTileUrl(TILE_URL)], tileSize: 256, attribution: imageryAttribution(TILE_ATTRIBUTION) },
         },
         layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [(minLng + maxLng) / 2, (minLat + maxLat) / 2],
       zoom: 14,
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
       // Boundary-editing UX: interactions that can recenter or rotate
       // the view fire on accidental input and ruin precise vertex
       // placement. Permanently off so they can't surprise the admin
@@ -377,6 +379,7 @@ function EditableExtractMap({
       pitchWithRotate: false,
       touchPitch: false,
     })
+    attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
