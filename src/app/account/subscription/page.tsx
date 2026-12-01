@@ -8,7 +8,9 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, X, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, type BillingCycle } from '@/config/pricing'
-import { addStateMode, newPlanTier, newPlanStates } from '@/lib/addStateMode'
+import {
+  addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
+} from '@/lib/addStateMode'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -114,6 +116,9 @@ export default function SubscriptionPage() {
   const [showStateDropdown, setShowStateDropdown] = useState(false)
   const [loadingStates, setLoadingStates] = useState(false)
   const [addingState, setAddingState] = useState(false)
+  // Add a State answered "no card plan to add to" (409 code new_card_plan):
+  // show the one-card-plan-for-every-state checkout instead.
+  const [forceNewPlan, setForceNewPlan] = useState(false)
   const [addStateStep, setAddStateStep] = useState<'select' | 'confirm'>('select')
 
   // Promo code
@@ -276,10 +281,13 @@ export default function SubscriptionPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        if (data.detail === 'no_existing_subscription') {
-          throw new Error("You don't have an active subscription. Please subscribe from the pricing page first.")
-        }
-        throw new Error(parseApiError(data, 'Failed to add state'))
+        // Sandbox 12/1: never a raw code. No card plan behind the account
+        // (e.g. a plan Ground Goat set up): the server hands back
+        // code new_card_plan, and this modal switches to the one card plan
+        // for every state (its price shows before anything is paid).
+        const refusal = addStateRefusal(data, parseApiError(data, 'Could not add the state. Nothing was charged.'))
+        if (refusal.switchToNewPlan) setForceNewPlan(true)
+        throw new Error(refusal.message)
       }
 
       const data = await response.json()
@@ -686,8 +694,13 @@ export default function SubscriptionPage() {
       : PRICING[statePlan][cycle].additional
   const atStateLimit = activeSubscriptions.length >= MAX_STATES
   // Owner 12/1 (ruling 10): how this account adds a state — lib/addStateMode.
+  // forceNewPlan: the server said this account has no card plan to add to.
   const addMode = addStateMode(subscriptionData?.areas)
-  const addByNewPlan = addMode === 'new_card_plan'
+  const addByNewPlan = addMode === 'new_card_plan' || forceNewPlan
+  // Manage Billing (Stripe's page) and Remove only for card-billed rows: on a
+  // plan Ground Goat set up they were dead ends (sandbox 12/1).
+  const manageBillingShown = !isAppleManaged && showsManageBilling(subscriptionData?.areas)
+  const grantedOnly = isGrantedOnly(subscriptionData?.areas)
   const newPlanTierKey = newPlanTier(subscriptionData?.areas)
   const newPlanCount = activeSubscriptions.length + 1
   const newPlanTotal = planTotal(newPlanTierKey, cycle, Math.min(newPlanCount, MAX_STATES))
@@ -905,7 +918,7 @@ export default function SubscriptionPage() {
                   </span>
                 )}
               </div>
-              {!isAppleManaged && (
+              {manageBillingShown && (
                 <button
                   onClick={handleManageBilling}
                   className="text-gg-pink hover:underline text-sm flex items-center gap-1"
@@ -913,6 +926,9 @@ export default function SubscriptionPage() {
                   Manage Billing
                   <ExternalLink size={14} />
                 </button>
+              )}
+              {grantedOnly && (
+                <span className="text-gg-gray-400 text-sm">Set up by Ground Goat: nothing is billed</span>
               )}
             </div>
             <div className="flex items-end justify-between">
@@ -1012,7 +1028,7 @@ export default function SubscriptionPage() {
                       </div>
                     </div>
                     <div>
-                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && (
+                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub) && (
                         showRemoveConfirm === sub.id ? (
                           <div className="flex items-center gap-2">
                             <button
