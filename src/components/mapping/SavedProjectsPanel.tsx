@@ -9,6 +9,10 @@
  * expanded and are cached until something changes. All writes go through
  * configurableMapping.ts; the host (ExploreMap) refreshes its map layer via
  * onChanged and owns what "Edit in Map It" and "Add a New Tract" do.
+ *
+ * Owner 12/1: + New → name → Create hands the new project to the host
+ * (onProjectCreated), which opens Map It on the "Add a tract" prompt —
+ * draw a tract or choose a parcel — instead of leaving an empty project.
  */
 import CardThumb from '@/components/CardThumb'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -45,6 +49,9 @@ interface Props {
   focus: { projectId: string; n: number } | null
   onEditTract: (t: PanelTract) => void
   onAddTract: (p: { id: string; name: string }) => void
+  /** A project was just made with + New: go on to adding its first tract.
+   *  Omitted = the old behaviour (the empty project opens in the list). */
+  onProjectCreated?: (p: { id: string; name: string }) => void
   onShowTract: (tractId: string) => void
   /** Zoom the map to every map in the project (owner 10/30). */
   onShowProject: (projectId: string) => void
@@ -98,7 +105,7 @@ type Detail = { loading: boolean; error?: string; parcels: SavedParcelRow[] }
 
 export default function SavedProjectsPanel({
   open, onClose, reloadNonce, focus, onEditTract, onAddTract, onShowTract, onShowProject, onChanged, newProjectNonce = 0, onOpenSavedReport,
-  onBack, isFirm = false,
+  onBack, isFirm = false, onProjectCreated,
 }: Props) {
   // Which tract cards show their notes timeline (owner 11/10).
   const [notesFor, setNotesFor] = useState<Record<string, boolean>>({})
@@ -348,6 +355,11 @@ export default function SavedProjectsPanel({
     try {
       const r = await createProject(name)
       setCreating(null)
+      if (onProjectCreated) {
+        // The prompt opens over the map; the list reloads when the panel next opens.
+        onProjectCreated({ id: r.id, name: r.name || name })
+        return
+      }
       await loadProjects()
       setExpanded((x) => ({ ...x, [r.id]: true }))
       setDetails((d) => ({ ...d, [r.id]: { loading: false, parcels: [] } }))
@@ -511,7 +523,7 @@ export default function SavedProjectsPanel({
         </div>
       )}
       {!loading && !error && !projects.length && (
-        <ListEmpty>No projects yet. Use + New, or Map It on any parcel.</ListEmpty>
+        <ListEmpty>No projects yet. Use + New to name one and add its first tract, or Map It on any parcel.</ListEmpty>
       )}
       {!loading && !error && projects.length > 0 && !ctl.shown.length && (
         <ListEmpty>{c.chip === 'team' && !q ? 'Nothing from your team yet. Projects a teammate shares with you show here.' : c.chip === 'mine' && !q ? 'You have not made a project yet.' : 'Nothing matches.'}</ListEmpty>
@@ -630,7 +642,7 @@ export default function SavedProjectsPanel({
                     </div>
                   )}
                   {det && !det.loading && !det.error && !det.parcels.length && (
-                    <div style={muted}>No maps in this project yet.</div>
+                    <div style={muted}>No tracts in this project yet. Use Add a New Tract to draw one or choose a parcel.</div>
                   )}
                   {maps.map((t) => {
                     const tKey = `t:${t.id}`

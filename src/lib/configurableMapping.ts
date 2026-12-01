@@ -6,6 +6,7 @@
  * links render at all.
  */
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
+import type { MapItSearchAnswer } from '@/lib/mapItFlow'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -72,12 +73,8 @@ export interface ParcelDetail {
   unclassified_acres: number
 }
 
-export type SearchResult =
-  | { kind: 'flyto'; center?: [number, number]; bounds?: [[number, number], [number, number]]; zoom?: number; label: string }
-  | { kind: 'parcels'; parcels: ParcelSummary[] }
-  | { kind: 'need_state'; message: string }
-  | { kind: 'unsupported'; message: string }
-  | { kind: 'none'; message: string }
+/** The Map It search answer (GET /api/mapping/search) — see mapItFlow.ts. */
+export type SearchResult = MapItSearchAnswer
 
 // Owner 12/1: a slow Map It answer showed the browser's raw "signal is aborted
 // without reason" in the edit box. Map It's geometry math (classify, fit,
@@ -151,13 +148,19 @@ export function niceCounty(name?: string | null): string {
     w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
 }
 
+/** The Map It "Add a tract" search box (owner 12/1): owner name, parcel ID,
+ *  county, township, section/township/range or lat/lng. `view` is the map's
+ *  centre + zoom: an owner name with no county searches the county the map
+ *  is zoomed into. Every answer carries a plain `message`. */
 export function searchMap(
-  q: string, state?: string | null, county?: string | null,
+  q: string, view?: { lat: number; lng: number; zoom: number } | null,
 ): Promise<SearchResult> {
   const qs = new URLSearchParams({ q })
-  if (state) qs.set('state', state)
-  // Only ever sent alongside a state; the API drops it otherwise.
-  if (state && county) qs.set('county', county)
+  if (view && isFinite(view.lat) && isFinite(view.lng)) {
+    qs.set('lat', view.lat.toFixed(5))
+    qs.set('lng', view.lng.toFixed(5))
+    qs.set('zoom', view.zoom.toFixed(1))
+  }
   return j<SearchResult>(`/api/mapping/search?${qs}`)
 }
 
