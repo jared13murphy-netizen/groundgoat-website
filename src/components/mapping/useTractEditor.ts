@@ -223,7 +223,11 @@ export function useTractEditor({
   const setBusy = useCallback((m: string | null) => {
     setBusyState(m); onBusyRef.current?.(m)
   }, [])
-  const setError = useCallback((m: string | null) => {
+  const setError = useCallback((raw: string | null) => {
+    // Owner 12/1: never show a browser error ("signal is aborted without
+    // reason", "Failed to fetch") in the edit box; say it plainly instead.
+    const m = raw && /signal|aborted|failed to fetch|load failed|networkerror|timed out/i.test(raw)
+      ? 'The map is taking longer than usual to answer. Please try that again.' : raw
     setErrorState(m); onErrorRef.current?.(m)
   }, [])
 

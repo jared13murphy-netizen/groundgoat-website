@@ -79,8 +79,31 @@ export type SearchResult =
   | { kind: 'unsupported'; message: string }
   | { kind: 'none'; message: string }
 
+// Owner 12/1: a slow Map It answer showed the browser's raw "signal is aborted
+// without reason" in the edit box. Map It's geometry math (classify, fit,
+// soil, cut...) only computes and never saves, so it gets a longer wait and
+// one automatic retry; anything that still fails shows a plain sentence,
+// never a browser error.
+const GEOMETRY_TIMEOUT_MS = 60_000
+const SLOW_MSG = 'The map is taking longer than usual to answer. Please try that again.'
+function isAbortOrNetwork(e: any) {
+  return e?.name === 'AbortError' || e?.name === 'TimeoutError' || e instanceof TypeError
+    || /aborted|signal|network|failed to fetch|load failed/i.test(String(e?.message || ''))
+}
 async function j<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetchWithAuth(`${API_URL}${path}`, init)
+  const pure = path.startsWith('/api/mapping/geometry/')
+  let res: Response
+  try {
+    res = await fetchWithAuth(`${API_URL}${path}`, init, pure ? GEOMETRY_TIMEOUT_MS : undefined)
+  } catch (e: any) {
+    if (!isAbortOrNetwork(e)) throw e
+    if (!pure) throw new Error(SLOW_MSG)
+    try {
+      res = await fetchWithAuth(`${API_URL}${path}`, init, GEOMETRY_TIMEOUT_MS)
+    } catch (e2: any) {
+      throw isAbortOrNetwork(e2) ? new Error(SLOW_MSG) : e2
+    }
+  }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`
     try {
