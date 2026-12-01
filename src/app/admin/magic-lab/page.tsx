@@ -25,6 +25,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -1380,15 +1381,17 @@ function ResultVisuals({ result }: { result: any }) {
       }
     }
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: { version: 8,
-        sources: { imagery: { type: 'raster', tiles: [TILE_URL], tileSize: 256,
-                              attribution: TILE_ATTRIBUTION } },
+        sources: { imagery: { type: 'raster', tiles: [imageryTileUrl(TILE_URL)], tileSize: 256,
+                              attribution: imageryAttribution(TILE_ATTRIBUTION) } },
         layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [(minLng + maxLng) / 2, (minLat + maxLat) / 2],
-      zoom: 12, attributionControl: false,
+      zoom: 12, attributionControl: imageryAttributionControl(),
     })
+    attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     map.on('load', () => {

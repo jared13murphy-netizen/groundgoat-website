@@ -21,6 +21,7 @@ import {
   ZOOM_TIER_3_MIN,
 } from './mapConstants'
 import { buildTractPopupHTML } from './tractPopup'
+import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 // Status color match expression for MapLibre paint properties
 const STATUS_FILL_MATCH: maplibregl.ExpressionSpecification = [
@@ -79,15 +80,16 @@ export default function TractMap({ listings, height = '600px', filters }: TractM
     if (!containerRef.current) return
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: {
         version: 8,
         sources: {
           osm: {
             type: 'raster',
-            tiles: [TILE_URL],
+            tiles: [imageryTileUrl(TILE_URL)],
             tileSize: 256,
-            attribution: TILE_ATTRIBUTION,
+            attribution: imageryAttribution(TILE_ATTRIBUTION),
           },
         },
         layers: [
@@ -103,6 +105,7 @@ export default function TractMap({ listings, height = '600px', filters }: TractM
       zoom: MAP_INITIAL_ZOOM,
       maxZoom: 18,
     })
+    attachEsriImagery(map, 'osm')  // paid Esri imagery: swaps once if the session arrives later
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
 

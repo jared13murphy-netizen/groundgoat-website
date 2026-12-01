@@ -1,0 +1,196 @@
+/**
+ * Browser side of esriImagery.ts: ONE session manager per page run, shared
+ * by every map on the page, and the two helpers each MapLibre map uses:
+ *
+ *   const map = new maplibregl.Map({ ..., transformRequest: esriTransformRequest,
+ *     style: { sources: { sat: imageryRasterSource() }, ... } })
+ *   const detach = attachEsriImagery(map, 'sat')   // call detach() on unmount
+ *
+ * The map is created at once with whatever imagery is ready (the paid
+ * template if the session already arrived, else today's keyless one) and
+ * never waits. If the source changes later (session arrives, or it ends and
+ * we fall back) the raster source's tiles are swapped once. Token refreshes
+ * change nothing on the map: transformRequest reads the current token.
+ */
+import {
+  ImagerySessionManager, KEYLESS_IMAGERY_ATTRIBUTION, KEYLESS_IMAGERY_TILE_URL,
+  type ImageryState, type SessionResponse,
+} from './esriImagery'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+
+async function fetchSession(runId: string): Promise<SessionResponse> {
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), 6_000)
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    try {
+      const jwt = localStorage.getItem('auth_token')
+      if (jwt) headers.Authorization = `Bearer ${jwt}`
+    } catch { /* storage blocked: signed-out limits apply */ }
+    const res = await fetch(`${API_URL}/api/map/basemap-session`, {
+      method: 'POST', headers, body: JSON.stringify({ client_run_id: runId }),
+      signal: controller.signal, cache: 'no-store',
+    })
+    if (!res.ok) throw new Error(`basemap-session ${res.status}`)
+    return (await res.json()) as SessionResponse
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+let manager: ImagerySessionManager | null = null
+
+/** The page-run manager (created and started on first use, browser only). */
+export function esriImagery(): ImagerySessionManager | null {
+  if (typeof window === 'undefined') return null
+  if (!manager) {
+    manager = new ImagerySessionManager({ fetchSession })
+    void manager.start()
+    try {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') manager?.onVisible()
+      })
+    } catch { /* no document: nothing to watch */ }
+  }
+  return manager
+}
+
+/** Start the session early (e.g. at app load) without building a map. */
+export function warmEsriImagery(): void { esriImagery() }
+
+export const esriTransformRequest = (url: string, resourceType?: string) =>
+  esriImagery()?.transformRequest(url, resourceType)
+
+export function currentImagery(): ImageryState {
+  return esriImagery()?.state() ?? {
+    mode: 'fallback', tileUrl: KEYLESS_IMAGERY_TILE_URL, tileSize: 256,
+    attribution: KEYLESS_IMAGERY_ATTRIBUTION, waybackEnabled: true,
+  }
+}
+
+/** The current imagery tile template, or `fallback` (the page's own
+ *  keyless URL, so a page is unchanged while the paid imagery is off). */
+export function imageryTileUrl(fallback: string): string {
+  const s = currentImagery()
+  return s.mode === 'esri' ? s.tileUrl : fallback
+}
+
+export function imageryAttribution(fallback?: string): string | undefined {
+  const s = currentImagery()
+  return s.mode === 'esri' ? s.attribution : fallback
+}
+
+/** For maps built with `attributionControl: false`: unchanged (false)
+ *  while the paid imagery is off; a compact control while it is on, since
+ *  Esri requires its attribution wherever its imagery shows. */
+export function imageryAttributionControl(): false | { compact: boolean } {
+  return currentImagery().mode === 'esri' ? { compact: true } : false
+}
+
+/** A raster source spec for the current imagery (no token in it). */
+export function imageryRasterSource(extra: Record<string, unknown> = {}) {
+  const s = currentImagery()
+  return { type: 'raster' as const, tiles: [s.tileUrl], tileSize: 256, attribution: s.attribution, ...extra }
+}
+
+type RasterLike = { setTiles?: (t: string[]) => unknown; attribution?: string; _options?: { attribution?: string } }
+
+/** Set a raster source's attribution so it survives the next setTiles.
+ *  MapLibre's setTiles re-runs load(), which copies `attribution` back from
+ *  the source's construction options (_options) — setting only
+ *  `source.attribution` is overwritten, and the map kept showing the old
+ *  keyless credit after the paid imagery arrived (sandbox 11/30). Call this
+ *  BEFORE setTiles. */
+export function setSourceAttribution(source: unknown, attribution: string): void {
+  const src = source as RasterLike | undefined
+  if (!src) return
+  src.attribution = attribution
+  if (src._options && typeof src._options === 'object') src._options.attribution = attribution
+}
+type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove', fn: () => void) => unknown;
+  getContainer?: () => HTMLElement }
+
+/** "Powered by Esri" must stay visible while the paid imagery shows. MapLibre
+ *  collapses its attribution to an "i" button on narrow maps (< 640 px, so
+ *  every phone) and on maps built with { compact: true } once the user
+ *  moves the map, which hid the credit (sandbox 11/30). This small label sits
+ *  bottom-left only while the paid imagery is on AND the attribution text is
+ *  collapsed; otherwise it is hidden. Returns a cleanup function. */
+function poweredByEsriBadge(map: MapLike, isPaid: () => boolean): { update: () => void; remove: () => void } {
+  const noop = { update: () => {}, remove: () => {} }
+  let container: HTMLElement | undefined
+  try { container = map.getContainer?.() } catch { container = undefined }
+  if (!container || typeof document === 'undefined') return noop
+  const badge = document.createElement('div')
+  badge.className = 'gg-esri-powered-by'
+  badge.textContent = 'Powered by Esri'
+  badge.setAttribute('style', 'position:absolute;left:6px;bottom:4px;z-index:2;pointer-events:none;'
+    + 'font:10px/14px system-ui,sans-serif;color:#222;background:rgba(255,255,255,0.75);'
+    + 'padding:0 5px;border-radius:3px;display:none')
+  container.appendChild(badge)
+  // A compact control opens expanded (MapLibre) — on the admin maps that
+  // is a long white box over the map's legend until the first drag
+  // (sandbox 11/30). While the paid imagery is on, fold it once; this
+  // label keeps the credit visible and the "i" still opens the full text.
+  let folded = false
+  const update = () => {
+    const attrib = container!.querySelector('.maplibregl-ctrl-attrib')
+    if (!folded && attrib && isPaid() && attrib.classList.contains('maplibregl-compact')
+        && attrib.classList.contains('maplibregl-compact-show')) {
+      folded = true
+      attrib.classList.remove('maplibregl-compact-show')
+      attrib.removeAttribute('open')
+    }
+    const textShown = !!attrib && (!attrib.classList.contains('maplibregl-compact')
+      || attrib.classList.contains('maplibregl-compact-show'))
+    badge.style.display = isPaid() && !textShown ? 'block' : 'none'
+  }
+  let obs: MutationObserver | null = null
+  try {
+    obs = new MutationObserver(update)
+    obs.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+  } catch { obs = null }
+  update()
+  return { update, remove: () => { try { obs?.disconnect(); badge.remove() } catch { /* gone */ } } }
+}
+
+/** Keep `sourceId` on the current imagery. `isOverridden()` lets a page that
+ *  shows another imagery in the same source (Explore Map's past-year
+ *  Wayback) stop the swap while that is shown. Returns an unsubscribe. */
+export function attachEsriImagery(map: MapLike, sourceId: string,
+                                  isOverridden: () => boolean = () => false,
+                                  onPaid?: () => void): () => void {
+  const m = esriImagery()
+  if (!m) return () => {}
+  let applied = currentImagery().tileUrl
+  // `onPaid` (maps built with attributionControl: false) adds the Esri
+  // attribution control when the paid imagery arrives after the map was
+  // built; built in paid mode, imageryAttributionControl() already did.
+  let paidSeen = currentImagery().mode === 'esri'
+  const apply = (s: ImageryState) => {
+    if (s.mode === 'esri' && !paidSeen) {
+      paidSeen = true
+      try { onPaid?.() } catch { /* never break the map over a credit line */ }
+    }
+    if (isOverridden() || s.tileUrl === applied) return
+    try {
+      const src = map.getSource(sourceId) as RasterLike | undefined
+      if (src?.setTiles) {
+        // The attribution control re-reads this on the source's data event,
+        // which setTiles fires — "Powered by Esri" follows the swap.
+        setSourceAttribution(src, s.attribution)
+        src.setTiles([s.tileUrl])
+        applied = s.tileUrl
+      }
+    } catch { /* map gone or style not loaded yet: next change retries */ }
+  }
+  // The session may have arrived between the style being built and now.
+  apply(m.state())
+  const badge = poweredByEsriBadge(map, () => currentImagery().mode === 'esri')
+  const unsub = m.subscribe((s) => { apply(s); badge.update() })
+  let done = false
+  const unsubscribe = () => { if (done) return; done = true; unsub(); badge.remove() }
+  try { map.once?.('remove', unsubscribe) } catch { /* fine: caller unsubscribes */ }
+  return unsubscribe
+}

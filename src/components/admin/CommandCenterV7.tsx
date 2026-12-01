@@ -37,6 +37,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const TZ = 'America/Chicago'
@@ -496,6 +497,7 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
     let touched = false
 
     const m = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container,
       style: {
         version: 8,
@@ -505,7 +507,7 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
         // Satellite (owner 11/25) is the same Esri imagery the main map uses: pictures
         // only, no lettering. Hidden until the Map / Satellite switch turns it on.
         sources: {
-          sat: { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 19 },
+          sat: { type: 'raster', tiles: [imageryTileUrl(SAT_TILES)], tileSize: 256, maxzoom: 19, attribution: imageryAttribution() },
         },
         layers: [
           { id: 'bg', type: 'background', paint: { 'background-color': '#0e131b' } },
@@ -513,10 +515,11 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
         ],
       },
       center: [-92, 42], zoom: 4,
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
       dragRotate: false,
       pitchWithRotate: false,
     })
+    attachEsriImagery(m, 'sat', undefined, () => { m.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     map.current = m
     m.touchZoomRotate.disableRotation()
 

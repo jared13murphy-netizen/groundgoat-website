@@ -32,6 +32,8 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
+import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
 import { guardReport } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
@@ -2714,6 +2716,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // AERIAL_YEARS/aerialTileUrl. Component state only — no persistence,
   // so every page load starts back on Latest (owner rule).
   const [aerialYear, setAerialYear] = useState<number | null>(null)
+  // Read by the paid-imagery swap (attachEsriImagery): while a past year is
+  // shown, the session must not put the current imagery back over it.
+  const aerialYearRef = useRef<number | null>(null)
 
   // Swaps the base imagery source's tiles in place (MapLibre GL JS 5:
   // setTiles reloads tiles without touching any other layer/source), then
@@ -2722,12 +2727,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const selectAerialYear = useCallback((year: number | null) => {
     const map = mapRef.current
     const source = map?.getSource('osm') as maplibregl.RasterTileSource | undefined
+    aerialYearRef.current = year
     if (source) {
+      const imagery = currentImagery()
       if (year === null) {
-        source.setTiles([TILE_URL])
+        // "Latest" = the current imagery: the paid session's tiles when it
+        // is on (token added by transformRequest), else TILE_URL as before.
+        setSourceAttribution(source, imagery.attribution)
+        source.setTiles([imagery.mode === 'esri' ? imagery.tileUrl : TILE_URL])
       } else {
         const match = AERIAL_YEARS.find(y => y.year === year)
-        if (match) source.setTiles([aerialTileUrl(match.release)])
+        if (match) {
+          // Wayback stays keyless exactly as before (no documented way to
+          // send the account token to it). Esri attribution while it shows.
+          if (imagery.mode === 'esri') {
+            setSourceAttribution(source, `${ESRI_ATTRIBUTION_HTML} | World Imagery Wayback: Esri, Maxar, Earthstar Geographics, and the GIS User Community`)
+          }
+          source.setTiles([aerialTileUrl(match.release)])
+        }
       }
     }
     setAerialYear(year)
@@ -5586,7 +5603,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       style: {
         version: 8,
         sources: {
-          osm: {
+          // Current imagery: the paid Esri session's tiles if it is already
+          // here, else TILE_URL exactly as before; attachEsriImagery below
+          // swaps it once if the session arrives (or ends) later.
+          osm: currentImagery().mode === 'esri' ? imageryRasterSource() : {
             type: 'raster',
             tiles: [TILE_URL],
             tileSize: 256,
@@ -5611,7 +5631,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // terrain panning — without this the tile cache grows until the
       // GPU runs out of memory and loses the WebGL context.
       maxTileCacheSize: 200,
-      transformRequest: (url: string) => {
+      transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
+        // Paid Esri imagery tiles get the current session token here only.
+        const esri = esriTransformRequest(url, resourceType)
+        if (esri) return esri
         if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) {
           const token = localStorage.getItem('auth_token')
           return { url, headers: token ? { Authorization: `Bearer ${token}` } : {} }
@@ -5621,6 +5644,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     })
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
+    const detachImagery = attachEsriImagery(map, 'osm', () => aerialYearRef.current !== null)
 
     // WebGL context-loss recovery. Without preventDefault() the browser
     // marks the canvas permanently lost; with it, the driver can restore
@@ -6217,6 +6241,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
+      detachImagery()
       map.remove()
       mapRef.current = null
       setMapLoaded(false)
@@ -12943,7 +12968,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 Esri archive. Rural ground is re-flown every year or two, so nearby years can look the same.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                {([{ year: null as number | null, label: 'Latest' }, ...AERIAL_YEARS.map(y => ({ year: y.year as number | null, label: String(y.year) }))]).map(({ year, label }) => {
+                {([{ year: null as number | null, label: 'Latest' }, ...(currentImagery().waybackEnabled ? AERIAL_YEARS : []).map(y => ({ year: y.year as number | null, label: String(y.year) }))]).map(({ year, label }) => {
                   const selected = aerialYear === year
                   return (
                     <button

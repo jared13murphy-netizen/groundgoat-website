@@ -44,6 +44,7 @@ import {
   type FsaField, type LandCoverEndpoint, type StaffLandCoverLoad, type StaffLandCoverTarget,
 } from '@/lib/staffLandCover'
 import type { TillableCluWorkshopProps } from './TillableCluWorkshop'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -364,16 +365,18 @@ export default function StaffLandCoverEditor({
     const hasCentre = longitude != null && latitude != null
       && Number.isFinite(Number(longitude)) && Number.isFinite(Number(latitude))
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container,
       style: {
         version: 8,
-        sources: { imagery: { type: 'raster', tiles: [TILE_URL], tileSize: 256, attribution: TILE_ATTRIBUTION } },
+        sources: { imagery: { type: 'raster', tiles: [imageryTileUrl(TILE_URL)], tileSize: 256, attribution: imageryAttribution(TILE_ATTRIBUTION) } },
         layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: hasCentre ? [Number(longitude), Number(latitude)] : [-93.5, 41.9],
       zoom: hasCentre ? 15 : 14,
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
     })
+    attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     const timers: ReturnType<typeof setTimeout>[] = []
