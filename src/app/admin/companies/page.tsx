@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, Pencil, Trash2, Building2, ArrowLeft, ExternalLink, Plus, X, Search } from 'lucide-react'
 import DeleteCompanyModal from '@/components/admin/DeleteCompanyModal'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -310,9 +311,6 @@ export default function AdminCompaniesPage() {
             <div className="bg-gg-gray-900 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between p-4 border-b border-gg-gray-800">
                 <h2 className="text-xl font-bold text-white">Add Company</h2>
-                <button onClick={() => setShowAddModal(false)} className="text-gg-gray-400 hover:text-white">
-                  <X size={24} />
-                </button>
               </div>
               <div className="p-4 space-y-4">
                 <div>
@@ -407,13 +405,8 @@ export default function AdminCompaniesPage() {
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-3 p-4 border-t border-gg-gray-800">
-                <button
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600"
-                >
-                  Cancel
-                </button>
+              <div className="p-4 border-t border-gg-gray-800">
+                <div className="flex justify-end">
                 <button
                   onClick={handleAddCompany}
                   disabled={saving}
@@ -422,6 +415,8 @@ export default function AdminCompaniesPage() {
                   {saving ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />}
                   {saving ? 'Creating...' : 'Create Company'}
                 </button>
+                </div>
+                <PopupCancel tone="dark" onClick={() => setShowAddModal(false)} />
               </div>
             </div>
           </div>

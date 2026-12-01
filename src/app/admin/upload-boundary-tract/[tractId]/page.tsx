@@ -30,6 +30,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Sparkles, Save, Loader2, RotateCcw, ImageIcon } from 'lucide-react'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -255,10 +256,11 @@ export default function UploadBoundaryTractPage() {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!lat && !lng)) return
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container: containerRef.current,
       style: {
         version: 8,
-        sources: { sat: { type: 'raster', tiles: [TILE_URL], tileSize: 256, attribution: TILE_ATTRIBUTION } },
+        sources: { sat: { type: 'raster', tiles: [imageryTileUrl(TILE_URL)], tileSize: 256, attribution: imageryAttribution(TILE_ATTRIBUTION) } },
         layers: [{ id: 'sat', type: 'raster', source: 'sat' }],
       },
       center: [lng, lat],
@@ -272,6 +274,7 @@ export default function UploadBoundaryTractPage() {
       pitchWithRotate: false,
       touchPitch: false,
     })
+    attachEsriImagery(map, 'sat')  // paid Esri imagery: swaps once if the session arrives later
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     map.on('load', () => {
       // If we pre-populated the editor with a proposed polygon, fit

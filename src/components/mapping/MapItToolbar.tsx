@@ -5,12 +5,17 @@
  * useTractEditor session. Dark floating style matching the Explore map's
  * other controls (rgba(0,0,0,0.75) + blur, #F58CDE accent).
  *
- * Outline step:    [Draw a Tract + Choose Parcel when starting empty],
- *                  Parcel, Undo, Redo, Land Types, Save ->
+ * Outline step:    [Draw a Tract + Choose Parcel when starting empty, until
+ *                  the tract is saved], Undo, Redo, Land Types, Save ->
  * Land Types step: class chips, Add Polygon, Delete, Split, Erase,
  *                  Fill Holes, Clear, Start Over, Undo, Redo, Save.
  * Save opens a small panel the first time: name, optional project, Save /
  * Cancel. Later saves just save. Once saved, a Reports button sits in the bar.
+ *
+ * Owner 12/1: an empty session opens on the MapItPrompt card ("Add a tract
+ * to <project>" — search, Draw a tract, Choose a parcel), and every save
+ * asks "Add another tract / I'm finished" (host: ExploreMap). The name box
+ * starts with `suggestedName`, one the project does not already use.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
@@ -43,7 +48,7 @@ const label: CSSProperties = {
 }
 
 export default function MapItToolbar({
-  editor, onExit, onDone, startKind, lockedProject, savedProject, canUseReports, choosing, onToggleChoose,
+  editor, onExit, onDone, startKind, lockedProject, savedProject, canUseReports, choosing, onToggleChoose, suggestedName,
 }: {
   editor: TractEditor
   /** Leave Map It without saving. */
@@ -64,6 +69,9 @@ export default function MapItToolbar({
   /** "Choose Parcel" is armed: the next parcel click loads its outline. */
   choosing: boolean
   onToggleChoose: () => void
+  /** Name the box starts with: the editor's suggestion made unique in the
+   *  locked project ("Tract 2"), so the first Save never hits a duplicate. */
+  suggestedName?: string
 }) {
   const e = editor
   const [savePanel, setSavePanel] = useState(false)
@@ -102,7 +110,7 @@ export default function MapItToolbar({
     return ok
   }
   const openSave = () => {
-    setName((n) => n || e.defaultName)
+    setName((n) => n || suggestedName || e.defaultName)
     setSavePanel(true)
   }
   // Owner 11/2: the name/project panel only the FIRST time a tract is
@@ -178,6 +186,9 @@ export default function MapItToolbar({
             )}
           </div>
           )}
+          {e.error && !busy && (
+            <div data-testid="mapit-save-error" style={{ fontSize: 12, color: '#fca5a5' }}>{e.error}</div>
+          )}
           <div style={{ ...row, justifyContent: 'flex-end' }}>
             <Btn text="Cancel" onClick={() => setSavePanel(false)} disabled={busy} />
             <Btn icon={busy ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
@@ -186,7 +197,9 @@ export default function MapItToolbar({
         </div>
       )}
 
-      <LandTypeMessages editor={e} />
+      {/* The save error (a duplicate name: the server's own sentence) shows
+          in the name panel itself while it is open. */}
+      {!(savePanel && e.error && !e.busy) && <LandTypeMessages editor={e} />}
 
       <div style={{ ...row, justifyContent: 'space-between' }}>
         <div style={{ ...row, gap: 12 }}>
@@ -222,11 +235,13 @@ export default function MapItToolbar({
               : choosing
               ? 'Zoom in until parcel lines show, then click a parcel'
               : startKind === 'empty' && !hasOutline
-              ? 'Draw a tract, or choose a parcel on the map'
+              ? 'Search or move the map to the spot, then draw a tract or choose a parcel'
               : 'Drag a corner to move it · click the outline to add one · right-click a corner to remove it'}
           </div>
           <div style={row}>
-            {startKind === 'empty' && (
+            {/* Once saved, a new outline here would REPLACE the saved tract:
+                another tract is "Add another tract" (a new session). */}
+            {startKind === 'empty' && !e.savedId && (
               <>
                 <Btn icon={drawingTract ? <X size={13} /> : <PenTool size={13} />} active={drawingTract}
                      text={drawingTract ? 'Cancel Drawing' : 'Draw a Tract'} disabled={busy || e.loading}

@@ -37,6 +37,7 @@ import { formatAcres } from '@/lib/format'
 import { polygonAcres, toRings, multiPolygonAcres } from '@/lib/polygonGeometry'
 import { landCoverTargetOf, oldWorkshopRequested } from '@/lib/staffLandCover'
 import StaffLandCoverEditor from './StaffLandCoverEditor'
+import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -988,23 +989,25 @@ function LegacyTillableCluWorkshop({
     }
 
     const map = new maplibregl.Map({
+      transformRequest: esriTransformRequest,
       container,
       style: {
         version: 8,
         sources: {
           imagery: {
             type: 'raster',
-            tiles: [TILE_URL],
+            tiles: [imageryTileUrl(TILE_URL)],
             tileSize: 256,
-            attribution: TILE_ATTRIBUTION,
+            attribution: imageryAttribution(TILE_ATTRIBUTION),
           },
         },
         layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [centerLng, centerLat],
       zoom: initZoom,
-      attributionControl: false,
+      attributionControl: imageryAttributionControl(),
     })
+    attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 

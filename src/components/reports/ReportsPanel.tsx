@@ -40,7 +40,7 @@ const ALL_MAP_KINDS: Kind[] = ['ground_goat', 'applicator', 'soil_map', 'aerial'
 const INFO: Record<string, { name: string; desc: string }> = {
   parcel: { name: 'Parcel Report', desc: 'Owner, soils, crops and land facts' },
   tract: { name: 'Tract Report', desc: 'Sale or auction facts, soils and maps' },
-  ground_goat: { name: 'Ground Goat Report', desc: 'Full farm report: land types, soils, maps' },
+  ground_goat: { name: 'Summary Report', desc: 'Full farm report: land types, soils, maps' },
   applicator: { name: 'Applicator Report', desc: 'Fields, owners and products to apply' },
   soil_map: { name: 'Soil Map', desc: 'Soil map of the tillable ground' },
   aerial: { name: 'Aerial Map', desc: 'Aerial photo with the farm outlined' },

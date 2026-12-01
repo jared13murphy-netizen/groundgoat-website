@@ -32,6 +32,8 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
+import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
 import { guardReport } from '@/lib/reportGate'
 import { formatAcres } from '@/lib/format'
@@ -53,6 +55,12 @@ import GroundTruthPanel from '@/components/portal/GroundTruthPanel'
 import NdviPanel from '@/components/portal/NdviPanel'
 import LandDetailPanel, { type LandDetailClickData, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import MapItToolbar from '@/components/mapping/MapItToolbar'
+import MapItPrompt, { type PromptStage } from '@/components/mapping/MapItPrompt'
+import PopupCancel from '@/components/PopupCancel'
+import {
+  cameraFor, chosenParcelId, highlightFeatures, newSessionKey, searchErrorText, tractSessionId, uniqueTractName, zoomHint,
+  type MapItSearchAnswer,
+} from '@/lib/mapItFlow'
 import ReportsPanel from '@/components/reports/ReportsPanel'
 import { useTractEditor, type SavedInfo, type TractStart } from '@/components/mapping/useTractEditor'
 import SavedProjectsPanel from '@/components/mapping/SavedProjectsPanel'
@@ -89,7 +97,7 @@ import {
 // "Show My Project Maps" toggle. All three share one gate — see
 // canUseProjectMaps below.
 import { resumePendingProjectSaves } from '@/lib/reportToProject'
-import { fetchMappingAccess, allTractsGeometry, CLASS_COLOR, type PortfolioTract, drawStats, type DrawStats } from '@/lib/configurableMapping'
+import { fetchMappingAccess, allTractsGeometry, CLASS_COLOR, type PortfolioTract, drawStats, type DrawStats, searchMap, getProject } from '@/lib/configurableMapping'
 
 // Zoom split for the user's project tracts (owner 9/22): below this the
 // map shows one badge per PROJECT, above it the individual tract names.
@@ -2213,9 +2221,23 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // start: parcel (from the parcel panel) | tract (edit a saved map) |
   // empty (Add a New Tract). projectId/projectName lock the project the
   // tract is saved into (null = the user picks, or the server names one).
+  // prompt (owner 12/1): open on the "Add a tract to <project>" card —
+  // after + New → Create, Add a New Tract, and Add another tract.
   const [mappingMode, setMappingMode] = useState<{
-    start: TractStart; projectId: string | null; projectName: string | null
+    start: TractStart; projectId: string | null; projectName: string | null; prompt?: boolean
   } | null>(null)
+  const mappingModeRef = useRef(mappingMode); mappingModeRef.current = mappingMode
+  // The Map It project workflow card (MapItPrompt): its stage, the last
+  // search answer, and the "saved — add another?" popup.
+  const [promptStage, setPromptStage] = useState<PromptStage | null>(null)
+  const [promptAnswer, setPromptAnswer] = useState<MapItSearchAnswer | null>(null)
+  const promptAnswerRef = useRef(promptAnswer); promptAnswerRef.current = promptAnswer
+  const [promptSearching, setPromptSearching] = useState(false)
+  const [promptHint, setPromptHint] = useState<string | null>(null)
+  const [savedPopup, setSavedPopup] = useState<{ tractName: string; project: { id: string; name: string } | null } | null>(null)
+  // Names already in the locked project, so the next tract's suggested
+  // name never collides (the server 409s a duplicate).
+  const [projectTractNames, setProjectTractNames] = useState<string[]>([])
   // The tract saved from Map It this session (id + project). The project
   // feeds the bar's report buttons when the server made it; the id keeps
   // the saved copy off the saved-maps layer while it is still being edited.
@@ -2273,6 +2295,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [portalMode])
   // "Choose Parcel" armed inside an Add-a-New-Tract session.
   const [chooseArmed, setChooseArmed] = useState(false)
+  const chooseArmedRef = useRef(false); chooseArmedRef.current = chooseArmed
   const [myTractsOn, setMyTractsOn] = useState(true)
   const toggleMyTracts = useCallback(() => {
     setMyTractsOn(v => {
@@ -2714,6 +2737,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // AERIAL_YEARS/aerialTileUrl. Component state only — no persistence,
   // so every page load starts back on Latest (owner rule).
   const [aerialYear, setAerialYear] = useState<number | null>(null)
+  // Read by the paid-imagery swap (attachEsriImagery): while a past year is
+  // shown, the session must not put the current imagery back over it.
+  const aerialYearRef = useRef<number | null>(null)
 
   // Swaps the base imagery source's tiles in place (MapLibre GL JS 5:
   // setTiles reloads tiles without touching any other layer/source), then
@@ -2722,12 +2748,25 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const selectAerialYear = useCallback((year: number | null) => {
     const map = mapRef.current
     const source = map?.getSource('osm') as maplibregl.RasterTileSource | undefined
+    aerialYearRef.current = year
     if (source) {
+      const imagery = currentImagery()
       if (year === null) {
-        source.setTiles([TILE_URL])
+        // "Latest" = the current imagery: the paid session's tiles when it
+        // is on (token added by transformRequest), the local placeholder
+        // while a signed-in user's session is on its way, else TILE_URL.
+        setSourceAttribution(source, imagery.attribution)
+        source.setTiles([imagery.mode === 'fallback' ? TILE_URL : imagery.tileUrl])
       } else {
         const match = AERIAL_YEARS.find(y => y.year === year)
-        if (match) source.setTiles([aerialTileUrl(match.release)])
+        if (match) {
+          // Wayback stays keyless exactly as before (no documented way to
+          // send the account token to it). Esri attribution while it shows.
+          if (imagery.mode === 'esri') {
+            setSourceAttribution(source, `${ESRI_ATTRIBUTION_HTML} | World Imagery Wayback: Esri, Maxar, Earthstar Geographics, and the GIS User Community`)
+          }
+          source.setTiles([aerialTileUrl(match.release)])
+        }
       }
     }
     setAerialYear(year)
@@ -3563,8 +3602,29 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setMyTractsOn(true)
     refreshMyTracts()
     setSavedPanelNonce(n => n + 1)
-    showZoomToast(`Saved to ${info.projectName || 'your maps'}`)
-    setMapItSaved({ id: info.id, project: info.projectId ? { id: info.projectId, name: info.projectName || 'your maps' } : null })
+    const mode = mappingModeRef.current
+    // The server names a project it makes after the tract; a locked
+    // project keeps its own name.
+    const projName = info.projectName
+      || (mode?.projectId && mode.projectId === info.projectId ? mode.projectName : null)
+      || info.name || 'your maps'
+    const project = info.projectId ? { id: info.projectId, name: projName } : null
+    setMapItSaved({ id: info.id, project })
+    // Owner 12/1: after a save, ask "add another tract or finished?" —
+    // every Map It session except reopening a saved tract (Edit in Map It
+    // stays exactly as it was). Only after a successful save: onSaved never
+    // fires for a failed one, and the popup goes again on the next edit.
+    if (!mode || mode.start.kind === 'tract') {
+      showZoomToast(`Saved to ${projName}`)
+    } else {
+      // (the popup says it — no toast on top of it)
+      setSavedPopup({ tractName: info.name, project })
+      setPromptStage('saved')
+      setPromptAnswer(null)
+      clearMapItSearch()
+      setChooseArmed(false)
+      setProjectTractNames((n) => (n.includes(info.name) ? n : [...n, info.name]))
+    }
   }, [])
   // (mirrors the editor's savedId: set on load of a saved tract, on a
   // parcel that already has one, and after the first save)
@@ -3574,6 +3634,159 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     onSaved: onMapItSaved,
   })
   useEffect(() => { setEditingTractId(mappingMode ? tractEditor.savedId : null) }, [mappingMode, tractEditor.savedId])
+
+  // ── Map It project workflow (owner 12/1) ──────────────────────────
+  const mapItSessionId = tractSessionId(mappingMode?.start as any)
+  // A new session: open on the prompt card when asked, forget the last
+  // search, and learn the project's tract names for the default name.
+  useEffect(() => {
+    setPromptStage(mappingMode?.prompt ? 'prompt' : null)
+    setPromptAnswer(null); setPromptHint(null); setSavedPopup(null)
+    clearMapItSearch()
+    const pid = mappingMode?.projectId
+    setProjectTractNames([])
+    if (!pid || mappingMode?.start.kind === 'tract') return
+    let live = true
+    getProject(pid).then((r) => { if (live) setProjectTractNames((r.parcels || []).map((t: any) => String(t.name || ''))) })
+      .catch(() => { /* the name box still works; a duplicate gets the server's sentence */ })
+    return () => { live = false }
+  }, [mapItSessionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Draw or Choose picked (from the card or the bar): shrink to the compact
+  // search so the map is clear but the search is still there.
+  useEffect(() => {
+    if (promptStage === 'prompt' && (tractEditor.drawing || chooseArmed || tractEditor.boundary.length > 0)) setPromptStage('compact')
+  }, [promptStage, tractEditor.drawing, chooseArmed, tractEditor.boundary.length])
+  // Never show "saved" over unsaved edits.
+  useEffect(() => {
+    if (promptStage === 'saved' && tractEditor.dirty) { setPromptStage(null); setSavedPopup(null) }
+  }, [promptStage, tractEditor.dirty])
+
+  /** Highlights + the briefly-flashed outline for a search answer. */
+  const MAPIT_SRC = 'mapit-search', MAPIT_OUTLINE = 'mapit-search-outline'
+  const MAPIT_CLICK_LAYERS = ['mapit-search-fill', 'mapit-search-dots']
+  const outlineTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function ensureMapItSearchLayers(map: maplibregl.Map) {
+    const before = map.getLayer('cm-frame-fill') ? 'cm-frame-fill' : undefined
+    if (!map.getSource(MAPIT_OUTLINE)) map.addSource(MAPIT_OUTLINE, { type: 'geojson', data: EMPTY_FC })
+    if (!map.getSource(MAPIT_SRC)) map.addSource(MAPIT_SRC, { type: 'geojson', data: EMPTY_FC })
+    const add = (layer: any) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before) }
+    // Pink over a dark casing: county lines on the basemap are already
+    // white, so a white outline vanished into them (sandbox 12/1).
+    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.08 } })
+    add({ id: 'mapit-search-outline-casing', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#000000', 'line-width': 7, 'line-opacity': 0.45 } })
+    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#F58CDE', 'line-width': 3.5, 'line-opacity': 1 } })
+    add({ id: 'mapit-search-fill', type: 'fill', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
+          paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.22 } })
+    add({ id: 'mapit-search-line', type: 'line', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
+          paint: { 'line-color': '#F58CDE', 'line-width': 2.5 } })
+    add({ id: 'mapit-search-dots', type: 'circle', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 0],
+          paint: { 'circle-color': '#F58CDE', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5,
+                   'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 5, 15, 4] } })
+  }
+  function clearMapItSearch() {
+    const map = mapRef.current
+    if (outlineTimer.current) { clearTimeout(outlineTimer.current); outlineTimer.current = null }
+    try {
+      ;(map?.getSource(MAPIT_SRC) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC)
+      ;(map?.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC)
+    } catch { /* map gone */ }
+  }
+  /** Fit padding that keeps the result clear of the card (top) and the
+   *  Map It bar (bottom). */
+  const mapItPadding = () => {
+    const h = containerRef.current?.clientHeight ?? 800
+    // Below the card as it stands (its height changes with the answer).
+    const card = typeof document !== 'undefined' ? document.querySelector('[data-testid="mapit-prompt"]') as HTMLElement | null : null
+    const cTop = containerRef.current?.getBoundingClientRect().top ?? 0
+    const cardBottom = card ? Math.round(card.getBoundingClientRect().bottom - cTop) + 16 : (portalMode ? 76 : 16) + 230
+    const top = Math.min(Math.max(cardBottom, 60), Math.round(h * 0.45))
+    const bottom = Math.min(170, Math.round(h * 0.25))
+    return { top, bottom, left: 40, right: 40 }
+  }
+  const runMapItSearch = useCallback(async (q: string) => {
+    const map = mapRef.current
+    setPromptSearching(true)
+    let a: MapItSearchAnswer
+    try {
+      const c = map?.getCenter()
+      a = await searchMap(q, c && map ? { lat: c.lat, lng: c.lng, zoom: map.getZoom() } : null)
+      if (!a || typeof a.message !== 'string') throw new Error('')
+    } catch (e) {
+      a = { kind: 'message', message: searchErrorText(e) }
+    } finally {
+      setPromptSearching(false)
+    }
+    if (!mappingModeRef.current) return
+    setPromptAnswer(a)
+    setPromptHint(null)
+    if (!map) return
+    const moves = a.kind !== 'message' && a.kind !== 'outside' && a.kind !== 'pick'
+    if (!moves) return   // a failed search never touches the map or the last highlights
+    try {
+      ensureMapItSearchLayers(map)
+      ;(map.getSource(MAPIT_SRC) as maplibregl.GeoJSONSource).setData(highlightFeatures(a.parcels) as any)
+      const outline = a.outline && (a.outline.type === 'Polygon' || a.outline.type === 'MultiPolygon') ? a.outline : null
+      ;(map.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource).setData(outline
+        ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: outline }] } as any : EMPTY_FC)
+      if (outlineTimer.current) clearTimeout(outlineTimer.current)
+      if (outline) {
+        outlineTimer.current = setTimeout(() => {
+          try { (mapRef.current?.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC) } catch { /* gone */ }
+        }, 8000)
+      }
+    } catch { /* style reloading — the camera still moves */ }
+    const cam = cameraFor(a)
+    if (cam?.kind === 'fit') map.fitBounds(cam.bounds as any, { padding: mapItPadding(), maxZoom: cam.maxZoom, duration: 900 })
+    else if (cam?.kind === 'center') map.flyTo({ center: cam.center, zoom: cam.zoom, duration: 900 })
+    map.once('moveend', () => setPromptHint(zoomHint(map.getZoom(), promptAnswerRef.current)))
+  }, [portalMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The zoom hint follows the user's own zooming while an answer is up.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mappingMode || !promptAnswer) return
+    const on = () => setPromptHint(zoomHint(map.getZoom(), promptAnswerRef.current))
+    map.on('zoomend', on)
+    return () => { try { map.off('zoomend', on) } catch { /* gone */ } }
+  }, [mappingMode, promptAnswer])
+  // Highlights stay until a new search, the save, or the end of Map It.
+  useEffect(() => { if (!mappingMode) { clearMapItSearch(); setPromptStage(null); setSavedPopup(null) } }, [mappingMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // "Click one to choose it": a click on a highlighted parcel loads it as
+  // the tract while nothing is outlined yet (Choose armed has its own
+  // handler, which also takes these clicks).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mappingMode || !promptAnswer?.parcels?.length) return
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      const ed = tractEditorRef.current
+      if (chooseArmedRef.current || !ed || ed.drawing || ed.savedId || ed.mode !== 'outline' || ed.boundary.length > 0) return
+      const layers = MAPIT_CLICK_LAYERS.filter((l) => map.getLayer(l))
+      const f = layers.length ? map.queryRenderedFeatures(e.point, { layers })[0] : undefined
+      const id = chosenParcelId(f?.properties as any)
+      if (id) void ed.loadParcel(id, false)
+    }
+    const enter = () => { map.getCanvas().style.cursor = 'pointer' }
+    const leave = () => { map.getCanvas().style.cursor = '' }
+    map.on('click', onClick)
+    for (const l of MAPIT_CLICK_LAYERS) { map.on('mouseenter', l, enter); map.on('mouseleave', l, leave) }
+    return () => {
+      try {
+        map.off('click', onClick)
+        for (const l of MAPIT_CLICK_LAYERS) { map.off('mouseenter', l, enter); map.off('mouseleave', l, leave) }
+      } catch { /* map torn down */ }
+    }
+  }, [mappingMode, promptAnswer]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Start an empty session in a project, on the prompt card. */
+  const startAddTract = useCallback((p: { id: string; name: string } | null) => {
+    setLandDetail(null)
+    setMappingMode({ start: { kind: 'empty', key: newSessionKey() }, projectId: p?.id ?? null, projectName: p?.name ?? null, prompt: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Leave Map It onto Saved Projects with this project open (its tracts showing). */
+  const openProjectInSaved = useCallback((projectId: string | null | undefined) => {
+    setMappingMode(null)
+    if (!projectId) return
+    window.dispatchEvent(new CustomEvent('gg:open-saved-project', { detail: { projectId } }))
+  }, [])
 
   // Reload the saved-maps layer after a save / rename / move / delete.
   function refreshMyTracts() {
@@ -3889,11 +4102,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!chooseArmed || !map) return
     const hint = 'Zoom in until parcel lines show, then click a parcel'
     const onPick = (e: maplibregl.MapMouseEvent) => {
-      const fillIds = parcelLayers(map, 'fill')
+      // A highlighted search result first (clickable at any zoom), then
+      // the parcel lines.
+      const fillIds = [...['mapit-search-fill', 'mapit-search-dots'].filter((l) => map.getLayer(l)), ...parcelLayers(map, 'fill')]
       const feats = fillIds.length
         ? map.queryRenderedFeatures(e.point, { layers: fillIds }) : []
-      const props: any = feats[0]?.properties
-      const id = props?.ll_uuid || props?.path
+      const id = chosenParcelId(feats[0]?.properties as any)
       if (!id) { showZoomToast(hint); return }
       setChooseArmed(false)
       void tractEditorRef.current?.loadParcel(String(id), true)
@@ -5586,7 +5800,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       style: {
         version: 8,
         sources: {
-          osm: {
+          // Current imagery: the paid Esri session's tiles if it is already
+          // here, the local placeholder (no network) while a signed-in
+          // user's session is on its way, else TILE_URL exactly as before;
+          // attachEsriImagery below swaps it once the session settles.
+          osm: currentImagery().mode !== 'fallback' ? imageryRasterSource() : {
             type: 'raster',
             tiles: [TILE_URL],
             tileSize: 256,
@@ -5611,7 +5829,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // terrain panning — without this the tile cache grows until the
       // GPU runs out of memory and loses the WebGL context.
       maxTileCacheSize: 200,
-      transformRequest: (url: string) => {
+      transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
+        // Paid Esri imagery tiles get the current session token here only.
+        const esri = esriTransformRequest(url, resourceType)
+        if (esri) return esri
         if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) {
           const token = localStorage.getItem('auth_token')
           return { url, headers: token ? { Authorization: `Bearer ${token}` } : {} }
@@ -5621,6 +5842,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     })
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
+    const detachImagery = attachEsriImagery(map, 'osm', () => aerialYearRef.current !== null)
 
     // WebGL context-loss recovery. Without preventDefault() the browser
     // marks the canvas permanently lost; with it, the driver can restore
@@ -5730,7 +5952,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Street names from z14 (owner 11/23). Starts here, low in the stack;
       // placeStreetNames() lifts it to just under the parcel labels once
       // the parcel layers mount.
-      addStreetNames(map)
+      addStreetNames(map, undefined, () => placeStreetNames(map, parcelLayers(map, 'label')))
       // Township outlines + names (owner 10/26): right above highways, below labels/pins.
       addTownships(map)
 
@@ -6217,6 +6439,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
+      detachImagery()
       map.remove()
       mapRef.current = null
       setMapLoaded(false)
@@ -6443,13 +6666,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (!e.features?.length) return
       const props = e.features[0].properties
       map.getCanvas().style.cursor = 'pointer'
-      // Attribution: Regrid TOS requires crediting them when their data is
-      // displayed. We only show it when the parcel actually came from Regrid
-      // (either a live call or a cached Regrid row).
-      const src = (props.source || '').toString()
-      const attribution = src.includes('regrid')
-        ? `<div style="color:#9ca3af;font-size:10px;margin-top:6px;padding-top:6px;border-top:1px solid #e5e7eb;">Parcel data by <a href="https://regrid.com" target="_blank" rel="noopener noreferrer" style="color:#6b7280;text-decoration:underline;">Regrid</a></div>`
-        : ''
+      // Owner 12/1: Regrid is not mentioned anywhere a user can see.
+      const attribution = ''
       // Popup content: owner, acres, plus county and township when
       // available (nice-to-have — they often won't be populated for
       // parcels coming from local cache rather than a live Regrid call).
@@ -12256,8 +12474,39 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
       {/* Map It: the in-map tract editor. Normal map interaction is
           suspended while this is up (mapInteractionSuspendedRef). */}
+      {/* Map It project workflow card (owner 12/1): docked top centre, never
+          a modal — the map stays free to pan and zoom under it. */}
+      {mappingMode && promptStage && (
+        <MapItPrompt
+          key={`mapit-prompt:${mapItSessionId ?? ''}`}
+          stage={promptStage}
+          projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
+          top={portalMode ? 76 : 16}
+          answer={promptAnswer}
+          hint={promptHint}
+          searching={promptSearching}
+          onSearch={(q) => { void runMapItSearch(q) }}
+          onNewSearch={() => { setPromptAnswer(null); setPromptHint(null); clearMapItSearch() }}
+          onDraw={() => { setChooseArmed(false); if (!tractEditor.drawing) tractEditor.startDrawTract(); setPromptStage('compact') }}
+          onChoose={() => { tractEditor.cancelDraft(); setChooseArmed(true); setPromptStage('compact') }}
+          // Cancel right after Create keeps the named, empty project: back to
+          // Saved Projects with it open.
+          onCancel={() => openProjectInSaved(mappingMode.projectId)}
+          drawing={tractEditor.drawing}
+          choosing={chooseArmed}
+          saved={savedPopup ? { tractName: savedPopup.tractName, projectName: savedPopup.project?.name || '' } : null}
+          onAddAnother={() => startAddTract(savedPopup?.project
+            ?? (mappingMode.projectId ? { id: mappingMode.projectId, name: mappingMode.projectName || 'this project' } : null))}
+          onFinished={() => openProjectInSaved(savedPopup?.project?.id ?? mappingMode.projectId)}
+          onKeepEditing={() => { setPromptStage(null); setSavedPopup(null) }} />
+      )}
       {mappingMode && (
         <MapItToolbar
+          // One toolbar per session: its name box / project pick start fresh
+          // for "Add another tract".
+          key={`mapit-bar:${mapItSessionId ?? ''}`}
+          suggestedName={mappingMode.projectId && mappingMode.start.kind !== 'tract'
+            ? uniqueTractName(tractEditor.defaultName, projectTractNames) : tractEditor.defaultName}
           editor={tractEditor} onExit={() => setMappingMode(null)}
           onDone={(id) => { setMappingMode(null); setSavedTractOpen({ id }) }}
           startKind={mappingMode.start.kind === 'boundary' ? 'parcel' : mappingMode.start.kind}
@@ -12310,7 +12559,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           }}
           onAddTract={(p) => {
             setSavedPanelOpen(false)
-            setMappingMode({ start: { kind: 'empty' }, projectId: p.id, projectName: p.name })
+            startAddTract(p)
+          }}
+          // Owner 12/1: + New → name → Create goes straight on to adding
+          // the first tract (draw or choose a parcel).
+          onProjectCreated={(p) => {
+            setSavedPanelOpen(false)
+            refreshMyTracts()
+            startAddTract(p)
           }} />
       )}
       {/* Owner 11/3: Saved Reports slide-out, opened from the My Maps tile. */}
@@ -12943,7 +13199,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 Esri archive. Rural ground is re-flown every year or two, so nearby years can look the same.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                {([{ year: null as number | null, label: 'Latest' }, ...AERIAL_YEARS.map(y => ({ year: y.year as number | null, label: String(y.year) }))]).map(({ year, label }) => {
+                {([{ year: null as number | null, label: 'Latest' }, ...(currentImagery().waybackEnabled ? AERIAL_YEARS : []).map(y => ({ year: y.year as number | null, label: String(y.year) }))]).map(({ year, label }) => {
                   const selected = aerialYear === year
                   return (
                     <button
@@ -13845,7 +14101,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           <div className="sale-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="sale-modal-header">
               <h3 className="sale-modal-title">Tract Sale</h3>
-              <button className="sale-modal-close" onClick={() => setSelectedSale(null)}>✕</button>
             </div>
             <div className="sale-modal-body">
               <div className="sale-modal-row">
@@ -14082,6 +14337,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             >
               {selectedIds.has(selectedSale.id) ? '− Remove from Report' : '+ Add to Report'}
             </button>
+            {/* Owner 12/1: no × on a popup — text-only Cancel at the very bottom. */}
+            <PopupCancel tone="light" onClick={() => setSelectedSale(null)} testId="sale-modal-cancel" style={{ marginTop: -8, marginBottom: 8 }} />
           </div>
         </div>
       )}

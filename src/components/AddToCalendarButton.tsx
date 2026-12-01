@@ -13,7 +13,8 @@
  * pre-filled compose link.
  */
 import { useEffect, useState } from 'react'
-import { CalendarPlus, X, Loader2 } from 'lucide-react'
+import { CalendarPlus, Loader2 } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -97,7 +98,6 @@ export function AddToCalendarModal({ listingId, tractId, onClose }: { listingId:
             {event && <p className="text-sm text-gg-gray-300 mt-1">{event.title}</p>}
             {event && <p className="text-xs text-gg-gray-400">{event.when_text}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-gg-gray-400 hover:text-white"><X size={18} /></button>
         </div>
         {error && <p className="text-sm text-yellow-400 mb-2">{error}</p>}
         {!event && !error && <div className="flex items-center gap-2 text-gg-gray-400 text-sm py-4"><Loader2 size={16} className="animate-spin" /> Building the event…</div>}
@@ -119,6 +119,7 @@ export function AddToCalendarModal({ listingId, tractId, onClose }: { listingId:
             <p className="text-[11px] text-gg-gray-500 pt-1">Apple opens a calendar file; Google and Outlook open a pre-filled event in a new tab.</p>
           </div>
         )}
+        <PopupCancel tone="dark" onClick={onClose} />
       </div>
     </div>
   )

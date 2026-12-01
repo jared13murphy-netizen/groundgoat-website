@@ -5,11 +5,12 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { keepScreenOrder, sortAuctionRows } from '@/lib/controlCenterOrder'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Bell, ChevronDown, ChevronUp, RefreshCw, Save, ExternalLink, Lock, MapPin, AlertTriangle, X } from 'lucide-react'
+import { ArrowLeft, Loader2, Bell, ChevronDown, ChevronUp, RefreshCw, Save, ExternalLink, Lock, MapPin, AlertTriangle } from 'lucide-react'
 import { toRings } from '@/lib/polygonRings'
 import TractMapEditor from '@/components/admin/TractMapEditor'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
 import { localIsoDate } from '@/lib/localDate'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1870,13 +1871,6 @@ export default function ControlCenterPage() {
             className="relative max-w-[90vw] max-h-[85vh] flex flex-col items-center cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              onClick={() => setLightboxTract(null)}
-              className="absolute -top-2 -right-2 bg-black/60 text-white rounded-full p-1.5 hover:bg-black/80 z-10"
-              title="Close"
-            >
-              <X size={20} />
-            </button>
             <img
               src={lightboxTract.imageUrl}
               alt={lightboxTract.label}
@@ -1897,6 +1891,7 @@ export default function ControlCenterPage() {
                 Edit this boundary
               </button>
             </div>
+            <PopupCancel tone="dark" label="Close" onClick={() => setLightboxTract(null)} />
           </div>
         </div>
       )}

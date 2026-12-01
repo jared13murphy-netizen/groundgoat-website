@@ -6,7 +6,8 @@
 // it or click "No More States". It only edits the selection, so it is still one
 // checkout.
 
-import { Check, X } from 'lucide-react'
+import { Check } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 import { neighborsOf, STATE_NEIGHBORS } from '@/data/stateNeighbors'
 import { getStateAbbreviation, getStateFullName } from '@/data/counties'
 
@@ -85,9 +86,6 @@ export default function NeighborStatesUpsell({ open, homeState, selected, maxSta
               Each extra state is only <span className="text-gg-pink font-semibold">{addPriceLabel}</span> — every county, every auction, every sale.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="text-gg-gray-400 hover:text-white" aria-label="Close">
-            <X size={24} />
-          </button>
         </div>
 
         {neighbors.length > 0 && <p className="text-gg-gray-400 text-xs font-bold tracking-widest uppercase mb-3">Next to {homeState}</p>}
@@ -101,9 +99,7 @@ export default function NeighborStatesUpsell({ open, homeState, selected, maxSta
             Continue with {selected.length} states
           </button>
         )}
-        <button type="button" onClick={onClose} className="w-full text-center text-gg-gray-400 hover:text-white underline mt-4 py-2">
-          No More States
-        </button>
+        <PopupCancel tone="dark" label="No More States" onClick={onClose} style={{ marginTop: 16 }} />
       </div>
     </div>
   )

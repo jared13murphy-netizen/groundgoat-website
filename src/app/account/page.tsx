@@ -9,6 +9,7 @@ import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircl
 
 import { isRestrictedIndividual, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { trackCheckoutResult } from '@/lib/googleTags'
+import { addStateMode } from '@/lib/addStateMode'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -38,7 +39,10 @@ function AccountContent() {
   const activeStateAreas = (subscriptionData?.areas || []).filter(
     (a: any) => ['basic_state', 'premium_state'].includes(a.subscription_type) && ['active', 'trialing'].includes(a.status),
   )
-  const appleBilled = activeStateAreas.some((a: any) => a.payment_platform === 'apple')
+  // Owner 12/1 (ruling 10): only an Apple plan that still RENEWS has to change
+  // through Apple; one whose renewal is off adds a state by card like a plan
+  // Ground Goat set up (lib/addStateMode).
+  const appleBilled = addStateMode(subscriptionData?.areas) === 'apple_app'
   const onBasic = activeStateAreas.length > 0 && activeStateAreas.every((a: any) => a.subscription_type === 'basic_state')
   const canAddState = activeStateAreas.length > 0 && activeStateAreas.length < 5
   const hasWebMap = isRestrictedIndividual(user)
@@ -329,6 +333,8 @@ const handleResendVerification = async () => {
               <p className="text-gg-gray-400 text-sm">
                 You subscribed in the Ground Goat app, so Apple handles your billing. To add a state
                 {onBasic ? ' or upgrade to Premium' : ''}, open the app and go to <span className="text-white">Profile</span>.
+                {' '}No iPhone any more?{' '}
+                <Link href="/account/subscription#apple-upgrade" className="text-gg-pink hover:underline">See your options</Link>.
               </p>
             ) : (
               <>

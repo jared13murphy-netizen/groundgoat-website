@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, Trash2, ChevronLeft, ChevronRight, MapPin, ArrowLeft, Filter, Pencil, CheckCircle, ExternalLink, Plus, X, FileText, Search } from 'lucide-react'
 import { getCountiesForState } from '@/data/counties'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -392,9 +393,6 @@ function AdminListingsPageContent() {
             <div className="bg-gg-gray-900 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between p-4 border-b border-gg-gray-800">
                 <h2 className="text-xl font-bold text-white">Add Listing</h2>
-                <button onClick={() => setShowAddModal(false)} className="text-gg-gray-400 hover:text-white">
-                  <X size={24} />
-                </button>
               </div>
               <div className="p-4 space-y-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -509,13 +507,8 @@ function AdminListingsPageContent() {
                   After creating, you'll be redirected to the listing page to add tracts and more details.
                 </p>
               </div>
-              <div className="flex justify-end gap-3 p-4 border-t border-gg-gray-800">
-                <button
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600"
-                >
-                  Cancel
-                </button>
+              <div className="p-4 border-t border-gg-gray-800">
+                <div className="flex justify-end">
                 <button
                   onClick={handleAddListing}
                   disabled={saving}
@@ -524,6 +517,8 @@ function AdminListingsPageContent() {
                   {saving ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />}
                   {saving ? 'Creating...' : 'Create Listing'}
                 </button>
+                </div>
+                <PopupCancel tone="dark" onClick={() => setShowAddModal(false)} />
               </div>
             </div>
           </div>

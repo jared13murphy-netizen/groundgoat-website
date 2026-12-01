@@ -23,7 +23,6 @@ import type maplibregl from 'maplibre-gl'
 
 export const LEGACY_PARCEL_SOURCE_ID = 'regrid-parcels'
 export const PARCEL_LABEL_POINT_LAYER_DEFAULT = 'gg_label_points'
-export const PARCEL_ATTRIBUTION = 'Parcel data &copy; <a href="https://regrid.com" target="_blank" rel="noopener">Regrid</a>'
 
 export interface StateTileEntry {
   token: string
@@ -121,7 +120,6 @@ export function parcelSourceSpecs(
         minzoom: stc.minzoom ?? 11,
         maxzoom: stc.maxzoom ?? 15,
         promoteId: { [sourceLayer]: 'path', [labelLayer]: 'path' },
-        attribution: PARCEL_ATTRIBUTION,
       }
       if (Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === 'number' && isFinite(n))) {
         source.bounds = b
@@ -143,7 +141,6 @@ export function parcelSourceSpecs(
       minzoom: opts.legacyMinzoom ?? 11,
       maxzoom: opts.legacyMaxzoom ?? 14,
       promoteId: { [sourceLayer]: 'path', [labelLayer]: 'path' },
-      attribution: PARCEL_ATTRIBUTION,
     },
   }]
 }

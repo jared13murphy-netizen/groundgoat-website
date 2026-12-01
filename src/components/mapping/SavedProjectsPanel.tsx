@@ -9,6 +9,10 @@
  * expanded and are cached until something changes. All writes go through
  * configurableMapping.ts; the host (ExploreMap) refreshes its map layer via
  * onChanged and owns what "Edit in Map It" and "Add a New Tract" do.
+ *
+ * Owner 12/1: + New → name → Create hands the new project to the host
+ * (onProjectCreated), which opens Map It on the "Add a tract" prompt —
+ * draw a tract or choose a parcel — instead of leaving an empty project.
  */
 import CardThumb from '@/components/CardThumb'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -30,6 +34,7 @@ import MyMapsShell, {
 } from '@/components/mapping/MyMapsShell'
 import NotesTimeline from '@/components/notes/NotesTimeline'
 import { openReports } from '@/lib/reportsPanel'
+import { projectHit, tractHit, tractLine } from '@/lib/savedProjectCards'
 
 const PINK = '#F58CDE'
 
@@ -44,6 +49,9 @@ interface Props {
   focus: { projectId: string; n: number } | null
   onEditTract: (t: PanelTract) => void
   onAddTract: (p: { id: string; name: string }) => void
+  /** A project was just made with + New: go on to adding its first tract.
+   *  Omitted = the old behaviour (the empty project opens in the list). */
+  onProjectCreated?: (p: { id: string; name: string }) => void
   onShowTract: (tractId: string) => void
   /** Zoom the map to every map in the project (owner 10/30). */
   onShowProject: (projectId: string) => void
@@ -93,19 +101,11 @@ const section: CSSProperties = {
 
 const fmt = (n: unknown) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '0')
 
-function mapLine(t: SavedParcelRow) {
-  const st: any = t.stats || {}
-  const bits = [`${fmt(st.acres)} ac`]
-  if (st.tillable_acres) bits.push(`${fmt(st.tillable_acres)} tillable`)
-  if (st.soil?.rating) bits.push(`soil ${st.soil.rating}`)
-  return bits.join(' · ')
-}
-
 type Detail = { loading: boolean; error?: string; parcels: SavedParcelRow[] }
 
 export default function SavedProjectsPanel({
   open, onClose, reloadNonce, focus, onEditTract, onAddTract, onShowTract, onShowProject, onChanged, newProjectNonce = 0, onOpenSavedReport,
-  onBack, isFirm = false,
+  onBack, isFirm = false, onProjectCreated,
 }: Props) {
   // Which tract cards show their notes timeline (owner 11/10).
   const [notesFor, setNotesFor] = useState<Record<string, boolean>>({})
@@ -316,8 +316,9 @@ export default function SavedProjectsPanel({
     const out: { p: Project; maps: SavedParcelRow[]; nameHit: boolean }[] = []
     for (const p of projects) {
       const all = details[p.id]?.parcels || []
-      const nameHit = `${p.name} ${p.county || ''} ${p.state || ''}`.toLowerCase().includes(q)
-      const mapHits = all.filter((t) => (t.name || '').toLowerCase().includes(q))
+      // Owner 12/1: a project's places are its tracts' places.
+      const nameHit = projectHit(p, q)
+      const mapHits = all.filter((t) => tractHit(t, q))
       if (nameHit) out.push({ p, maps: all, nameHit })
       else if (mapHits.length) out.push({ p, maps: mapHits, nameHit })
     }
@@ -354,6 +355,11 @@ export default function SavedProjectsPanel({
     try {
       const r = await createProject(name)
       setCreating(null)
+      if (onProjectCreated) {
+        // The prompt opens over the map; the list reloads when the panel next opens.
+        onProjectCreated({ id: r.id, name: r.name || name })
+        return
+      }
       await loadProjects()
       setExpanded((x) => ({ ...x, [r.id]: true }))
       setDetails((d) => ({ ...d, [r.id]: { loading: false, parcels: [] } }))
@@ -517,7 +523,7 @@ export default function SavedProjectsPanel({
         </div>
       )}
       {!loading && !error && !projects.length && (
-        <ListEmpty>No projects yet. Use + New, or Map It on any parcel.</ListEmpty>
+        <ListEmpty>No projects yet. Use + New to name one and add its first tract, or Map It on any parcel.</ListEmpty>
       )}
       {!loading && !error && projects.length > 0 && !ctl.shown.length && (
         <ListEmpty>{c.chip === 'team' && !q ? 'Nothing from your team yet. Projects a teammate shares with you show here.' : c.chip === 'mine' && !q ? 'You have not made a project yet.' : 'Nothing matches.'}</ListEmpty>
@@ -525,7 +531,6 @@ export default function SavedProjectsPanel({
       {ctl.shown.map(({ p, maps, nameHit }) => {
           const isOpen = !!expanded[p.id] || (!!q && !nameHit)
           const det = details[p.id]
-          const where = [p.county, p.state].filter(Boolean).join(', ')
           const sm = p.summary || ({} as any)
           const pKey = `p:${p.id}`
           const nMaps = sm.parcels ?? 0
@@ -548,7 +553,9 @@ export default function SavedProjectsPanel({
                          if (e.key === 'Escape') cancelEdit()
                        }} />
               ) : p.name}
-              sub={[where, fmtModified(p.updated_at)].filter(Boolean).join(' · ')}
+              // Owner 12/1: no county/state on a PROJECT (it can span several);
+              // each tract card below shows its own.
+              sub={fmtModified(p.updated_at)}
               extra={<>
                 {p.shared && <div style={{ ...muted, color: PINK }}>Shared by {p.shared_by || 'a colleague'}</div>}
                 {!p.shared && (p.shared_with?.length ?? 0) > 0 && (
@@ -635,7 +642,7 @@ export default function SavedProjectsPanel({
                     </div>
                   )}
                   {det && !det.loading && !det.error && !det.parcels.length && (
-                    <div style={muted}>No maps in this project yet.</div>
+                    <div style={muted}>No tracts in this project yet. Use Add a New Tract to draw one or choose a parcel.</div>
                   )}
                   {maps.map((t) => {
                     const tKey = `t:${t.id}`
@@ -673,7 +680,7 @@ export default function SavedProjectsPanel({
                               <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.6, color: 'rgba(255,255,255,0.55)', marginLeft: 2 }}>TRACT</span>
                             </div>
                           )}
-                          <div style={muted}>{mapLine(t)}</div>
+                          <div style={muted} data-testid="tract-line">{tractLine(t)}</div>
                           <button type="button" data-testid="tract-notes-toggle"
                                   onClick={(e) => { e.stopPropagation(); setNotesFor((x) => ({ ...x, [t.id]: !x[t.id] })) }}
                                   style={{ background: 'none', border: 'none', padding: 0, marginTop: 4, color: PINK, cursor: 'pointer', fontSize: 11,

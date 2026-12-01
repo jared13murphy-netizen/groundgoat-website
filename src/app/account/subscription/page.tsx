@@ -5,9 +5,13 @@ import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/tri
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, X, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
+import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, type BillingCycle } from '@/config/pricing'
+import {
+  addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
+} from '@/lib/addStateMode'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -113,6 +117,9 @@ export default function SubscriptionPage() {
   const [showStateDropdown, setShowStateDropdown] = useState(false)
   const [loadingStates, setLoadingStates] = useState(false)
   const [addingState, setAddingState] = useState(false)
+  // Add a State answered "no card plan to add to" (409 code new_card_plan):
+  // show the one-card-plan-for-every-state checkout instead.
+  const [forceNewPlan, setForceNewPlan] = useState(false)
   const [addStateStep, setAddStateStep] = useState<'select' | 'confirm'>('select')
 
   // Promo code
@@ -275,10 +282,13 @@ export default function SubscriptionPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        if (data.detail === 'no_existing_subscription') {
-          throw new Error("You don't have an active subscription. Please subscribe from the pricing page first.")
-        }
-        throw new Error(parseApiError(data, 'Failed to add state'))
+        // Sandbox 12/1: never a raw code. No card plan behind the account
+        // (e.g. a plan Ground Goat set up): the server hands back
+        // code new_card_plan, and this modal switches to the one card plan
+        // for every state (its price shows before anything is paid).
+        const refusal = addStateRefusal(data, parseApiError(data, 'Could not add the state. Nothing was charged.'))
+        if (refusal.switchToNewPlan) setForceNewPlan(true)
+        throw new Error(refusal.message)
       }
 
       const data = await response.json()
@@ -371,6 +381,40 @@ export default function SubscriptionPage() {
     } catch (err: any) {
       setError(err.message || 'Could not start checkout. Please try again.')
       setStartingCheckout(false)
+    }
+  }
+
+  // Add a State for a plan Ground Goat set up, or an Apple plan whose renewal
+  // is already off (owner 12/1, ruling 10: "No one should ever contact us to
+  // subscribe"): ONE card plan for every state plus the new one. The server
+  // retires the old rows when it is paid (stripe_service
+  // handle_checkout_completed) and refuses anything that leaves a state out.
+  const handleNewPlanCheckout = async () => {
+    if (!selectedState) { setError('Please select a state'); return }
+    const areas = subscriptionData?.areas || []
+    const states = newPlanStates(areas, STATE_TO_ABBR[selectedState] || selectedState)
+    setAddingState(true)
+    setError('')
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscription_type: newPlanTier(areas),
+          state: states[0],
+          additional_areas: states.slice(1).map((st) => ({ state: st })),
+          billing_cycle: areas.find((a: any) => a.status === 'active' || a.status === 'trialing')?.billing_cycle === 'monthly' ? 'monthly' : 'annual',
+          is_upgrade: true,
+        }),
+      }, PAYMENT_TIMEOUT_MS)
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data?.checkout_url) {
+        throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
+      }
+      window.location.assign(data.checkout_url)
+    } catch (err: any) {
+      setError(err.message || 'Could not start checkout. Please try again.')
+      setAddingState(false)
     }
   }
 
@@ -551,8 +595,8 @@ export default function SubscriptionPage() {
     addStateParamHandled.current = true
     router.replace('/account/subscription')
     const active = subscriptionData.areas?.filter((sub: any) => sub.status === 'active' || sub.status === 'trialing') || []
-    if (active.some((sub: any) => sub.payment_platform === 'apple')) {
-      setError('You subscribed in the Ground Goat app, so Apple handles your billing. Add states in the app: Profile → Add a State.')
+    if (addStateMode(subscriptionData.areas) === 'apple_app') {
+      setError('You subscribed in the Ground Goat app, so Apple handles your billing. Add states in the app: Profile → Add a State. No iPhone any more? See the steps under Managed through the App Store below.')
     } else if (active.length >= MAX_STATES) {
       setError(`Your plan already covers ${MAX_STATES} states, the most a subscription can include.`)
     } else if (active.length > 0 && canBuyMore()) {
@@ -577,12 +621,12 @@ export default function SubscriptionPage() {
     addParamHandled.current = true
     router.replace('/account/subscription')
     const active = subscriptionData.areas?.filter((sub: any) => sub.status === 'active' || sub.status === 'trialing') || []
-    const apple = active.some((sub: any) => sub.payment_platform === 'apple')
+    const apple = addStateMode(subscriptionData.areas) === 'apple_app'
     const owned = active.some((sub: any) => (STATE_TO_ABBR[add] || add) === sub.state)
     if (owned) {
       setSuccessMessage(`${add} is already on your plan.`)
     } else if (apple) {
-      setError(`You subscribed in the Ground Goat app, so Apple handles your billing. Add ${add} in the app: Profile → Add a State.`)
+      setError(`You subscribed in the Ground Goat app, so Apple handles your billing. Add ${add} in the app: Profile → Add a State. No iPhone any more? See the steps under Managed through the App Store below.`)
     } else if (active.length >= MAX_STATES) {
       setError(`Your plan already covers ${MAX_STATES} states, the most a subscription can include.`)
     } else if (active.length > 0 && canBuyMore()) {
@@ -650,6 +694,18 @@ export default function SubscriptionPage() {
       ? firstRowPrice
       : PRICING[statePlan][cycle].additional
   const atStateLimit = activeSubscriptions.length >= MAX_STATES
+  // Owner 12/1 (ruling 10): how this account adds a state — lib/addStateMode.
+  // forceNewPlan: the server said this account has no card plan to add to.
+  const addMode = addStateMode(subscriptionData?.areas)
+  const addByNewPlan = addMode === 'new_card_plan' || forceNewPlan
+  // Manage Billing (Stripe's page) and Remove only for card-billed rows: on a
+  // plan Ground Goat set up they were dead ends (sandbox 12/1).
+  const manageBillingShown = !isAppleManaged && showsManageBilling(subscriptionData?.areas)
+  const grantedOnly = isGrantedOnly(subscriptionData?.areas)
+  const newPlanTierKey = newPlanTier(subscriptionData?.areas)
+  const newPlanCount = activeSubscriptions.length + 1
+  const newPlanTotal = planTotal(newPlanTierKey, cycle, Math.min(newPlanCount, MAX_STATES))
+  const newPlanReplacesApple = activeSubscriptions.some(sub => sub.payment_platform === 'apple')
 
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
@@ -863,7 +919,7 @@ export default function SubscriptionPage() {
                   </span>
                 )}
               </div>
-              {!isAppleManaged && (
+              {manageBillingShown && (
                 <button
                   onClick={handleManageBilling}
                   className="text-gg-pink hover:underline text-sm flex items-center gap-1"
@@ -871,6 +927,9 @@ export default function SubscriptionPage() {
                   Manage Billing
                   <ExternalLink size={14} />
                 </button>
+              )}
+              {grantedOnly && (
+                <span className="text-gg-gray-400 text-sm">Set up by Ground Goat: nothing is billed</span>
               )}
             </div>
             <div className="flex items-end justify-between">
@@ -931,7 +990,7 @@ export default function SubscriptionPage() {
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-semibold text-white">Your States</h2>
-              {canBuyMore() && !isAppleManaged && !atStateLimit && (
+              {canBuyMore() && (addMode === 'add_to_card_plan' || addByNewPlan) && !atStateLimit && (
                 <button
                   onClick={() => {
                     setShowAddModal(true)
@@ -970,7 +1029,7 @@ export default function SubscriptionPage() {
                       </div>
                     </div>
                     <div>
-                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && (
+                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub) && (
                         showRemoveConfirm === sub.id ? (
                           <div className="flex items-center gap-2">
                             <button
@@ -1092,19 +1151,6 @@ export default function SubscriptionPage() {
                 <h2 className="font-display text-xl font-semibold text-white">
                   {addStateStep === 'confirm' ? 'Confirm & Add State' : 'Add a State'}
                 </h2>
-                <button
-                  onClick={() => {
-                    setShowAddModal(false)
-                    setSelectedState('')
-                    setPromoCode('')
-                    setPromoValidation(null)
-                    setError('')
-                    setAddStateStep('select')
-                  }}
-                  className="text-gg-gray-500 hover:text-white"
-                >
-                  <X size={24} />
-                </button>
               </div>
 
               {addStateStep === 'select' && (
@@ -1161,13 +1207,15 @@ export default function SubscriptionPage() {
                           <p className="text-white font-medium">{selectedState}</p>
                           <p className="text-gg-gray-400 text-sm">Full state coverage</p>
                         </div>
-                        <p className="text-white font-semibold">${perStatePrice.toFixed(2)}/{unit}</p>
+                        <p className="text-white font-semibold">
+                          {addByNewPlan ? `$${formatPrice(newPlanTotal)}/${unit} for ${newPlanCount} states` : `$${perStatePrice.toFixed(2)}/${unit}`}
+                        </p>
                       </div>
                     </div>
                   )}
 
-                  {/* Promo Code */}
-                  <div className="mb-6">
+                  {/* Promo Code (a new card plan takes codes on Stripe's checkout page) */}
+                  <div className={addByNewPlan ? 'hidden' : 'mb-6'}>
                     <label className="block text-sm font-medium text-gg-gray-300 mb-2">
                       <Tag size={14} className="inline mr-1" />
                       Promo Code (optional)
@@ -1228,19 +1276,6 @@ export default function SubscriptionPage() {
 
                   <div className="flex gap-3">
                     <button
-                      onClick={() => {
-                        setShowAddModal(false)
-                        setSelectedState('')
-                        setPromoCode('')
-                        setPromoValidation(null)
-                        setError('')
-                        setAddStateStep('select')
-                      }}
-                      className="btn-secondary flex-1"
-                    >
-                      Cancel
-                    </button>
-                    <button
                       onClick={proceedToConfirm}
                       disabled={!selectedState}
                       className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
@@ -1251,7 +1286,52 @@ export default function SubscriptionPage() {
                 </>
               )}
 
-              {addStateStep === 'confirm' && (() => {
+              {addStateStep === 'confirm' && addByNewPlan && (
+                <>
+                  <p className="text-gg-gray-300 text-sm mb-4">
+                    Add <span className="text-white font-medium">{selectedState}</span> with one {newPlanTierKey === 'premium_state' ? 'Premium State' : 'Basic State'} plan for all {newPlanCount} of your states, paid by card.
+                  </p>
+                  <div className="bg-gg-gray-800 border border-gg-gray-700 rounded-lg p-4 mb-4 space-y-2">
+                    <div className="flex justify-between text-sm gap-4">
+                      <span className="text-gg-gray-400">States</span>
+                      <span className="text-white font-medium text-right">
+                        {newPlanStates(subscriptionData?.areas, STATE_TO_ABBR[selectedState] || selectedState).map((st) => getStateName(st)).join(', ')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between pt-2 border-t border-gg-gray-700">
+                      <span className="text-white font-semibold">New plan</span>
+                      <span className="text-white font-semibold">${formatPrice(newPlanTotal)}/{unit}</span>
+                    </div>
+                  </div>
+                  <p className="text-gg-gray-500 text-xs mb-4">
+                    {newPlanReplacesApple
+                      ? 'It replaces your Apple plan, which is set to end. Apple does not refund the unused part of the Apple plan.'
+                      : 'It replaces the access Ground Goat set up for you.'}
+                    {' '}You finish on Stripe&apos;s secure checkout page.
+                  </p>
+                  {error && (
+                    <p className="text-red-400 text-sm mb-4">{error}</p>
+                  )}
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => { setAddStateStep('select'); setError('') }}
+                      disabled={addingState}
+                      className="btn-secondary flex-1 disabled:opacity-50"
+                    >
+                      Back
+                    </button>
+                    <button
+                      onClick={handleNewPlanCheckout}
+                      disabled={addingState}
+                      className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {addingState ? (<><Loader2 size={18} className="animate-spin" /> Opening...</>) : 'Continue to checkout'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {addStateStep === 'confirm' && !addByNewPlan && (() => {
                 const { discountAmount, newPrice } = computeDiscountedPrice(perStatePrice)
                 const hasPromo = promoValidation?.valid
                 return (
@@ -1318,6 +1398,15 @@ export default function SubscriptionPage() {
                   </>
                 )
               })()}
+              {/* Owner 12/1: no × on a popup — text-only Cancel at the very bottom. */}
+              <PopupCancel tone="dark" onClick={() => {
+                setShowAddModal(false)
+                setSelectedState('')
+                setPromoCode('')
+                setPromoValidation(null)
+                setError('')
+                setAddStateStep('select')
+              }} />
             </div>
           </div>
         )}

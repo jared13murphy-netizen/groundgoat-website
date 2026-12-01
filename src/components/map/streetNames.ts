@@ -6,9 +6,7 @@
  *
  * Source: OpenFreeMap's free OpenMapTiles vector tiles (no key, no account,
  * no usage limits; layer `transportation_name`). Map data is OpenStreetMap
- * (ODbL), so the credit "© OpenMapTiles, Data from OpenStreetMap" must show —
- * the TileJSON carries it and MapLibre's attribution control adds it
- * automatically while the source is on screen.
+ * (ODbL). Owner 12/1: no credit line for it on the map (see addStreetNames).
  *
  * The SAME constants drive the mobile app (ground-goat-mobile
  * ExploreMapView 'gg-street-names') so both look identical.
@@ -26,11 +24,51 @@ export const STREET_NAMES_MIN_ZOOM = 14
 // out too (driveways, field lanes, trails = clutter).
 const ROAD_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary', 'minor']
 
-export function addStreetNames(map: maplibregl.Map, beforeId?: string): void {
+type StreetTiles = { tiles: string[]; minzoom: number; maxzoom: number }
+let streetTiles: StreetTiles | null = null
+let streetTilesLoading: Promise<StreetTiles | null> | null = null
+
+/** Tile addresses + zoom range out of a tile list (TileJSON). Null when it
+ *  has none — the names are then simply not drawn. */
+export function streetTilesFromTileJson(j: unknown): StreetTiles | null {
+  const o = j as { tiles?: unknown; minzoom?: unknown; maxzoom?: unknown } | null
+  const tiles = Array.isArray(o?.tiles) ? o!.tiles.filter((t): t is string => typeof t === 'string' && t.length > 0) : []
+  if (!tiles.length) return null
+  const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
+  return { tiles, minzoom: num(o!.minzoom, 0), maxzoom: num(o!.maxzoom, 14) }
+}
+
+function loadStreetTiles(): Promise<StreetTiles | null> {
+  if (streetTiles) return Promise.resolve(streetTiles)
+  if (!streetTilesLoading) {
+    streetTilesLoading = fetch(STREET_NAMES_TILEJSON)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { streetTiles = streetTilesFromTileJson(j); return streetTiles })
+      .catch(() => null)
+      .finally(() => { streetTilesLoading = null })
+  }
+  return streetTilesLoading
+}
+
+if (typeof window !== 'undefined') void loadStreetTiles()
+
+export function addStreetNames(map: maplibregl.Map, beforeId?: string, onAddedLate?: () => void): void {
   if (!map.getSource(STREET_NAMES_SOURCE)) {
+    // Owner 12/1: no street-name credit on the map. A `url` source takes the
+    // credit text from the provider's tile list and MapLibre prints it, so
+    // the tile list is read here and only its tile addresses are used.
+    if (!streetTiles) {
+      void loadStreetTiles().then((t) => {
+        if (!t) return
+        try { if (map.getStyle()) { addStreetNames(map, beforeId); onAddedLate?.() } } catch { /* map removed */ }
+      })
+      return
+    }
     map.addSource(STREET_NAMES_SOURCE, {
       type: 'vector',
-      url: STREET_NAMES_TILEJSON,
+      tiles: streetTiles.tiles,
+      minzoom: streetTiles.minzoom,
+      maxzoom: streetTiles.maxzoom,
     })
   }
   if (map.getLayer(STREET_NAMES_LAYER)) return

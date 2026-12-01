@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Play, X } from 'lucide-react'
+import { Play } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 
 // Served from CloudFront (S3: groundgoat-marketing-images/marketing/site/promo).
 // Deliberately NOT in public/ — the website container on gg-app-1 also serves
@@ -146,9 +147,9 @@ export function WhatIsGroundGoatButton({ className = '' }: { className?: string 
           onClick={() => setOpen(false)}
           className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
         >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-4xl">
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-4xl aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black"
+            className="relative w-full aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black"
           >
             <video
               ref={videoRef}
@@ -158,14 +159,9 @@ export function WhatIsGroundGoatButton({ className = '' }: { className?: string 
               playsInline
               className="w-full h-full object-contain"
             />
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close video"
-              className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition"
-            >
-              <X size={18} />
-            </button>
+          </div>
+          {/* Owner 12/1: no × on a popup — a text-only control at the bottom. */}
+          <PopupCancel tone="dark" label="Close" onClick={() => setOpen(false)} testId="promo-video-close" />
           </div>
         </div>
       )}
