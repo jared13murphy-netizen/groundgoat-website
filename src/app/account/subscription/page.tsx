@@ -5,12 +5,13 @@ import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/tri
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, X, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
+import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, type BillingCycle } from '@/config/pricing'
 import {
   addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
 } from '@/lib/addStateMode'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1150,19 +1151,6 @@ export default function SubscriptionPage() {
                 <h2 className="font-display text-xl font-semibold text-white">
                   {addStateStep === 'confirm' ? 'Confirm & Add State' : 'Add a State'}
                 </h2>
-                <button
-                  onClick={() => {
-                    setShowAddModal(false)
-                    setSelectedState('')
-                    setPromoCode('')
-                    setPromoValidation(null)
-                    setError('')
-                    setAddStateStep('select')
-                  }}
-                  className="text-gg-gray-500 hover:text-white"
-                >
-                  <X size={24} />
-                </button>
               </div>
 
               {addStateStep === 'select' && (
@@ -1288,19 +1276,6 @@ export default function SubscriptionPage() {
 
                   <div className="flex gap-3">
                     <button
-                      onClick={() => {
-                        setShowAddModal(false)
-                        setSelectedState('')
-                        setPromoCode('')
-                        setPromoValidation(null)
-                        setError('')
-                        setAddStateStep('select')
-                      }}
-                      className="btn-secondary flex-1"
-                    >
-                      Cancel
-                    </button>
-                    <button
                       onClick={proceedToConfirm}
                       disabled={!selectedState}
                       className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
@@ -1423,6 +1398,15 @@ export default function SubscriptionPage() {
                   </>
                 )
               })()}
+              {/* Owner 12/1: no × on a popup — text-only Cancel at the very bottom. */}
+              <PopupCancel tone="dark" onClick={() => {
+                setShowAddModal(false)
+                setSelectedState('')
+                setPromoCode('')
+                setPromoValidation(null)
+                setError('')
+                setAddStateStep('select')
+              }} />
             </div>
           </div>
         )}

@@ -8,6 +8,7 @@ import { ArrowLeft, Save, RotateCcw, Trash2, Loader2, ExternalLink, X } from 'lu
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -662,22 +663,17 @@ export default function BoundaryDrawPage() {
       </div>
       {enlargedImage && (
         <div
-          className="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-6"
+          className="fixed inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center p-6"
           onClick={() => setEnlargedImage(null)}
         >
-          <button
-            onClick={() => setEnlargedImage(null)}
-            className="absolute top-4 right-4 text-white hover:text-gg-pink p-2 bg-black/60 rounded-full"
-          >
-            <X size={24} />
-          </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={enlargedImage}
             alt="enlarged"
-            className="max-w-full max-h-full object-contain"
+            className="max-w-full max-h-[85vh] object-contain"
             onClick={(e) => e.stopPropagation()}
           />
+          <PopupCancel tone="dark" label="Close" onClick={() => setEnlargedImage(null)} />
         </div>
       )}
     </div>

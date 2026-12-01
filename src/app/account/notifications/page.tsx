@@ -14,7 +14,8 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Bell, ChevronDown, ChevronUp, ChevronRight, Loader2, Search, X } from 'lucide-react'
+import { ArrowLeft, Bell, ChevronDown, ChevronUp, ChevronRight, Loader2, Search } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -242,15 +243,6 @@ function CountyPicker({
               {counties ? `${onCount} of ${total} counties on` : 'Loading counties…'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="Close"
-            className="w-9 h-9 rounded-lg bg-gg-gray-800 hover:bg-gg-gray-700 text-gg-gray-300 hover:text-white flex items-center justify-center disabled:opacity-50"
-          >
-            <X size={18} />
-          </button>
         </div>
 
         {/* Search + bulk */}
@@ -328,14 +320,6 @@ function CountyPicker({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="flex-1 py-2.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
               onClick={handleSave}
               disabled={saving || changes.length === 0}
               className="flex-1 py-2.5 rounded-lg bg-gg-pink hover:bg-gg-pink-dark text-sm font-semibold text-gg-black disabled:opacity-50 flex items-center justify-center gap-2"
@@ -344,6 +328,7 @@ function CountyPicker({
               {changes.length > 0 ? `Save ${changes.length} ${changes.length === 1 ? 'change' : 'changes'}` : 'Save'}
             </button>
           </div>
+          <PopupCancel tone="dark" onClick={onClose} disabled={saving} style={{ marginTop: 4 }} />
         </div>
       </div>
     </div>

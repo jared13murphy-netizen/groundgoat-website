@@ -6,7 +6,8 @@
 // retries invisibly until the server confirms (src/lib/reportToProject.ts).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Check, FolderOpen, Loader2, Share2, X } from 'lucide-react'
+import { Check, FolderOpen, Loader2, Share2 } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 import {
   PROJECT_SAVE_CAP, newIdempotencyKey, openSavedProject, previewFromReport, reportItemFromRow,
   reportItemFromSubject, saveReportAsProject, saveReportUntilConfirmed, untilConfirmed,
@@ -119,9 +120,6 @@ export default function SaveReportChooser({ subjectInfo, reportTracts, buildReci
     <div style={box} data-testid="save-chooser">
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
         <span style={{ fontWeight: 700, flex: 1 }}>Save</span>
-        <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', color: '#aaa', cursor: 'pointer' }}>
-          <X size={16} />
-        </button>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <label style={choice(wantReport)} data-testid="choice-report">
@@ -207,6 +205,7 @@ export default function SaveReportChooser({ subjectInfo, reportTracts, buildReci
                        cursor: canSave ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
         {phase === 'saving' ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : 'Save'}
       </button>
+      <PopupCancel tone="dark" onClick={onClose} testId="save-chooser-cancel" style={{ marginTop: 6, marginBottom: -6 }} />
     </div>
   )
 }
@@ -251,9 +250,6 @@ function SavedConfirmation({ result, reportToo, onClose }: { result: SaveResult;
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
         <Check size={16} color="#4ade80" /> Saved
-        <button type="button" onClick={onClose} aria-label="Close" style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#aaa', cursor: 'pointer' }}>
-          <X size={16} />
-        </button>
       </div>
       <div style={{ marginTop: 6 }} data-testid="saved-project-name">
         {n} item{n === 1 ? '' : 's'} in <b>{result.project.name}</b>{reportToo ? ' · report saved to the project' : ''}
@@ -286,6 +282,7 @@ function SavedConfirmation({ result, reportToo, onClose }: { result: SaveResult;
           </button>
         </div>
       )}
+      <PopupCancel tone="dark" label="Close" onClick={onClose} testId="save-confirmation-close" style={{ marginTop: 6, marginBottom: -6 }} />
     </div>
   )
 }

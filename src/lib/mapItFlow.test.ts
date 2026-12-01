@@ -165,4 +165,14 @@ test('search errors are sentences, never codes or browser errors', () => {
     'Projects and saved farms are included with Premium State and firm plans. Upgrade to save projects.')
 })
 
+test('owner 12/1: no × on the workflow popups; text-only Cancel at the bottom', () => {
+  const src = readFileSync(new URL('../components/mapping/MapItPrompt.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /<X\b|×<|lucide-react'.*\bX\b/)
+  assert.match(src, /<PopupCancel tone="dark" onClick=\{p\.onKeepEditing\}/)
+  assert.match(src, /<PopupCancel tone="dark" onClick=\{p\.onCancel\}/)
+  const pc = readFileSync(new URL('../components/PopupCancel.tsx', import.meta.url), 'utf8')
+  assert.match(pc, /light: '#52525B', dark: '#A1A1AA'/)
+  assert.match(pc, /background: 'none', border: 'none'/)
+})
+
 console.log(`\n${passed} passed`)

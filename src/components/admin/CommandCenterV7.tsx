@@ -38,6 +38,7 @@ import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const TZ = 'America/Chicago'
@@ -362,12 +363,12 @@ function InfoPanel({ k, onClose }: { k: CardInfoKey | null; onClose: () => void 
     <>
       <div className="v-scrim on" onClick={onClose} />
       <div className="v-infop" role="dialog" aria-modal="true" aria-label={c.title}>
-        <div className="v-infoh"><span className="v-info v-info-s">i</span><h2>{c.title}</h2>
-          <button type="button" className="v-infox" onClick={onClose} aria-label="Close">×</button></div>
+        <div className="v-infoh"><span className="v-info v-info-s">i</span><h2>{c.title}</h2></div>
         <p className="v-infos">{c.shows}</p>
         <h4>How it&apos;s calculated</h4>
         <ul>{c.calc.map((line, i) => <li key={i}>{line}</li>)}</ul>
         {c.note && <p className="v-infon">{c.note}</p>}
+        <PopupCancel tone="dark" onClick={onClose} />
       </div>
     </>
   )
