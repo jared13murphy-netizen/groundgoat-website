@@ -34,6 +34,7 @@ import {
   nearestSegmentIndex, simplifyRing, snapPoint, type Pt,
 } from '@/lib/polygonEditing'
 import { addCmEditLayers, removeCmEditLayers } from './cmMapLayers'
+import { tractSessionId } from '@/lib/mapItFlow'
 
 export type TractTool = 'draw' | 'drawtract' | 'cutpoly' | 'erase' | null
 export type TractMode = 'outline' | 'landtypes'
@@ -60,11 +61,15 @@ export interface SaveOptions {
  *  parcel — load that parcel's outline (the parcel-panel entry);
  *  boundary — an auction tract's outline (the tract-panel entry);
  *  tract  — open a saved tract for editing (boundary + land types, Save = PUT);
- *  empty  — nothing yet: draw a tract or choose a parcel (Add a New Tract). */
+ *  empty  — nothing yet: draw a tract or choose a parcel (Add a New Tract).
+ *           `key` names the session: a NEW key is a NEW tract. Two empty
+ *           sessions in a row for the same project ("Add another tract")
+ *           differ only by it, and without it the editor kept the tract
+ *           just saved, so the next Save overwrote it (owner 12/1). */
 export type TractStart =
   | { kind: 'parcel'; ll_uuid: string }
   | { kind: 'tract'; id: string }
-  | { kind: 'empty' }
+  | { kind: 'empty'; key?: string }
   /** an auction tract's boundary (owner 11/5: Map It on auction tracts) */
   | { kind: 'boundary'; key: string; geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon; name: string; state: string | null;
       /** the auction tract it came from + the company's stated acres (THE acres while unchanged) */
@@ -344,6 +349,9 @@ export function useTractEditor({
   const startTractId = start?.kind === 'tract' ? start.id : null
   const startBoundary = start?.kind === 'boundary' ? start : null
   const startStaffKey = start?.kind === 'staff' ? start.key : null
+  // One string per session start (mapItFlow.tractSessionId): the editor
+  // resets whenever it changes — a new empty key is a new tract.
+  const sessionId = tractSessionId(start as any)
 
   /** Load a parcel's outline as the tract outline. Used by the parcel
    *  entry and by "Choose Parcel" in an Add-a-New-Tract session. */
@@ -481,7 +489,7 @@ export function useTractEditor({
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, startLlUuid, startTractId, startBoundary?.key, startStaffKey])
+  }, [enabled, sessionId])
 
   // ── classify (outline -> land types) ─────────────────────────────
   const ensureClassified = useCallback(async (): Promise<void> => {

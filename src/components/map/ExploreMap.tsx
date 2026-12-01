@@ -55,6 +55,11 @@ import GroundTruthPanel from '@/components/portal/GroundTruthPanel'
 import NdviPanel from '@/components/portal/NdviPanel'
 import LandDetailPanel, { type LandDetailClickData, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import MapItToolbar from '@/components/mapping/MapItToolbar'
+import MapItPrompt, { type PromptStage } from '@/components/mapping/MapItPrompt'
+import {
+  cameraFor, chosenParcelId, highlightFeatures, newSessionKey, searchErrorText, tractSessionId, uniqueTractName, zoomHint,
+  type MapItSearchAnswer,
+} from '@/lib/mapItFlow'
 import ReportsPanel from '@/components/reports/ReportsPanel'
 import { useTractEditor, type SavedInfo, type TractStart } from '@/components/mapping/useTractEditor'
 import SavedProjectsPanel from '@/components/mapping/SavedProjectsPanel'
@@ -91,7 +96,7 @@ import {
 // "Show My Project Maps" toggle. All three share one gate — see
 // canUseProjectMaps below.
 import { resumePendingProjectSaves } from '@/lib/reportToProject'
-import { fetchMappingAccess, allTractsGeometry, CLASS_COLOR, type PortfolioTract, drawStats, type DrawStats } from '@/lib/configurableMapping'
+import { fetchMappingAccess, allTractsGeometry, CLASS_COLOR, type PortfolioTract, drawStats, type DrawStats, searchMap, getProject } from '@/lib/configurableMapping'
 
 // Zoom split for the user's project tracts (owner 9/22): below this the
 // map shows one badge per PROJECT, above it the individual tract names.
@@ -2215,9 +2220,23 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // start: parcel (from the parcel panel) | tract (edit a saved map) |
   // empty (Add a New Tract). projectId/projectName lock the project the
   // tract is saved into (null = the user picks, or the server names one).
+  // prompt (owner 12/1): open on the "Add a tract to <project>" card —
+  // after + New → Create, Add a New Tract, and Add another tract.
   const [mappingMode, setMappingMode] = useState<{
-    start: TractStart; projectId: string | null; projectName: string | null
+    start: TractStart; projectId: string | null; projectName: string | null; prompt?: boolean
   } | null>(null)
+  const mappingModeRef = useRef(mappingMode); mappingModeRef.current = mappingMode
+  // The Map It project workflow card (MapItPrompt): its stage, the last
+  // search answer, and the "saved — add another?" popup.
+  const [promptStage, setPromptStage] = useState<PromptStage | null>(null)
+  const [promptAnswer, setPromptAnswer] = useState<MapItSearchAnswer | null>(null)
+  const promptAnswerRef = useRef(promptAnswer); promptAnswerRef.current = promptAnswer
+  const [promptSearching, setPromptSearching] = useState(false)
+  const [promptHint, setPromptHint] = useState<string | null>(null)
+  const [savedPopup, setSavedPopup] = useState<{ tractName: string; project: { id: string; name: string } | null } | null>(null)
+  // Names already in the locked project, so the next tract's suggested
+  // name never collides (the server 409s a duplicate).
+  const [projectTractNames, setProjectTractNames] = useState<string[]>([])
   // The tract saved from Map It this session (id + project). The project
   // feeds the bar's report buttons when the server made it; the id keeps
   // the saved copy off the saved-maps layer while it is still being edited.
@@ -2275,6 +2294,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [portalMode])
   // "Choose Parcel" armed inside an Add-a-New-Tract session.
   const [chooseArmed, setChooseArmed] = useState(false)
+  const chooseArmedRef = useRef(false); chooseArmedRef.current = chooseArmed
   const [myTractsOn, setMyTractsOn] = useState(true)
   const toggleMyTracts = useCallback(() => {
     setMyTractsOn(v => {
@@ -3581,8 +3601,27 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setMyTractsOn(true)
     refreshMyTracts()
     setSavedPanelNonce(n => n + 1)
-    showZoomToast(`Saved to ${info.projectName || 'your maps'}`)
-    setMapItSaved({ id: info.id, project: info.projectId ? { id: info.projectId, name: info.projectName || 'your maps' } : null })
+    const mode = mappingModeRef.current
+    // The server names a project it makes after the tract; a locked
+    // project keeps its own name.
+    const projName = info.projectName
+      || (mode?.projectId && mode.projectId === info.projectId ? mode.projectName : null)
+      || info.name || 'your maps'
+    showZoomToast(`Saved to ${projName}`)
+    const project = info.projectId ? { id: info.projectId, name: projName } : null
+    setMapItSaved({ id: info.id, project })
+    // Owner 12/1: after a save, ask "add another tract or finished?" —
+    // every Map It session except reopening a saved tract (Edit in Map It
+    // stays exactly as it was). Only after a successful save: onSaved never
+    // fires for a failed one, and the popup goes again on the next edit.
+    if (mode && mode.start.kind !== 'tract') {
+      setSavedPopup({ tractName: info.name, project })
+      setPromptStage('saved')
+      setPromptAnswer(null)
+      clearMapItSearch()
+      setChooseArmed(false)
+      setProjectTractNames((n) => (n.includes(info.name) ? n : [...n, info.name]))
+    }
   }, [])
   // (mirrors the editor's savedId: set on load of a saved tract, on a
   // parcel that already has one, and after the first save)
@@ -3592,6 +3631,152 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     onSaved: onMapItSaved,
   })
   useEffect(() => { setEditingTractId(mappingMode ? tractEditor.savedId : null) }, [mappingMode, tractEditor.savedId])
+
+  // ── Map It project workflow (owner 12/1) ──────────────────────────
+  const mapItSessionId = tractSessionId(mappingMode?.start as any)
+  // A new session: open on the prompt card when asked, forget the last
+  // search, and learn the project's tract names for the default name.
+  useEffect(() => {
+    setPromptStage(mappingMode?.prompt ? 'prompt' : null)
+    setPromptAnswer(null); setPromptHint(null); setSavedPopup(null)
+    clearMapItSearch()
+    const pid = mappingMode?.projectId
+    setProjectTractNames([])
+    if (!pid || mappingMode?.start.kind === 'tract') return
+    let live = true
+    getProject(pid).then((r) => { if (live) setProjectTractNames((r.parcels || []).map((t: any) => String(t.name || ''))) })
+      .catch(() => { /* the name box still works; a duplicate gets the server's sentence */ })
+    return () => { live = false }
+  }, [mapItSessionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Draw or Choose picked (from the card or the bar): shrink to the compact
+  // search so the map is clear but the search is still there.
+  useEffect(() => {
+    if (promptStage === 'prompt' && (tractEditor.drawing || chooseArmed || tractEditor.boundary.length > 0)) setPromptStage('compact')
+  }, [promptStage, tractEditor.drawing, chooseArmed, tractEditor.boundary.length])
+  // Never show "saved" over unsaved edits.
+  useEffect(() => {
+    if (promptStage === 'saved' && tractEditor.dirty) { setPromptStage(null); setSavedPopup(null) }
+  }, [promptStage, tractEditor.dirty])
+
+  /** Highlights + the briefly-flashed outline for a search answer. */
+  const MAPIT_SRC = 'mapit-search', MAPIT_OUTLINE = 'mapit-search-outline'
+  const MAPIT_CLICK_LAYERS = ['mapit-search-fill', 'mapit-search-dots']
+  const outlineTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function ensureMapItSearchLayers(map: maplibregl.Map) {
+    const before = map.getLayer('cm-frame-fill') ? 'cm-frame-fill' : undefined
+    if (!map.getSource(MAPIT_OUTLINE)) map.addSource(MAPIT_OUTLINE, { type: 'geojson', data: EMPTY_FC })
+    if (!map.getSource(MAPIT_SRC)) map.addSource(MAPIT_SRC, { type: 'geojson', data: EMPTY_FC })
+    const add = (layer: any) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before) }
+    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': 0.06 } })
+    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#FFFFFF', 'line-width': 3, 'line-opacity': 0.95 } })
+    add({ id: 'mapit-search-fill', type: 'fill', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
+          paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.22 } })
+    add({ id: 'mapit-search-line', type: 'line', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
+          paint: { 'line-color': '#F58CDE', 'line-width': 2.5 } })
+    add({ id: 'mapit-search-dots', type: 'circle', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 0],
+          paint: { 'circle-color': '#F58CDE', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5,
+                   'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 5, 15, 4] } })
+  }
+  function clearMapItSearch() {
+    const map = mapRef.current
+    if (outlineTimer.current) { clearTimeout(outlineTimer.current); outlineTimer.current = null }
+    try {
+      ;(map?.getSource(MAPIT_SRC) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC)
+      ;(map?.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC)
+    } catch { /* map gone */ }
+  }
+  /** Fit padding that keeps the result clear of the card (top) and the
+   *  Map It bar (bottom). */
+  const mapItPadding = () => {
+    const h = containerRef.current?.clientHeight ?? 800
+    const top = Math.min((portalMode ? 76 : 16) + 230, Math.round(h * 0.42))
+    const bottom = Math.min(170, Math.round(h * 0.25))
+    return { top, bottom, left: 40, right: 40 }
+  }
+  const runMapItSearch = useCallback(async (q: string) => {
+    const map = mapRef.current
+    setPromptSearching(true)
+    let a: MapItSearchAnswer
+    try {
+      const c = map?.getCenter()
+      a = await searchMap(q, c && map ? { lat: c.lat, lng: c.lng, zoom: map.getZoom() } : null)
+      if (!a || typeof a.message !== 'string') throw new Error('')
+    } catch (e) {
+      a = { kind: 'message', message: searchErrorText(e) }
+    } finally {
+      setPromptSearching(false)
+    }
+    if (!mappingModeRef.current) return
+    setPromptAnswer(a)
+    setPromptHint(null)
+    if (!map) return
+    const moves = a.kind !== 'message' && a.kind !== 'outside' && a.kind !== 'pick'
+    if (!moves) return   // a failed search never touches the map or the last highlights
+    try {
+      ensureMapItSearchLayers(map)
+      ;(map.getSource(MAPIT_SRC) as maplibregl.GeoJSONSource).setData(highlightFeatures(a.parcels) as any)
+      const outline = a.outline && (a.outline.type === 'Polygon' || a.outline.type === 'MultiPolygon') ? a.outline : null
+      ;(map.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource).setData(outline
+        ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: outline }] } as any : EMPTY_FC)
+      if (outlineTimer.current) clearTimeout(outlineTimer.current)
+      if (outline) {
+        outlineTimer.current = setTimeout(() => {
+          try { (mapRef.current?.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC) } catch { /* gone */ }
+        }, 4500)
+      }
+    } catch { /* style reloading — the camera still moves */ }
+    const cam = cameraFor(a)
+    if (cam?.kind === 'fit') map.fitBounds(cam.bounds as any, { padding: mapItPadding(), maxZoom: cam.maxZoom, duration: 900 })
+    else if (cam?.kind === 'center') map.flyTo({ center: cam.center, zoom: cam.zoom, duration: 900 })
+    map.once('moveend', () => setPromptHint(zoomHint(map.getZoom(), promptAnswerRef.current)))
+  }, [portalMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The zoom hint follows the user's own zooming while an answer is up.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mappingMode || !promptAnswer) return
+    const on = () => setPromptHint(zoomHint(map.getZoom(), promptAnswerRef.current))
+    map.on('zoomend', on)
+    return () => { try { map.off('zoomend', on) } catch { /* gone */ } }
+  }, [mappingMode, promptAnswer])
+  // Highlights stay until a new search, the save, or the end of Map It.
+  useEffect(() => { if (!mappingMode) { clearMapItSearch(); setPromptStage(null); setSavedPopup(null) } }, [mappingMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // "Click one to choose it": a click on a highlighted parcel loads it as
+  // the tract while nothing is outlined yet (Choose armed has its own
+  // handler, which also takes these clicks).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mappingMode || !promptAnswer?.parcels?.length) return
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      const ed = tractEditorRef.current
+      if (chooseArmedRef.current || !ed || ed.drawing || ed.savedId || ed.mode !== 'outline' || ed.boundary.length > 0) return
+      const layers = MAPIT_CLICK_LAYERS.filter((l) => map.getLayer(l))
+      const f = layers.length ? map.queryRenderedFeatures(e.point, { layers })[0] : undefined
+      const id = chosenParcelId(f?.properties as any)
+      if (id) void ed.loadParcel(id, false)
+    }
+    const enter = () => { map.getCanvas().style.cursor = 'pointer' }
+    const leave = () => { map.getCanvas().style.cursor = '' }
+    map.on('click', onClick)
+    for (const l of MAPIT_CLICK_LAYERS) { map.on('mouseenter', l, enter); map.on('mouseleave', l, leave) }
+    return () => {
+      try {
+        map.off('click', onClick)
+        for (const l of MAPIT_CLICK_LAYERS) { map.off('mouseenter', l, enter); map.off('mouseleave', l, leave) }
+      } catch { /* map torn down */ }
+    }
+  }, [mappingMode, promptAnswer]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Start an empty session in a project, on the prompt card. */
+  const startAddTract = useCallback((p: { id: string; name: string } | null) => {
+    setLandDetail(null)
+    setMappingMode({ start: { kind: 'empty', key: newSessionKey() }, projectId: p?.id ?? null, projectName: p?.name ?? null, prompt: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Leave Map It onto Saved Projects with this project open (its tracts showing). */
+  const openProjectInSaved = useCallback((projectId: string | null | undefined) => {
+    setMappingMode(null)
+    if (!projectId) return
+    window.dispatchEvent(new CustomEvent('gg:open-saved-project', { detail: { projectId } }))
+  }, [])
 
   // Reload the saved-maps layer after a save / rename / move / delete.
   function refreshMyTracts() {
@@ -3907,11 +4092,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!chooseArmed || !map) return
     const hint = 'Zoom in until parcel lines show, then click a parcel'
     const onPick = (e: maplibregl.MapMouseEvent) => {
-      const fillIds = parcelLayers(map, 'fill')
+      // A highlighted search result first (clickable at any zoom), then
+      // the parcel lines.
+      const fillIds = [...['mapit-search-fill', 'mapit-search-dots'].filter((l) => map.getLayer(l)), ...parcelLayers(map, 'fill')]
       const feats = fillIds.length
         ? map.queryRenderedFeatures(e.point, { layers: fillIds }) : []
-      const props: any = feats[0]?.properties
-      const id = props?.ll_uuid || props?.path
+      const id = chosenParcelId(feats[0]?.properties as any)
       if (!id) { showZoomToast(hint); return }
       setChooseArmed(false)
       void tractEditorRef.current?.loadParcel(String(id), true)
@@ -12278,8 +12464,38 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
       {/* Map It: the in-map tract editor. Normal map interaction is
           suspended while this is up (mapInteractionSuspendedRef). */}
+      {/* Map It project workflow card (owner 12/1): docked top centre, never
+          a modal — the map stays free to pan and zoom under it. */}
+      {mappingMode && promptStage && (
+        <MapItPrompt
+          stage={promptStage}
+          projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
+          top={portalMode ? 76 : 16}
+          answer={promptAnswer}
+          hint={promptHint}
+          searching={promptSearching}
+          onSearch={(q) => { void runMapItSearch(q) }}
+          onNewSearch={() => { setPromptAnswer(null); setPromptHint(null); clearMapItSearch() }}
+          onDraw={() => { setChooseArmed(false); if (!tractEditor.drawing) tractEditor.startDrawTract(); setPromptStage('compact') }}
+          onChoose={() => { tractEditor.cancelDraft(); setChooseArmed(true); setPromptStage('compact') }}
+          // Cancel right after Create keeps the named, empty project: back to
+          // Saved Projects with it open.
+          onCancel={() => openProjectInSaved(mappingMode.projectId)}
+          drawing={tractEditor.drawing}
+          choosing={chooseArmed}
+          saved={savedPopup ? { tractName: savedPopup.tractName, projectName: savedPopup.project?.name || '' } : null}
+          onAddAnother={() => startAddTract(savedPopup?.project
+            ?? (mappingMode.projectId ? { id: mappingMode.projectId, name: mappingMode.projectName || 'this project' } : null))}
+          onFinished={() => openProjectInSaved(savedPopup?.project?.id ?? mappingMode.projectId)}
+          onKeepEditing={() => { setPromptStage(null); setSavedPopup(null) }} />
+      )}
       {mappingMode && (
         <MapItToolbar
+          // One toolbar per session: its name box / project pick start fresh
+          // for "Add another tract".
+          key={mapItSessionId ?? 'mapit'}
+          suggestedName={mappingMode.projectId && mappingMode.start.kind !== 'tract'
+            ? uniqueTractName(tractEditor.defaultName, projectTractNames) : tractEditor.defaultName}
           editor={tractEditor} onExit={() => setMappingMode(null)}
           onDone={(id) => { setMappingMode(null); setSavedTractOpen({ id }) }}
           startKind={mappingMode.start.kind === 'boundary' ? 'parcel' : mappingMode.start.kind}
@@ -12332,7 +12548,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           }}
           onAddTract={(p) => {
             setSavedPanelOpen(false)
-            setMappingMode({ start: { kind: 'empty' }, projectId: p.id, projectName: p.name })
+            startAddTract(p)
+          }}
+          // Owner 12/1: + New → name → Create goes straight on to adding
+          // the first tract (draw or choose a parcel).
+          onProjectCreated={(p) => {
+            setSavedPanelOpen(false)
+            refreshMyTracts()
+            startAddTract(p)
           }} />
       )}
       {/* Owner 11/3: Saved Reports slide-out, opened from the My Maps tile. */}
