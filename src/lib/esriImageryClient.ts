@@ -32,6 +32,12 @@ async function fetchSession(runId: string): Promise<SessionResponse> {
       method: 'POST', headers, body: JSON.stringify({ client_run_id: runId }),
       signal: controller.signal, cache: 'no-store',
     })
+    // The answer is here: the time limit is for a server that never
+    // answers, not for a busy page. The Explore Map's start-up keeps the
+    // main thread busy for seconds, and the 6 s abort could fire before
+    // the body was read, throwing away a good session (sandbox 12/1: the
+    // map then stayed on keyless imagery until the 5-minute retry).
+    clearTimeout(t)
     if (!res.ok) throw new Error(`basemap-session ${res.status}`)
     return (await res.json()) as SessionResponse
   } finally {
