@@ -3694,7 +3694,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
    *  Map It bar (bottom). */
   const mapItPadding = () => {
     const h = containerRef.current?.clientHeight ?? 800
-    const top = Math.min((portalMode ? 76 : 16) + 230, Math.round(h * 0.42))
+    // Below the card as it stands (its height changes with the answer).
+    const card = typeof document !== 'undefined' ? document.querySelector('[data-testid="mapit-prompt"]') as HTMLElement | null : null
+    const cTop = containerRef.current?.getBoundingClientRect().top ?? 0
+    const cardBottom = card ? Math.round(card.getBoundingClientRect().bottom - cTop) + 16 : (portalMode ? 76 : 16) + 230
+    const top = Math.min(Math.max(cardBottom, 60), Math.round(h * 0.45))
     const bottom = Math.min(170, Math.round(h * 0.25))
     return { top, bottom, left: 40, right: 40 }
   }

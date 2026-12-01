@@ -68,6 +68,12 @@ test('useTractEditor resets on the session id (guard against a revert)', () => {
   assert.match(src, /\{ kind: 'empty'; key\?: string \}/)
 })
 
+test('the prompt card and the bar never share a React key (sandbox 12/1: duplicated cards)', () => {
+  const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+  const keys = Array.from(src.matchAll(/key=\{`(mapit-[a-z]+):\$\{mapItSessionId/g), (m) => m[1])
+  assert.deepEqual(keys.sort(), ['mapit-bar', 'mapit-prompt'])
+})
+
 // ── default names never collide ─────────────────────────────────────────
 test('next tract name in a project: Tract N past the ones there', () => {
   assert.equal(uniqueTractName('', []), 'Tract 1')
