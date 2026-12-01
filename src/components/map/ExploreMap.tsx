@@ -3607,14 +3607,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const projName = info.projectName
       || (mode?.projectId && mode.projectId === info.projectId ? mode.projectName : null)
       || info.name || 'your maps'
-    showZoomToast(`Saved to ${projName}`)
     const project = info.projectId ? { id: info.projectId, name: projName } : null
     setMapItSaved({ id: info.id, project })
     // Owner 12/1: after a save, ask "add another tract or finished?" —
     // every Map It session except reopening a saved tract (Edit in Map It
     // stays exactly as it was). Only after a successful save: onSaved never
     // fires for a failed one, and the popup goes again on the next edit.
-    if (mode && mode.start.kind !== 'tract') {
+    if (!mode || mode.start.kind === 'tract') {
+      showZoomToast(`Saved to ${projName}`)
+    } else {
+      // (the popup says it — no toast on top of it)
       setSavedPopup({ tractName: info.name, project })
       setPromptStage('saved')
       setPromptAnswer(null)
@@ -3667,8 +3669,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map.getSource(MAPIT_OUTLINE)) map.addSource(MAPIT_OUTLINE, { type: 'geojson', data: EMPTY_FC })
     if (!map.getSource(MAPIT_SRC)) map.addSource(MAPIT_SRC, { type: 'geojson', data: EMPTY_FC })
     const add = (layer: any) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before) }
-    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': 0.06 } })
-    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#FFFFFF', 'line-width': 3, 'line-opacity': 0.95 } })
+    // Pink over a dark casing: county lines on the basemap are already
+    // white, so a white outline vanished into them (sandbox 12/1).
+    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.08 } })
+    add({ id: 'mapit-search-outline-casing', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#000000', 'line-width': 7, 'line-opacity': 0.45 } })
+    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#F58CDE', 'line-width': 3.5, 'line-opacity': 1 } })
     add({ id: 'mapit-search-fill', type: 'fill', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
           paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.22 } })
     add({ id: 'mapit-search-line', type: 'line', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
@@ -3722,7 +3727,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (outline) {
         outlineTimer.current = setTimeout(() => {
           try { (mapRef.current?.getSource(MAPIT_OUTLINE) as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC) } catch { /* gone */ }
-        }, 4500)
+        }, 8000)
       }
     } catch { /* style reloading — the camera still moves */ }
     const cam = cameraFor(a)
@@ -12468,6 +12473,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           a modal — the map stays free to pan and zoom under it. */}
       {mappingMode && promptStage && (
         <MapItPrompt
+          key={mapItSessionId ?? 'prompt'}
           stage={promptStage}
           projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
           top={portalMode ? 76 : 16}
