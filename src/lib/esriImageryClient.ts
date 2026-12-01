@@ -129,8 +129,19 @@ function poweredByEsriBadge(map: MapLike, isPaid: () => boolean): { update: () =
     + 'font:10px/14px system-ui,sans-serif;color:#222;background:rgba(255,255,255,0.75);'
     + 'padding:0 5px;border-radius:3px;display:none')
   container.appendChild(badge)
+  // A compact control opens expanded (MapLibre) — on the admin maps that
+  // is a long white box over the map's legend until the first drag
+  // (sandbox 11/30). While the paid imagery is on, fold it once; this
+  // label keeps the credit visible and the "i" still opens the full text.
+  let folded = false
   const update = () => {
     const attrib = container!.querySelector('.maplibregl-ctrl-attrib')
+    if (!folded && attrib && isPaid() && attrib.classList.contains('maplibregl-compact')
+        && attrib.classList.contains('maplibregl-compact-show')) {
+      folded = true
+      attrib.classList.remove('maplibregl-compact-show')
+      attrib.removeAttribute('open')
+    }
     const textShown = !!attrib && (!attrib.classList.contains('maplibregl-compact')
       || attrib.classList.contains('maplibregl-compact-show'))
     badge.style.display = isPaid() && !textShown ? 'block' : 'none'
