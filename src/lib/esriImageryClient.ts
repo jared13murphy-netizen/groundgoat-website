@@ -94,7 +94,20 @@ export function imageryRasterSource(extra: Record<string, unknown> = {}) {
   return { type: 'raster' as const, tiles: [s.tileUrl], tileSize: 256, attribution: s.attribution, ...extra }
 }
 
-type RasterLike = { setTiles?: (t: string[]) => unknown; attribution?: string }
+type RasterLike = { setTiles?: (t: string[]) => unknown; attribution?: string; _options?: { attribution?: string } }
+
+/** Set a raster source's attribution so it survives the next setTiles.
+ *  MapLibre's setTiles re-runs load(), which copies `attribution` back from
+ *  the source's construction options (_options) — setting only
+ *  `source.attribution` is overwritten, and the map kept showing the old
+ *  keyless credit after the paid imagery arrived (sandbox 11/30). Call this
+ *  BEFORE setTiles. */
+export function setSourceAttribution(source: unknown, attribution: string): void {
+  const src = source as RasterLike | undefined
+  if (!src) return
+  src.attribution = attribution
+  if (src._options && typeof src._options === 'object') src._options.attribution = attribution
+}
 type MapLike = { getSource: (id: string) => unknown; once?: (ev: 'remove', fn: () => void) => unknown }
 
 /** Keep `sourceId` on the current imagery. `isOverridden()` lets a page that
@@ -121,7 +134,7 @@ export function attachEsriImagery(map: MapLike, sourceId: string,
       if (src?.setTiles) {
         // The attribution control re-reads this on the source's data event,
         // which setTiles fires — "Powered by Esri" follows the swap.
-        src.attribution = s.attribution
+        setSourceAttribution(src, s.attribution)
         src.setTiles([s.tileUrl])
         applied = s.tileUrl
       }

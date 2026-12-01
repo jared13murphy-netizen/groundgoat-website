@@ -32,7 +32,7 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource } from '@/lib/esriImageryClient'
+import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
 import { guardReport } from '@/lib/reportGate'
@@ -2733,7 +2733,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (year === null) {
         // "Latest" = the current imagery: the paid session's tiles when it
         // is on (token added by transformRequest), else TILE_URL as before.
-        (source as unknown as { attribution?: string }).attribution = imagery.attribution
+        setSourceAttribution(source, imagery.attribution)
         source.setTiles([imagery.mode === 'esri' ? imagery.tileUrl : TILE_URL])
       } else {
         const match = AERIAL_YEARS.find(y => y.year === year)
@@ -2741,7 +2741,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           // Wayback stays keyless exactly as before (no documented way to
           // send the account token to it). Esri attribution while it shows.
           if (imagery.mode === 'esri') {
-            (source as unknown as { attribution?: string }).attribution = `${ESRI_ATTRIBUTION_HTML} | World Imagery Wayback: Esri, Maxar, Earthstar Geographics, and the GIS User Community`
+            setSourceAttribution(source, `${ESRI_ATTRIBUTION_HTML} | World Imagery Wayback: Esri, Maxar, Earthstar Geographics, and the GIS User Community`)
           }
           source.setTiles([aerialTileUrl(match.release)])
         }
