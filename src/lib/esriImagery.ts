@@ -93,6 +93,7 @@ export class ImagerySessionManager {
   private listeners = new Set<(s: ImageryState) => void>()
   private started = false
   private disposed = false
+  private failedCalls = 0
 
   constructor(o: Options) {
     this.opts = {
@@ -196,6 +197,7 @@ export class ImagerySessionManager {
       const now = this.opts.now()
       if (r && r.enabled && r.mode === 'esri' && r.token && r.tiles?.[0]
           && typeof r.expires_at_ms === 'number' && r.expires_at_ms > now) {
+        this.failedCalls = 0
         this.token = r.token
         this.expiresAt = r.expires_at_ms
         this.set({
@@ -219,8 +221,14 @@ export class ImagerySessionManager {
         this.schedule(Math.min(this.opts.retryMs, Math.max(1_000, this.expiresAt - now)))
       } else {
         if (this.st.mode === 'esri') this.fallback()
-        // A first call that failed outright: try again once a little later.
-        if (r === null) this.schedule(this.opts.retryMs * 5)
+        // A call that failed outright (network, time limit). The server
+        // keeps the session it may already have started for this run, so
+        // asking again costs nothing: the first few retries come quickly
+        // (10 s), then every 5 minutes as before.
+        if (r === null) {
+          this.failedCalls += 1
+          this.schedule(this.failedCalls <= 3 ? 10_000 : this.opts.retryMs * 5)
+        }
       }
     })().finally(() => { this.inflight = null })
     this.inflight = p
