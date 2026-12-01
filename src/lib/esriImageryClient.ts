@@ -6,18 +6,57 @@
  *     style: { sources: { sat: imageryRasterSource() }, ... } })
  *   const detach = attachEsriImagery(map, 'sat')   // call detach() on unmount
  *
- * The map is created at once with whatever imagery is ready (the paid
- * template if the session already arrived, else today's keyless one) and
- * never waits. If the source changes later (session arrives, or it ends and
- * we fall back) the raster source's tiles are swapped once. Token refreshes
- * change nothing on the map: transformRequest reads the current token.
+ * The map is created at once with whatever imagery is ready: the paid
+ * template if the session already arrived (e.g. moving between maps on the
+ * same page run), a local see-through placeholder while a signed-in user's
+ * session is still on its way (at most 4 s; no keyless tile is fetched), else
+ * today's keyless one (signed out, flag off). If the source changes later
+ * (session arrives, wait ends, or it ends and we fall back) the raster
+ * source's tiles are swapped once. Token refreshes change nothing on the
+ * map: transformRequest reads the current token.
  */
+import maplibregl from 'maplibre-gl'
 import {
   ImagerySessionManager, KEYLESS_IMAGERY_ATTRIBUTION, KEYLESS_IMAGERY_TILE_URL,
+  PENDING_IMAGERY_PROTOCOL, tileUrlForMap,
   type ImageryState, type SessionResponse,
 } from './esriImagery'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+
+/** Remembers that the server's last answer was "no paid imagery" (flag off,
+ *  budget): the next load then shows keyless imagery at once instead of
+ *  waiting. Not a secret — only '1' or absent. */
+const PAID_OFF_KEY = 'gg_esri_imagery_off'
+
+function rememberAnswer(r: SessionResponse): void {
+  try {
+    if (r.enabled === false) localStorage.setItem(PAID_OFF_KEY, '1')
+    else if (r.enabled && r.mode === 'esri') localStorage.removeItem(PAID_OFF_KEY)
+  } catch { /* storage blocked: nothing to remember */ }
+}
+
+/** Signed in (a stored sign-in) and the server did not last say "off". */
+function shouldWaitForPaid(): boolean {
+  try {
+    return !!localStorage.getItem('auth_token') && localStorage.getItem(PAID_OFF_KEY) !== '1'
+  } catch { return false }
+}
+
+// 1x1 fully transparent PNG: every placeholder tile while the paid session
+// is on its way. Answered in the page, never sent over the network.
+const BLANK_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
+let pendingProtocolAdded = false
+function addPendingProtocol(): void {
+  if (pendingProtocolAdded) return
+  pendingProtocolAdded = true
+  try {
+    const bin = atob(BLANK_PNG_B64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    maplibregl.addProtocol(PENDING_IMAGERY_PROTOCOL, async () => ({ data: bytes.buffer.slice(0) }))
+  } catch { /* the wait still ends in keyless/paid imagery; tiles just error */ }
+}
 
 async function fetchSession(runId: string): Promise<SessionResponse> {
   const controller = new AbortController()
@@ -39,7 +78,9 @@ async function fetchSession(runId: string): Promise<SessionResponse> {
     // map then stayed on keyless imagery until the 5-minute retry).
     clearTimeout(t)
     if (!res.ok) throw new Error(`basemap-session ${res.status}`)
-    return (await res.json()) as SessionResponse
+    const body = (await res.json()) as SessionResponse
+    rememberAnswer(body)
+    return body
   } finally {
     clearTimeout(t)
   }
@@ -51,8 +92,11 @@ let manager: ImagerySessionManager | null = null
 export function esriImagery(): ImagerySessionManager | null {
   if (typeof window === 'undefined') return null
   if (!manager) {
+    addPendingProtocol()
     manager = new ImagerySessionManager({ fetchSession })
-    void manager.start()
+    // Signed in: no keyless current imagery until the session call settles
+    // (at most 4 s). Signed out / server last said off: keyless at once.
+    void manager.start({ waitForPaid: shouldWaitForPaid() })
     try {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') manager?.onVisible()
@@ -75,16 +119,16 @@ export function currentImagery(): ImageryState {
   }
 }
 
-/** The current imagery tile template, or `fallback` (the page's own
+/** The current imagery tile template (paid, or the local placeholder while
+ *  a signed-in user's session is on its way), or `fallback` (the page's own
  *  keyless URL, so a page is unchanged while the paid imagery is off). */
 export function imageryTileUrl(fallback: string): string {
-  const s = currentImagery()
-  return s.mode === 'esri' ? s.tileUrl : fallback
+  return tileUrlForMap(currentImagery(), fallback)
 }
 
 export function imageryAttribution(fallback?: string): string | undefined {
   const s = currentImagery()
-  return s.mode === 'esri' ? s.attribution : fallback
+  return s.mode === 'fallback' ? fallback : s.attribution
 }
 
 /** For maps built with `attributionControl: false`: unchanged (false)

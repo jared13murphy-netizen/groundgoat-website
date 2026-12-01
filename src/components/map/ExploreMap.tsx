@@ -2732,9 +2732,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const imagery = currentImagery()
       if (year === null) {
         // "Latest" = the current imagery: the paid session's tiles when it
-        // is on (token added by transformRequest), else TILE_URL as before.
+        // is on (token added by transformRequest), the local placeholder
+        // while a signed-in user's session is on its way, else TILE_URL.
         setSourceAttribution(source, imagery.attribution)
-        source.setTiles([imagery.mode === 'esri' ? imagery.tileUrl : TILE_URL])
+        source.setTiles([imagery.mode === 'fallback' ? TILE_URL : imagery.tileUrl])
       } else {
         const match = AERIAL_YEARS.find(y => y.year === year)
         if (match) {
@@ -5604,9 +5605,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         version: 8,
         sources: {
           // Current imagery: the paid Esri session's tiles if it is already
-          // here, else TILE_URL exactly as before; attachEsriImagery below
-          // swaps it once if the session arrives (or ends) later.
-          osm: currentImagery().mode === 'esri' ? imageryRasterSource() : {
+          // here, the local placeholder (no network) while a signed-in
+          // user's session is on its way, else TILE_URL exactly as before;
+          // attachEsriImagery below swaps it once the session settles.
+          osm: currentImagery().mode !== 'fallback' ? imageryRasterSource() : {
             type: 'raster',
             tiles: [TILE_URL],
             tileSize: 256,

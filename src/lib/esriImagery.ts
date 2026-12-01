@@ -14,7 +14,17 @@
  *
  * Fallback (flag off on the server, call failed, budget reached, session
  * expired and could not be renewed): today's keyless World Imagery, or the
- * URL the server sends. The map never waits for the session.
+ * URL the server sends.
+ *
+ * Signed-in first load (owner 12/1, full compliance): a signed-in user's map
+ * must not pull current imagery from the keyless host while the paid session
+ * is on its way. start({ waitForPaid: true }) puts the manager in 'pending'
+ * — the tile template is PENDING_IMAGERY_TILE_URL, which the browser side
+ * answers locally with a see-through tile (no network) — until the session
+ * call settles or `firstWaitMs` (4 s) passes. Then: paid tiles, or today's
+ * keyless imagery exactly as before (the map is never left blank), and a
+ * later successful retry still switches to paid. Signed-out visitors start
+ * with waitForPaid false: keyless at once, as before.
  *
  * Pure logic, no DOM/maplibre imports: run `node src/lib/esriImagery.test.ts`.
  */
@@ -22,6 +32,15 @@
 export const KEYLESS_IMAGERY_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 export const KEYLESS_IMAGERY_ATTRIBUTION = '&copy; Esri, Maxar, Earthstar Geographics'
+/** Placeholder template while a signed-in user's paid session is on its
+ *  way. Never fetched over the network: esriImageryClient registers this
+ *  protocol with MapLibre and answers every tile with a transparent image,
+ *  so the map shows its own background until the real imagery arrives. */
+export const PENDING_IMAGERY_PROTOCOL = 'gg-imagery-pending'
+export const PENDING_IMAGERY_TILE_URL = `${PENDING_IMAGERY_PROTOCOL}://tile/{z}/{y}/{x}`
+/** Longest a signed-in first load waits for the paid session before it
+ *  shows today's keyless imagery. */
+export const FIRST_WAIT_MS = 4_000
 export const ESRI_ATTRIBUTION_HTML =
   'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>'
 
@@ -39,7 +58,9 @@ export type SessionResponse = {
 }
 
 export type ImageryState = {
-  mode: 'esri' | 'fallback'
+  /** 'pending' = signed-in first load, paid session not settled yet: the
+   *  map shows no current imagery (and fetches none) for at most 4 s. */
+  mode: 'esri' | 'fallback' | 'pending'
   /** Tile template WITHOUT any token. */
   tileUrl: string
   tileSize: number
@@ -58,6 +79,8 @@ type Options = {
   refreshMarginMs?: number
   /** After a failed refresh while the token is still valid. */
   retryMs?: number
+  /** Longest a waitForPaid start shows no imagery before falling back. */
+  firstWaitMs?: number
 }
 
 export function newRunId(): string {
@@ -73,6 +96,13 @@ export function newRunId(): string {
 function templatePrefix(template: string): string {
   const i = template.indexOf('{')
   return i >= 0 ? template.slice(0, i) : template
+}
+
+/** The tile template a map's current-imagery source should use for state
+ *  `s`: the paid template, the local placeholder while a signed-in user's
+ *  session is on its way, or the page's own keyless `fallback`. */
+export function tileUrlForMap(s: ImageryState, fallback: string): string {
+  return s.mode === 'fallback' ? fallback : s.tileUrl
 }
 
 export function addToken(url: string, token: string): string {
@@ -94,6 +124,7 @@ export class ImagerySessionManager {
   private started = false
   private disposed = false
   private failedCalls = 0
+  private waitTimer: Timer | null = null
 
   constructor(o: Options) {
     this.opts = {
@@ -104,6 +135,7 @@ export class ImagerySessionManager {
       runId: o.runId ?? newRunId(),
       refreshMarginMs: o.refreshMarginMs ?? 10 * 60_000,
       retryMs: o.retryMs ?? 60_000,
+      firstWaitMs: o.firstWaitMs ?? FIRST_WAIT_MS,
     }
   }
 
@@ -116,11 +148,26 @@ export class ImagerySessionManager {
     return this.st.mode === 'esri' && !!this.token && this.opts.now() < this.expiresAt
   }
 
-  /** Start once per page run; later calls return the same promise/no-op. */
-  start(): Promise<void> {
+  /** Start once per page run; later calls return the same promise/no-op.
+   *  `waitForPaid` (signed-in user): show no current imagery until the
+   *  session call settles or firstWaitMs passes, instead of keyless tiles. */
+  start(o: { waitForPaid?: boolean } = {}): Promise<void> {
     if (this.started) return this.inflight ?? Promise.resolve()
     this.started = true
+    if (o.waitForPaid) {
+      this.set({ ...this.st, mode: 'pending', tileUrl: PENDING_IMAGERY_TILE_URL, attribution: '' })
+      this.waitTimer = this.opts.setTimer(() => { this.waitTimer = null; this.stopWaiting() },
+        this.opts.firstWaitMs)
+    }
     return this.fetchNow()
+  }
+
+  /** End a 'pending' wait now with today's keyless imagery (time limit
+   *  reached, call failed, or the user turned out to be signed out). The
+   *  session call keeps going; a later success still switches to paid. */
+  stopWaiting(): void {
+    if (this.waitTimer != null) { this.opts.clearTimer(this.waitTimer); this.waitTimer = null }
+    if (this.st.mode === 'pending' && !this.disposed) this.fallback()
   }
 
   subscribe(fn: (s: ImageryState) => void): () => void {
@@ -152,6 +199,8 @@ export class ImagerySessionManager {
     this.disposed = true
     if (this.timer != null) this.opts.clearTimer(this.timer)
     this.timer = null
+    if (this.waitTimer != null) this.opts.clearTimer(this.waitTimer)
+    this.waitTimer = null
     this.listeners.clear()
   }
 
@@ -173,6 +222,7 @@ export class ImagerySessionManager {
   }
 
   private fallback(r?: SessionResponse): void {
+    if (this.waitTimer != null) { this.opts.clearTimer(this.waitTimer); this.waitTimer = null }
     this.token = null
     this.expiresAt = 0
     this.set({
@@ -197,6 +247,7 @@ export class ImagerySessionManager {
       const now = this.opts.now()
       if (r && r.enabled && r.mode === 'esri' && r.token && r.tiles?.[0]
           && typeof r.expires_at_ms === 'number' && r.expires_at_ms > now) {
+        if (this.waitTimer != null) { this.opts.clearTimer(this.waitTimer); this.waitTimer = null }
         this.failedCalls = 0
         this.token = r.token
         this.expiresAt = r.expires_at_ms
@@ -220,7 +271,9 @@ export class ImagerySessionManager {
       if (this.hasValidToken()) {
         this.schedule(Math.min(this.opts.retryMs, Math.max(1_000, this.expiresAt - now)))
       } else {
-        if (this.st.mode === 'esri') this.fallback()
+        // Still on the signed-in first-load wait: show today's imagery now
+        // rather than a blank map (the retry below can still switch to paid).
+        if (this.st.mode === 'esri' || this.st.mode === 'pending') this.fallback()
         // A call that failed outright (network, time limit). The server
         // keeps the session it may already have started for this run, so
         // asking again costs nothing: the first few retries come quickly
