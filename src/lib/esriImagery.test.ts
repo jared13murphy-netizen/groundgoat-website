@@ -110,14 +110,30 @@ async function main(): Promise<void> {
     assert.equal(h.m.transformRequest('https://alt/1/2/3', 'Tile'), undefined)
   }
 
-  // 4. Call fails at start: map keeps today's imagery, one slow retry later.
+  // 4. Call fails at start: map keeps today's imagery, a retry later.
   {
     const h = harness([new Error('network'), esri('tok9', 1_000_000 + 13 * H)])
     await h.m.start()
     assert.equal(h.m.state().tileUrl, KEYLESS_IMAGERY_TILE_URL)
     assert.equal(h.timers.length, 1)
-    await h.advance(5 * 60_000)
+    await h.advance(10_000)
     assert.equal(h.calls.length, 2)
+    assert.equal(h.m.state().mode, 'esri')
+  }
+
+  // 4b. Outage: three retries 10 s apart, then once a minute; the first
+  //     success after it ends switches to paid.
+  {
+    const h = harness([new Error('n1'), new Error('n2'), new Error('n3'), new Error('n4'), new Error('n5'), esri('tokB', 1_000_000 + 13 * H)])
+    await h.m.start()
+    await h.advance(10_000); await h.advance(10_000); await h.advance(10_000)
+    assert.equal(h.calls.length, 4)
+    await h.advance(59_999)
+    assert.equal(h.calls.length, 4)
+    await h.advance(1)
+    assert.equal(h.calls.length, 5)
+    await h.advance(60_000)
+    assert.equal(h.calls.length, 6)
     assert.equal(h.m.state().mode, 'esri')
   }
 
@@ -190,7 +206,7 @@ async function main(): Promise<void> {
     assert.ok(urls.every(u => !isKeyless(u)), urls.join(','))
   }
 
-  // 9. Session slower than 4 s: keyless at the cap (never blank), then paid
+  // 9. Session slower than 4 s (+2 s grace while in flight): keyless at the cap (never blank), then paid
   //    when the late answer arrives.
   {
     const d = deferred()
@@ -199,6 +215,10 @@ async function main(): Promise<void> {
     h.m.subscribe(s => modes.push(s.mode))
     const started = h.m.start({ waitForPaid: true })
     await h.advance(3_999)
+    assert.equal(h.m.state().mode, 'pending')
+    await h.advance(1)                                              // cap, call still in flight: one 2 s grace
+    assert.equal(h.m.state().mode, 'pending')
+    await h.advance(1_999)
     assert.equal(h.m.state().mode, 'pending')
     await h.advance(1)
     assert.equal(h.m.state().mode, 'fallback')

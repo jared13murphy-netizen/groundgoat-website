@@ -60,7 +60,10 @@ function addPendingProtocol(): void {
 
 async function fetchSession(runId: string): Promise<SessionResponse> {
   const controller = new AbortController()
-  const t = setTimeout(() => controller.abort(), 6_000)
+  // 10 s: only for a server that never answers. A slow answer (a busy
+  // page, a slow link) is still worth waiting for — at 6 s a 6 s answer was
+  // aborted on every try and the map never switched to paid (sandbox 12/1).
+  const t = setTimeout(() => controller.abort(), 10_000)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     try {
