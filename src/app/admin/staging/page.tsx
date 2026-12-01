@@ -62,6 +62,7 @@ import MissedAuctionsPanel, { useMissedAuctions } from '@/components/admin/Misse
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
 import { polygonAcres, polygonPerimeterFeet, formatPerimeter } from '@/lib/polygonGeometry'
 import { toRings } from '@/lib/polygonRings'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -3164,17 +3165,12 @@ export default function AdminStagingPage() {
           onClick={() => setScreenshotModal(null)}
         >
           <div className="relative max-w-5xl max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => setScreenshotModal(null)}
-              className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1.5 hover:bg-black/80 z-10"
-            >
-              <X size={20} />
-            </button>
             <img
               src={screenshotModal}
               alt="Full size"
               className="w-full rounded-lg"
             />
+            <PopupCancel tone="dark" label="Close" onClick={() => setScreenshotModal(null)} />
           </div>
         </div>
       )}
@@ -3190,7 +3186,6 @@ export default function AdminStagingPage() {
                 <h2 className="text-lg font-bold text-white">Duplicate Listing Detected</h2>
                 <p className="text-xs text-gg-gray-400 mt-0.5">{duplicateModal.message}</p>
               </div>
-              <button onClick={() => setDuplicateModal(null)} className="text-gg-gray-400 hover:text-white text-xl">✕</button>
             </div>
 
             {/* Comparison Content */}
@@ -3268,13 +3263,8 @@ export default function AdminStagingPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-white/10 flex items-center justify-end gap-3">
-              <button
-                onClick={() => setDuplicateModal(null)}
-                className="px-4 py-2 text-sm text-gg-gray-400 hover:text-white transition"
-              >
-                Cancel
-              </button>
+            <div className="px-6 py-4 border-t border-white/10">
+              <div className="flex items-center justify-end gap-3">
               <button
                 onClick={handleKeepOriginal}
                 className="px-4 py-2 text-sm bg-white/5 border border-white/10 text-white rounded-lg hover:bg-white/10 transition"
@@ -3287,6 +3277,8 @@ export default function AdminStagingPage() {
               >
                 Replace with New
               </button>
+              </div>
+              <PopupCancel tone="dark" onClick={() => setDuplicateModal(null)} />
             </div>
           </div>
         </div>
@@ -3311,9 +3303,6 @@ export default function AdminStagingPage() {
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-gg-gray-800">
               <h2 className="text-xl font-bold text-white">Edit Scraped Data</h2>
-              <button onClick={closeEditModal} className="text-gg-gray-400 hover:text-white">
-                <X size={24} />
-              </button>
             </div>
 
             {/* Form */}
@@ -3631,13 +3620,8 @@ export default function AdminStagingPage() {
             </div>
 
             {/* Footer */}
-            <div className="flex justify-end gap-3 p-4 border-t border-gg-gray-800">
-              <button
-                onClick={closeEditModal}
-                className="px-4 py-2 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600"
-              >
-                Cancel
-              </button>
+            <div className="p-4 border-t border-gg-gray-800">
+              <div className="flex justify-end">
               <button
                 onClick={handleEditSave}
                 disabled={saving}
@@ -3646,6 +3630,8 @@ export default function AdminStagingPage() {
                 {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>
+              </div>
+              <PopupCancel tone="dark" onClick={closeEditModal} />
             </div>
           </div>
         </div>

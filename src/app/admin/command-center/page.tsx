@@ -45,6 +45,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatTillable } from '@/lib/tillable'
 import CommandCenterV7 from '@/components/admin/CommandCenterV7'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -214,8 +215,6 @@ function Detail({ value, title, rows, tone = '' }:
         <div className="popwrap" onClick={() => setOpen(false)}>
           <div className="pop" role="dialog" aria-modal="true" aria-label={title}
             onClick={e => e.stopPropagation()}>
-            <button type="button" className="close" onClick={() => setOpen(false)}
-              aria-label="Close">×</button>
             <h5>{title}</h5>
             <dl>
               {rows.map((x, i) => (
@@ -225,6 +224,7 @@ function Detail({ value, title, rows, tone = '' }:
                 </React.Fragment>
               ))}
             </dl>
+            <PopupCancel tone="dark" onClick={() => setOpen(false)} />
           </div>
         </div>
       )}
@@ -2045,7 +2045,6 @@ function InfoPop({ id, title, onClose, panel }:
     <div className="popwrap" onClick={onClose}>
       <div className="pop" role="dialog" aria-modal="true" aria-label={`About ${title}`}
         onClick={e => e.stopPropagation()}>
-      <button type="button" className="close" onClick={onClose} aria-label="Close">×</button>
       <h5>{title}</h5>
       <p>{info.covers}</p>
       {info.lines && (
@@ -2072,6 +2071,7 @@ function InfoPop({ id, title, onClose, panel }:
         )}
         {info.caveat && <><dt>Careful</dt><dd className="warn">{info.caveat}</dd></>}
       </dl>
+      <PopupCancel tone="dark" onClick={onClose} />
       </div>
     </div>
   )
@@ -3682,8 +3682,6 @@ function LiveMap({ points, full, onToggleFull, tv }: {
 
       {pickedUsers && (
         <div className="mappop users">
-          <button type="button" className="x" onClick={() => setPickedUsers(null)}
-            aria-label="Close">×</button>
           <h4>{pickedUsers.county} County, {pickedUsers.state}</h4>
           <div className="pk">{num(pickedUsers.n)} on in the last 15 minutes · home county</div>
           {(pickedUsers.people || []).map((u: any, i: number) => (
@@ -3696,6 +3694,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               </span>
             </div>
           ))}
+          <PopupCancel tone="dark" onClick={() => setPickedUsers(null)} style={{ marginTop: 8 }} />
         </div>
       )}
 
@@ -3743,8 +3742,6 @@ function LiveMap({ points, full, onToggleFull, tv }: {
 
       {pickedCounty && (
         <div className="mappop county">
-          <button type="button" className="x" onClick={() => setPickedCounty(null)}
-            aria-label="Close">×</button>
           <h4>{pickedCounty.county} County, {pickedCounty.state}</h4>
           <div className="pk">
             {soldStatus === 'sold' ? 'Sold' : 'No sale'} · last {months} months
@@ -3795,12 +3792,12 @@ function LiveMap({ points, full, onToggleFull, tv }: {
             average of each tract&rsquo;s own rate. A tract counts toward a land
             type only when that type is most of it.
           </p>
+          <PopupCancel tone="dark" onClick={() => setPickedCounty(null)} style={{ marginTop: 8 }} />
         </div>
       )}
 
       {picked && (
         <div className="mappop">
-          <button type="button" className="x" onClick={() => setPicked(null)} aria-label="Close">×</button>
           {(
             <>
               <h4>{picked.title || 'Untitled sale'}</h4>
@@ -3822,6 +3819,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               {picked.url && <a className="popl" href={picked.url} target="_blank" rel="noreferrer">Open the sale ↗</a>}
             </>
           )}
+          <PopupCancel tone="dark" onClick={() => setPicked(null)} style={{ marginTop: 8 }} />
         </div>
       )}
     </div>

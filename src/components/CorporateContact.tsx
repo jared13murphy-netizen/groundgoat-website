@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle, X } from 'lucide-react'
+import { CheckCircle } from 'lucide-react'
+import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -134,9 +135,6 @@ function CorporateContactPanel({ onClose }: { onClose: () => void }) {
             <p className="text-xs font-bold tracking-[0.1em] uppercase text-[#A21C7A] mb-1">Corporate plans · more than 10 users</p>
             <h2 id="corp-title" className="font-display text-2xl font-bold text-[#18181B]">Let&rsquo;s build your team&rsquo;s plan</h2>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 flex-shrink-0 rounded-full bg-[#E4E4E7] text-[#18181B] flex items-center justify-center hover:bg-[#D4D4D8]">
-            <X size={18} />
-          </button>
         </div>
 
         {sent ? (
@@ -144,7 +142,7 @@ function CorporateContactPanel({ onClose }: { onClose: () => void }) {
             <CheckCircle className="mx-auto text-gg-pink mb-3" size={40} />
             <p className="text-[#18181B] text-lg font-semibold mb-1">Thank you, {form.first_name.trim()}!</p>
             <p className="text-[#3F3F46] mb-6">We are excited to hear about {form.firm_name.trim()} and will be in touch with you personally very soon. We just sent a note to {form.email.trim()} with a look at everything your team gets.</p>
-            <button type="button" onClick={onClose} className="h-11 px-6 rounded-xl bg-[#D4D4D8] text-black font-semibold hover:bg-[#C4C4CA]">Close</button>
+            <PopupCancel tone="light" label="Close" onClick={onClose} />
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4">
@@ -190,11 +188,11 @@ function CorporateContactPanel({ onClose }: { onClose: () => void }) {
             {/* Honeypot: hidden from people, filled by bots. */}
             <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} className="hidden" aria-hidden="true" />
             {error && <p className="text-[#B91C1C] text-sm">{error}</p>}
-            <div className="flex gap-3 pt-2">
-              <button type="button" onClick={onClose} className="flex-1 h-12 rounded-xl bg-[#D4D4D8] text-black font-semibold hover:bg-[#C4C4CA]">Cancel</button>
-              <button type="submit" disabled={!complete || sending} className="flex-1 h-12 rounded-xl bg-gg-pink text-black font-bold disabled:opacity-50 disabled:cursor-not-allowed">
+            <div className="pt-2">
+              <button type="submit" disabled={!complete || sending} className="w-full h-12 rounded-xl bg-gg-pink text-black font-bold disabled:opacity-50 disabled:cursor-not-allowed">
                 {sending ? 'Sending…' : 'Send Message'}
               </button>
+              <PopupCancel tone="light" onClick={onClose} style={{ marginTop: 8 }} />
             </div>
           </form>
         )}

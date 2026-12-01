@@ -56,6 +56,7 @@ import NdviPanel from '@/components/portal/NdviPanel'
 import LandDetailPanel, { type LandDetailClickData, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import MapItToolbar from '@/components/mapping/MapItToolbar'
 import MapItPrompt, { type PromptStage } from '@/components/mapping/MapItPrompt'
+import PopupCancel from '@/components/PopupCancel'
 import {
   cameraFor, chosenParcelId, highlightFeatures, newSessionKey, searchErrorText, tractSessionId, uniqueTractName, zoomHint,
   type MapItSearchAnswer,
@@ -14100,7 +14101,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           <div className="sale-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="sale-modal-header">
               <h3 className="sale-modal-title">Tract Sale</h3>
-              <button className="sale-modal-close" onClick={() => setSelectedSale(null)}>✕</button>
             </div>
             <div className="sale-modal-body">
               <div className="sale-modal-row">
@@ -14337,6 +14337,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             >
               {selectedIds.has(selectedSale.id) ? '− Remove from Report' : '+ Add to Report'}
             </button>
+            {/* Owner 12/1: no × on a popup — text-only Cancel at the very bottom. */}
+            <PopupCancel tone="light" onClick={() => setSelectedSale(null)} testId="sale-modal-cancel" style={{ marginTop: -8, marginBottom: 8 }} />
           </div>
         </div>
       )}

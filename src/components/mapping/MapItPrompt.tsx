@@ -20,9 +20,10 @@
  * input white with a light gray border.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Loader2, MapPin, PenTool, Search, X } from 'lucide-react'
+import { Loader2, MapPin, PenTool, Search } from 'lucide-react'
 import Link from 'next/link'
 import { grayBtn, pinkBtn, whiteInput } from './MyMapsShell'
+import PopupCancel from '@/components/PopupCancel'
 import {
   promptText, savedText, SEARCH_EXAMPLES, SEARCH_PLACEHOLDER, STATE_NAMES, type MapItSearchAnswer,
 } from '@/lib/mapItFlow'
@@ -52,7 +53,7 @@ interface Props {
   saved?: { tractName: string; projectName: string } | null
   onAddAnother: () => void
   onFinished: () => void
-  /** The little × on the saved popup: stay on this tract. */
+  /** The saved popup's bottom Cancel: stay on this tract (owner 12/1: no ×). */
   onKeepEditing: () => void
 }
 
@@ -118,17 +119,13 @@ export default function MapItPrompt(p: Props) {
            style={surface(p.top, false)} onMouseDown={(e) => e.stopPropagation()}>
         <Sheen />
         <div style={{ position: 'relative' }}>
-          <button type="button" aria-label="Keep editing this tract" title="Keep editing this tract"
-                  data-testid="mapit-saved-close" onClick={p.onKeepEditing}
-                  style={{ position: 'absolute', top: -6, right: -8, background: 'none', border: 'none', color: 'rgba(255,255,255,0.6)', cursor: 'pointer', padding: 4 }}>
-            <X size={16} />
-          </button>
-          <div data-testid="mapit-saved-title" style={{ fontSize: 16, fontWeight: 700, paddingRight: 24 }}>{s.title}</div>
+          <div data-testid="mapit-saved-title" style={{ fontSize: 16, fontWeight: 700 }}>{s.title}</div>
           <div style={{ ...muted, fontSize: 13, marginTop: 4 }}>{s.line}</div>
           <div style={btnRow}>
             <Btn kind="pink" testId="mapit-add-another" onClick={p.onAddAnother}>Add another tract</Btn>
             <Btn kind="gray" testId="mapit-finished" onClick={p.onFinished}>I&apos;m finished</Btn>
           </div>
+          <PopupCancel tone="dark" onClick={p.onKeepEditing} testId="mapit-saved-cancel" style={{ marginTop: 8, marginBottom: -6 }} />
         </div>
       </div>
     )
@@ -217,10 +214,11 @@ export default function MapItPrompt(p: Props) {
         <div style={btnRow}>
           <Btn kind="pink" testId="mapit-draw" onClick={p.onDraw}><PenTool size={14} /> Draw a tract</Btn>
           <Btn kind="pink" testId="mapit-choose" onClick={p.onChoose}><MapPin size={14} /> Choose a parcel</Btn>
-          {a && a.kind !== 'message'
-            ? <Btn kind="gray" testId="mapit-new-search" onClick={() => { setQ(''); p.onNewSearch(); inputRef.current?.focus() }}>New search</Btn>
-            : <Btn kind="gray" testId="mapit-cancel" onClick={p.onCancel}>Cancel</Btn>}
+          {a && a.kind !== 'message' && (
+            <Btn kind="gray" testId="mapit-new-search" onClick={() => { setQ(''); p.onNewSearch(); inputRef.current?.focus() }}>New search</Btn>
+          )}
         </div>
+        <PopupCancel tone="dark" onClick={p.onCancel} testId="mapit-cancel" style={{ marginTop: 8, marginBottom: -6 }} />
       </div>
     </div>
   )
