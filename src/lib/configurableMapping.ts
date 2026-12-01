@@ -224,6 +224,9 @@ export interface Project {
   mine?: boolean
   /** The project's first live map (its card picture), or null when empty. */
   cover_parcel_id?: string | null
+  /** Every "County, ST" its tracts are in (owner 12/1, for search; the
+   *  card itself no longer prints a place). Absent on older APIs. */
+  places?: string[]
 }
 
 /** The numbers beside each My Maps row; null = the account can't use it. */
@@ -602,7 +605,8 @@ export const REPORT_LABEL: Record<string, string> = {
   aerial: 'Aerial Map',
   soil_map: 'Soil Map',
   tillable: 'Tillable Map',
-  ground_goat: 'Ground Goat Report',
+  // Owner 12/1: shown as "Summary Report"; the key stays ground_goat.
+  ground_goat: 'Summary Report',
   elevation_3d: '3D Elevation Map',
   cma: 'Market Analysis',
   applicator: 'Applicator Report',
@@ -695,7 +699,7 @@ function filenameSlug(value: string | null | undefined): string {
 
 /** The saved PDF's name (owner 2026-09-24): project name, then report
  *  type, then the date — underscores only, no dashes or periods, e.g.
- *  "Smith_Estate_Auction_Ground_Goat_Report_2026_09_24.pdf". The API
+ *  "Smith_Estate_Auction_Summary_Report_2026_09_24.pdf". The API
  *  sends the same name in Content-Disposition; this is the fallback
  *  when that header cannot be read. */
 export function reportFilename(projectName: string | null | undefined, kind: string, when = new Date()): string {

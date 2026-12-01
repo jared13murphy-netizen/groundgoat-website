@@ -30,6 +30,7 @@ import MyMapsShell, {
 } from '@/components/mapping/MyMapsShell'
 import NotesTimeline from '@/components/notes/NotesTimeline'
 import { openReports } from '@/lib/reportsPanel'
+import { projectHit, tractHit, tractLine } from '@/lib/savedProjectCards'
 
 const PINK = '#F58CDE'
 
@@ -92,14 +93,6 @@ const section: CSSProperties = {
 }
 
 const fmt = (n: unknown) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '0')
-
-function mapLine(t: SavedParcelRow) {
-  const st: any = t.stats || {}
-  const bits = [`${fmt(st.acres)} ac`]
-  if (st.tillable_acres) bits.push(`${fmt(st.tillable_acres)} tillable`)
-  if (st.soil?.rating) bits.push(`soil ${st.soil.rating}`)
-  return bits.join(' · ')
-}
 
 type Detail = { loading: boolean; error?: string; parcels: SavedParcelRow[] }
 
@@ -316,8 +309,9 @@ export default function SavedProjectsPanel({
     const out: { p: Project; maps: SavedParcelRow[]; nameHit: boolean }[] = []
     for (const p of projects) {
       const all = details[p.id]?.parcels || []
-      const nameHit = `${p.name} ${p.county || ''} ${p.state || ''}`.toLowerCase().includes(q)
-      const mapHits = all.filter((t) => (t.name || '').toLowerCase().includes(q))
+      // Owner 12/1: a project's places are its tracts' places.
+      const nameHit = projectHit(p, q)
+      const mapHits = all.filter((t) => tractHit(t, q))
       if (nameHit) out.push({ p, maps: all, nameHit })
       else if (mapHits.length) out.push({ p, maps: mapHits, nameHit })
     }
@@ -525,7 +519,6 @@ export default function SavedProjectsPanel({
       {ctl.shown.map(({ p, maps, nameHit }) => {
           const isOpen = !!expanded[p.id] || (!!q && !nameHit)
           const det = details[p.id]
-          const where = [p.county, p.state].filter(Boolean).join(', ')
           const sm = p.summary || ({} as any)
           const pKey = `p:${p.id}`
           const nMaps = sm.parcels ?? 0
@@ -548,7 +541,9 @@ export default function SavedProjectsPanel({
                          if (e.key === 'Escape') cancelEdit()
                        }} />
               ) : p.name}
-              sub={[where, fmtModified(p.updated_at)].filter(Boolean).join(' · ')}
+              // Owner 12/1: no county/state on a PROJECT (it can span several);
+              // each tract card below shows its own.
+              sub={fmtModified(p.updated_at)}
               extra={<>
                 {p.shared && <div style={{ ...muted, color: PINK }}>Shared by {p.shared_by || 'a colleague'}</div>}
                 {!p.shared && (p.shared_with?.length ?? 0) > 0 && (
@@ -673,7 +668,7 @@ export default function SavedProjectsPanel({
                               <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.6, color: 'rgba(255,255,255,0.55)', marginLeft: 2 }}>TRACT</span>
                             </div>
                           )}
-                          <div style={muted}>{mapLine(t)}</div>
+                          <div style={muted} data-testid="tract-line">{tractLine(t)}</div>
                           <button type="button" data-testid="tract-notes-toggle"
                                   onClick={(e) => { e.stopPropagation(); setNotesFor((x) => ({ ...x, [t.id]: !x[t.id] })) }}
                                   style={{ background: 'none', border: 'none', padding: 0, marginTop: 4, color: PINK, cursor: 'pointer', fontSize: 11,
