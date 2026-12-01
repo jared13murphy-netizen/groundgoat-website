@@ -58,3 +58,41 @@ export function newPlanStates(areas: AreaLike[] | null | undefined, addAbbr: str
   if (add && !out.includes(add)) out.push(add)
   return out
 }
+
+/** A row billed on a card plan (Stripe). Manage Billing (Stripe's page) and
+ *  Remove only work for these: on a plan Ground Goat set up (no Stripe or
+ *  Apple id) they ended in "No Stripe subscription found" / an App Store
+ *  message (sandbox 12/1), so they are not shown for it. */
+export function isCardBilled(a: AreaLike | null | undefined): boolean {
+  return !!a && a.payment_platform === 'stripe'
+}
+
+/** Show Manage Billing: some live row is on a card plan. */
+export function showsManageBilling(areas: AreaLike[] | null | undefined): boolean {
+  return (areas || []).some((a) => a && LIVE.concat('past_due').includes(a.status) && isCardBilled(a))
+}
+
+/** Every live row was set up by Ground Goat (nothing billed). */
+export function isGrantedOnly(areas: AreaLike[] | null | undefined): boolean {
+  const live = (areas || []).filter((a) => a && LIVE.concat('past_due').includes(a.status))
+  return live.length > 0 && live.every((a) => !a.payment_platform)
+}
+
+/** What the Add a State confirm step does with a refused
+ *  POST /api/subscriptions/add-state. The server answers a plan with no card
+ *  plan behind it with 409 {detail, code}: code 'new_card_plan' = switch this
+ *  modal to the one-card-plan-for-every-state checkout (the person sees its
+ *  price before paying). Never shows a raw code. */
+export function addStateRefusal(data: unknown, fallback = 'Could not add the state. Nothing was charged.'):
+  { message: string; switchToNewPlan: boolean } {
+  const d = (data || {}) as { detail?: unknown; code?: unknown }
+  const code = typeof d.code === 'string' ? d.code : null
+  let message = typeof d.detail === 'string' ? d.detail : fallback
+  // An older server answered the bare code.
+  if (/^[a-z]+(_[a-z]+)+$/.test(message)) {
+    message = message === 'no_existing_subscription'
+      ? "There is no card plan on this account to add the state to. Choose a plan to get started."
+      : fallback
+  }
+  return { message, switchToNewPlan: code === 'new_card_plan' }
+}
