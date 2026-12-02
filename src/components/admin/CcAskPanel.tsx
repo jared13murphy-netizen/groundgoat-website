@@ -203,6 +203,7 @@ export default function CcAskPanel() {
       <form className="cc-ask-pill" onSubmit={submitTop} role="search">
         <Search size={16} color="#6b7280" aria-hidden />
         <input
+          className="gg-bare-input"
           type="text"
           value={text}
           onChange={e => setText(e.target.value)}
@@ -296,6 +297,7 @@ export default function CcAskPanel() {
                 <div className="cc-ask-foot">
                   <input
                     ref={followRef}
+                    className="gg-bare-input"
                     type="text"
                     value={followUp}
                     onChange={e => setFollowUp(e.target.value)}
