@@ -57,8 +57,12 @@ interface Props {
   onKeepEditing: () => void
 }
 
-const surface = (top: number, compact: boolean): CSSProperties => ({
-  position: 'absolute', top, left: '50%', transform: 'translateX(-50%)', zIndex: 565,
+// A question the user must answer sits in the middle of the map (owner 12/2:
+// "I didn't even notice this popup"); once search results are on the map the
+// card goes back to the top so it never covers them.
+const surface = (top: number, compact: boolean, center = false): CSSProperties => ({
+  position: 'absolute', top: center ? '50%' : top, left: '50%',
+  transform: center ? 'translate(-50%, -50%)' : 'translateX(-50%)', zIndex: 565,
   width: compact ? 'min(520px, calc(100% - 24px))' : 'min(580px, calc(100% - 24px))',
   boxSizing: 'border-box', borderRadius: 16, overflow: 'hidden', color: '#fff',
   padding: compact ? '10px 12px' : '16px 18px 14px',
@@ -116,7 +120,7 @@ export default function MapItPrompt(p: Props) {
     const s = savedText(p.saved?.tractName, p.saved?.projectName)
     return (
       <div data-testid="mapit-saved-popup" role="dialog" aria-label={s.title}
-           style={surface(p.top, false)} onMouseDown={(e) => e.stopPropagation()}>
+           style={surface(p.top, false, true)} onMouseDown={(e) => e.stopPropagation()}>
         <Sheen />
         <div style={{ position: 'relative' }}>
           <div data-testid="mapit-saved-title" style={{ fontSize: 16, fontWeight: 700 }}>{s.title}</div>
@@ -203,7 +207,7 @@ export default function MapItPrompt(p: Props) {
 
   return (
     <div data-testid="mapit-prompt" data-stage="prompt" role="region" aria-label={words.title}
-         style={surface(p.top, false)} onMouseDown={(e) => e.stopPropagation()}>
+         style={surface(p.top, false, !p.answer?.parcels?.length)} onMouseDown={(e) => e.stopPropagation()}>
       <Sheen />
       <div style={{ position: 'relative' }}>
         <div data-testid="mapit-result-title" style={{ fontSize: 16, fontWeight: 700, overflowWrap: 'anywhere' }}>{words.title}</div>
