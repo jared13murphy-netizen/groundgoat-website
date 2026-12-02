@@ -400,7 +400,7 @@ function onNowParts(live: any, o: any): string {
 }
 
 function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; why: string }) {
-  const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users, rv = ns?.revenue
+  const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
   const onNowN = isNum(onNow) ? onNow : o?.now
   const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
@@ -437,18 +437,6 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
           {nu && <span className="v-sub">Wk {n0(nu.week)} · Mo {n0(nu.month)}</span>}
         </div>
         <div className="v-sp"><Axed vals={series(nu?.series_30d)} from={firstDay(nu?.series_30d)} to="today" what="sign-ups per day"><Spark vals={series(nu?.series_30d)} color={AQUA} bars /></Axed></div>
-      </div>
-
-      <div className="v-card v-k">
-        <div className="v-lab"><span>Revenue</span><span>month</span><Info k="revenue" /></div>
-        <div className="v-num">{usd(rv?.month)}</div>
-        <div className="v-cmp">
-          {isNum(rv?.month) ? <>
-            <Delta v={rv?.vs_last_month_pace_pct} text={`${n0(Math.abs(Number(rv?.vs_last_month_pace_pct)))}% vs ${lastMonthName()} pace · Stripe`} />
-            <span className="v-sub">ARR {usdShort(rv?.arr)}</span></>
-            : <span className="v-mut">{rv?.basis || why}</span>}
-        </div>
-        <div className="v-sp"><Axed vals={series(rv?.series_month)} fmt={usdShort} from={firstDay(rv?.series_month) || "1st"} to="today" what="collected so far this month"><Spark vals={series(rv?.series_month)} color={BLUE} /></Axed></div>
       </div>
 
       <div className="v-card v-k">
@@ -1638,7 +1626,7 @@ const V7_CSS = `
 .v7 .v-clock b{font-size:1.25em;font-weight:600;font-variant-numeric:tabular-nums}
 .v7 .v-clock div{font-size:.74em;color:var(--ink3)}
 
-.v7 .v-ns{display:grid;grid-template-columns:1.25fr repeat(6,1fr);gap:.6em}
+.v7 .v-ns{display:grid;grid-template-columns:1.25fr repeat(5,1fr);gap:.6em}
 .v7 .v-k .v-lab{font-size:.8em;color:var(--ink2);display:flex;justify-content:space-between;white-space:nowrap;gap:.5em}
 .v7 .v-k .v-num{font-size:2em;font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:.12em}
 .v7 .v-k .v-cmp{display:flex;gap:.5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}
