@@ -51,19 +51,6 @@ export const CARD_INFO = {
     ],
     note: COMMON,
   },
-  revenue: {
-    title: 'Revenue',
-    shows: 'Money collected since the 1st of this month, from Stripe (website) and Apple (iPhone).',
-    calc: [
-      'Stripe: every successful charge this month, minus refunds.',
-      'Apple: each paying purchase counted once, at its price, on the day its current billing period began.',
-      'Arrow: Stripe this month so far vs Stripe last month over the same number of days (Apple is not in the arrow — Apple does not give us renewal history).',
-      'ARR: one year of billing for everyone paying today — annual price, or monthly price × 12, after discounts.',
-      'Line: running total for each day of this month.',
-      'Updates every 5 minutes. If Stripe cannot be reached, the last good numbers stay and the card says so.',
-    ],
-    note: COMMON,
-  },
   active: {
     title: 'Active today',
     shows: 'How many different people used Ground Goat today (DAU = daily active users). Having the app or website open counts.',
@@ -235,7 +222,6 @@ export const CARD_INFO = {
       'Overnight auctions to review: what the last scraper run sent to staging. Red if the scraper keeps failing.',
       'Waiting staff review: items in staging. Amber if the oldest is over a day, red over 3 days.',
       'Reports waiting: reports queued or running now. Red if one is stuck.',
-      'AWS spend this month: the AWS bill so far this month.',
     ],
   },
 } satisfies Record<string, CardInfo>

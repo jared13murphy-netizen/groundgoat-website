@@ -22,11 +22,15 @@ import {
   ShieldCheck,
   BarChart2,
   Gauge,
+  Landmark,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import type { ApiListing } from '@/components/map/mapTypes'
 import type { CountySalesData } from '@/components/map/CountySalesMap'
 import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
+
+// The Financial Command Center tile is shown only to the owner's login.
+const FINANCE_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -59,6 +63,7 @@ const CountyDetailPanel = dynamic(() => import('@/components/map/CountyDetailPan
 export default function AdminDashboard() {
   const router = useRouter()
   const [user, setUser] = useState<any>(null)
+  const [financeSummary, setFinanceSummary] = useState<{ net_month: number | null, to_check: number } | null>(null)
   const [stats, setStats] = useState<any>(null)
   const [auditCount, setAuditCount] = useState<number | undefined>(undefined)
   const [loading, setLoading] = useState(true)
@@ -135,9 +140,17 @@ export default function AdminDashboard() {
       fetchStats()
       fetchListings()
       if (userData.account_type === 'groundgoat_admin') fetchAuditCount()
+      if (userData.id === FINANCE_OWNER_ID) fetchFinanceSummary()
     } catch (err) {
       router.push('/signin')
     }
+  }
+
+  const fetchFinanceSummary = async () => {
+    try {
+      const res = await fetchWithAuth(API_URL + '/api/admin/finance/summary')
+      if (res.ok) setFinanceSummary(await res.json())
+    } catch { /* non-critical */ }
   }
 
   const fetchAuditCount = async () => {
@@ -313,6 +326,35 @@ export default function AdminDashboard() {
                 href="/admin/command-center"
                 icon={<Gauge />}
               />
+              {user?.id === FINANCE_OWNER_ID && (
+                <Link href="/admin/finance" className="card hover:border-gg-pink group">
+                  <div className="flex items-start justify-between">
+                    <div className="w-12 h-12 bg-gg-pink/10 rounded-xl flex items-center justify-center text-gg-pink mb-4 group-hover:bg-gg-pink/20 transition-colors">
+                      <Landmark />
+                    </div>
+                    <span className="text-xs font-semibold text-gg-pink bg-gg-pink/10 px-2 py-1 rounded-full">only you</span>
+                  </div>
+                  <h3 className="font-semibold text-white mb-1">Financial Command Center</h3>
+                  <p className="text-sm text-gg-gray-400 mb-3">Revenue, expenses, Stripe + Apple checked against QuickBooks.</p>
+                  <div className="flex gap-6 text-sm mb-3">
+                    <div>
+                      <div className="text-gg-gray-400">Net this month</div>
+                      <div className={'font-bold ' + (typeof financeSummary?.net_month === 'number' && financeSummary.net_month < 0 ? 'text-red-400' : 'text-white')}>
+                        {typeof financeSummary?.net_month === 'number'
+                          ? (financeSummary.net_month < 0 ? '−' : '') + '$' + Math.abs(Math.round(financeSummary.net_month)).toLocaleString()
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-gg-gray-400">To check</div>
+                      <div className={'font-bold ' + (financeSummary && financeSummary.to_check > 0 ? 'text-red-400' : 'text-white')}>
+                        {financeSummary ? `${financeSummary.to_check} ${financeSummary.to_check === 1 ? 'item' : 'items'}` : '—'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="inline-block px-3 py-1.5 rounded-lg bg-gg-pink text-white text-sm font-semibold">Open</span>
+                </Link>
+              )}
               <QuickActionCard
                 title="Health Monitor"
                 description="Usage, performance, Regrid cost, and database storage"
