@@ -62,6 +62,7 @@ import {
   type MapItSearchAnswer,
 } from '@/lib/mapItFlow'
 import ReportsPanel from '@/components/reports/ReportsPanel'
+import { openReports } from '@/lib/reportsPanel'
 import { useTractEditor, type SavedInfo, type TractStart } from '@/components/mapping/useTractEditor'
 import SavedProjectsPanel from '@/components/mapping/SavedProjectsPanel'
 import ProductsPanel from '@/components/mapping/ProductsPanel'
@@ -12528,11 +12529,20 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           onAddAnother={() => startAddTract(savedPopup?.project
             ?? (mappingMode.projectId ? { id: mappingMode.projectId, name: mappingMode.projectName || 'this project' } : null))}
           onFinished={() => openProjectInSaved(savedPopup?.project?.id ?? mappingMode.projectId)}
+          onReports={savedPopup?.project && tractEditor.savedId ? () => openReports({
+            target: { type: 'farm', parcelId: tractEditor.savedId!, title: savedPopup.tractName || tractEditor.defaultName || 'Farm',
+                      meta: `${tractEditor.boundaryAcres.toFixed(2)} ac`, projectId: savedPopup.project!.id, projectName: savedPopup.project!.name },
+            backLabel: 'Map It', canUseReports: Boolean(canUseReports), canUseMapIt: true,
+          }) : undefined}
           onKeepEditing={() => { setPromptStage(null); setSavedPopup(null) }} />
       )}
       {/* The bar waits for the popup's answer (owner 12/2): the popup already
           asks "draw or choose", so the bar would ask the same thing twice. */}
+      {/* One thing at a time (owner 12/2): while the saved popup asks
+          "add another / finished", the bar is hidden (kept mounted so
+          Cancel = keep editing brings it back as it was). */}
       {mappingMode && promptStage !== 'prompt' && (
+        <div style={{ display: promptStage === 'saved' ? 'none' : 'contents' }}>
         <MapItToolbar
           // One toolbar per session: its name box / project pick start fresh
           // for "Add another tract".
@@ -12551,6 +12561,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             if (!chooseArmed) tractEditor.cancelDraft()
             setChooseArmed(v => !v)
           }} />
+        </div>
       )}
 
       {/* Reports panel (owner 11/15): every report starts here — opened by

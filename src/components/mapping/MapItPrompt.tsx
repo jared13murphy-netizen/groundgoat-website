@@ -20,7 +20,7 @@
  * input white with a light gray border.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Loader2, MapPin, PenTool, Search } from 'lucide-react'
+import { Loader2, MapPin, PenTool, Search, FileText } from 'lucide-react'
 import Link from 'next/link'
 import { grayBtn, pinkBtn, whiteInput } from './MyMapsShell'
 import PopupCancel from '@/components/PopupCancel'
@@ -42,6 +42,8 @@ interface Props {
   hint: string | null
   searching: boolean
   onSearch: (q: string) => void
+  /** Open the Reports panel for the tract just saved (saved popup). */
+  onReports?: () => void
   /** Clear the answer + highlights (the "New search" button). */
   onNewSearch: () => void
   onDraw: () => void
@@ -126,6 +128,9 @@ export default function MapItPrompt(p: Props) {
           <div data-testid="mapit-saved-title" style={{ fontSize: 16, fontWeight: 700 }}>{s.title}</div>
           <div style={{ ...muted, fontSize: 13, marginTop: 4 }}>{s.line}</div>
           <div style={btnRow}>
+            {/* Owner 12/2: the bar is hidden while this popup asks, so the
+                saved tract's reports open from here. */}
+            {p.onReports && <Btn kind="pink" testId="mapit-saved-reports" onClick={p.onReports}><FileText size={14} /> Reports</Btn>}
             <Btn kind="pink" testId="mapit-add-another" onClick={p.onAddAnother}>Add another tract</Btn>
             <Btn kind="gray" testId="mapit-finished" onClick={p.onFinished}>I&apos;m finished</Btn>
           </div>
@@ -207,7 +212,7 @@ export default function MapItPrompt(p: Props) {
 
   return (
     <div data-testid="mapit-prompt" data-stage="prompt" role="region" aria-label={words.title}
-         style={surface(p.top, false, !p.answer?.parcels?.length)} onMouseDown={(e) => e.stopPropagation()}>
+         style={surface(p.top, false, !p.answer || ['message', 'outside', 'pick'].includes(p.answer.kind))} onMouseDown={(e) => e.stopPropagation()}>
       <Sheen />
       <div style={{ position: 'relative' }}>
         <div data-testid="mapit-result-title" style={{ fontSize: 16, fontWeight: 700, overflowWrap: 'anywhere' }}>{words.title}</div>
