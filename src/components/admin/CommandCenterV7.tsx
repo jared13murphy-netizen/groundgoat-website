@@ -37,6 +37,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
+import CcEmailDrawer, { type EmailRow } from './CcEmailDrawer'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
 
@@ -1022,6 +1023,9 @@ const EV: Record<string, [string, string]> = {
 /* Happening-now filters (owner 11/29). Goat Search = rows from the search
    log (gs:); an owner search shares the "search" type but is not one. */
 type FeedFilter = 'all' | 'users' | 'subs' | 'gs' | 'reports' | 'land' | 'errors'
+const EMAIL_TAG: Record<string, string> = { welcome: 'HI', signup: 'NUD', billing: '$', reports: 'RPT', recap: 'WK', account: 'ACC', other: 'EM' }
+const EMAIL_IC: Record<string, string> = { welcome: 'i-sign', signup: 'i-gs', billing: 'i-sub', reports: 'i-rep', recap: 'i-map', account: 'i-map', other: 'i-map' }
+
 const FEED_FILTERS: [FeedFilter, string][] = [
   ['all', 'All'], ['users', 'New users'], ['subs', 'Subscriptions'], ['gs', 'Goat Search'],
   ['reports', 'Reports'], ['land', 'Map & land'], ['errors', 'Errors'],
@@ -1071,6 +1075,21 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
   const [openQuality, setOpenQuality] = useState<QualityPick>(null)
   const closeQuality = useCallback(() => setOpenQuality(null), [])
+  // Emails sent (owner 12/2): every automatic email to a user, when and why.
+  const [emails, setEmails] = useState<any>(null)
+  const [emailFilter, setEmailFilter] = useState('all')
+  const [openEmail, setOpenEmail] = useState<EmailRow | null>(null)
+  const closeEmail = useCallback(() => setOpenEmail(null), [])
+  useEffect(() => {
+    let alive = true
+    const load = () => fetchWithAuth(`${API_URL}/api/admin/command-center/emails?days=30`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(j => { if (alive) setEmails(j) })
+      .catch(e => { if (alive) setEmails((d: any) => d || { available: false, reason: String(e?.message || e) }) })
+    load()
+    const id = window.setInterval(load, 60_000)
+    return () => { alive = false; window.clearInterval(id) }
+  }, [])
   // The county panel slides out over the page, so leave map-only full screen to show it.
   const mapFsRef = useRef(mapFs)
   mapFsRef.current = mapFs
@@ -1326,7 +1345,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
           </div>
         </div>
 
-        <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1fr)' }}>
+        <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1.45fr) minmax(0,1fr)' }}>
           <div className="v-card">
             <div className="v-ct"><h3><span className="v-livedot" />Happening now</h3><small>every action, live</small><Info k="happening" /></div>
             <div className="v-ff" role="tablist" aria-label="Show">
@@ -1351,6 +1370,40 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
                 ? (olderMore ? 'looking further back…' : 'none of these in the last 3 days')
                 : live.error || (liveD ? 'nothing has happened yet today' : 'no live reading yet')}</span>}
               {shown.length ? <div className="v-feedend">{olderMore ? 'scroll for older' : 'that is everything from the last 3 days'}</div> : null}
+            </div>
+          </div>
+          <div className="v-card">
+            <div className="v-ct"><h3>Emails sent</h3><small>automatic · to users · 30 days</small><Info k="emails" /></div>
+            <div className="v-ff" role="tablist" aria-label="Show emails">
+              {[{ key: 'all', label: 'All', sent: emails?.sent, failed: emails?.failed }, ...(emails?.filters || [])]
+                .filter((f: any) => f.key === 'all' || (f.sent || 0) + (f.failed || 0) > 0)
+                .map((f: any) => (
+                  <button key={f.key} type="button" role="tab" aria-selected={emailFilter === f.key}
+                    className={emailFilter === f.key ? 'on' : ''} onClick={() => setEmailFilter(f.key)}>
+                    {f.label} {isNum(f.sent) ? ((f.sent || 0) + (f.failed || 0)).toLocaleString('en-US') : ''}</button>
+                ))}
+            </div>
+            <div className="v-feed">
+              {emails?.available === false ? <span className="v-mut">{DASH} {emails.reason || 'not available'}</span>
+                : !emails ? <span className="v-mut">Loading…</span>
+                : (() => {
+                  const rows: EmailRow[] = (emails.rows || []).filter((r: EmailRow) => emailFilter === 'all' || r.key === emailFilter)
+                  if (!rows.length) return <span className="v-mut">{DASH} none in the last 30 days</span>
+                  return rows.map((r, i) => (
+                    <div key={`${r.t}${r.email || ''}${i}`} className={`v-ev ${openEmail === r ? 'sel' : ''}`}
+                      onClick={() => setOpenEmail(r)} title="Click for details">
+                      <span className={`v-ic ${EMAIL_IC[r.key] || 'i-map'}`}>{EMAIL_TAG[r.key] || 'EM'}</span>
+                      {r.batch
+                        ? <span className="v-m"><b>{r.purpose}</b> to {(r.sent || 0).toLocaleString('en-US')} people
+                            {r.failed ? <em className="e-bad"> · {r.failed} failed</em> : null}</span>
+                        : <span className="v-m"><b>{r.name || r.email || 'Someone'}</b> {r.purpose}
+                            {r.status === 'failed' ? <em className="e-bad"> · failed</em> : null}</span>}
+                      <time>{feedTime(r.t)}</time>
+                    </div>
+                  ))
+                })()}
+              {emails?.rows?.length ? <div className="v-feedend">{emails.rows_total > emails.shown
+                ? `newest ${emails.shown} of ${emails.rows_total}` : 'that is every automatic email from the last 30 days'}</div> : null}
             </div>
           </div>
         </div>
@@ -1535,6 +1588,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
       <CountyDrawer pick={openCounty} onClose={closeCounty} />
       <CcQualityDrawer pick={openQuality} onClose={closeQuality} />
+      <CcEmailDrawer row={openEmail} onClose={closeEmail} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
       <InfoPanel k={infoKey} onClose={closeInfo} />
     </div>
@@ -1705,6 +1759,8 @@ const V7_CSS = `
 .v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
 .v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .v7 .q-why{font-size:.84em;color:var(--ink2);margin-top:-.3em}
+.v7 .v-cph.e-3,.v7 .v-cpr.e-3{grid-template-columns:minmax(0,1.2fr) minmax(0,1.5fr) minmax(0,1.3fr)}
+.v7 .v-m em.e-bad{color:#ffb0ae}
 .v7 .v-cph.q-6,.v7 .v-cpr.q-6{grid-template-columns:minmax(0,2.2fr) 1fr 1fr .85fr .7fr auto}
 .v7 .v-cpr.q-6>span:last-child{text-align:right}
 .v7 .q-act{display:flex;gap:.35em;justify-content:flex-end}
