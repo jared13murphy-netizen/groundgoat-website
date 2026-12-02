@@ -33,7 +33,9 @@ const CSS = `
   100%{opacity:0;transform:translateY(-100vh) scale(.3)}
 }
 .cc-ask-pill{display:flex;align-items:center;gap:.5em;background:#fff;border-radius:999px;padding:.3em .35em .3em .9em;flex:1 1 220px;min-width:0;max-width:560px}
-.cc-ask-pill input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#111;font:inherit;font-size:.9em}
+.cc-ask-pill input{flex:1;min-width:0;border:0 !important;outline:0 !important;box-shadow:none !important;background:transparent !important;color:#111;font:inherit;font-size:.9em;padding:0}
+/* Centered in the header on wide screens (owner 12/2); on narrow ones it just fills the gap. */
+@media (min-width:1100px){.cc-ask-pill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,40vw);max-width:none;flex:none}}
 .cc-ask-pill input::placeholder{color:#6b7280}
 .cc-ask-pill:focus-within{box-shadow:0 0 0 2px #EC4899}
 .cc-ask-go{border:0;border-radius:999px;background:#EC4899;color:#fff;width:2em;height:2em;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
@@ -55,7 +57,7 @@ const CSS = `
 .cc-ask-btn{border:0;border-radius:999px;background:rgba(0,0,0,.3);color:#fff;font:inherit;font-size:13px;font-weight:600;padding:.4em .9em;cursor:pointer}
 .cc-ask-btn:hover{background:rgba(0,0,0,.45)}
 .cc-ask-foot{display:flex;gap:.5em;align-items:center;background:#fff;border-radius:999px;padding:.3em .35em .3em 1em}
-.cc-ask-foot input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#111;font:inherit;font-size:15px}
+.cc-ask-foot input{flex:1;min-width:0;border:0 !important;outline:0 !important;box-shadow:none !important;background:transparent !important;padding:0;color:#111;font:inherit;font-size:15px}
 `
 
 function inline(text: string, key: string): React.ReactNode[] {

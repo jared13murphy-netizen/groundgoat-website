@@ -1602,7 +1602,7 @@ const V7_CSS = `
 .v7 .v-seg span.on{background:#2a3446;color:var(--ink);font-weight:600}
 .v7 .v-seg span:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 
-.v7 .v-hd{display:flex;align-items:center;gap:1em;min-height:0}
+.v7 .v-hd{display:flex;align-items:center;gap:1em;min-height:0;position:relative}
 .v7 .v-logo{font-weight:700;font-size:1.3em}.v7 .v-logo span{color:var(--pink)}
 .v7 .v-clock{margin-left:auto;text-align:right}
 .v7 .v-fsbtn{display:inline-flex;align-items:center;gap:.4em;border:0;border-radius:.45em;cursor:pointer;background:#E4E4E7;color:#111;font:inherit;font-weight:600}
