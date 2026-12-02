@@ -73,13 +73,6 @@ const isNum = (v: any) => v !== null && v !== undefined && v !== '' && Number.is
 const n0 = (v: any, d = 0) => !isNum(v) ? DASH
   : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 const usd = (v: any) => !isNum(v) ? DASH : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 })
-const usdShort = (v: any) => {
-  if (!isNum(v)) return DASH
-  const x = Number(v)
-  if (x >= 1e6) return '$' + (x / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'
-  if (x >= 1e3) return '$' + Math.round(x / 1e3) + 'k'
-  return '$' + Math.round(x)
-}
 /** Milliseconds as the mockup writes speed: 0.8 s, 2.4 s, 6 s, 22 s. */
 const secs = (ms: any) => {
   if (!isNum(ms)) return DASH
@@ -123,10 +116,6 @@ const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
 
 const weekdayNow = () => new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: TZ })
-const lastMonthName = () => {
-  const m = Number(new Date().toLocaleDateString('en-US', { month: 'numeric', timeZone: TZ }))
-  return MONTHS[(m + 10) % 12]
-}
 
 const dotClass = (s?: string) => s === 'green' ? 'g' : s === 'amber' ? 'w' : s === 'red' ? 'r' : 'x'
 
