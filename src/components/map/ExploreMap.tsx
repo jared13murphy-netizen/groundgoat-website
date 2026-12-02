@@ -13,7 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './ComparablesMap.css'
 import './TractMap.css'
 import type { ApiMapTract, MapTractsResponse, OwnerParcelsResponse } from './exploreMapTypes'
-import { buildOwnerParcelFeatures, ownerDotKindsPresent, ownerDotLlUuid, ownerDotPaint, ownerSearchLegendRows, outlineBounds } from '@/lib/ownerSearchDots'
+import { buildOwnerParcelFeatures, ownerDotKindsPresent, ownerDotLlUuid, ownerDotPaint, ownerSearchLegendRows, outlineBounds, OWNER_DOT_DEFAULT_COLOR } from '@/lib/ownerSearchDots'
 import { normalizeTownship } from '../../utils/normalizeTownship'
 import {
   buildExplorePolygonGeoJSON,
@@ -2232,6 +2232,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const [promptStage, setPromptStage] = useState<PromptStage | null>(null)
   const [promptAnswer, setPromptAnswer] = useState<MapItSearchAnswer | null>(null)
   const promptAnswerRef = useRef(promptAnswer); promptAnswerRef.current = promptAnswer
+  // Map It search results are on the map (owner 12/2): same display rule as
+  // a Goat Search name search — sale dots and auction tracts hide so the
+  // only dots on the map are the parcels found.
+  const mapItResultsOn = !!mappingMode && !!promptAnswer?.parcels?.length
+  const nameDotsOn = ownerSearchActive || mapItResultsOn
+  ownerSearchActiveRef.current = nameDotsOn
   const [promptSearching, setPromptSearching] = useState(false)
   const [promptHint, setPromptHint] = useState<string | null>(null)
   const [savedPopup, setSavedPopup] = useState<{ tractName: string; project: { id: string; name: string } | null } | null>(null)
@@ -3670,18 +3676,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map.getSource(MAPIT_OUTLINE)) map.addSource(MAPIT_OUTLINE, { type: 'geojson', data: EMPTY_FC })
     if (!map.getSource(MAPIT_SRC)) map.addSource(MAPIT_SRC, { type: 'geojson', data: EMPTY_FC })
     const add = (layer: any) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before) }
-    // Pink over a dark casing: county lines on the basemap are already
-    // white, so a white outline vanished into them (sandbox 12/1).
-    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.08 } })
+    // Purple, never pink (owner 12/2): pink is auction tracts and sale dots.
+    // The flashed county / township / section outline sits over a dark casing.
+    add({ id: 'mapit-search-outline-fill', type: 'fill', source: MAPIT_OUTLINE, paint: { 'fill-color': OWNER_DOT_DEFAULT_COLOR, 'fill-opacity': 0.08 } })
     add({ id: 'mapit-search-outline-casing', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#000000', 'line-width': 7, 'line-opacity': 0.45 } })
-    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': '#F58CDE', 'line-width': 3.5, 'line-opacity': 1 } })
+    add({ id: 'mapit-search-outline-line', type: 'line', source: MAPIT_OUTLINE, paint: { 'line-color': OWNER_DOT_DEFAULT_COLOR, 'line-width': 3.5, 'line-opacity': 1 } })
+    // Found parcels: a dot each, no outline (the parcel lines are already
+    // on the map). The fill is invisible — it only makes a click anywhere
+    // inside a found parcel choose it.
     add({ id: 'mapit-search-fill', type: 'fill', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
-          paint: { 'fill-color': '#F58CDE', 'fill-opacity': 0.22 } })
-    add({ id: 'mapit-search-line', type: 'line', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 1],
-          paint: { 'line-color': '#F58CDE', 'line-width': 2.5 } })
+          paint: { 'fill-color': '#000000', 'fill-opacity': 0 } })
     add({ id: 'mapit-search-dots', type: 'circle', source: MAPIT_SRC, filter: ['==', ['get', 'shape'], 0],
-          paint: { 'circle-color': '#F58CDE', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5,
-                   'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 5, 15, 4] } })
+          paint: { 'circle-color': OWNER_DOT_DEFAULT_COLOR, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5,
+                   'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4, 14, 7] } })
   }
   function clearMapItSearch() {
     const map = mapRef.current
@@ -8319,7 +8326,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           ...appliedFilters,
           parcelDataScope: resolveParcelDataScope(appliedFilters.stateFilter, regridConfig?.parcel_data_states),
         })
-  ) || ownerSearchActive
+  ) || nameDotsOn
 
   useEffect(() => {
     const map = mapRef.current
@@ -10888,22 +10895,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map || !mapLoaded) return
     try {
       if (map.getLayer('tract-pin-circles')) {
-        map.setLayoutProperty('tract-pin-circles', 'visibility', ownerSearchActive ? 'none' : 'visible')
+        map.setLayoutProperty('tract-pin-circles', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
       if (map.getLayer('tract-pin-labels')) {
-        map.setLayoutProperty('tract-pin-labels', 'visibility', ownerSearchActive ? 'none' : 'visible')
+        map.setLayoutProperty('tract-pin-labels', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
       // The pink tract polygon fill/outline must hide with the pins —
       // they're the same "pink tract" visual as far as an owner search
       // is concerned (mobile gates its tract-polygon layers the same way).
       if (map.getLayer('tract-polygon-fill')) {
-        map.setLayoutProperty('tract-polygon-fill', 'visibility', ownerSearchActive ? 'none' : 'visible')
+        map.setLayoutProperty('tract-polygon-fill', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
       if (map.getLayer('tract-polygon-line')) {
-        map.setLayoutProperty('tract-polygon-line', 'visibility', ownerSearchActive ? 'none' : 'visible')
+        map.setLayoutProperty('tract-polygon-line', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
     } catch {/* layer torn down */}
-  }, [mapLoaded, ownerSearchActive])
+  }, [mapLoaded, nameDotsOn])
 
   // ── Tract-pin interactions (click → detail/comp popup; hover cursor).
   // The report row for a tract — ONE builder shared by the tract click
@@ -12500,7 +12507,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           onFinished={() => openProjectInSaved(savedPopup?.project?.id ?? mappingMode.projectId)}
           onKeepEditing={() => { setPromptStage(null); setSavedPopup(null) }} />
       )}
-      {mappingMode && (
+      {/* The bar waits for the popup's answer (owner 12/2): the popup already
+          asks "draw or choose", so the bar would ask the same thing twice. */}
+      {mappingMode && promptStage !== 'prompt' && (
         <MapItToolbar
           // One toolbar per session: its name box / project pick start fresh
           // for "Add another tract".
