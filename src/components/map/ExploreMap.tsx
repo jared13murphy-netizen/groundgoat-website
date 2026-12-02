@@ -3659,7 +3659,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [mapItSessionId]) // eslint-disable-line react-hooks/exhaustive-deps
   // Draw or Choose picked (from the card or the bar): shrink to the compact
   // search so the map is clear but the search is still there.
+  // A click on a found parcel IS the choice (owner 12/2): once its outline
+  // has loaded, close the popup and go straight to Land Types.
+  const resultClickRef = useRef(false)
+  const justChoseRef = useRef(false)
   useEffect(() => {
+    if (!resultClickRef.current || tractEditor.boundary.length === 0) return
+    resultClickRef.current = false
+    justChoseRef.current = true   // the next effect still sees the old stage this pass
+    setPromptStage(null)
+    tractEditor.setMode('landtypes')
+  }, [tractEditor.boundary.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A failed load must not turn a later drawing into an auto-jump.
+  useEffect(() => { if (tractEditor.drawing || chooseArmed || !mappingMode) resultClickRef.current = false }, [tractEditor.drawing, chooseArmed, mappingMode])
+  useEffect(() => {
+    if (justChoseRef.current) { justChoseRef.current = false; return }
+    if (resultClickRef.current) return
     if (promptStage === 'prompt' && (tractEditor.drawing || chooseArmed || tractEditor.boundary.length > 0)) setPromptStage('compact')
   }, [promptStage, tractEditor.drawing, chooseArmed, tractEditor.boundary.length])
   // Never show "saved" over unsaved edits.
@@ -3769,7 +3784,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const layers = MAPIT_CLICK_LAYERS.filter((l) => map.getLayer(l))
       const f = layers.length ? map.queryRenderedFeatures(e.point, { layers })[0] : undefined
       const id = chosenParcelId(f?.properties as any)
-      if (id) void ed.loadParcel(id, false)
+      if (id) { resultClickRef.current = true; void ed.loadParcel(id, false) }
     }
     const enter = () => { map.getCanvas().style.cursor = 'pointer' }
     const leave = () => { map.getCanvas().style.cursor = '' }
