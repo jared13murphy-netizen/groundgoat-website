@@ -3670,6 +3670,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setPromptStage(null)
     tractEditor.setMode('landtypes')
   }, [tractEditor.boundary.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Same after the popup's own Draw a tract (Done) or Choose a parcel (the
+  // click): the outline is in, so the popup closes and Land Types opens.
+  useEffect(() => {
+    if (promptStage !== 'compact' || tractEditor.drawing || chooseArmed) return
+    if (tractEditor.boundary.length === 0 || tractEditor.mode !== 'outline' || tractEditor.savedId) return
+    setPromptStage(null)
+    tractEditor.setMode('landtypes')
+  }, [promptStage, tractEditor.drawing, chooseArmed, tractEditor.boundary.length]) // eslint-disable-line react-hooks/exhaustive-deps
   // A failed load must not turn a later drawing into an auto-jump.
   useEffect(() => { if (tractEditor.drawing || chooseArmed || !mappingMode) resultClickRef.current = false }, [tractEditor.drawing, chooseArmed, mappingMode])
   useEffect(() => {
