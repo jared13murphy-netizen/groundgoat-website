@@ -4187,9 +4187,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [savedTractOpen])
 
-  // Fetch today's auction tracts on mount and re-fetch every 10 minutes so
-  // the dots roll over correctly when the user keeps the tab open past
-  // midnight (Central Time). Today's green dots are currently ALWAYS-ON
+  // Fetch today's auction tracts on mount and re-fetch every 10 minutes
+  // WHILE THE PAGE IS IN USE so the dots roll over correctly when the user
+  // keeps the tab open past midnight (Central Time). Today's green dots are currently ALWAYS-ON
   // (unfiltered) — making them respect the applied filter is a decoupled
   // follow-up that needs the /api/map/tracts/today backend endpoint to
   // accept filter params first (sending them now would be inert and add a
@@ -4209,11 +4209,41 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // map still renders everything else.
       }
     }
-    fetchToday()
-    const interval = setInterval(fetchToday, 10 * 60 * 1000)
+    // Owner 12/2: refresh only while someone is really using the page. A tab
+    // left open (hidden, or visible but untouched) used to ask the server
+    // every 10 minutes around the clock, which made idle accounts look like
+    // the heaviest users. Now: the timer only fetches when the tab is showing
+    // AND the person touched it in the last 10 minutes; coming back to a tab
+    // whose data is 10+ minutes old refreshes it at once (so the dots still
+    // roll over after midnight).
+    const REFRESH_MS = 10 * 60 * 1000
+    let lastFetch = Date.now()
+    let lastActive = Date.now()
+    const refreshIfStale = () => {
+      if (document.visibilityState !== 'visible') return
+      if (Date.now() - lastFetch < REFRESH_MS) return
+      lastFetch = Date.now()
+      void fetchToday()
+    }
+    const onActivity = () => {
+      lastActive = Date.now()
+      refreshIfStale()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onActivity()
+    }
+    void fetchToday()
+    const interval = setInterval(() => {
+      if (Date.now() - lastActive < REFRESH_MS) refreshIfStale()
+    }, 60 * 1000)
+    const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
+    activityEvents.forEach(ev => window.addEventListener(ev, onActivity, { passive: true }))
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
       clearInterval(interval)
+      activityEvents.forEach(ev => window.removeEventListener(ev, onActivity))
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 
