@@ -4189,7 +4189,7 @@ const NAV: { group: string | null; items: { id: SectionId; label: string }[] }[]
   },
   {
     group: 'Business', items: [
-      { id: 'money', label: 'Money' },
+      // Money removed (owner 12/2): company money is on the owner's Financial Command Center.
       { id: 'people', label: 'People' },
       { id: 'visitors', label: 'Website visitors' },
       { id: 'reach', label: 'Notifications & email' },
