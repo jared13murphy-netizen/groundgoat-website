@@ -69,7 +69,10 @@
    maplibre's positioning gets clobbered. */
 .aem-marker-shell {
   will-change: transform;
-  z-index: 50;
+  /* Owner 12/3: at 50 the state shapes painted over the closed profile
+     button (z-15, top right of the Explore Map). Markers live in the page's
+     own stacking order, so they must stay under 15. */
+  z-index: 10;
   /* Positioning wrapper only — it must never catch a pointer. It's sized
      to the state badge, and badges stop shrinking at MIN_BADGE_PX (70px),
      so zoomed out they overlap their neighbours heavily. Without this,
@@ -201,7 +204,7 @@
 /* Today's-auction green dot — DOM marker (2D mode only) positioned via
    maplibregl.Marker.setLngLat (NOT manual projection, so it can't drift the
    way the old clustered DOM markers did). z-index is set above
-   .aem-marker-shell (state silhouette badges, z-index 50) so the dot always
+   .aem-marker-shell (state silhouette badges, z-index 10) so the dot always
    paints on top of a badge, regardless of which was added to the DOM last —
    DOM stacking of position:absolute maplibre marker elements is decided by
    z-index, not insertion order. The 3D-mode GL layer (today-pin-pulse /
@@ -215,7 +218,7 @@
      absolute positioning makes this a positioned element). */
   width: 44px;
   height: 44px;
-  z-index: 60;
+  z-index: 11;
   cursor: pointer;
 }
 .gg-today-dot-core {
