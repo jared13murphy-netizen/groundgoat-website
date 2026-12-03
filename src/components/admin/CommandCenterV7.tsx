@@ -389,12 +389,50 @@ function onNowParts(live: any, o: any): string {
   return parts.join(' · ')
 }
 
+/** Cancels ÷ new subscriptions for six periods (owner 12/3), All or one plan
+ *  at a time, so he can see which plan we lose most. */
+const RATIO_PLANS: { key: string; label: string; title: string }[] = [
+  { key: 'all', label: 'All', title: 'Every plan' },
+  { key: 'basic', label: 'Basic', title: 'Basic State' },
+  { key: 'premium', label: 'Premium', title: 'Premium State' },
+  { key: 'firm', label: 'Firm', title: 'Management Firm' },
+]
+
+function CancelRatioCard({ cr, why }: { cr: any; why: string }) {
+  const [plan, setPlan] = useState('all')
+  const rows: any[] | null = cr?.by_plan?.[plan] ?? (plan === 'all' ? cr?.periods : null) ?? null
+  return (
+    <div className="v-card v-k v-cr6">
+      <div className="v-lab"><span>Cancels ÷ new subscriptions</span><Info k="cancelRatio" /></div>
+      <div className="v-cr6p" role="group" aria-label="Plan">
+        {RATIO_PLANS.map((p) => (
+          <button key={p.key} type="button" title={p.title} aria-pressed={plan === p.key}
+            className={plan === p.key ? 'on' : ''} onClick={() => setPlan(p.key)}>{p.label}</button>
+        ))}
+      </div>
+      {rows ? (
+        <div className="v-cr6g">
+          {rows.map((r: any) => (
+            <div key={r.key} className={`v-cr6c ${r.bad ? 'bad' : isNum(r.pct) ? 'ok' : 'none'}`}
+              title={`${r.label}: ${r.cancels} cancelled or renewal off ÷ ${r.new} new subscriptions`}>
+              <span className="l">{r.label}</span>
+              <b>{isNum(r.pct) ? `${n0(r.pct, r.pct >= 100 ? 0 : 1)}%` : DASH}</b>
+              <span className="f">{n0(r.cancels)} ÷ {n0(r.new)}</span>
+            </div>
+          ))}
+        </div>
+      ) : <div className="v-cmp">{reason(null, why)}</div>}
+    </div>
+  )
+}
+
+const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
+
 function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; why: string }) {
   const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
   const nsub = ns?.new_subs, cr = ns?.cancel_ratio
   const onNowN = isNum(onNow) ? onNow : o?.now
-  const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
   return (
     <section className="v-ns">
       <div className="v-card v-k v-hero">
@@ -459,21 +497,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
         <div className="v-sp"><Axed vals={series(cn?.series_30d)} max={3} from={firstDay(cn?.series_30d)} to="today" what="cancels per day"><Spark vals={series(cn?.series_30d)} color={ORANGE} bars max={3} /></Axed></div>
       </div>
 
-      <div className="v-card v-k v-cr6">
-        <div className="v-lab"><span>Cancels ÷ new subscriptions</span><span>goal: under {n0(cr?.goal_pct ?? 10)}%</span><Info k="cancelRatio" /></div>
-        {cr?.periods ? (
-          <div className="v-cr6g">
-            {cr.periods.map((r: any) => (
-              <div key={r.key} className={`v-cr6c ${r.bad ? 'bad' : isNum(r.pct) ? 'ok' : 'none'}`}
-                title={`${r.label}: ${r.cancels} cancelled or renewal off ÷ ${r.new} new subscriptions`}>
-                <span className="l">{r.label}</span>
-                <b>{isNum(r.pct) ? `${n0(r.pct, r.pct >= 100 ? 0 : 1)}%` : DASH}</b>
-                <span className="f">{n0(r.cancels)} ÷ {n0(r.new)}</span>
-              </div>
-            ))}
-          </div>
-        ) : <div className="v-cmp">{reason(null, why)}</div>}
-      </div>
+      <CancelRatioCard cr={cr} why={why} />
 
       <div className="v-card v-k">
         <div className="v-lab"><span>Trials that pay</span><span>all finished trials</span><Info k="trials" /></div>
@@ -1646,7 +1670,11 @@ const V7_CSS = `
 .v7 .v-ns{display:grid;grid-template-columns:1.1fr repeat(5,minmax(0,1fr)) minmax(0,1.75fr) minmax(0,1fr);gap:.6em}
 .v7 .v-cr6c.none{background:rgba(255,255,255,.05)}.v7 .v-cr6c.none b{color:var(--ink3)}
 .v7 .v-cr6{display:flex;flex-direction:column}
-.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.3em;margin-top:.35em}
+.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
+.v7 .v-cr6p{display:flex;gap:.25em;margin-top:.25em}
+.v7 .v-cr6p button{font:inherit;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:99em;border:0;cursor:pointer;background:rgba(255,255,255,.07);color:var(--ink2)}
+.v7 .v-cr6p button:hover{background:rgba(255,255,255,.13)}
+.v7 .v-cr6p button.on{background:var(--pink);color:#111;font-weight:600}
 .v7 .v-cr6c{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:baseline;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
 .v7 .v-cr6c .l{grid-column:1 / span 2;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v7 .v-cr6c b{grid-row:2;grid-column:2;text-align:right;font-size:1.35em;font-variant-numeric:tabular-nums}
