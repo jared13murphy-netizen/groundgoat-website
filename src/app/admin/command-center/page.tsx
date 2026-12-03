@@ -4253,6 +4253,9 @@ function Sidebar({ current, onPick, badges }: {
         </div>
       </div>
 
+      {/* Owner 12/2: a clear way back to the admin dashboard from the menu. */}
+      <a className="backbtn" href="/admin/dashboard">← Return to Admin Dashboard</a>
+
       <nav>
         {NAV.map((g, i) => (
           <div className="navgroup" key={g.group || `g${i}`}>
@@ -4275,9 +4278,6 @@ function Sidebar({ current, onPick, badges }: {
         ))}
       </nav>
 
-      <div className="sidefoot">
-        <a className="back" href="/admin/dashboard">← Admin</a>
-      </div>
     </aside>
   )
 }
@@ -5063,6 +5063,10 @@ body:has(.shell){overflow:hidden;}
 .railbtn:focus-visible{outline:2px solid var(--pink-bright);outline-offset:2px;}
 .minibrand{display:flex;align-items:center;}
 .minibrand img{opacity:.9;}
+.backbtn{display:block;text-align:center;text-decoration:none;background:#E4E4E7;color:#111;font-weight:600;
+  font-size:13px;padding:9px 10px;border-radius:9px;margin:2px 0 10px;}
+.backbtn:hover{background:#fff;}
+.backbtn:focus-visible{outline:2px solid var(--pink);outline-offset:2px;}
 .back{font-family:var(--label);font-size:11px;letter-spacing:.07em;text-transform:uppercase;
   color:var(--on-bar-dim);text-decoration:none;display:block;padding:6px 8px;border-radius:7px;}
 .back:hover{background:rgba(255,255,255,.06);color:var(--on-bar);}

@@ -413,6 +413,7 @@ const INFO = {
 
 export default function FinancialCommandCenter() {
   const [period, setPeriod] = useState('month')
+  const [menuOpen, setMenuOpen] = useState(false)
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -484,6 +485,19 @@ export default function FinancialCommandCenter() {
       <style>{CSS}</style>
       <div className="f-wrap">
         <div className="f-top">
+          <div className="f-menu">
+            <button type="button" className="f-burger" aria-label="Menu" aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(o => !o)}><span /><span /><span /></button>
+            {menuOpen && (
+              <>
+                <div className="f-menu-scrim" onClick={() => setMenuOpen(false)} />
+                <div className="f-menu-pop" role="menu">
+                  <a role="menuitem" className="f-btn" href="/admin/dashboard">← Return to Admin Dashboard</a>
+                  <a role="menuitem" className="f-menu-link" href="/admin/command-center">Command Center</a>
+                </div>
+              </>
+            )}
+          </div>
           <h1>Financial Command Center</h1>
           <span className="f-sync">
             {src.qbo
@@ -766,6 +780,14 @@ const CSS = `
 .fcc h2{margin:0 0 4px;font-size:17px;color:var(--ink)}
 .fcc h3{margin:0;font-size:16px;color:var(--ink)}
 .fcc .f-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fcc .f-menu{position:relative}
+.fcc .f-burger{width:38px;height:38px;border-radius:10px;border:1px solid var(--line, #e3e5e9);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+.fcc .f-burger span{display:block;width:16px;height:2px;border-radius:1px;background:#111}
+.fcc .f-menu-scrim{position:fixed;inset:0;z-index:40}
+.fcc .f-menu-pop{position:absolute;top:46px;left:0;z-index:41;background:#fff;border:1px solid #e3e5e9;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px;min-width:240px;box-shadow:0 10px 30px rgba(16,24,40,.15)}
+.fcc .f-menu-pop .f-btn{text-align:center;padding:9px 12px;font-size:13px}
+.fcc .f-menu-link{display:block;padding:8px 12px;border-radius:8px;color:#111;text-decoration:none;font-size:13px}
+.fcc .f-menu-link:hover{background:#f4f5f7}
 .fcc .f-sync{font-size:12px;color:var(--ink3)}.fcc .f-sync b{color:var(--good)}
 .fcc .f-seg{display:flex;background:#e4e4e7;border-radius:999px;padding:3px;margin-left:auto}
 .fcc .f-seg button{padding:5px 12px;border-radius:999px;font-size:12px;border:0;background:transparent;color:var(--ink);cursor:pointer}
