@@ -41,8 +41,33 @@ const input = 'w-full px-3 py-2 rounded-lg bg-white text-black text-sm outline-n
 const len = (s: number | null | undefined) =>
   s ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : ''
 
-/** Length + opening-frame poster (JPEG) of a local video file. */
-async function readVideo(file: File): Promise<{ seconds: number; poster: Blob; width: number; height: number }> {
+interface PosterChoice { at: number; picture: File | null }
+
+/** Any image (or video frame) drawn onto a canvas, as a JPEG at most 1280 px on its long side. */
+async function toJpeg(src: CanvasImageSource, w: number, h: number): Promise<Blob> {
+  const scale = Math.min(1, 1280 / Math.max(w, h))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * scale)
+  c.height = Math.round(h * scale)
+  c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height)
+  return new Promise<Blob>((res, rej) =>
+    c.toBlob(b => (b ? res(b) : rej(new Error('Could not make the poster'))), 'image/jpeg', 0.85))
+}
+
+async function pictureToJpeg(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode().catch(() => { throw new Error('The poster picture could not be read') })
+    return await toJpeg(img, img.naturalWidth, img.naturalHeight)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Length + poster (JPEG) of a local video file: the frame at `at` seconds. */
+async function readVideo(file: File, at: number): Promise<{ seconds: number; poster: Blob; width: number; height: number }> {
   const url = URL.createObjectURL(file)
   try {
     const v = document.createElement('video')
@@ -57,24 +82,20 @@ async function readVideo(file: File): Promise<{ seconds: number; poster: Blob; w
     await new Promise<void>((res, rej) => {
       v.onseeked = () => res()
       v.onerror = () => rej(new Error('Could not read the opening frame'))
-      v.currentTime = Math.min(POSTER_AT_SECONDS, seconds / 2)
+      v.currentTime = Math.max(0, Math.min(at, seconds - 0.1))
     })
-    const scale = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight))
-    const c = document.createElement('canvas')
-    c.width = Math.round(v.videoWidth * scale)
-    c.height = Math.round(v.videoHeight * scale)
-    c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
-    const poster = await new Promise<Blob>((res, rej) =>
-      c.toBlob(b => (b ? res(b) : rej(new Error('Could not make the poster'))), 'image/jpeg', 0.85))
+    const poster = await toJpeg(v, v.videoWidth, v.videoHeight)
     return { seconds, poster, width: v.videoWidth, height: v.videoHeight }
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
-async function uploadCut(id: string, cut: Cut, file: File): Promise<Row> {
+async function uploadCut(id: string, cut: Cut, file: File, choice: PosterChoice): Promise<Row> {
   if (file.size > MAX_MB * 1024 * 1024) throw new Error(`The ${cut} video is over ${MAX_MB} MB`)
-  const { seconds, poster, width, height } = await readVideo(file)
+  const read = await readVideo(file, choice.at)
+  const { seconds, width, height } = read
+  const poster = choice.picture ? await pictureToJpeg(choice.picture) : read.poster
   if (cut === 'wide' && width < height) throw new Error('The wide video is taller than it is wide — is it the tall cut?')
   if (cut === 'tall' && height < width) throw new Error('The tall video is wider than it is tall — is it the wide cut?')
   const fd = new FormData()
@@ -138,6 +159,15 @@ export default function AdminTutorialsPage() {
   const [status, setStatus] = useState<string | null>(null)
   const [draft, setDraft] = useState({ feature: '', title: '', description: '' })
   const [newFiles, setNewFiles] = useState<{ wide: File | null; tall: File | null }>({ wide: null, tall: null })
+  // Poster for the next upload (Add or Replace): the frame at this time, or a
+  // picture instead. Every Ground Goat tutorial holds its opening card at 3.5 s.
+  const [posterAt, setPosterAt] = useState(String(POSTER_AT_SECONDS))
+  const [posterPicture, setPosterPicture] = useState<File | null>(null)
+  const posterChoice = (): PosterChoice => {
+    const at = Number(posterAt)
+    if (!isFinite(at) || at < 0) throw new Error('Poster time must be a number of seconds')
+    return { at, picture: posterPicture }
+  }
   const [editing, setEditing] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState({ feature: '', title: '', description: '' })
 
@@ -166,17 +196,19 @@ export default function AdminTutorialsPage() {
   const addNew = () => run('new', async () => {
     if (!draft.feature.trim() || !draft.title.trim()) throw new Error('Feature and title are required')
     if (!newFiles.wide && !newFiles.tall) throw new Error('Pick a wide video, a tall video, or both')
+    const choice = posterChoice()
     let row: Row = (await api('/api/admin/tutorials', 'POST', { ...draft, published: false })).tutorial
     setRows(rs => [...rs, row])
     for (const cut of ['wide', 'tall'] as Cut[]) {
       const f = newFiles[cut]
       if (!f) continue
       setStatus(`Uploading the ${cut} video…`)
-      row = await uploadCut(row.id, cut, f)
+      row = await uploadCut(row.id, cut, f, choice)
       replace(row)
     }
     setDraft({ feature: '', title: '', description: '' })
     setNewFiles({ wide: null, tall: null })
+    setPosterPicture(null)
   })
 
   const move = (i: number, dir: -1 | 1) => run('order', async () => {
@@ -201,7 +233,26 @@ export default function AdminTutorialsPage() {
         <p className="text-sm text-gg-gray-400 mt-1">
           Subscribers see every published tutorial: the wide video on the website, the tall video in the app.
           A tutorial with only one video shows only on that side. Top of the list shows first.
+          Upload the <span className="text-white">-FINAL-web.mp4</span> files (made for streaming).
         </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-gg-gray-300">Card picture for the next upload: the frame at</span>
+          <input className={`${input} !w-20`} inputMode="decimal" value={posterAt}
+            onChange={e => setPosterAt(e.target.value)} aria-label="Poster time in seconds" />
+          <span className="text-gg-gray-300">seconds, or</span>
+          <label className={`${grayBtn} cursor-pointer`}>
+            {posterPicture ? 'Change picture' : 'Use a picture'}
+            <input type="file" accept="image/*" className="hidden"
+              onChange={e => { setPosterPicture(e.target.files?.[0] || null); e.target.value = '' }} />
+          </label>
+          {posterPicture && (
+            <>
+              <span className="text-gg-gray-400">{posterPicture.name}</span>
+              <button className={grayBtn} onClick={() => setPosterPicture(null)}>Use the frame</button>
+            </>
+          )}
+        </div>
 
         {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/15 text-red-300 text-sm">{error}</div>}
         {status && <div className="mt-4 px-4 py-3 rounded-lg bg-white/5 text-sm flex items-center gap-2"><Loader2 size={14} className="animate-spin" />{status}</div>}
@@ -246,7 +297,7 @@ export default function AdminTutorialsPage() {
                   <div className="flex flex-wrap gap-6 mt-4">
                     {(['wide', 'tall'] as Cut[]).map(cut => (
                       <CutBox key={cut} row={row} cut={cut} busy={!!busy}
-                        onUpload={f => run(row.id, async () => { setStatus(`Uploading the ${cut} video…`); replace(await uploadCut(row.id, cut, f)) })}
+                        onUpload={f => run(row.id, async () => { const choice = posterChoice(); setStatus(`Uploading the ${cut} video…`); replace(await uploadCut(row.id, cut, f, choice)); setPosterPicture(null) })}
                         onRemove={() => run(row.id, async () => {
                           if (!confirm(`Remove the ${cut} video from "${row.feature}"?`)) return
                           replace((await api(`/api/admin/tutorials/${row.id}/${cut}`, 'DELETE')).tutorial)
