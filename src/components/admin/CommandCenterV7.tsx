@@ -1672,8 +1672,8 @@ const V7_CSS = `
 .v7 .v-cr6{display:flex;flex-direction:column}
 .v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
 .v7 .v-cr6p{display:flex;gap:.25em;margin-top:.25em}
-.v7 .v-cr6p button{font:inherit;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:99em;border:0;cursor:pointer;background:rgba(255,255,255,.07);color:var(--ink2)}
-.v7 .v-cr6p button:hover{background:rgba(255,255,255,.13)}
+.v7 .v-cr6p button{font:inherit;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:999px;border:0;cursor:pointer;background:#E4E4E7;color:#111}
+.v7 .v-cr6p button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v7 .v-cr6p button.on{background:var(--pink);color:#111;font-weight:600}
 .v7 .v-cr6c{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:baseline;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
 .v7 .v-cr6c .l{grid-column:1 / span 2;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
