@@ -38,6 +38,7 @@ import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
 import CcAskPanel from './CcAskPanel'
+import CcNotifications from './CcNotifications'
 import CcEmailDrawer, { type EmailRow } from './CcEmailDrawer'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
@@ -1266,6 +1267,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         <div className="v-logo">Ground <span>Goat</span></div>
         {!ov && <span className="v-mut">numbers unavailable: {why}</span>}
         <CcAskPanel />
+        <CcNotifications />
         {pageFs.supported && (
           <button type="button" className="v-fsbtn v-fspage" onClick={pageFs.toggle}
             title={pageFs.on ? 'Exit full screen (Esc)' : 'Full screen'} aria-pressed={pageFs.on}>
