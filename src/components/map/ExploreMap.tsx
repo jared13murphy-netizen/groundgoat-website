@@ -11426,7 +11426,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     el.style.display = 'flex'
     el.style.flexDirection = 'column'
     el.style.alignItems = 'center'
-    el.style.zIndex = '50'
+    // Above the state shapes (10) and today dots (11), under the profile button (15).
+    el.style.zIndex = '12'
 
     // Label
     const label = document.createElement('div')
