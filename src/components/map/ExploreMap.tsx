@@ -1932,6 +1932,12 @@ const pinActionButtonStyle: React.CSSProperties = {
 
 // Owner 11/23: every map pin (dropped, shared, saved) is RED, not pink.
 const PIN_RED = '#E53935'
+// Owner 12/3: the red pin's tip must sit exactly on the clicked spot.
+// MapLibre's default red marker carries its own [0, -14] nudge, meant for
+// a centre anchor; with anchor 'bottom' that lifted the tip ~20px above
+// the spot. The tip is ~6px above the SVG's bottom edge (shadow below it),
+// so push the marker down 6px instead.
+const PIN_TIP_OFFSET: [number, number] = [0, 6]
 
 // ── Set Pin placement cursor (2026-09-08, web-only) — a small red
 // map-pin, 24x32, dark outline so it reads on both light and dark
@@ -3479,7 +3485,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // A saved pin is already on the map (its own red marker) while My Pins is on.
     if (pin.savedId && myPinsOn) return
 
-    const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom' })
+    const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
       .setLngLat([pin.lng, pin.lat])
       .addTo(map)
 
@@ -3510,7 +3516,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     savedPinMarkersRef.current = []
     if (!map || !mapLoaded || !myPinsOn || !savedPinsAvailable) return
     for (const sp of savedPins) {
-      const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom' })
+      const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
         .setLngLat([sp.lng, sp.lat])
         .addTo(map)
       const el = marker.getElement()
@@ -3539,7 +3545,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [savedPins, myPinsOn, savedPinsAvailable, mapLoaded])
 
   // "while a pin exists or a non-default layer/year is active" — owner spec.
-  const utilitiesActive = pin !== null || baseOverlay !== null || terrain3DOn || aerialYear !== null || drawPoints.length > 0
+  // Owner 12/3: Set Pin lights the button only while it is ON (placing the
+  // pin). It used to stay lit for as long as a pin sat on the map, so it
+  // never went back to normal after the pin was set or placing was cancelled.
+  const utilitiesActive = pinMode || baseOverlay !== null || terrain3DOn || aerialYear !== null || drawPoints.length > 0
 
   // Mirrors utilitiesOpen/utilitiesActive up to the nav bar (owner ruling
   // 2026-09-08: the trigger button now lives in PortalNavBar, which has
@@ -13027,7 +13036,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 <UtilityTile
                   icon={<MapPinIcon size={20} />}
                   label="Set Pin"
-                  active={pin !== null}
+                  active={pinMode}
                   onClick={() => { setUtilitiesOpen(false); setDrawMode(false); setPinMode(true) }}
                 />
                 <UtilityTile
