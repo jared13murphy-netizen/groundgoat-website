@@ -23,7 +23,6 @@ import {
   BarChart2,
   Gauge,
   Landmark,
-  PlayCircle,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import type { ApiListing } from '@/components/map/mapTypes'
@@ -429,12 +428,6 @@ export default function AdminDashboard() {
                 description="Referral payouts: who referred whom, what's owed, per-person rates"
                 href="/admin/referrals"
                 icon={<DollarSign />}
-              />
-              <QuickActionCard
-                title="Tutorials"
-                description="Add, publish and order the how-to videos subscribers see"
-                href="/admin/tutorials"
-                icon={<PlayCircle />}
               />
             </>
           )}

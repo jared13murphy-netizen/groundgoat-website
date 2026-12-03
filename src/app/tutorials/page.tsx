@@ -3,8 +3,8 @@
 // Tutorials (owner 12/3). Rows of short how-to videos, reached from the
 // profile menu on the Explore Map. Subscribers only. The website shows the
 // WIDE (16:9) cut of each video; the app shows the tall cut. The list comes
-// from the backend (tutorial_videos), so a video an admin publishes on
-// /admin/tutorials shows up here on its own.
+// from the backend (tutorial_videos), so a video the video session publishes
+// shows up here on its own.
 //
 // Player (owner 12/3): small solid gray circles with icons only — pause
 // (flips to play), mute (flips to unmute) and an X that closes, in that
