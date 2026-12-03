@@ -4,7 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search } from 'lucide-react'
+import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle } from 'lucide-react'
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import FilterCountBadge from '@/components/FilterCountBadge'
@@ -283,6 +283,17 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               >
                 <User size={14} />
                 Profile
+              </Link>
+              {/* Owner 12/3: Tutorials (how-to videos). Only subscribers
+                  reach this menu (it lives on /access), matching the page's
+                  own subscribers-only gate. */}
+              <Link
+                href="/tutorials"
+                className="flex items-center gap-2.5 px-4 py-2 text-sm text-gg-gray-300 hover:bg-white/5 hover:text-white transition"
+                onClick={() => setShowUserMenu(false)}
+              >
+                <PlayCircle size={14} />
+                Tutorials
               </Link>
               {isFirmAdmin && (
                 <Link
