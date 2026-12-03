@@ -392,6 +392,7 @@ function onNowParts(live: any, o: any): string {
 function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; why: string }) {
   const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
+  const nsub = ns?.new_subs, cr = ns?.cancel_ratio
   const onNowN = isNum(onNow) ? onNow : o?.now
   const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
   return (
@@ -430,6 +431,15 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
       </div>
 
       <div className="v-card v-k">
+        <div className="v-lab"><span>New subscriptions</span><span>today</span><Info k="newSubs" /></div>
+        <div className="v-num">{n0(nsub?.today)}</div>
+        <div className="v-cmp">
+          {nsub ? <span className="v-d v-fl">Wk {n0(nsub.week)} · Mo {n0(nsub.month)}</span> : reason(null, why)}
+        </div>
+        <div className="v-sp"><Axed vals={series(nsub?.series_30d)} from={firstDay(nsub?.series_30d)} to="today" what="new subscriptions per day"><Spark vals={series(nsub?.series_30d)} color={PINK} bars /></Axed></div>
+      </div>
+
+      <div className="v-card v-k">
         <div className="v-lab"><span>Active today</span><span>DAU</span><Info k="active" /></div>
         <div className="v-num">{n0(ac?.dau)}</div>
         <div className="v-cmp">
@@ -447,6 +457,22 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
             <span className="v-sub">{isNum(cn.monthly_churn_pct) ? `${n0(cn.monthly_churn_pct, 1)}% monthly churn` : ''}</span></>}
         </div>
         <div className="v-sp"><Axed vals={series(cn?.series_30d)} max={3} from={firstDay(cn?.series_30d)} to="today" what="cancels per day"><Spark vals={series(cn?.series_30d)} color={ORANGE} bars max={3} /></Axed></div>
+      </div>
+
+      <div className="v-card v-k v-cr6">
+        <div className="v-lab"><span>Cancels ÷ new subscriptions</span><span>goal: under {n0(cr?.goal_pct ?? 10)}%</span><Info k="cancelRatio" /></div>
+        {cr?.periods ? (
+          <div className="v-cr6g">
+            {cr.periods.map((r: any) => (
+              <div key={r.key} className={`v-cr6c ${r.bad ? 'bad' : 'ok'}`}
+                title={`${r.label}: ${r.cancels} cancelled or renewal off ÷ ${r.new} new subscriptions`}>
+                <span className="l">{r.label}</span>
+                <b>{isNum(r.pct) ? `${n0(r.pct, r.pct >= 100 ? 0 : 1)}%` : DASH}</b>
+                <span className="f">{n0(r.cancels)} ÷ {n0(r.new)}</span>
+              </div>
+            ))}
+          </div>
+        ) : <div className="v-cmp">{reason(null, why)}</div>}
       </div>
 
       <div className="v-card v-k">
@@ -1617,7 +1643,15 @@ const V7_CSS = `
 .v7 .v-clock b{font-size:1.25em;font-weight:600;font-variant-numeric:tabular-nums}
 .v7 .v-clock div{font-size:.74em;color:var(--ink3)}
 
-.v7 .v-ns{display:grid;grid-template-columns:1.25fr repeat(5,1fr);gap:.6em}
+.v7 .v-ns{display:grid;grid-template-columns:1.15fr repeat(5,1fr) 1.9fr 1fr;gap:.6em}
+.v7 .v-cr6{display:flex;flex-direction:column}
+.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.3em;margin-top:.35em}
+.v7 .v-cr6c{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
+.v7 .v-cr6c .l{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v7 .v-cr6c b{grid-row:1 / span 2;grid-column:2;font-size:1.45em;font-variant-numeric:tabular-nums}
+.v7 .v-cr6c .f{color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v7 .v-cr6c.ok{background:rgba(47,191,113,.12)}.v7 .v-cr6c.ok b{color:#80e3ad}
+.v7 .v-cr6c.bad{background:rgba(239,83,80,.15)}.v7 .v-cr6c.bad b{color:#ffb0ae}
 .v7 .v-k .v-lab{font-size:.8em;color:var(--ink2);display:flex;justify-content:space-between;white-space:nowrap;gap:.5em}
 .v7 .v-k .v-num{font-size:2em;font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:.12em}
 .v7 .v-k .v-cmp{display:flex;gap:.5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}

@@ -72,6 +72,29 @@ export const CARD_INFO = {
     ],
     note: COMMON,
   },
+  newSubs: {
+    title: 'New subscriptions',
+    shows: 'People who started a Ground Goat plan today. Starting a free trial counts.',
+    calc: [
+      'A new subscription is a person starting a plan while nothing of theirs was live: a first plan, or coming back after a plan ended or was cancelled.',
+      'Adding a state, switching plans, and a firm adding team seats are not new subscriptions.',
+      'Each person once, on the day of their latest start.',
+      '"Wk" and "Mo": the same count for this week and this month.',
+      'Bars: new subscriptions per day for 30 days.',
+    ],
+    note: COMMON,
+  },
+  cancelRatio: {
+    title: 'Cancels ÷ new subscriptions',
+    shows: 'For each period: people who cancelled or turned off renewal, as a % of people who started a new subscription in the same period. Over 10% means we are not doing well, so that box turns red.',
+    calc: [
+      '% = cancelled or renewal off ÷ new subscriptions, both counted inside the same period. Under each %: cancels ÷ new.',
+      'Cancels are counted exactly as on the Cancelled / renewal off card (trial cancels included, plan switches not). New subscriptions exactly as on the New subscriptions card.',
+      'Today from midnight; Week from Monday; Month from the 1st; Quarter from Jan 1, Apr 1, Jul 1 or Oct 1; YTD from Jan 1; Rolling 12 = the last 12 months up to now.',
+      'Red: over 10%, or someone cancelled while nobody new subscribed. Green: 10% or less. "—" = nobody new and nobody cancelled.',
+    ],
+    note: COMMON,
+  },
   trials: {
     title: 'Trials that pay',
     shows: 'Of everyone whose 30-day free trial is over, the share who went on to pay. People still on their trial are not counted.',
