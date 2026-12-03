@@ -3539,7 +3539,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [savedPins, myPinsOn, savedPinsAvailable, mapLoaded])
 
   // "while a pin exists or a non-default layer/year is active" — owner spec.
-  const utilitiesActive = pin !== null || baseOverlay !== null || terrain3DOn || aerialYear !== null || drawPoints.length > 0
+  // Owner 12/3: Set Pin lights the button only while it is ON (placing the
+  // pin). It used to stay lit for as long as a pin sat on the map, so it
+  // never went back to normal after the pin was set or placing was cancelled.
+  const utilitiesActive = pinMode || baseOverlay !== null || terrain3DOn || aerialYear !== null || drawPoints.length > 0
 
   // Mirrors utilitiesOpen/utilitiesActive up to the nav bar (owner ruling
   // 2026-09-08: the trigger button now lives in PortalNavBar, which has
@@ -13027,7 +13030,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 <UtilityTile
                   icon={<MapPinIcon size={20} />}
                   label="Set Pin"
-                  active={pin !== null}
+                  active={pinMode}
                   onClick={() => { setUtilitiesOpen(false); setDrawMode(false); setPinMode(true) }}
                 />
                 <UtilityTile
