@@ -464,7 +464,7 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
         {cr?.periods ? (
           <div className="v-cr6g">
             {cr.periods.map((r: any) => (
-              <div key={r.key} className={`v-cr6c ${r.bad ? 'bad' : 'ok'}`}
+              <div key={r.key} className={`v-cr6c ${r.bad ? 'bad' : isNum(r.pct) ? 'ok' : 'none'}`}
                 title={`${r.label}: ${r.cancels} cancelled or renewal off ÷ ${r.new} new subscriptions`}>
                 <span className="l">{r.label}</span>
                 <b>{isNum(r.pct) ? `${n0(r.pct, r.pct >= 100 ? 0 : 1)}%` : DASH}</b>
@@ -1643,7 +1643,10 @@ const V7_CSS = `
 .v7 .v-clock b{font-size:1.25em;font-weight:600;font-variant-numeric:tabular-nums}
 .v7 .v-clock div{font-size:.74em;color:var(--ink3)}
 
-.v7 .v-ns{display:grid;grid-template-columns:1.15fr repeat(5,1fr) 1.9fr 1fr;gap:.6em}
+.v7 .v-ns{display:grid;grid-template-columns:1.1fr repeat(5,minmax(0,1fr)) minmax(0,1.75fr) minmax(0,1fr);gap:.6em}
+.v7 .v-k .v-lab>span:first-child{flex:none}
+.v7 .v-k .v-lab>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.v7 .v-cr6c.none{background:rgba(255,255,255,.05)}.v7 .v-cr6c.none b{color:var(--ink3)}
 .v7 .v-cr6{display:flex;flex-direction:column}
 .v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.3em;margin-top:.35em}
 .v7 .v-cr6c{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
