@@ -92,6 +92,7 @@ export const CARD_INFO = {
       'Cancels are counted exactly as on the Cancelled / renewal off card (trial cancels included, plan switches not). New subscriptions exactly as on the New subscriptions card.',
       'Today from midnight; Week from Monday; Month from the 1st; Quarter from Jan 1, Apr 1, Jul 1 or Oct 1; YTD from Jan 1; Rolling 12 = the last 12 months up to now.',
       'Red: over 10%, or someone cancelled while nobody new subscribed. Green: 10% or less. "—" = nobody new and nobody cancelled.',
+      'Buttons: All = every plan. Basic = Basic State, Premium = Premium State, Firm = Management Firm. A person counts under the plan they started (new) or cancelled. County plans are only in All.',
     ],
     note: COMMON,
   },
