@@ -851,6 +851,7 @@ const EV_NAME: Record<string, string> = {
   report: 'Report', search: 'Goat Search', search_empty: 'Goat Search', tract: 'Tract', parcel: 'Parcel',
   subscribe: 'Subscription', signup: 'New sign-up', save: 'Saved', crash: 'App crash',
   checkout_failed: 'Checkout failed', cancel: 'Cancellation',
+  upgrade: 'Upgrade', downgrade: 'Downgrade', change: 'Plan change',
 }
 const dayTime = (iso?: string | null) => {
   if (!iso) return DASH
@@ -1048,6 +1049,8 @@ const EV: Record<string, [string, string]> = {
   tract: ['MAP', 'i-map'], parcel: ['MAP', 'i-map'], subscribe: ['$', 'i-sub'],
   signup: ['NEW', 'i-sign'], save: ['PIN', 'i-map'], crash: ['ERR', 'i-err'],
   checkout_failed: ['ERR', 'i-err'], cancel: ['END', 'i-can'],
+  // owner 12/4: a plan change (Apple ends the old rows, writes new ones) is not a cancel
+  upgrade: ['UP', 'i-sub'], downgrade: ['DN', 'i-can'], change: ['CHG', 'i-sub'],
 }
 /* Happening-now filters (owner 11/29). Goat Search = rows from the search
    log (gs:); an owner search shares the "search" type but is not one. */
@@ -1063,7 +1066,7 @@ const isGoatSearch = (e: any) => String(e.ref || '').startsWith('gs:')
 const feedMatch = (f: FeedFilter, e: any): boolean => {
   switch (f) {
     case 'users': return e.type === 'signup'
-    case 'subs': return e.type === 'subscribe' || e.type === 'cancel' || e.type === 'checkout_failed'
+    case 'subs': return ['subscribe', 'cancel', 'checkout_failed', 'upgrade', 'downgrade', 'change'].includes(e.type)
     case 'gs': return isGoatSearch(e)
     case 'reports': return e.type === 'report'
     case 'land': return ['tract', 'parcel', 'save'].includes(e.type) || (e.type === 'search' && !isGoatSearch(e))
