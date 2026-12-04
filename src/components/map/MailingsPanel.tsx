@@ -25,6 +25,7 @@ import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const PINK = '#F58CDE'
+const MAX_MILES = 75   // owner 12/4; the server enforces the same limit
 const SRC = 'gg-mailings-circle'
 const FILL = 'gg-mailings-circle-fill'
 const LINE = 'gg-mailings-circle-line'
@@ -86,7 +87,7 @@ export default function MailingsPanel({
   pickingRef.current = !order
 
   const milesNum = Number(miles)
-  const milesOk = miles.trim() !== '' && Number.isFinite(milesNum) && milesNum > 0 && milesNum <= 500
+  const milesOk = miles.trim() !== '' && Number.isFinite(milesNum) && milesNum > 0 && milesNum <= MAX_MILES
   const acresNum = Number(acres)
   const acresOk = acres.trim() !== '' && Number.isFinite(acresNum) && acresNum >= 0
 
@@ -176,7 +177,7 @@ export default function MailingsPanel({
 
   const count = async () => {
     if (!center) { setErr('Click the map to pick the center of your list.'); return }
-    if (!milesOk) { setErr('Enter a radius in miles.'); return }
+    if (!milesOk) { setErr(`Enter a radius from 1 to ${MAX_MILES} miles.`); return }
     if (!acresOk) { setErr('Enter the minimum acres, 0 or more.'); return }
     setErr(''); setBusy(true)
     try {
@@ -261,7 +262,7 @@ export default function MailingsPanel({
             : 'Click a parcel, a tract or any spot on the map to pick the center of your list.'}
         </div>
         <div style={row}>
-          <span>Radius (miles)</span>
+          <span>Radius (miles, up to {MAX_MILES})</span>
           <input data-testid="mailings-miles" style={inputStyle} inputMode="decimal" value={miles}
                  onChange={e => { setMiles(e.target.value.replace(/[^0-9.]/g, '')); setErr('') }} disabled={!!order} />
         </div>
