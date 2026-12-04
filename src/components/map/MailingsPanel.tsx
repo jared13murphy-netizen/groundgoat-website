@@ -1,0 +1,379 @@
+'use client'
+
+/**
+ * Mailings (owner 12/4) — a paid mailing-list spreadsheet.
+ *
+ * Opened from the pink "Mailings" button in the top bar. The user clicks the
+ * map (a parcel, a tract or bare ground — any click sets the center), picks
+ * a radius and "owns at least X acres", and the circle on the map shows
+ * exactly what will be counted. "Count addresses" asks the server; a popup
+ * then shows the number of unique mailing addresses and the price, with one
+ * Buy button. After payment the spreadsheet is emailed and can be downloaded.
+ *
+ * Filters are deliberately only these three (owner 12/4: "way too
+ * complicated" otherwise): radius, minimum acres, leave out government /
+ * utilities / churches.
+ *
+ * This component owns its own map click listener, cursor and circle layer;
+ * ExploreMap only suspends its normal click handling while this is open.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type maplibregl from 'maplibre-gl'
+import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
+import fetchWithAuth from '@/lib/fetchWithAuth'
+import PopupCancel from '@/components/PopupCancel'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+const PINK = '#F58CDE'
+const SRC = 'gg-mailings-circle'
+const FILL = 'gg-mailings-circle-fill'
+const LINE = 'gg-mailings-circle-line'
+
+type Order = {
+  id: string
+  status: 'counting' | 'quoted' | 'paying' | 'paid' | 'failed'
+  center: { lat: number; lng: number; label: string | null }
+  radius_miles: number
+  min_acres: number
+  address_count: number | null
+  unit_cents: number | null
+  amount_cents: number | null
+  free: boolean | null
+  card: { brand: string | null; last4: string | null } | null
+  error: string | null
+  can_download: boolean
+  checkout_url?: string
+}
+
+/** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
+export function circlePolygon(lat: number, lng: number, miles: number) {
+  const R = 3958.7613
+  const d = miles / R
+  const la = (lat * Math.PI) / 180
+  const lo = (lng * Math.PI) / 180
+  const ring: [number, number][] = []
+  for (let i = 0; i <= 96; i++) {
+    const b = (i / 96) * 2 * Math.PI
+    const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b))
+    const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2))
+    ring.push([(lo2 * 180) / Math.PI, (la2 * 180) / Math.PI])
+  }
+  return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }
+}
+
+const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export default function MailingsPanel({
+  map, mapLoaded, onClose, resumeOrderId,
+}: {
+  map: maplibregl.Map | null
+  mapLoaded: boolean
+  onClose: () => void
+  /** Back from the card page: the order to pick up again. */
+  resumeOrderId?: string | null
+}) {
+  const [center, setCenter] = useState<{ lat: number; lng: number } | null>(null)
+  const [miles, setMiles] = useState('10')
+  const [acres, setAcres] = useState('40')
+  const [skipGov, setSkipGov] = useState(true)
+  const [order, setOrder] = useState<Order | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [shown, setShown] = useState(0)          // the animated count
+  const [downloading, setDownloading] = useState(false)
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pickingRef = useRef(true)
+  pickingRef.current = !order
+
+  const milesNum = Number(miles)
+  const milesOk = miles.trim() !== '' && Number.isFinite(milesNum) && milesNum > 0 && milesNum <= 500
+  const acresNum = Number(acres)
+  const acresOk = acres.trim() !== '' && Number.isFinite(acresNum) && acresNum >= 0
+
+  // Click the map to set (or move) the center. Capture-phase is not needed:
+  // ExploreMap suspends its own click handlers while Mailings is open.
+  useEffect(() => {
+    if (!map || !mapLoaded) return
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (!pickingRef.current) return
+      setCenter({ lat: e.lngLat.lat, lng: e.lngLat.lng })
+      setErr('')
+    }
+    map.on('click', onClick)
+    const canvas = map.getCanvas()
+    const prev = canvas.style.cursor
+    canvas.style.cursor = 'crosshair'
+    return () => { map.off('click', onClick); canvas.style.cursor = prev }
+  }, [map, mapLoaded])
+
+  // The circle: exactly the area that will be counted.
+  useEffect(() => {
+    if (!map || !mapLoaded) return
+    const data: any = center && milesOk
+      ? { type: 'FeatureCollection', features: [circlePolygon(center.lat, center.lng, milesNum)] }
+      : { type: 'FeatureCollection', features: [] }
+    try {
+      const src = map.getSource(SRC) as any
+      if (src) src.setData(data)
+      else {
+        map.addSource(SRC, { type: 'geojson', data })
+        map.addLayer({ id: FILL, type: 'fill', source: SRC, paint: { 'fill-color': PINK, 'fill-opacity': 0.14 } })
+        map.addLayer({ id: LINE, type: 'line', source: SRC, paint: { 'line-color': PINK, 'line-width': 2.5 } })
+      }
+    } catch { /* style swapping: the next change redraws it */ }
+  }, [map, mapLoaded, center, milesOk, milesNum])
+
+  useEffect(() => () => {
+    if (pollRef.current) clearTimeout(pollRef.current)
+    if (!map) return
+    try {
+      if (map.getLayer(LINE)) map.removeLayer(LINE)
+      if (map.getLayer(FILL)) map.removeLayer(FILL)
+      if (map.getSource(SRC)) map.removeSource(SRC)
+    } catch { /* map already gone */ }
+  }, [map])
+
+  const poll = useCallback((id: string, n = 0, back = false) => {
+    pollRef.current = setTimeout(async () => {
+      try {
+        const r = await fetchWithAuth(`${API_URL}/api/mailings/${id}${back ? '?back=1' : ''}`)
+        if (!r.ok) throw new Error(String(r.status))
+        const o: Order = await r.json()
+        setOrder(o)
+        if (o.status === 'counting' || (o.status === 'paying' && n < 40)) poll(id, n + 1)
+      } catch {
+        if (n < 200) poll(id, n + 1)
+        else setErr("We couldn't reach the server. Try again.")
+      }
+    }, n < 10 ? 1200 : 2500)
+  }, [])
+
+  // Back from the card page.
+  useEffect(() => {
+    if (!resumeOrderId) return
+    setOrder({ id: resumeOrderId, status: 'paying' } as Order)
+    // No paid=1 means they backed out of the card page: return to the quote.
+    const paid = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('paid') === '1'
+    poll(resumeOrderId, 0, !paid)
+  }, [resumeOrderId, poll])
+
+  // Restore the circle for a resumed order.
+  useEffect(() => {
+    if (order?.center && !center) {
+      setCenter({ lat: order.center.lat, lng: order.center.lng })
+      if (order.radius_miles) setMiles(String(order.radius_miles))
+    }
+  }, [order, center])
+
+  // Count up to the number when a quote lands.
+  useEffect(() => {
+    const n = order?.status === 'quoted' ? order.address_count || 0 : 0
+    if (!n) { setShown(0); return }
+    let i = 0
+    const t = setInterval(() => { i += 1; setShown(Math.round((n * i) / 24)); if (i >= 24) clearInterval(t) }, 28)
+    return () => clearInterval(t)
+  }, [order?.status, order?.address_count])
+
+  const count = async () => {
+    if (!center) { setErr('Click the map to pick the center of your list.'); return }
+    if (!milesOk) { setErr('Enter a radius in miles.'); return }
+    if (!acresOk) { setErr('Enter the minimum acres, 0 or more.'); return }
+    setErr(''); setBusy(true)
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/mailings/quote`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat: center.lat, lng: center.lng, radius_miles: milesNum, min_acres: acresNum, exclude_gov: skipGov }),
+      })
+      if (!r.ok) throw new Error(String(r.status))
+      const o = await r.json()
+      setOrder({ ...o, center: { ...center, label: null }, radius_miles: milesNum, min_acres: acresNum } as Order)
+      poll(o.id)
+    } catch {
+      setErr("We couldn't start the count. Try again.")
+    } finally { setBusy(false) }
+  }
+
+  const buy = async (newCard = false) => {
+    if (!order) return
+    setBusy(true); setErr('')
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/mailings/${order.id}/buy`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ new_card: newCard }),
+      })
+      const o = await r.json().catch(() => null)
+      if (!r.ok || !o) throw new Error(o?.detail || String(r.status))
+      if (o.checkout_url) { window.location.href = o.checkout_url; return }
+      setOrder(o)
+    } catch (e: any) {
+      setErr(typeof e?.message === 'string' && e.message.length > 3 && !/^\d+$/.test(e.message) ? e.message : "The payment didn't go through. Try again.")
+    } finally { setBusy(false) }
+  }
+
+  const download = async () => {
+    if (!order) return
+    setDownloading(true); setErr('')
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/mailings/${order.id}/download`)
+      if (!r.ok) {
+        const j = await r.json().catch(() => null)
+        throw new Error(j?.detail || 'x')
+      }
+      const blob = await r.blob()
+      const cd = r.headers.get('Content-Disposition') || ''
+      const name = /filename="([^"]+)"/.exec(cd)?.[1] || 'ground-goat-mailing-list.xlsx'
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+    } catch (e: any) {
+      setErr(e?.message && e.message !== 'x' ? e.message : "The download didn't start. It was also emailed to you.")
+    } finally { setDownloading(false) }
+  }
+
+  const backToEdit = () => { if (pollRef.current) clearTimeout(pollRef.current); setOrder(null); setErr('') }
+
+  const inputStyle: React.CSSProperties = {
+    background: '#fff', color: '#111', border: 'none', borderRadius: 8, height: 34, width: 84,
+    textAlign: 'center', fontSize: 14, fontFamily: 'inherit',
+  }
+  const pinkBtn: React.CSSProperties = {
+    background: PINK, color: '#111', border: 'none', borderRadius: 12, height: 44, width: '100%',
+    fontSize: 15, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+  }
+  const row: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '10px 0' }
+
+  const n = order?.address_count || 0
+  const popup = order && order.status !== 'counting' ? order : null
+
+  return (
+    <>
+      {/* The side panel */}
+      <div data-testid="mailings-panel" style={{
+        position: 'absolute', top: 64, right: 12, zIndex: 600, width: 300, background: '#141414',
+        color: '#fff', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', fontSize: 13,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 17, fontWeight: 600 }}>
+          <Mail size={18} color={PINK} /> Mailing list
+        </div>
+        <div style={{ color: '#A1A1AA', margin: '6px 0 4px', lineHeight: 1.45 }}>
+          {center
+            ? (order?.center?.label || 'Center set. Click the map again to move it.')
+            : 'Click a parcel, a tract or any spot on the map to pick the center of your list.'}
+        </div>
+        <div style={row}>
+          <span>Radius (miles)</span>
+          <input data-testid="mailings-miles" style={inputStyle} inputMode="decimal" value={miles}
+                 onChange={e => { setMiles(e.target.value.replace(/[^0-9.]/g, '')); setErr('') }} disabled={!!order} />
+        </div>
+        <div style={row}>
+          <span>Owner has at least (acres)</span>
+          <input data-testid="mailings-acres" style={inputStyle} inputMode="decimal" value={acres}
+                 onChange={e => { setAcres(e.target.value.replace(/[^0-9.]/g, '')); setErr('') }} disabled={!!order} />
+        </div>
+        <label style={{ ...row, cursor: 'pointer', color: '#D4D4D8' }}>
+          <span>Leave out government, utilities, churches</span>
+          <input type="checkbox" checked={skipGov} onChange={e => setSkipGov(e.target.checked)} disabled={!!order}
+                 style={{ width: 18, height: 18, accentColor: PINK }} />
+        </label>
+        <div role="alert" style={{ color: '#FCA5A5', minHeight: 18, margin: '4px 0' }}>{!popup ? err : ''}</div>
+        {order?.status === 'counting' ? (
+          <button type="button" style={{ ...pinkBtn, opacity: 0.7, cursor: 'default' }} disabled>Counting addresses…</button>
+        ) : (
+          <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
+            Count addresses
+          </button>
+        )}
+        <PopupCancel onClick={order?.status === 'counting' ? backToEdit : onClose} label={order?.status === 'counting' ? 'Cancel' : 'Close'} />
+      </div>
+
+      {/* Count + price, then the download */}
+      {popup && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 700, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div data-testid="mailings-popup" style={{ background: '#141414', color: '#fff', borderRadius: 20, padding: '22px 20px 10px', width: 320, textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
+            {popup.status === 'failed' && (
+              <>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That didn&rsquo;t work</div>
+                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>{popup.error || "We couldn't count that area. Try again."}</div>
+                <PopupCancel onClick={backToEdit} label="Close" />
+              </>
+            )}
+            {popup.status === 'quoted' && n === 0 && (
+              <>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>No addresses found</div>
+                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>No owners matched inside that circle. Try a bigger radius or fewer acres.</div>
+                <PopupCancel onClick={backToEdit} label="Close" />
+              </>
+            )}
+            {popup.status === 'quoted' && n > 0 && (
+              <>
+                <div style={{ color: '#A1A1AA', fontSize: 13 }}>Unique mailing addresses</div>
+                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15 }}>{shown.toLocaleString()}</div>
+                <div style={{ color: '#A1A1AA', fontSize: 13 }}>
+                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
+                </div>
+                <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#A1A1AA' }}>{n.toLocaleString()} × {money(popup.unit_cents || 0)}</span>
+                    <span data-testid="mailings-total" style={{ fontSize: 19, fontWeight: 700 }}>{popup.free ? 'Free' : money(popup.amount_cents || 0)}</span>
+                  </div>
+                  {!popup.free && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                      <span style={{ color: '#A1A1AA', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <CreditCard size={14} />
+                        {popup.card?.last4 ? `${(popup.card.brand || 'Card').replace(/^./, c => c.toUpperCase())} ending ${popup.card.last4}` : 'Pay by card'}
+                      </span>
+                      {popup.card?.last4 && (
+                        <button type="button" onClick={() => buy(true)} disabled={busy}
+                                style={{ background: 'none', border: 'none', color: PINK, cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', padding: 0 }}>
+                          Use a different card
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div role="alert" style={{ color: '#FCA5A5', minHeight: 16, fontSize: 13, marginBottom: 4 }}>{err}</div>
+                <button type="button" data-testid="mailings-buy" style={{ ...pinkBtn, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={() => buy(false)}>
+                  {busy ? 'Working…' : popup.free ? 'Get my list' : `Buy for ${money(popup.amount_cents || 0)}`}
+                </button>
+                <PopupCancel onClick={backToEdit} disabled={busy} />
+              </>
+            )}
+            {popup.status === 'paying' && (
+              <>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Finishing your payment…</div>
+                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>This takes a few seconds.</div>
+                <PopupCancel onClick={backToEdit} label="Close" />
+              </>
+            )}
+            {popup.status === 'paid' && (
+              <>
+                <CheckCircle2 size={30} color={PINK} style={{ margin: '0 auto' }} />
+                <div style={{ fontSize: 18, fontWeight: 600, margin: '8px 0 4px' }}>Your mailing list is ready</div>
+                <div style={{ color: '#A1A1AA', fontSize: 13, marginBottom: 14 }}>
+                  {n.toLocaleString()} addresses{popup.free ? '' : ` · ${money(popup.amount_cents || 0)} paid`}
+                </div>
+                <button type="button" data-testid="mailings-download" style={{ ...pinkBtn, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: downloading ? 0.7 : 1 }}
+                        disabled={downloading} onClick={download}>
+                  <Download size={17} /> {downloading ? 'Downloading…' : 'Download spreadsheet'}
+                </button>
+                <div style={{ color: '#A1A1AA', fontSize: 12, margin: '10px 0 0' }}>It was also emailed to you.</div>
+                <div role="alert" style={{ color: '#FCA5A5', minHeight: 16, fontSize: 13 }}>{err}</div>
+                <PopupCancel onClick={onClose} label="Close" />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!center && !order && (
+        <div role="status" style={{
+          position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 500,
+          background: 'rgba(0,0,0,0.75)', color: '#fff', fontSize: 12, fontWeight: 500, padding: '8px 14px',
+          borderRadius: 999, pointerEvents: 'none', whiteSpace: 'nowrap',
+        }}>
+          Click the map to pick the center of your mailing list
+        </div>
+      )}
+    </>
+  )
+}

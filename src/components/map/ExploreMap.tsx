@@ -4,6 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
 import maplibregl from 'maplibre-gl'
+import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { addTownships } from '@/components/map/townships'
 import { addHighways } from './highways'
@@ -1786,6 +1787,10 @@ interface ExploreMapProps {
       lives inside this component; the parent only bumps this nonce to
       toggle it, same pattern as onOpenGoatSearch/openSignal. */
   utilitiesToggleSignal?: number
+  /** Mailings (owner 12/4): bumped by the top-bar Mailings button. */
+  mailingsOpenSignal?: number
+  /** Back from the card page: the mailing order to pick up again. */
+  mailingsResumeId?: string | null
   /** Reports whether the nav-bar item should render pink: true while the
       panel is open, or a pin exists, or a non-default layer/year is
       active. The parent mirrors this into PortalNavBar's active styling
@@ -1955,7 +1960,7 @@ function tractProjectIds(t: PortfolioTract): string[] {
   return t.projects?.length ? t.projects.map(p => p.id) : (t.project_id ? [t.project_id] : [])
 }
 
-export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
+export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const stateMarkersRef = useRef<maplibregl.Marker[]>([])
@@ -2814,6 +2819,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const drawModeRef = useRef(false)
   const pinModeRef = useRef(false)
 
+  // Mailings (owner 12/4): the paid mailing-list panel. While it is open a
+  // map click sets the list's center, so normal click handling is suspended
+  // (mapInteractionSuspendedRef below), the same way Set Pin does it.
+  const [mailingsOpen, setMailingsOpen] = useState(false)
+  const mailingsSignalSeen = useRef(mailingsOpenSignal)
+  useEffect(() => {
+    if (mailingsOpenSignal === undefined || mailingsOpenSignal === mailingsSignalSeen.current) return
+    mailingsSignalSeen.current = mailingsOpenSignal
+    setMailingsOpen(o => !o)
+  }, [mailingsOpenSignal])
+  useEffect(() => { if (mailingsResumeId) setMailingsOpen(true) }, [mailingsResumeId])
+
   // Escape closes the panel. Owner 11/1: so does ANY click outside it —
   // a parcel, the map, a nav item — the panel must never stay out. The
   // nav's own My Maps trigger is skipped (it toggles the panel itself).
@@ -3098,7 +3115,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const drawModeActiveRef = useRef(false)
   useEffect(() => { drawModeActiveRef.current = drawMode }, [drawMode])
   const mapInteractionSuspendedRef = useRef(false)
-  useEffect(() => { mapInteractionSuspendedRef.current = pinMode || drawMode || !!mappingMode }, [pinMode, drawMode, mappingMode])
+  useEffect(() => { mapInteractionSuspendedRef.current = pinMode || drawMode || !!mappingMode || mailingsOpen }, [pinMode, drawMode, mappingMode, mailingsOpen])
 
   // Cursor + Escape-to-cancel while in placement mode. The hint pill
   // itself is rendered in JSX below (top-center, under the nav).
@@ -13557,6 +13574,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           parcel/tract/dot panel via pinPlacementActiveRef, which every
           other click handler in this file checks first. This hint pill
           is the only visible placement-mode UI left on the map. */}
+      {mailingsOpen && (
+        <MailingsPanel map={mapRef.current} mapLoaded={mapLoaded} resumeOrderId={mailingsResumeId}
+                       onClose={() => setMailingsOpen(false)} />
+      )}
       {pinMode && (
         <div
           role="status"

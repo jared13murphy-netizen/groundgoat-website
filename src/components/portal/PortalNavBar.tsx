@@ -4,7 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle } from 'lucide-react'
+import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import FilterCountBadge from '@/components/FilterCountBadge'
@@ -15,6 +15,8 @@ type TabType = 'map' | 'auctions' | 'private_treaty' | 'results'
 
 interface PortalNavBarProps {
   activeTab: TabType
+  /** Mailings (owner 12/4): presence shows the pink Mailings button. */
+  onMailingsToggle?: () => void
   onTabChange: (tab: TabType) => void
   onFilterToggle: () => void
   filterOpen: boolean
@@ -45,7 +47,7 @@ interface PortalNavBarProps {
   }
 }
 
-export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, filterOpen, filterCount = 0, onAnalyticsToggle, analyticsOpen, onWatchlistToggle, watchlistOpen, watchlistCount = 0, onGoatSearchToggle, onUtilitiesToggle, utilitiesActive = false, user }: PortalNavBarProps) {
+export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, filterOpen, filterCount = 0, onAnalyticsToggle, analyticsOpen, onWatchlistToggle, watchlistOpen, watchlistCount = 0, onGoatSearchToggle, onMailingsToggle, onUtilitiesToggle, utilitiesActive = false, user }: PortalNavBarProps) {
   const router = useRouter()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const menuSlide = useSlide(showUserMenu, 180)
@@ -177,6 +179,20 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
             >
               <Search size={14} />
               <span className="hidden md:inline">Goat Search</span>
+            </button>
+          )}
+
+          {/* Mailings (owner 12/4: "a button in the top menu since it's an
+              additional source of revenue"). Solid pink, like a primary. */}
+          {onMailingsToggle && (
+            <button
+              onClick={onMailingsToggle}
+              data-testid="nav-mailings"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-all hover:brightness-110"
+              style={{ background: '#F58CDE', color: '#111' }}
+            >
+              <Mail size={14} />
+              <span className="hidden md:inline">Mailings</span>
             </button>
           )}
 
