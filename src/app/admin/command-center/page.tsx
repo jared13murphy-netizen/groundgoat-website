@@ -3090,6 +3090,12 @@ function LiveMap({ points, full, onToggleFull, tv }: {
   const box = useRef<HTMLDivElement | null>(null)
   const map = useRef<any>(null)
   const [ready, setReady] = useState(false)
+  /* The browser can refuse to give the map a graphics context (Chrome
+     turns its graphics off after its graphics process crashes, until it is
+     restarted). MapLibre throws from its constructor when that happens, and
+     an uncaught throw here blanked the whole Command Center. The map card
+     says so instead and every other card keeps working. */
+  const [noGraphics, setNoGraphics] = useState(false)
   /* Aerial by default: the owner's call. Ground is the subject of
      this business and a plain map of it is an abstraction. */
   const [aerial, setAerial] = useState(true)
@@ -3133,7 +3139,9 @@ function LiveMap({ points, full, onToggleFull, tv }: {
     if (!container) return
     let alive = true
 
-    const m = new maplibregl.Map({
+    let m: any
+    try {
+    m = new maplibregl.Map({
       transformRequest: esriTransformRequest,
       container,
       style: {
@@ -3176,6 +3184,11 @@ function LiveMap({ points, full, onToggleFull, tv }: {
       attributionControl: imageryAttributionControl(),
       dragRotate: false,
     })
+    } catch (e) {
+      console.error('[command-center] map could not start', e)
+      setNoGraphics(true)
+      return
+    }
     attachEsriImagery(m, 'aerial', undefined, () => { m.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     map.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
@@ -3560,6 +3573,18 @@ function LiveMap({ points, full, onToggleFull, tv }: {
   return (
     <div className={`mapwrap ${full ? 'full' : ''}`} ref={wrap}>
       <div ref={box} className="mapbox" />
+
+      {noGraphics && (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
+          justifyContent: 'center', padding: 24, textAlign: 'center', color: '#cbd5e1',
+          fontSize: 15, lineHeight: 1.5, zIndex: 5 }}>
+          <div>
+            <div style={{ fontWeight: 700, color: '#fff', marginBottom: 6 }}>The map can&rsquo;t draw in this browser right now</div>
+            This browser has its graphics turned off. Quit and reopen the browser to bring the map back.
+            Everything else on this screen is still live.
+          </div>
+        </div>
+      )}
 
       {onToggleFull && (
         <button type="button" className="mapfull" onClick={onToggleFull}

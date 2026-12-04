@@ -527,6 +527,10 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
   const tip = useRef<HTMLDivElement | null>(null)
   const map = useRef<any>(null)
   const [ready, setReady] = useState(false)
+  /* Chrome turns its graphics off after its graphics process crashes (until
+     it is restarted) and MapLibre then throws from its constructor. Uncaught,
+     that blanked the whole Command Center; the map card says so instead. */
+  const [noGraphics, setNoGraphics] = useState(false)
   const cfgRef = useRef(cfg)
   cfgRef.current = cfg
   const pickRef = useRef(onPick)
@@ -538,7 +542,9 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
     let alive = true
     let touched = false
 
-    const m = new maplibregl.Map({
+    let m: any
+    try {
+    m = new maplibregl.Map({
       transformRequest: esriTransformRequest,
       container,
       style: {
@@ -561,6 +567,11 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
       dragRotate: false,
       pitchWithRotate: false,
     })
+    } catch (e) {
+      console.error('[command-center] map could not start', e)
+      setNoGraphics(true)
+      return
+    }
     attachEsriImagery(m, 'sat', undefined, () => { m.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later
     map.current = m
     m.touchZoomRotate.disableRotation()
@@ -757,6 +768,17 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
     <div className="v-mapwrap" ref={wrap}>
       <div className="v-mapgl" ref={box} />
       <div className="v-tip" ref={tip} />
+      {noGraphics && (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
+          justifyContent: 'center', padding: 24, textAlign: 'center', color: '#cbd5e1',
+          fontSize: 15, lineHeight: 1.5, zIndex: 5 }}>
+          <div>
+            <div style={{ fontWeight: 700, color: '#fff', marginBottom: 6 }}>The map can&rsquo;t draw in this browser right now</div>
+            This browser has its graphics turned off. Quit and reopen the browser to bring the map back.
+            Everything else on this screen is still live.
+          </div>
+        </div>
+      )}
     </div>
   )
 }
