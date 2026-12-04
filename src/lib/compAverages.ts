@@ -56,6 +56,12 @@ export interface CompSummary {
   totalSale: number | null
   /** comps that contributed to soilRating (rating AND tillable acres > 0) */
   ratedCount: number
+  /** comps counted in totalSale / avgPricePerAcre / avgPricePerTillable /
+   *  avgPricePerSoil (owner 12/4: each price figure says how many it covers) */
+  pricedCount: number
+  ppaCount: number
+  pptaCount: number
+  ppsrCount: number
   avgPricePerAcre: number | null
   avgPricePerTillable: number | null
   avgPricePerSoil: number | null
@@ -113,6 +119,7 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
   let ppaNum = 0, ppaDen = 0, pptaNum = 0, pptaDen = 0, ppsrNum = 0, ppsrDen = 0
   let acresCount = 0, tillCount = 0
   let soilNum = 0, soilDen = 0, rated = 0
+  let priced = 0, ppaN = 0, pptaN = 0, ppsrN = 0
 
   for (const c of comps || []) {
     count++
@@ -127,7 +134,8 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
     if (sale) {
       anySale = true
       saleSum += sale
-      if (acres) { ppaNum += sale; ppaDen += acres }
+      priced++
+      if (acres) { ppaNum += sale; ppaDen += acres; ppaN++ }
       // ONE rule (owner 11/17, = priceRules.ts pptaOk/ppratingOk and backend
       // comps_summary): $/till only when tillable >= 1 ac AND >= 25% of the
       // acres; $/rating only when tillable >= 25%. Copied, not imported (this
@@ -135,8 +143,8 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
       // The 25% is judged on the whole % shown, half up (owner 11/21, 4a).
       const share = (till && acres) ? till / acres : 0
       const shareOk = Math.round(Number((share * 100).toPrecision(15)) + 1e-9) >= 25
-      if (till && till >= 1 && shareOk) { pptaNum += sale; pptaDen += till }
-      if (soil && acres && shareOk) { ppsrNum += sale; ppsrDen += soil * acres }
+      if (till && till >= 1 && shareOk) { pptaNum += sale; pptaDen += till; pptaN++ }
+      if (soil && acres && shareOk) { ppsrNum += sale; ppsrDen += soil * acres; ppsrN++ }
     }
     if (soil && till) { soilNum += soil * till; soilDen += till; rated++ }
   }
@@ -148,6 +156,10 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
     pctTillable: totAcres > 0 ? (totTill / totAcres) * 100 : null,
     totalSale: anySale ? saleSum : null,
     ratedCount: rated,
+    pricedCount: priced,
+    ppaCount: ppaN,
+    pptaCount: pptaN,
+    ppsrCount: ppsrN,
     avgPricePerAcre: ratio(ppaNum, ppaDen),
     avgPricePerTillable: ratio(pptaNum, pptaDen),
     avgPricePerSoil: ratio(ppsrNum, ppsrDen),
@@ -166,5 +178,18 @@ export function computeCompAverages(comps: CompAverageInput[]): CompAverages {
     avgAcres: s.avgAcres,
     avgTillable: s.avgTillable,
     avgSoilRating: s.soilRating,
+  }
+}
+
+/** "9 of 28 priced" for each price figure that leaves comps out, "" when it
+ *  covers them all (owner 12/4). Same wording as the server's
+ *  comps_summary.coverage_notes, which the panel prints when it has it. */
+export function coverageNotes(s: CompSummary): Record<'total_sale' | 'avg_ppa' | 'avg_ppta' | 'avg_ppsr', string> {
+  const note = (k: number, word: string) => (s.count > 0 && k < s.count ? `${k} of ${s.count} ${word}` : '')
+  return {
+    total_sale: note(s.pricedCount, 'priced'),
+    avg_ppa: note(s.ppaCount, 'priced'),
+    avg_ppta: note(s.pptaCount, 'counted'),
+    avg_ppsr: note(s.ppsrCount, 'counted'),
   }
 }

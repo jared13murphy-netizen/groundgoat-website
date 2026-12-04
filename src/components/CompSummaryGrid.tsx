@@ -8,7 +8,7 @@
 // show the same figures for the same comps.
 
 import { useMemo } from 'react'
-import { summarizeComps, type CompAverageInput } from '@/lib/compAverages'
+import { summarizeComps, coverageNotes, type CompAverageInput } from '@/lib/compAverages'
 import { formatAcres } from '@/lib/format'
 import FitText from '@/components/FitText'
 
@@ -73,6 +73,14 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
   const nCountShown = serverMode ? comps.length : s.count
   const nRated = serverMode ? totals?.ratedCount ?? null : s.ratedCount
   const nCount = serverMode ? totals?.count ?? null : s.count
+  // Owner 12/4: each price figure says how many of the sales it covers
+  // ("9 of 28 priced") when it does not cover them all. Server wording when
+  // the server totals are shown, the same rule locally otherwise.
+  const localNotes = useMemo(() => coverageNotes(s), [s])
+  const N = (key: 'total_sale' | 'avg_ppa' | 'avg_ppta' | 'avg_ppsr') => {
+    const t = serverMode ? (sd?.[`note_${key}`] || '') : localNotes[key]
+    return t ? ` \u00B7 ${t}` : ''
+  }
   const soilRated = nRated != null && nCount != null && nRated < nCount && nCount > 0 ? ` · ${nRated} of ${nCount} rated` : ''
 
   return (
@@ -94,22 +102,22 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
         </div>
         <div className={totalTile}>
           <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('total_sale', fmtDollars(s.totalSale))}</FitText>
-          <div className={totalLabel}>Total Sales</div>
+          <div className={totalLabel}>Total Sales{N('total_sale')}</div>
         </div>
       </div>
       <div className={rowLabel}>Averages</div>
       <div className="grid grid-cols-3 gap-2">
         <div className={tile}>
           <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppa', fmtDollars(s.avgPricePerAcre))}</FitText>
-          <div className={label}>Avg $/Acre</div>
+          <div className={label}>Avg $/Acre{N('avg_ppa')}</div>
         </div>
         <div className={tile}>
           <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppta', fmtDollars(s.avgPricePerTillable))}</FitText>
-          <div className={label}>Avg $/Till Ac</div>
+          <div className={label}>Avg $/Till Ac{N('avg_ppta')}</div>
         </div>
         <div className={tile}>
           <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppsr', fmtDollars(s.avgPricePerSoil))}</FitText>
-          <div className={label}>{perSoilLabel}</div>
+          <div className={label}>{perSoilLabel}{N('avg_ppsr')}</div>
         </div>
         <div className={tile}>
           <FitText max={maxPx} className={value}>{T('avg_acres', s.avgAcres ? formatAcres(s.avgAcres) : '—')}</FitText>
