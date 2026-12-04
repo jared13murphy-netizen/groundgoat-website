@@ -1791,6 +1791,7 @@ interface ExploreMapProps {
   mailingsOpenSignal?: number
   /** Back from the card page: the mailing order to pick up again. */
   mailingsResumeId?: string | null
+  onMailingsActiveChange?: (open: boolean) => void
   /** Reports whether the nav-bar item should render pink: true while the
       panel is open, or a pin exists, or a non-default layer/year is
       active. The parent mirrors this into PortalNavBar's active styling
@@ -1960,7 +1961,7 @@ function tractProjectIds(t: PortfolioTract): string[] {
   return t.projects?.length ? t.projects.map(p => p.id) : (t.project_id ? [t.project_id] : [])
 }
 
-export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
+export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onMailingsActiveChange, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const stateMarkersRef = useRef<maplibregl.Marker[]>([])
@@ -2830,6 +2831,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setMailingsOpen(o => !o)
   }, [mailingsOpenSignal])
   useEffect(() => { if (mailingsResumeId) setMailingsOpen(true) }, [mailingsResumeId])
+  useEffect(() => { onMailingsActiveChange?.(mailingsOpen) }, [mailingsOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape closes the panel. Owner 11/1: so does ANY click outside it —
   // a parcel, the map, a nav item — the panel must never stay out. The

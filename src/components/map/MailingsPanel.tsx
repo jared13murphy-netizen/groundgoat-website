@@ -368,7 +368,7 @@ export default function MailingsPanel({
 
       {!center && !order && (
         <div role="status" style={{
-          position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 500,
+          position: 'absolute', top: 104, left: '50%', transform: 'translateX(-50%)', zIndex: 500,
           background: 'rgba(0,0,0,0.75)', color: '#fff', fontSize: 12, fontWeight: 500, padding: '8px 14px',
           borderRadius: 999, pointerEvents: 'none', whiteSpace: 'nowrap',
         }}>

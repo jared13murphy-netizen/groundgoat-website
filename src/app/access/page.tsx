@@ -431,6 +431,7 @@ function AccessPortalPageInner() {
   // panel. `?mailing=<id>` is the return from the card page.
   const [mailingsOpenSignal, setMailingsOpenSignal] = useState(0)
   const mailingsResumeId = searchParams.get('mailing')
+  const [mailingsActive, setMailingsActive] = useState(false)
   const [utilitiesActive, setUtilitiesActive] = useState(false)
   // Map It is editing a tract: the Goat Search dock hides (owner 10/30).
   const [mappingActive, setMappingActive] = useState(false)
@@ -1289,6 +1290,7 @@ function AccessPortalPageInner() {
           utilitiesToggleSignal={utilitiesToggleSignal}
           mailingsOpenSignal={mailingsOpenSignal}
           mailingsResumeId={mailingsResumeId}
+          onMailingsActiveChange={setMailingsActive}
           onUtilitiesActiveChange={setUtilitiesActive}
           onMappingModeChange={setMappingActive}
           mapItTractRequest={mapItTractRequest}
@@ -1329,6 +1331,7 @@ function AccessPortalPageInner() {
         // remaining pieces (firm sharing, etc.) are tested. Presence-gated:
         // undefined removes the nav item. Flip UTILITIES_NAV_ENABLED to
         // bring it back.
+        mailingsActive={mailingsActive}
         onMailingsToggle={!subjectTractId ? () => { handleTabChange('map'); setMailingsOpenSignal(n => n + 1) } : undefined}
         onUtilitiesToggle={UTILITIES_NAV_ENABLED ? () => setUtilitiesToggleSignal(n => n + 1) : undefined}
         utilitiesActive={utilitiesActive}
