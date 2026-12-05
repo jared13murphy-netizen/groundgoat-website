@@ -6,7 +6,7 @@
  * Opened from the pink "Mailings" button in the top bar. The user clicks the
  * map (a parcel, a tract or bare ground — any click sets the center), picks
  * a radius and "owns at least X acres", and the circle on the map shows
- * exactly what will be counted. "Count addresses" asks the server; a popup
+ * exactly what will be counted. "Continue" asks the server; a popup
  * then shows the number of unique mailing addresses and the price, with one
  * Buy button. After payment the spreadsheet is emailed and can be downloaded.
  *
@@ -37,6 +37,7 @@ type Order = {
   radius_miles: number
   min_acres: number
   address_count: number | null
+  progress_count?: number | null
   unit_cents: number | null
   amount_cents: number | null
   free: boolean | null
@@ -146,7 +147,7 @@ export default function MailingsPanel({
         if (n < 200) poll(id, n + 1)
         else setErr("We couldn't reach the server. Try again.")
       }
-    }, n < 10 ? 1200 : 2500)
+    }, n < 60 ? 700 : 2000)
   }, [])
 
   // Back from the card page.
@@ -166,14 +167,25 @@ export default function MailingsPanel({
     }
   }, [order, center])
 
-  // Count up to the number when a quote lands.
+  // The big number runs up toward the latest count the server has reported
+  // while it is still counting, then settles on the final number.
+  const target = order?.status === 'quoted' ? order.address_count || 0
+    : order?.status === 'counting' ? order.progress_count || 0 : 0
+  const targetRef = useRef(0)
+  targetRef.current = target
+  const live = order?.status === 'counting' || order?.status === 'quoted'
   useEffect(() => {
-    const n = order?.status === 'quoted' ? order.address_count || 0 : 0
-    if (!n) { setShown(0); return }
-    let i = 0
-    const t = setInterval(() => { i += 1; setShown(Math.round((n * i) / 24)); if (i >= 24) clearInterval(t) }, 28)
+    if (!live) { setShown(0); return }
+    const t = setInterval(() => {
+      setShown(cur => {
+        const goal = targetRef.current
+        if (cur === goal) return cur
+        if (cur > goal) return goal
+        return cur + Math.max(1, Math.ceil((goal - cur) * 0.12))
+      })
+    }, 40)
     return () => clearInterval(t)
-  }, [order?.status, order?.address_count])
+  }, [live])
 
   const count = async () => {
     if (!center) { setErr('Click the map to pick the center of your list.'); return }
@@ -244,7 +256,8 @@ export default function MailingsPanel({
   const row: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '10px 0' }
 
   const n = order?.address_count || 0
-  const popup = order && order.status !== 'counting' ? order : null
+  const popup = order || null
+  const counting = order?.status === 'counting'
 
   return (
     <>
@@ -277,14 +290,10 @@ export default function MailingsPanel({
                  style={{ width: 18, height: 18, accentColor: PINK }} />
         </label>
         <div role="alert" style={{ color: '#FCA5A5', minHeight: 18, margin: '4px 0' }}>{!popup ? err : ''}</div>
-        {order?.status === 'counting' ? (
-          <button type="button" style={{ ...pinkBtn, opacity: 0.7, cursor: 'default' }} disabled>Counting addresses…</button>
-        ) : (
-          <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
-            Count addresses
-          </button>
-        )}
-        <PopupCancel onClick={order?.status === 'counting' ? backToEdit : onClose} label={order?.status === 'counting' ? 'Cancel' : 'Close'} />
+        <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
+          Continue
+        </button>
+        <PopupCancel onClick={onClose} label="Close" />
       </div>
 
       {/* Count + price, then the download */}
@@ -298,6 +307,22 @@ export default function MailingsPanel({
                 <PopupCancel onClick={backToEdit} label="Close" />
               </>
             )}
+            {counting && (
+              <>
+                <div style={{ color: '#A1A1AA', fontSize: 13 }}>Counting mailing addresses…</div>
+                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
+                <div style={{ color: '#A1A1AA', fontSize: 13 }}>
+                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
+                </div>
+                <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {money(popup.unit_cents || 5)}</span>
+                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{money(shown * (popup.unit_cents || 5))}</span>
+                  </div>
+                </div>
+                <PopupCancel onClick={backToEdit} />
+              </>
+            )}
             {popup.status === 'quoted' && n === 0 && (
               <>
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>No addresses found</div>
@@ -308,7 +333,7 @@ export default function MailingsPanel({
             {popup.status === 'quoted' && n > 0 && (
               <>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>Unique mailing addresses</div>
-                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15 }}>{shown.toLocaleString()}</div>
+                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
                 </div>
