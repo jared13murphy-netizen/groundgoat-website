@@ -65,6 +65,15 @@ export function circlePolygon(lat: number, lng: number, miles: number) {
 
 const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+// Drop ?mailing=…&paid=1 so a refresh does not bring the finished order back.
+function clearUrl() {
+  try {
+    const u = new URL(window.location.href)
+    u.searchParams.delete('mailing'); u.searchParams.delete('paid')
+    window.history.replaceState(window.history.state, '', u.pathname + (u.search || '') + u.hash)
+  } catch { /* no window */ }
+}
+
 export default function MailingsPanel({
   map, mapLoaded, onClose, resumeOrderId,
 }: {
@@ -83,6 +92,7 @@ export default function MailingsPanel({
   const [err, setErr] = useState('')
   const [shown, setShown] = useState(0)          // the animated count
   const [downloading, setDownloading] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)   // "did you download it?"
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pickingRef = useRef(true)
   pickingRef.current = !order
@@ -146,6 +156,8 @@ export default function MailingsPanel({
         const r = await fetchWithAuth(`${API_URL}/api/mailings/${id}${back ? '?back=1' : ''}`)
         if (!r.ok) throw new Error(String(r.status))
         const o: Order = await r.json()
+        // A paid list whose file is already cleared: nothing left to show.
+        if (o.status === 'paid' && !o.can_download) { clearUrl(); setOrder(null); return }
         setOrder(o)
         if (o.status === 'counting' || (o.status === 'paying' && n < 40)) poll(id, n + 1)
       } catch {
@@ -246,6 +258,19 @@ export default function MailingsPanel({
     } catch (e: any) {
       setErr(e?.message && e.message !== 'x' ? e.message : "The download didn't start. It was also emailed to you.")
     } finally { setDownloading(false) }
+  }
+
+  // "Yes, I downloaded it": our copy of the spreadsheet is cleared for good.
+  const finish = async () => {
+    if (!order) return
+    setBusy(true); setErr('')
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/mailings/${order.id}/done`, { method: 'POST' })
+      if (!r.ok) throw new Error(String(r.status))
+      clearUrl(); setConfirmClose(false); setOrder(null); onClose()
+    } catch {
+      setErr("We couldn't finish that. Try again.")
+    } finally { setBusy(false) }
   }
 
   const backToEdit = () => { if (pollRef.current) clearTimeout(pollRef.current); setOrder(null); setErr('') }
@@ -376,7 +401,20 @@ export default function MailingsPanel({
                 <PopupCancel onClick={backToEdit} label="Close" />
               </>
             )}
-            {popup.status === 'paid' && (
+            {popup.status === 'paid' && confirmClose && (
+              <>
+                <div style={{ fontSize: 18, fontWeight: 600, margin: '4px 0 8px' }}>Did you download your spreadsheet?</div>
+                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5, marginBottom: 14 }}>
+                  Once you say yes, it is removed and can&rsquo;t be downloaded again.
+                </div>
+                <div role="alert" style={{ color: '#FCA5A5', minHeight: 16, fontSize: 13, marginBottom: 4 }}>{err}</div>
+                <button type="button" data-testid="mailings-confirm-yes" style={{ ...pinkBtn, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={finish}>
+                  {busy ? 'Working…' : 'Yes, I downloaded it'}
+                </button>
+                <PopupCancel onClick={() => { setConfirmClose(false); setErr('') }} disabled={busy} label="No, go back" />
+              </>
+            )}
+            {popup.status === 'paid' && !confirmClose && (
               <>
                 <CheckCircle2 size={30} color={PINK} style={{ margin: '0 auto' }} />
                 <div style={{ fontSize: 18, fontWeight: 600, margin: '8px 0 4px' }}>Your mailing list is ready</div>
@@ -389,7 +427,7 @@ export default function MailingsPanel({
                 </button>
                 <div style={{ color: '#A1A1AA', fontSize: 12, margin: '10px 0 0' }}>It was also emailed to you.</div>
                 <div role="alert" style={{ color: '#FCA5A5', minHeight: 16, fontSize: 13 }}>{err}</div>
-                <PopupCancel onClick={onClose} label="Close" />
+                <PopupCancel onClick={() => { setErr(''); setConfirmClose(true) }} label="Close" />
               </>
             )}
           </div>
