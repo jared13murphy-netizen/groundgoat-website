@@ -316,8 +316,8 @@ export default function MailingsPanel({
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {money(popup.unit_cents || 5)}</span>
-                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{money(shown * (popup.unit_cents || 5))}</span>
+                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {money(popup.unit_cents || 1)}</span>
+                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{money(shown * (popup.unit_cents || 1))}</span>
                   </div>
                 </div>
                 <PopupCancel onClick={backToEdit} />
