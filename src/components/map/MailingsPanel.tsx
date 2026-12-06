@@ -45,6 +45,8 @@ type Order = {
   error: string | null
   can_download: boolean
   checkout_url?: string
+  client_secret?: string
+  publishable_key?: string
 }
 
 /** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
@@ -93,6 +95,9 @@ export default function MailingsPanel({
   const [shown, setShown] = useState(0)          // the animated count
   const [downloading, setDownloading] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)   // "did you download it?"
+  const [pay, setPay] = useState<{ secret: string; key: string } | null>(null)   // card form in the popup
+  const payBoxRef = useRef<HTMLDivElement | null>(null)
+  const checkoutRef = useRef<{ destroy: () => void } | null>(null)
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pickingRef = useRef(true)
   pickingRef.current = !order
@@ -232,6 +237,7 @@ export default function MailingsPanel({
       })
       const o = await r.json().catch(() => null)
       if (!r.ok || !o) throw new Error(o?.detail || String(r.status))
+      if (o.client_secret && o.publishable_key) { setOrder(o); setPay({ secret: o.client_secret, key: o.publishable_key }); return }
       if (o.checkout_url) { window.location.href = o.checkout_url; return }
       setOrder(o)
     } catch (e: any) {
@@ -258,6 +264,42 @@ export default function MailingsPanel({
     } catch (e: any) {
       setErr(e?.message && e.message !== 'x' ? e.message : "The download didn't start. It was also emailed to you.")
     } finally { setDownloading(false) }
+  }
+
+  // The card form, inside our popup. When Stripe says it is done, wait for
+  // the server to see the payment, then show the download.
+  const orderId = order?.id
+  useEffect(() => {
+    if (!pay || !orderId) return
+    let gone = false
+    ;(async () => {
+      try {
+        const { loadStripe } = await import('@stripe/stripe-js')
+        const stripe = await loadStripe(pay.key)
+        if (!stripe || gone) return
+        const co = await stripe.initEmbeddedCheckout({
+          clientSecret: pay.secret,
+          onComplete: () => {
+            checkoutRef.current?.destroy(); checkoutRef.current = null
+            setPay(null); poll(orderId)
+          },
+        })
+        if (gone) { co.destroy(); return }
+        checkoutRef.current = co
+        if (payBoxRef.current) co.mount(payBoxRef.current)
+      } catch {
+        if (!gone) { setPay(null); setErr("The payment form didn't load. Try again."); poll(orderId, 0, true) }
+      }
+    })()
+    return () => { gone = true; checkoutRef.current?.destroy(); checkoutRef.current = null }
+  }, [pay, orderId, poll])
+
+  // Cancel on the card form: back to the count and price.
+  const cancelPay = () => {
+    if (!order) return
+    setPay(null); setErr('')
+    if (pollRef.current) clearTimeout(pollRef.current)
+    poll(order.id, 0, true)
   }
 
   // "Yes, I downloaded it": our copy of the spreadsheet is cleared for good.
@@ -329,7 +371,7 @@ export default function MailingsPanel({
       {/* Count + price, then the download */}
       {popup && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 700, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div data-testid="mailings-popup" style={{ background: '#141414', color: '#fff', borderRadius: 20, padding: '22px 20px 10px', width: 320, textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
+          <div data-testid="mailings-popup" style={{ background: '#141414', color: '#fff', borderRadius: 20, padding: '22px 20px 10px', width: pay ? 'min(460px, 94vw)' : 320, maxHeight: '92vh', overflowY: 'auto', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
             {popup.status === 'failed' && (
               <>
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That didn&rsquo;t work</div>
@@ -394,7 +436,16 @@ export default function MailingsPanel({
                 <PopupCancel onClick={backToEdit} disabled={busy} />
               </>
             )}
-            {popup.status === 'paying' && (
+            {popup.status === 'paying' && pay && (
+              <>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 10 }}>
+                  {n.toLocaleString()} addresses · {money(popup.amount_cents || 0)}
+                </div>
+                <div ref={payBoxRef} data-testid="mailings-pay" style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', minHeight: 320, textAlign: 'left' }} />
+                <PopupCancel onClick={cancelPay} />
+              </>
+            )}
+            {popup.status === 'paying' && !pay && (
               <>
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Finishing your payment…</div>
                 <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>This takes a few seconds.</div>
