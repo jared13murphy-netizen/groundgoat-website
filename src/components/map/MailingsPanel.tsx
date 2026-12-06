@@ -442,7 +442,10 @@ export default function MailingsPanel({
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 10 }}>
                   {n.toLocaleString()} addresses · {money(popup.amount_cents || 0)}
                 </div>
-                <div ref={payBoxRef} data-testid="mailings-pay" style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', minHeight: 320, textAlign: 'left' }} />
+                {/* Only the card form scrolls; Cancel below it is always on screen. */}
+                <div style={{ maxHeight: 'calc(92vh - 150px)', overflowY: 'auto', borderRadius: 12 }}>
+                  <div ref={payBoxRef} data-testid="mailings-pay" style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', minHeight: 320, textAlign: 'left' }} />
+                </div>
                 <PopupCancel onClick={cancelPay} />
               </>
             )}
