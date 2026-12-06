@@ -298,6 +298,7 @@ export default function MailingsPanel({
   const cancelPay = () => {
     if (!order) return
     setPay(null); setErr('')
+    setOrder({ ...order, status: 'quoted' })   // straight back to the price, no "finishing" flash
     if (pollRef.current) clearTimeout(pollRef.current)
     poll(order.id, 0, true)
   }
