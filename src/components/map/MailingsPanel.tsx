@@ -125,8 +125,13 @@ export default function MailingsPanel({
     } catch { /* style swapping: the next change redraws it */ }
   }, [map, mapLoaded, center, milesOk, milesNum])
 
+  // Stop polling only when the panel itself goes away. (This used to sit in
+  // the map cleanup below, which also runs when the map finishes loading —
+  // that killed the poll on the page you land on after paying, so it sat on
+  // "Finishing your payment…" forever.)
+  useEffect(() => () => { if (pollRef.current) clearTimeout(pollRef.current) }, [])
+
   useEffect(() => () => {
-    if (pollRef.current) clearTimeout(pollRef.current)
     if (!map) return
     try {
       if (map.getLayer(LINE)) map.removeLayer(LINE)
