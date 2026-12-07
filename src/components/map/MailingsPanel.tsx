@@ -18,7 +18,7 @@
  * ExploreMap only suspends its normal click handling while this is open.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type maplibregl from 'maplibre-gl'
+import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import PopupCancel from '@/components/PopupCancel'
@@ -29,6 +29,16 @@ const MAX_MILES = 75   // owner 12/4; the server enforces the same limit
 const SRC = 'gg-mailings-circle'
 const FILL = 'gg-mailings-circle-fill'
 const LINE = 'gg-mailings-circle-line'
+const FXSRC = 'gg-mailings-fx'
+const FXLINE = 'gg-mailings-fx-line'
+// Same red pin as Set Pin (ExploreMap PIN_RED / PIN_TIP_OFFSET): with anchor
+// 'bottom' and this offset the tip sits exactly on the clicked spot.
+const PIN_RED = '#E53935'
+const PIN_TIP_OFFSET: [number, number] = [0, 6]
+const R_MILES = 3958.7613
+
+/** TEMPORARY (owner 12/7: "send me 5 options"): border effects to pick from. */
+const FX_NAMES = ['Marching dashes', 'Glow pulse', 'Comet', 'Radar ripple', 'Draw-in'] as const
 
 type Order = {
   id: string
@@ -49,20 +59,43 @@ type Order = {
   publishable_key?: string
 }
 
-/** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
-export function circlePolygon(lat: number, lng: number, miles: number) {
-  const R = 3958.7613
-  const d = miles / R
+/** The point `miles` from (lat, lng) on compass bearing `deg` → [lng, lat]. */
+function ringPoint(lat: number, lng: number, miles: number, deg: number): [number, number] {
+  const d = miles / R_MILES
   const la = (lat * Math.PI) / 180
   const lo = (lng * Math.PI) / 180
+  const b = (deg * Math.PI) / 180
+  const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b))
+  const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2))
+  return [(lo2 * 180) / Math.PI, (la2 * 180) / Math.PI]
+}
+
+/** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
+export function circlePolygon(lat: number, lng: number, miles: number) {
   const ring: [number, number][] = []
-  for (let i = 0; i <= 96; i++) {
-    const b = (i / 96) * 2 * Math.PI
-    const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b))
-    const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2))
-    ring.push([(lo2 * 180) / Math.PI, (la2 * 180) / Math.PI])
-  }
+  for (let i = 0; i <= 96; i++) ring.push(ringPoint(lat, lng, miles, (i / 96) * 360))
   return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }
+}
+
+/** Part of the circle's edge, from bearing `fromDeg` to `toDeg`, as a line. */
+export function circleArc(lat: number, lng: number, miles: number, fromDeg: number, toDeg: number) {
+  const pts: [number, number][] = []
+  const steps = Math.max(2, Math.ceil(Math.abs(toDeg - fromDeg) / 3))
+  for (let i = 0; i <= steps; i++) pts.push(ringPoint(lat, lng, miles, fromDeg + ((toDeg - fromDeg) * i) / steps))
+  return { type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: pts } }
+}
+
+/** The box that holds the whole circle: [[west, south], [east, north]]. */
+export function circleBounds(lat: number, lng: number, miles: number): [[number, number], [number, number]] {
+  const n = ringPoint(lat, lng, miles, 0), e = ringPoint(lat, lng, miles, 90)
+  const so = ringPoint(lat, lng, miles, 180), w = ringPoint(lat, lng, miles, 270)
+  return [[w[0], so[1]], [e[0], n[1]]]
+}
+
+const PLACEHOLDER = /^(n\/?a|not\s*available|not\s*provided|not\s*applicable|unavailable|unknown|none|null|nil|-+|\.+)$/i
+const clean = (v: unknown) => {
+  const str = (v == null ? '' : String(v)).trim()
+  return !str || PLACEHOLDER.test(str) ? '' : str
 }
 
 const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -101,11 +134,80 @@ export default function MailingsPanel({
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pickingRef = useRef(true)
   pickingRef.current = !order
+  const [fx, setFx] = useState(1)   // TEMPORARY: which border effect is showing
+  // The parcel under the pin: owner, parcel ID, address.
+  const [parcel, setParcel] = useState<{ owner: string; parcelId: string; address: string } | null>(null)
+  const [parcelLoading, setParcelLoading] = useState(false)
 
   const milesNum = Number(miles)
   const milesOk = miles.trim() !== '' && Number.isFinite(milesNum) && milesNum > 0 && milesNum <= MAX_MILES
   const acresNum = Number(acres)
   const acresOk = acres.trim() !== '' && Number.isFinite(acresNum) && acresNum >= 0
+
+  // Zoom so the whole circle shows, clear of the panel on the right.
+  const fitCircle = useCallback((lat: number, lng: number, mi: number) => {
+    if (!map || !(mi > 0) || mi > MAX_MILES) return
+    try {
+      const wide = map.getContainer().clientWidth > 760
+      map.fitBounds(circleBounds(lat, lng, mi), {
+        padding: { top: 90, bottom: 50, left: 50, right: wide ? 350 : 50 }, duration: 800, maxZoom: 16,
+      })
+    } catch { /* map busy: the circle is still drawn */ }
+  }, [map])
+  const milesRef = useRef(milesNum)
+  milesRef.current = milesOk ? milesNum : 0
+
+  // A bigger radius zooms out to show the new circle; a smaller one leaves
+  // the camera alone (owner 12/7). Waits a moment so "7" → "75" is one move.
+  const lastMilesRef = useRef(milesOk ? milesNum : 0)
+  useEffect(() => {
+    if (!milesOk) return
+    const was = lastMilesRef.current
+    const t = setTimeout(() => {
+      lastMilesRef.current = milesNum
+      if (center && pickingRef.current && milesNum > was) fitCircle(center.lat, center.lng, milesNum)
+    }, 350)
+    return () => clearTimeout(t)
+  }, [milesNum, milesOk]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The red pin (same as Set Pin), tip exactly on the clicked spot.
+  useEffect(() => {
+    if (!map || !mapLoaded || !center) return
+    const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
+      .setLngLat([center.lng, center.lat]).addTo(map)
+    const el = marker.getElement()
+    el.setAttribute('role', 'img')
+    el.setAttribute('aria-label', `Mailing list center at ${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}`)
+    el.style.pointerEvents = 'none'   // a click on the pin still moves the center
+    return () => { marker.remove() }
+  }, [map, mapLoaded, center])
+
+  // Who owns the parcel under the pin.
+  const cLat = center?.lat, cLng = center?.lng
+  useEffect(() => {
+    setParcel(null)
+    if (cLat == null || cLng == null) { setParcelLoading(false); return }
+    let gone = false
+    setParcelLoading(true)
+    fetchWithAuth(`${API_URL}/api/regrid/parcel?lat=${cLat}&lng=${cLng}`)
+      .then(r => (r.ok ? r.json() : null)).catch(() => null)
+      .then(body => {
+        if (gone) return
+        const rec = body?.parcel
+        if (rec) {
+          const cityLine = [clean(rec.scity) || clean(rec.city),
+            [clean(rec.state2) || clean(rec.state), clean(rec.szip5) || clean(rec.szip)].filter(Boolean).join(' ')]
+            .filter(Boolean).join(', ')
+          setParcel({
+            owner: clean(rec.owner),
+            parcelId: rec.parcelnumb == null ? '' : clean(rec.parcelnumb),
+            address: [clean(rec.address), cityLine].filter(Boolean).join(', '),
+          })
+        }
+        setParcelLoading(false)
+      })
+    return () => { gone = true }
+  }, [cLat, cLng])
 
   // Click the map to set (or move) the center. Capture-phase is not needed:
   // ExploreMap suspends its own click handlers while Mailings is open.
@@ -115,13 +217,14 @@ export default function MailingsPanel({
       if (!pickingRef.current) return
       setCenter({ lat: e.lngLat.lat, lng: e.lngLat.lng })
       setErr('')
+      fitCircle(e.lngLat.lat, e.lngLat.lng, milesRef.current)
     }
     map.on('click', onClick)
     const canvas = map.getCanvas()
     const prev = canvas.style.cursor
     canvas.style.cursor = 'crosshair'
     return () => { map.off('click', onClick); canvas.style.cursor = prev }
-  }, [map, mapLoaded])
+  }, [map, mapLoaded, fitCircle])
 
   // The circle: exactly the area that will be counted.
   useEffect(() => {
@@ -140,6 +243,75 @@ export default function MailingsPanel({
     } catch { /* style swapping: the next change redraws it */ }
   }, [map, mapLoaded, center, milesOk, milesNum])
 
+  // The moving border. TEMPORARY: five effects to choose from (owner 12/7);
+  // the four not chosen come out once he picks.
+  useEffect(() => {
+    if (!map || !mapLoaded || !center || !milesOk) return
+    const { lat, lng } = center
+    const mi = milesNum
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const empty: any = { type: 'FeatureCollection', features: [] }
+    const fc = (f: any) => ({ type: 'FeatureCollection', features: Array.isArray(f) ? f : [f] })
+    const paints: Record<number, any> = {
+      2: { 'line-color': PINK, 'line-width': 14, 'line-blur': 10, 'line-opacity': 0.4 },
+      3: { 'line-width': 5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 0.7, PINK, 1, '#ffffff'] },
+      4: { 'line-color': PINK, 'line-width': 2, 'line-opacity': ['coalesce', ['get', 'o'], 0] },
+      5: { 'line-width': 3.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, PINK, 0.85, PINK, 1, '#ffffff'] },
+    }
+    let raf = 0
+    try {
+      if (map.getLayer(FXLINE)) map.removeLayer(FXLINE)
+      if (!map.getSource(FXSRC)) map.addSource(FXSRC, { type: 'geojson', data: empty, lineMetrics: true })
+      else (map.getSource(FXSRC) as any).setData(empty)
+      if (paints[fx]) map.addLayer({ id: FXLINE, type: 'line', source: FXSRC, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: paints[fx] })
+      map.setPaintProperty(LINE, 'line-dasharray', fx === 1 ? [2, 2] : (undefined as any))
+      map.setPaintProperty(LINE, 'line-width', 2.5)
+      map.setPaintProperty(LINE, 'line-opacity', 1)
+    } catch { return }
+    if (still) return
+    const src = () => map.getSource(FXSRC) as any
+    const dashes = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+      [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]]
+    const t0 = performance.now()
+    let last = 0, step = -1
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame)
+      if (now - last < 33) return
+      last = now
+      const t = (now - t0) / 1000
+      try {
+        if (fx === 1) {
+          const sIdx = Math.floor(t * 18) % dashes.length
+          if (sIdx !== step) { step = sIdx; map.setPaintProperty(LINE, 'line-dasharray', dashes[sIdx]) }
+        } else if (fx === 2) {
+          const k = (Math.sin(t * 2.6) + 1) / 2
+          if (step === -1) { step = 0; src()?.setData(fc(circleArc(lat, lng, mi, 0, 360))) }
+          map.setPaintProperty(FXLINE, 'line-opacity', 0.12 + 0.6 * k)
+          map.setPaintProperty(LINE, 'line-width', 2.5 + 1.5 * k)
+        } else if (fx === 3) {
+          const head = (t * 150) % 360
+          src()?.setData(fc(circleArc(lat, lng, mi, head - 90, head)))
+        } else if (fx === 4) {
+          const rings = [0, 0.5].map(off => {
+            const p = ((t / 2.4) + off) % 1
+            const f: any = circleArc(lat, lng, mi * Math.max(0.02, p), 0, 360)
+            f.properties = { o: Math.min(1, p * 4) * (1 - p) * 0.9 }
+            return f
+          })
+          src()?.setData(fc(rings))
+        } else if (fx === 5) {
+          const p = Math.min(1, t / 1.1)
+          const e = 1 - Math.pow(1 - p, 3)
+          map.setPaintProperty(LINE, 'line-opacity', p >= 1 ? 1 : 0)
+          src()?.setData(p >= 1 ? empty : fc(circleArc(lat, lng, mi, 0, Math.max(2, 360 * e))))
+          if (p >= 1) cancelAnimationFrame(raf)
+        }
+      } catch { /* style swapping: next frame */ }
+    }
+    raf = requestAnimationFrame(frame)
+    return () => { cancelAnimationFrame(raf) }
+  }, [map, mapLoaded, center, milesOk, milesNum, fx])
+
   // Stop polling only when the panel itself goes away. (This used to sit in
   // the map cleanup below, which also runs when the map finishes loading —
   // that killed the poll on the page you land on after paying, so it sat on
@@ -149,6 +321,8 @@ export default function MailingsPanel({
   useEffect(() => () => {
     if (!map) return
     try {
+      if (map.getLayer(FXLINE)) map.removeLayer(FXLINE)
+      if (map.getSource(FXSRC)) map.removeSource(FXSRC)
       if (map.getLayer(LINE)) map.removeLayer(LINE)
       if (map.getLayer(FILL)) map.removeLayer(FILL)
       if (map.getSource(SRC)) map.removeSource(SRC)
@@ -347,6 +521,24 @@ export default function MailingsPanel({
             ? (order?.center?.label || 'Center set. Click the map again to move it.')
             : 'Click a parcel, a tract or any spot on the map to pick the center of your list.'}
         </div>
+        {center && (
+          <div data-testid="mailings-parcel" style={{ background: '#1F1F1F', borderRadius: 12, padding: '10px 12px', margin: '8px 0 4px', lineHeight: 1.5 }}>
+            {parcelLoading ? (
+              <div style={{ color: '#A1A1AA' }}>Looking up this parcel…</div>
+            ) : parcel ? (
+              <>
+                <div><span style={{ color: '#A1A1AA' }}>Owner: </span>{parcel.owner || 'Not listed'}</div>
+                <div><span style={{ color: '#A1A1AA' }}>Parcel ID: </span>{parcel.parcelId || 'Not listed'}</div>
+                <div><span style={{ color: '#A1A1AA' }}>Address: </span>{parcel.address || 'Not listed'}</div>
+              </>
+            ) : (
+              <div style={{ color: '#A1A1AA' }}>No parcel found at this spot.</div>
+            )}
+            <div><span style={{ color: '#A1A1AA' }}>Pin: </span>
+              <span data-testid="mailings-latlng" style={{ fontVariantNumeric: 'tabular-nums' }}>{center.lat.toFixed(6)}, {center.lng.toFixed(6)}</span>
+            </div>
+          </div>
+        )}
         <div style={row}>
           <span>Radius (miles, up to {MAX_MILES})</span>
           <input data-testid="mailings-miles" style={inputStyle} inputMode="decimal" value={miles}
@@ -362,6 +554,19 @@ export default function MailingsPanel({
           <input type="checkbox" checked={skipGov} onChange={e => setSkipGov(e.target.checked)} disabled={!!order}
                  style={{ width: 18, height: 18, accentColor: PINK }} />
         </label>
+        {/* TEMPORARY chooser: the owner picks one border effect, then this row goes. */}
+        <div style={{ margin: '10px 0 2px' }}>
+          <div style={{ color: '#A1A1AA', marginBottom: 6 }}>Circle border (test): {fx}. {FX_NAMES[fx - 1]}</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {FX_NAMES.map((name, i) => (
+              <button key={name} type="button" data-testid={`mailings-fx-${i + 1}`} title={name} onClick={() => setFx(i + 1)}
+                      style={{ flex: 1, height: 30, border: 'none', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
+                               background: fx === i + 1 ? PINK : '#E4E4E7', color: '#111' }}>
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
         <div role="alert" style={{ color: '#FCA5A5', minHeight: 18, margin: '4px 0' }}>{!popup ? err : ''}</div>
         <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
           Continue
