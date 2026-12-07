@@ -103,5 +103,5 @@ export function savePdf(bytes: Uint8Array | ArrayBuffer, filename: string): void
 export function bundleFilename(name: string | null | undefined, count: number, when = new Date()): string {
   const slug = String(name || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Ground_Goat'
   const d = `${when.getFullYear()}_${String(when.getMonth() + 1).padStart(2, '0')}_${String(when.getDate()).padStart(2, '0')}`
-  return `${slug}_${count}_Reports_${d}.pdf`
+  return count === 1 ? `${slug}_Report_${d}.pdf` : `${slug}_${count}_Reports_${d}.pdf`
 }
