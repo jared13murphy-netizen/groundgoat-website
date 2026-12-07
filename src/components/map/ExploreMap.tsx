@@ -3758,8 +3758,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const card = typeof document !== 'undefined' ? document.querySelector('[data-testid="mapit-prompt"]') as HTMLElement | null : null
     const cTop = containerRef.current?.getBoundingClientRect().top ?? 0
     const cardBottom = card ? Math.round(card.getBoundingClientRect().bottom - cTop) + 16 : (portalMode ? 76 : 16) + 230
-    const top = Math.min(Math.max(cardBottom, 60), Math.round(h * 0.45))
     const bottom = Math.min(170, Math.round(h * 0.25))
+    // Owner 12/7: the Add-a-tract card docks on the right — keep the result
+    // clear of its side instead of its bottom (unless the map is too narrow).
+    if (card?.dataset.dock === 'right') {
+      const w = containerRef.current?.clientWidth ?? 1200
+      const side = Math.round(card.getBoundingClientRect().width) + 28
+      if (w - side >= 420) return { top: (portalMode ? 76 : 16) + 16, bottom, left: 40, right: side }
+    }
+    const top = Math.min(Math.max(cardBottom, 60), Math.round(h * 0.45))
     return { top, bottom, left: 40, right: 40 }
   }
   const runMapItSearch = useCallback(async (q: string) => {
@@ -12564,7 +12571,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
       {/* Map It: the in-map tract editor. Normal map interaction is
           suspended while this is up (mapInteractionSuspendedRef). */}
-      {/* Map It project workflow card (owner 12/1): docked top centre, never
+      {/* Map It project workflow card (owner 12/1; Add-a-tract docks right 12/7): never
           a modal — the map stays free to pan and zoom under it. */}
       {mappingMode && promptStage && (
         <MapItPrompt
