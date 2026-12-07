@@ -211,6 +211,45 @@ export function simplifyShapeKeepAcres(sh: Shape): Shape {
   return sh
 }
 
+/** Map It "Simplify" pressed AGAIN (owner 12/7: "a simplify button that
+ *  will simplify it even more"). The safe pass above already ran when the
+ *  land types were filled in, so this one goes further: coarser steps
+ *  (6 m down to 3 m) and it may move the polygon's acres a little — at most
+ *  0.5% (never more than 0.25 ac, never less than 0.02 ac of room). Rings
+ *  must stay simple. Returns the polygon unchanged when nothing qualifies. */
+const SIMPLIFY_MORE_METRES = [6, 5, 4, 3]
+export function simplifyShapeMore(sh: Shape): Shape {
+  const before = shapeAcres(sh)
+  const limit = Math.min(0.25, Math.max(0.02, before * 0.005))
+  const count = (x: Shape) => x.polys.reduce((n, rings) => n + rings.reduce((m, r) => m + r.length, 0), 0)
+  for (const m of SIMPLIFY_MORE_METRES) {
+    const tol = m / 111320
+    const next: Shape = { ...sh, polys: sh.polys.map((rings) => rings.map((ring) => simplifyRing(ring, tol))) }
+    if (count(next) >= count(sh)) continue
+    if (next.polys.some((rings) => rings.some((r) => r.length < 3 || ringSelfCrosses(r)))) continue
+    if (Math.abs(shapeAcres(next) - before) > limit) continue
+    return next
+  }
+  return sh
+}
+
+/** What the owner's users did by hand every time (12/7): Fill Holes on the
+ *  biggest polygon, then Simplify. Pure part of the automatic tidy — the
+ *  caller re-fits the result on the server so nothing overlaps. Returns the
+ *  shapes with the biggest one FIRST: the server lets later shapes win an
+ *  overlap, so every other land type sitting inside it (a pond is a water
+ *  polygon, not a hole — owner 12/7) stays, and only truly empty holes are
+ *  filled. Also says whether anything changed. */
+export function autoTidyShapes(shapes: Shape[]): { shapes: Shape[]; changed: boolean } {
+  if (!shapes.length) return { shapes, changed: false }
+  const big = shapes.reduce((a, b) => (shapeAcres(b) > shapeAcres(a) ? b : a))
+  const dots = (xs: Shape[]) => xs.reduce((n, sh) => n + sh.polys.reduce((m, rings) => m + rings.reduce((k, r) => k + r.length, 0), 0), 0)
+  const hadHoles = big.polys.some((rings) => rings.length > 1)
+  const filled: Shape = hadHoles ? { ...big, polys: big.polys.map((rings) => rings.slice(0, 1)) } : big
+  const out = [filled, ...shapes.filter((sh) => sh.id !== big.id)].map(simplifyShapeKeepAcres)
+  return { shapes: out, changed: hadHoles || dots(out) < dots(shapes) }
+}
+
 function ringSelfCrosses(r: Pt[]): boolean {
   const n = r.length
   const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
