@@ -29,6 +29,7 @@
  *
  * Rendered by TillableCluWorkshop unless the page has `?oldworkshop=1`.
  */
+import { useMapBudget } from '@/lib/mapBudget'
 import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -278,6 +279,14 @@ export default function StaffLandCoverEditor({
   })
   editorRef.current = editor
   dirtyRef.current = editor.dirty
+
+  // Browser limit on live maps per page (see lib/mapBudget — Auction Staging
+  // died after ~8 open tracts): this map may be put away while it is off
+  // screen with nothing unsaved; it comes back when scrolled into view.
+  // The editor is switched off first so it cleans up before the map goes.
+  const canParkRef = useRef<() => boolean>(() => false)
+  canParkRef.current = () => !editor.dirty && !editor.loading && !expanded
+  useMapBudget(hasBeenVisible, wrapperRef, canParkRef, () => { setMapReady(false); setHasBeenVisible(false) })
 
   // Unsaved-edits flag for the page (UnsavedTillableModal, Verify / Done).
   // A pre-loaded engine or legacy map is NOT dirty: only a staff edit is.

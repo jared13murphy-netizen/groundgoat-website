@@ -28,6 +28,7 @@
  * cap) — same pattern as TractMapEditor.
  */
 
+import { useMapBudget } from '@/lib/mapBudget'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -480,6 +481,8 @@ function LegacyTillableCluWorkshop({
   const cutoutActive = cutoutPolygons.length > 0
 
   const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const canParkRef = useRef<() => boolean>(() => false)
+  useMapBudget(hasBeenVisible, wrapperRef, canParkRef, () => { setHasBeenVisible(false); setLoaded(false) })
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
 
@@ -1492,6 +1495,9 @@ function LegacyTillableCluWorkshop({
     [clus, selection, manualPolygons, soil, cutoutPolygons, cluOverrides],
   )
   const isDirty = savedSig != null && currentSig !== savedSig
+  // Browser limit on live maps per page (see lib/mapBudget): this one may be
+  // put away while off screen with nothing unsaved; it reloads when seen again.
+  canParkRef.current = () => !isDirty && !saving
 
   // Report dirty-state flips to the parent so it can gate commit buttons, and
   // clear the flag on unmount so a collapsed/closed workshop never leaves the
