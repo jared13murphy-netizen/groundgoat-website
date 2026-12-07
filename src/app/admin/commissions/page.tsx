@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import StaffCommissions from '@/components/admin/StaffCommissions'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -262,142 +263,7 @@ export default function CommissionsPage() {
         </div>
 
         {/* Commission Report Tab */}
-        {activeTab === 'report' && (
-          <>
-            {/* Month/Year Selector */}
-            <div className="card mb-6">
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Calendar size={20} className="text-gg-pink" />
-                  <span className="text-white font-semibold">Report Period:</span>
-                </div>
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-                  className="bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-2 text-white"
-                >
-                  {months.map((month, idx) => (
-                    <option key={month} value={idx + 1}>{month}</option>
-                  ))}
-                </select>
-                <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                  className="bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-2 text-white"
-                >
-                  {[2024, 2025, 2026, 2027].map(year => (
-                    <option key={year} value={year}>{year}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Grand Total */}
-            <div className="card mb-6 bg-gradient-to-r from-gg-pink/20 to-purple-600/20 border-gg-pink/50">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-gg-gray-400 mb-1">Total Commissions for {report?.report_period}</p>
-                  <p className="text-4xl font-bold text-white">{formatCurrency(report?.grand_total || 0)}</p>
-                </div>
-                <div className="w-16 h-16 bg-gg-pink/20 rounded-xl flex items-center justify-center">
-                  <TrendingUp size={32} className="text-gg-pink" />
-                </div>
-              </div>
-            </div>
-
-            {/* Earners List */}
-            {report?.earners && report.earners.length > 0 ? (
-              <div className="space-y-4">
-                {report.earners.map((earner) => (
-                  <div key={earner.earner_id} className="card">
-                    {/* Earner Header */}
-                    <button
-                      onClick={() => toggleEarnerExpanded(earner.earner_id)}
-                      className="w-full flex items-center justify-between"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                          earner.earner_type === 'sales_manager' 
-                            ? 'bg-purple-500/20 text-purple-400' 
-                            : 'bg-gg-pink/20 text-gg-pink'
-                        }`}>
-                          {earner.earner_type === 'sales_manager' ? <Briefcase size={20} /> : <User size={20} />}
-                        </div>
-                        <div className="text-left">
-                          <p className="text-white font-semibold">{earner.earner_name}</p>
-                          <p className="text-gg-gray-400 text-sm">{earner.earner_email}</p>
-                        </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                          earner.earner_type === 'sales_manager'
-                            ? 'bg-purple-500/20 text-purple-400'
-                            : 'bg-gg-pink/20 text-gg-pink'
-                        }`}>
-                          {earner.earner_type === 'sales_manager' ? 'Manager' : 'Sales Rep'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-6">
-                        <div className="text-right">
-                          <p className="text-2xl font-bold text-white">{formatCurrency(earner.total_commission)}</p>
-                          <p className="text-gg-gray-400 text-sm">{earner.subscription_count} subscriptions</p>
-                        </div>
-                        {expandedEarners.has(earner.earner_id) ? (
-                          <ChevronUp className="text-gg-gray-400" />
-                        ) : (
-                          <ChevronDown className="text-gg-gray-400" />
-                        )}
-                      </div>
-                    </button>
-
-                    {/* Expanded Details */}
-                    {expandedEarners.has(earner.earner_id) && (
-                      <div className="mt-6 pt-6 border-t border-gg-gray-800">
-                        <table className="w-full">
-                          <thead>
-                            <tr className="text-left text-gg-gray-400 text-sm">
-                              <th className="pb-3">Subscriber</th>
-                              <th className="pb-3">Type</th>
-                              <th className="pb-3">Started</th>
-                              <th className="pb-3">Period</th>
-                              <th className="pb-3">Base</th>
-                              <th className="pb-3">Rate</th>
-                              <th className="pb-3 text-right">Commission</th>
-                            </tr>
-                          </thead>
-                          <tbody className="text-white">
-                            {earner.details.map((detail, idx) => (
-                              <tr key={idx} className="border-t border-gg-gray-800">
-                                <td className="py-3">
-                                  <p className="font-medium">{detail.subscriber_name}</p>
-                                  <p className="text-gg-gray-400 text-sm">{detail.subscriber_email}</p>
-                                </td>
-                                <td className="py-3 capitalize">{detail.subscription_type}</td>
-                                <td className="py-3">{formatDate(detail.subscription_created)}</td>
-                                <td className="py-3">{getPeriodLabel(detail.period_month)}</td>
-                                <td className="py-3">{formatCurrency(detail.base_amount)}</td>
-                                <td className="py-3">{formatPercent(detail.commission_rate)}</td>
-                                <td className="py-3 text-right font-semibold text-gg-pink">
-                                  {formatCurrency(detail.commission_amount)}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="card text-center py-12">
-                <DollarSign size={48} className="mx-auto text-gg-gray-600 mb-4" />
-                <p className="text-gg-gray-400">No commissions for this period</p>
-                <p className="text-gg-gray-500 text-sm mt-2">
-                  Commissions are calculated from referrals made by sales reps
-                </p>
-              </div>
-            )}
-          </>
-        )}
+        {activeTab === 'report' && <StaffCommissions />}
 
         {/* Sales Team Tab */}
         {activeTab === 'team' && (
