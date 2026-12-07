@@ -40,6 +40,7 @@
  *   - Undo / Clear / Delete / Cancel / Save buttons in the toolbar
  */
 
+import { useMapBudget } from '@/lib/mapBudget'
 import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -1043,6 +1044,13 @@ export default function TractMapEditor({
     observer.observe(el)
     return () => observer.disconnect()
   }, [hasBeenVisible])
+
+  // Too many live maps on the page kills the oldest (browser limit): let
+  // the page put this one away while it is off screen with nothing unsaved.
+  // It comes back from the saved data when scrolled into view again.
+  const canParkRef = useRef<() => boolean>(() => false)
+  canParkRef.current = () => !dirty && !saving && !fullscreen && !savingTillable && !deleting && !deletingTillable
+  useMapBudget(hasBeenVisible, wrapperRef, canParkRef, () => setHasBeenVisible(false))
 
   // ===========================================================
   // Map lifecycle — mount once after first visibility, tear down
