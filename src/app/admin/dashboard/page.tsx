@@ -31,6 +31,9 @@ import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
 
 // The Financial Command Center tile is shown only to the owner's login.
 const FINANCE_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
+// The Auction Company Analysis tile: the owner, Cody and Brandt only (the
+// backend enforces the same three ids).
+const AUCTION_ANALYSIS_IDS = [FINANCE_OWNER_ID, '8dcce081-fd26-4cf4-bab5-99853599a490', '2fe4dffd-1b8d-4c58-85d9-3056be580a9f']
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -354,6 +357,14 @@ export default function AdminDashboard() {
                   </div>
                   <span className="inline-block px-3 py-1.5 rounded-lg bg-gg-pink text-white text-sm font-semibold">Open</span>
                 </Link>
+              )}
+              {AUCTION_ANALYSIS_IDS.includes(user?.id) && (
+                <QuickActionCard
+                  title="Auction Company Analysis"
+                  description="Each auction company beside Sullivan: sales, trends, similar tracts, county map. Jared, Cody and Brandt only."
+                  href="/admin/auction-companies"
+                  icon={<BarChart2 />}
+                />
               )}
               <QuickActionCard
                 title="Health Monitor"
