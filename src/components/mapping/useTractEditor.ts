@@ -26,7 +26,7 @@ import {
 import { savedTractNeedsEngine } from '@/lib/savedTractLandTypes'
 import { landCoverPayload } from '@/lib/staffLandCover'
 import {
-  SRC, LYR_VERTS, LYR_FILL, nextId, geometryToPolys, explodeShapes, simplifyShapes, simplifyShapeKeepAcres, stripInsertedVertices,
+  SRC, LYR_VERTS, LYR_FILL, nextId, geometryToPolys, explodeShapes, simplifyShapes, simplifyShapeKeepAcres, simplifyShapeMore, autoTidyShapes, stripInsertedVertices,
   pointInRing, dropDegenerateHoles, pointInBoundary, ringCentre, polysToGeometry,
   shapeAcres, boundaryAcresOf, bboxOf, snapTargetsNear, type Shape,
 } from '@/lib/cmShapes'
@@ -491,6 +491,22 @@ export function useTractEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, sessionId])
 
+  /** Owner 12/7: when the land types are filled in, do what people always
+   *  did by hand first — Fill Holes on the biggest polygon, then Simplify —
+   *  and re-fit once so nothing overlaps. Any failure keeps the shapes as
+   *  they came. */
+  const autoTidy = useCallback(async (geom: any, loaded: Shape[]): Promise<Shape[]> => {
+    const t = autoTidyShapes(loaded)
+    if (!t.changed || !geom) return loaded
+    try {
+      const res = await normalizeGeometry(geom, t.shapes
+        .map((sh) => ({ cls: sh.cls, geometry: polysToGeometry(sh.polys) }))
+        .filter((x) => x.geometry) as any)
+      const rebuilt = stripInsertedVertices(explodeShapes(res.polygons as any), t.shapes)
+      return rebuilt.length ? rebuilt : loaded
+    } catch { return loaded }
+  }, [])
+
   // ── classify (outline -> land types) ─────────────────────────────
   const ensureClassified = useCallback(async (): Promise<void> => {
     if (classifiedRef.current) return
@@ -516,7 +532,7 @@ export function useTractEditor({
           setError('Part of this boundary is outside the mapped area — '
                  + 'the land types there have not been filled in.')
         }
-        const loaded = simplifyShapes(explodeShapes(res.polygons as any))
+        const loaded = await autoTidy(geom, simplifyShapes(explodeShapes(res.polygons as any)))
         // Refs updated eagerly: save() reads them straight after the await,
         // before React has re-rendered.
         shapesRef.current = loaded; classifiedRef.current = true
@@ -534,7 +550,7 @@ export function useTractEditor({
     })()
     classifyingRef.current = run
     return run
-  }, [setBusy, setError, markClean, dropShapesHist])
+  }, [setBusy, setError, markClean, dropShapesHist, autoTidy])
 
   // Land types classify ONLY on entering 'landtypes' mode.
   useEffect(() => {
@@ -675,13 +691,19 @@ export function useTractEditor({
   const simplify = useCallback(() => {
     const id = selectedRef.current
     const before = shapesRef.current
-    const next = before.map((sh) => (!id || sh.id === id) ? simplifyShapeKeepAcres(sh) : sh)
     const dots = (xs: typeof before) => xs.reduce((n, sh) => n + sh.polys.reduce((m, rings) => m + rings.reduce((k, r) => k + r.length, 0), 0), 0)
+    const pass = (fn: (sh: Shape) => Shape) => before.map((sh) => (!id || sh.id === id) ? fn(sh) : sh)
+    // The safe pass already ran when the land types were filled in (owner
+    // 12/7), so when it finds nothing the button goes further.
+    let next = pass(simplifyShapeKeepAcres)
+    let more = false
+    if (dots(before) - dots(next) <= 0) { next = pass(simplifyShapeMore); more = true }
     const removed = dots(before) - dots(next)
-    if (removed <= 0) { setNotice('Nothing to simplify — those dots already follow the shape.'); return }
+    if (removed <= 0) { setNotice('Nothing more to simplify — any fewer dots would change the shape.'); return }
     mutate(() => next)
     shapesRef.current = next
-    setNotice(`Simplified: ${removed} dot${removed === 1 ? '' : 's'} removed. Undo puts them back.`)
+    const moved = more ? next.reduce((n, sh, i) => n + Math.abs(shapeAcres(sh) - shapeAcres(before[i])), 0) : 0
+    setNotice(`Simplified${more ? ' more' : ''}: ${removed} dot${removed === 1 ? '' : 's'} removed${moved >= 0.005 ? ` (edges moved by about ${moved.toFixed(2)} ac)` : ''}. Undo puts them back.`)
     void enforceRef.current(next, id)
   }, [mutate])
 
@@ -701,9 +723,11 @@ export function useTractEditor({
       setBusy('Loading the engine land types…'); setError(null)
       again().then((polys) => {
         if (polys) {
-          mutate(() => simplifyShapes(explodeShapes(polys as any)))
-          setSelectedId(null)
-          return
+          const base = simplifyShapes(explodeShapes(polys as any))
+          return autoTidy(polysToGeometry(boundaryRef.current), base).then((tidy) => {
+            mutate(() => tidy)
+            setSelectedId(null)
+          })
         }
         snapshotTract()
         setShapesState([]); setClassified(false); setSelectedId(null)
@@ -714,14 +738,17 @@ export function useTractEditor({
     }
     const d = detailRef.current
     if (d?.polygons?.length && sameBoundaryAsParcel(boundaryRef.current, d)) {
-      mutate(() => simplifyShapes(explodeShapes(d.polygons as any)))
-      setSelectedId(null)
+      const base = simplifyShapes(explodeShapes(d.polygons as any))
+      setBusy('Loading the engine land types…')
+      void autoTidy(polysToGeometry(boundaryRef.current), base)
+        .then((tidy) => { mutate(() => tidy); setSelectedId(null) })
+        .finally(() => setBusy(null))
       return
     }
     // Outline was edited — the parcel's own polygons no longer fit it.
     snapshotTract()
     setShapesState([]); setClassified(false); setSelectedId(null)
-  }, [mutate, snapshotTract, setBusy, setError])
+  }, [mutate, snapshotTract, setBusy, setError, autoTidy])
 
   const holesOnSelected = useMemo(() => {
     const sh = shapes.find((x) => x.id === selectedId)
