@@ -502,12 +502,12 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
 
       <div className="v-card v-k">
         <div className="v-lab"><span>Trials that pay</span><span>all finished trials</span><Info k="trials" /></div>
-        <div className="v-num">{isNum(tp?.pct_30d) ? `${n0(tp.pct_30d)}%` : DASH}</div>
+        <div className="v-num">{isNum(tp?.pct_30d) ? `${n0(tp.pct_30d, 1)}%` : DASH}</div>
         <div className="v-cmp">
-          <Delta v={tp?.vs_prior_pts} text={`${n0(Math.abs(Number(tp?.vs_prior_pts)))} pts`} />
+          <Delta v={tp?.vs_prior_pts} text={`${n0(Math.abs(Number(tp?.vs_prior_pts)), 1)} pts`} />
           {tp && <span className="v-sub">{isNum(tp.ended) ? `${n0(tp.paid)} of ${n0(tp.ended)} paid · ` : ''}{isNum(tp.on_trial) ? `${n0(tp.on_trial)} on trial` : `${n0(tp.ending_this_week)} end in next 7 d`}</span>}
         </div>
-        <div className="v-sp"><Axed vals={series(tp?.series_30d)} fmt={(v) => `${n0(v)}%`} from={firstDay(tp?.series_30d)} to="today" what="% paid, as it stood each day"><Spark vals={series(tp?.series_30d)} color={AQUA} /></Axed></div>
+        <div className="v-sp"><Axed vals={series(tp?.series_30d)} fmt={(v) => `${n0(v, 1)}%`} from={firstDay(tp?.series_30d)} to="today" what="% paid, as it stood each day"><Spark vals={series(tp?.series_30d)} color={AQUA} /></Axed></div>
       </div>
     </section>
   )
