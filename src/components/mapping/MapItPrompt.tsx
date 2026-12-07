@@ -81,8 +81,8 @@ const surface = (top: number, compact: boolean, center = false): CSSProperties =
 // answer. (The saved question and the compact bar are unchanged.)
 const sideSurface = (top: number): CSSProperties => ({
   ...surface(top, false),
-  top, left: 'auto', right: 12, transform: 'none',
-  width: 'min(340px, calc(100% - 24px))',
+  top, left: 'auto', right: 56, transform: 'none',   // 56: clear of the map's zoom buttons
+  width: 'min(340px, calc(100% - 68px))',
   maxHeight: `calc(100% - ${top + 12}px)`, overflowY: 'auto',
   padding: '18px 16px 14px',
 })
