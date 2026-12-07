@@ -106,7 +106,11 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
         comp report panel sits at y~32-60, exactly where this fixed bar
         was intercepting). Children below re-enable pointer events on
         their own pill / menu surfaces so the nav stays clickable. */}
-    <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none">
+    {/* [transform:translateZ(0)] (here and on the user menu): iPad's browser
+        engine sometimes fails to draw a blurred bar that floats over the
+        map until something else redraws (Cody Holst 12/7: the menu vanished
+        until he zoomed). Its own layer keeps it painted. */}
+    <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none [transform:translateZ(0)]">
       {/* Centered Nav Bar */}
       <div className="bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
         <nav className="flex items-center gap-1">
@@ -237,7 +241,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           behaviour intact: the closed pill still sits under the
           slide-out panels. */}
       <div
-        className={`fixed top-4 right-14 pointer-events-auto ${
+        className={`fixed top-4 right-14 pointer-events-auto [transform:translateZ(0)] ${
           menuSlide.mounted ? 'z-[1100]' : 'z-[15]'
         }`}
         ref={menuRef}
