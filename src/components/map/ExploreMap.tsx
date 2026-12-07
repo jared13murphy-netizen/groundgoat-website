@@ -3763,7 +3763,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // clear of its side instead of its bottom (unless the map is too narrow).
     if (card?.dataset.dock === 'right') {
       const w = containerRef.current?.clientWidth ?? 1200
-      const side = Math.round(card.getBoundingClientRect().width) + 28
+      const side = Math.round(card.getBoundingClientRect().width) + 72
       if (w - side >= 420) return { top: (portalMode ? 76 : 16) + 16, bottom, left: 40, right: side }
     }
     const top = Math.min(Math.max(cardBottom, 60), Math.round(h * 0.45))
