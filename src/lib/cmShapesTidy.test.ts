@@ -6,14 +6,14 @@ import { autoTidyShapes, simplifyShapeMore, shapeAcres, type Shape } from './cmS
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
 
-test('auto tidy fills the holes of the biggest polygon only and puts it last', () => {
+test('auto tidy fills the holes of the biggest polygon only and puts it first (others win)', () => {
   const big: Shape = { id: 'big', cls: 'tillable', polys: [[sq(-91, 40, 0.01), sq(-90.996, 40.004, 0.001)]] }
   const small: Shape = { id: 'small', cls: 'timber', polys: [[sq(-90.98, 40, 0.002), sq(-90.9795, 40.0005, 0.0003)]] }
   const t = autoTidyShapes([big, small])
   assert.equal(t.changed, true)
-  assert.equal(t.shapes[t.shapes.length - 1].id, 'big')
-  assert.equal(t.shapes[t.shapes.length - 1].polys[0].length, 1)   // hole gone
-  assert.equal(t.shapes[0].polys[0].length, 2)                      // the small one keeps its hole
+  assert.equal(t.shapes[0].id, 'big')
+  assert.equal(t.shapes[0].polys[0].length, 1)   // hole gone
+  assert.equal(t.shapes[1].polys[0].length, 2)                      // the small one keeps its hole
 })
 
 test('auto tidy leaves clean shapes alone', () => {

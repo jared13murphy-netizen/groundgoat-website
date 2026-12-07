@@ -23,7 +23,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowLeft, Check, Eraser, Layers, Loader2, PaintBucket, Plus, Spline,
-  RotateCcw, RotateCw, Save, Scissors, Trash2, X,
+  RotateCcw, RotateCw, Save, Scissors, Trash2, X, CircleDashed,
 } from 'lucide-react'
 import { CLASS_COLOR, CLASS_LABEL, LAND_CLASSES } from '@/lib/configurableMapping'
 import { polygonAcres } from '@/lib/polygonGeometry'
@@ -146,6 +146,7 @@ export function LandTypeHint({ editor: e, idle }: {
     <div style={stat}>
       {drawingPoly
         ? `Click inside the outline · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
+        : e.tool === 'cutout' && e.drawing ? `Click around the area to cut out · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · cutting ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
         : e.tool === 'cutpoly' ? 'Click once on each side of the polygon to cut it'
         : e.tool === 'erase' ? 'Drag a box over points to remove them'
         : idle || 'Pick a type, then Add Polygon. Click a polygon to select it; picking a type recolors the selected one.'}
@@ -165,6 +166,7 @@ export function LandTypeToolRow({ editor: e, tone = 'dark', showOutlineButton = 
 }) {
   const busy = !!e.busy
   const drawingPoly = e.tool === 'draw' && e.drawing
+  const cuttingOut = e.tool === 'cutout' && e.drawing
   const hasOutline = e.boundary.length > 0
   return (
     <div style={row}>
@@ -187,6 +189,14 @@ export function LandTypeToolRow({ editor: e, tone = 'dark', showOutlineButton = 
       <Btn tone={tone} icon={e.tool === 'cutpoly' ? <X size={13} /> : <Scissors size={13} />} active={e.tool === 'cutpoly'}
            text={e.tool === 'cutpoly' ? 'Cancel Cut' : 'Split'}
            disabled={!e.selectedId && e.tool !== 'cutpoly'} onClick={e.toggleCut} />
+      <Btn tone={tone} icon={cuttingOut ? <X size={13} /> : <CircleDashed size={13} />} active={cuttingOut}
+           text={cuttingOut ? 'Cancel Cut Out' : 'Cut Out'}
+           title="Draw a shape to remove that ground from the land types (leaves a hole)"
+           disabled={busy || !e.shapes.length} onClick={e.startCutOut} />
+      {cuttingOut && (
+        <Btn tone={tone} icon={<Check size={13} />} text="Done" primary disabled={e.draft.length < 3}
+             title="Finish this cut-out (same as Enter)" onClick={() => e.finishDraft()} />
+      )}
       <Btn tone={tone} icon={e.tool === 'erase' ? <Check size={13} /> : <Eraser size={13} />} active={e.tool === 'erase'}
            text={e.tool === 'erase' ? 'Done Erasing' : 'Erase'}
            disabled={!e.selectedId && e.tool !== 'erase'} onClick={e.toggleErase} />
