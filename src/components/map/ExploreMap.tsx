@@ -12576,11 +12576,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           onAddAnother={() => startAddTract(savedPopup?.project
             ?? (mappingMode.projectId ? { id: mappingMode.projectId, name: mappingMode.projectName || 'this project' } : null))}
           onFinished={() => openProjectInSaved(savedPopup?.project?.id ?? mappingMode.projectId)}
-          onReports={savedPopup?.project && tractEditor.savedId ? () => openReports({
-            target: { type: 'farm', parcelId: tractEditor.savedId!, title: savedPopup.tractName || tractEditor.defaultName || 'Farm',
-                      meta: `${tractEditor.boundaryAcres.toFixed(2)} ac`, projectId: savedPopup.project!.id, projectName: savedPopup.project!.name },
-            backLabel: 'Map It', canUseReports: Boolean(canUseReports), canUseMapIt: true,
-          }) : undefined}
+          onReports={savedPopup?.project && tractEditor.savedId ? () => {
+            openReports({
+              target: { type: 'farm', parcelId: tractEditor.savedId!, title: savedPopup.tractName || tractEditor.defaultName || 'Farm',
+                        meta: `${tractEditor.boundaryAcres.toFixed(2)} ac`, projectId: savedPopup.project!.id, projectName: savedPopup.project!.name },
+              backLabel: 'Map It', canUseReports: Boolean(canUseReports), canUseMapIt: true,
+            })
+            // Owner 12/7: the "saved" question goes away once Reports opens.
+            setPromptStage(null); setSavedPopup(null)
+          } : undefined}
           onKeepEditing={() => { setPromptStage(null); setSavedPopup(null) }} />
       )}
       {/* The bar waits for the popup's answer (owner 12/2): the popup already
