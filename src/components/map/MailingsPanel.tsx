@@ -25,7 +25,7 @@ import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const PINK = '#F58CDE'
-const MAX_MILES = 75   // owner 12/4; the server enforces the same limit
+const MAX_MILES = 45   // owner 12/7 (was 75); the server enforces the same limit
 const SRC = 'gg-mailings-circle'
 const FILL = 'gg-mailings-circle-fill'
 const LINE = 'gg-mailings-circle-line'
@@ -513,15 +513,18 @@ export default function MailingsPanel({
             )}
             {counting && (
               <>
-                <div style={{ color: '#A1A1AA', fontSize: 13 }}>Counting mailing addresses…</div>
+                {/* Pulses so it is plain the count is still running (owner 12/7). */}
+                <style>{`@keyframes ggMailPulse{0%,100%{opacity:1}50%{opacity:.35}}
+                  @media (prefers-reduced-motion: reduce){.gg-mail-pulse{animation:none!important}}`}</style>
+                <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>Counting mailing addresses…</div>
                 <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {money(popup.unit_cents || 1)}</span>
-                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{money(shown * (popup.unit_cents || 1))}</span>
+                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {popup.unit_cents != null ? money(popup.unit_cents) : '…'}</span>
+                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{popup.unit_cents != null ? money(shown * popup.unit_cents) : '…'}</span>
                   </div>
                 </div>
                 <PopupCancel onClick={backToEdit} />
