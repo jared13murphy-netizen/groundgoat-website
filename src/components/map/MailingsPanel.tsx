@@ -29,16 +29,12 @@ const MAX_MILES = 75   // owner 12/4; the server enforces the same limit
 const SRC = 'gg-mailings-circle'
 const FILL = 'gg-mailings-circle-fill'
 const LINE = 'gg-mailings-circle-line'
-const FXSRC = 'gg-mailings-fx'
-const FXLINE = 'gg-mailings-fx-line'
 // Same red pin as Set Pin (ExploreMap PIN_RED / PIN_TIP_OFFSET): with anchor
 // 'bottom' and this offset the tip sits exactly on the clicked spot.
 const PIN_RED = '#E53935'
 const PIN_TIP_OFFSET: [number, number] = [0, 6]
 const R_MILES = 3958.7613
 
-/** TEMPORARY (owner 12/7: "send me 5 options"): border effects to pick from. */
-const FX_NAMES = ['Marching dashes', 'Glow pulse', 'Comet', 'Radar ripple', 'Draw-in'] as const
 
 type Order = {
   id: string
@@ -75,14 +71,6 @@ export function circlePolygon(lat: number, lng: number, miles: number) {
   const ring: [number, number][] = []
   for (let i = 0; i <= 96; i++) ring.push(ringPoint(lat, lng, miles, (i / 96) * 360))
   return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }
-}
-
-/** Part of the circle's edge, from bearing `fromDeg` to `toDeg`, as a line. */
-export function circleArc(lat: number, lng: number, miles: number, fromDeg: number, toDeg: number) {
-  const pts: [number, number][] = []
-  const steps = Math.max(2, Math.ceil(Math.abs(toDeg - fromDeg) / 3))
-  for (let i = 0; i <= steps; i++) pts.push(ringPoint(lat, lng, miles, fromDeg + ((toDeg - fromDeg) * i) / steps))
-  return { type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: pts } }
 }
 
 /** The box that holds the whole circle: [[west, south], [east, north]]. */
@@ -134,7 +122,6 @@ export default function MailingsPanel({
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pickingRef = useRef(true)
   pickingRef.current = !order
-  const [fx, setFx] = useState(1)   // TEMPORARY: which border effect is showing
   // The parcel under the pin: owner, parcel ID, address.
   const [parcel, setParcel] = useState<{ owner: string; parcelId: string; address: string } | null>(null)
   const [parcelLoading, setParcelLoading] = useState(false)
@@ -243,74 +230,28 @@ export default function MailingsPanel({
     } catch { /* style swapping: the next change redraws it */ }
   }, [map, mapLoaded, center, milesOk, milesNum])
 
-  // The moving border. TEMPORARY: five effects to choose from (owner 12/7);
-  // the four not chosen come out once he picks.
+  // The border's dashes march around the circle (owner picked this 12/7).
+  const hasCircle = !!center && milesOk
   useEffect(() => {
-    if (!map || !mapLoaded || !center || !milesOk) return
-    const { lat, lng } = center
-    const mi = milesNum
-    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const empty: any = { type: 'FeatureCollection', features: [] }
-    const fc = (f: any) => ({ type: 'FeatureCollection', features: Array.isArray(f) ? f : [f] })
-    const paints: Record<number, any> = {
-      2: { 'line-color': PINK, 'line-width': 14, 'line-blur': 10, 'line-opacity': 0.4 },
-      3: { 'line-width': 5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 0.7, PINK, 1, '#ffffff'] },
-      4: { 'line-color': PINK, 'line-width': 2, 'line-opacity': ['coalesce', ['get', 'o'], 0] },
-      5: { 'line-width': 3.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, PINK, 0.85, PINK, 1, '#ffffff'] },
+    if (!map || !mapLoaded || !hasCircle) return
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      try { map.setPaintProperty(LINE, 'line-dasharray', [2, 2]) } catch { /* next change */ }
+      return
     }
-    let raf = 0
-    try {
-      if (map.getLayer(FXLINE)) map.removeLayer(FXLINE)
-      if (!map.getSource(FXSRC)) map.addSource(FXSRC, { type: 'geojson', data: empty, lineMetrics: true })
-      else (map.getSource(FXSRC) as any).setData(empty)
-      if (paints[fx]) map.addLayer({ id: FXLINE, type: 'line', source: FXSRC, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: paints[fx] })
-      map.setPaintProperty(LINE, 'line-dasharray', fx === 1 ? [2, 2] : (undefined as any))
-      map.setPaintProperty(LINE, 'line-width', 2.5)
-      map.setPaintProperty(LINE, 'line-opacity', 1)
-    } catch { return }
-    if (still) return
-    const src = () => map.getSource(FXSRC) as any
     const dashes = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
       [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]]
     const t0 = performance.now()
-    let last = 0, step = -1
+    let raf = 0, step = -1
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
-      if (now - last < 33) return
-      last = now
-      const t = (now - t0) / 1000
-      try {
-        if (fx === 1) {
-          const sIdx = Math.floor(t * 18) % dashes.length
-          if (sIdx !== step) { step = sIdx; map.setPaintProperty(LINE, 'line-dasharray', dashes[sIdx]) }
-        } else if (fx === 2) {
-          const k = (Math.sin(t * 2.6) + 1) / 2
-          if (step === -1) { step = 0; src()?.setData(fc(circleArc(lat, lng, mi, 0, 360))) }
-          map.setPaintProperty(FXLINE, 'line-opacity', 0.12 + 0.6 * k)
-          map.setPaintProperty(LINE, 'line-width', 2.5 + 1.5 * k)
-        } else if (fx === 3) {
-          const head = (t * 150) % 360
-          src()?.setData(fc(circleArc(lat, lng, mi, head - 90, head)))
-        } else if (fx === 4) {
-          const rings = [0, 0.5].map(off => {
-            const p = ((t / 2.4) + off) % 1
-            const f: any = circleArc(lat, lng, mi * Math.max(0.02, p), 0, 360)
-            f.properties = { o: Math.min(1, p * 4) * (1 - p) * 0.9 }
-            return f
-          })
-          src()?.setData(fc(rings))
-        } else if (fx === 5) {
-          const p = Math.min(1, t / 1.1)
-          const e = 1 - Math.pow(1 - p, 3)
-          map.setPaintProperty(LINE, 'line-opacity', p >= 1 ? 1 : 0)
-          src()?.setData(p >= 1 ? empty : fc(circleArc(lat, lng, mi, 0, Math.max(2, 360 * e))))
-          if (p >= 1) cancelAnimationFrame(raf)
-        }
-      } catch { /* style swapping: next frame */ }
+      const i = Math.floor(((now - t0) / 1000) * 18) % dashes.length
+      if (i === step) return
+      step = i
+      try { map.setPaintProperty(LINE, 'line-dasharray', dashes[i]) } catch { /* style swapping: next frame */ }
     }
     raf = requestAnimationFrame(frame)
     return () => { cancelAnimationFrame(raf) }
-  }, [map, mapLoaded, center, milesOk, milesNum, fx])
+  }, [map, mapLoaded, hasCircle])
 
   // Stop polling only when the panel itself goes away. (This used to sit in
   // the map cleanup below, which also runs when the map finishes loading —
@@ -321,8 +262,6 @@ export default function MailingsPanel({
   useEffect(() => () => {
     if (!map) return
     try {
-      if (map.getLayer(FXLINE)) map.removeLayer(FXLINE)
-      if (map.getSource(FXSRC)) map.removeSource(FXSRC)
       if (map.getLayer(LINE)) map.removeLayer(LINE)
       if (map.getLayer(FILL)) map.removeLayer(FILL)
       if (map.getSource(SRC)) map.removeSource(SRC)
@@ -554,19 +493,6 @@ export default function MailingsPanel({
           <input type="checkbox" checked={skipGov} onChange={e => setSkipGov(e.target.checked)} disabled={!!order}
                  style={{ width: 18, height: 18, accentColor: PINK }} />
         </label>
-        {/* TEMPORARY chooser: the owner picks one border effect, then this row goes. */}
-        <div style={{ margin: '10px 0 2px' }}>
-          <div style={{ color: '#A1A1AA', marginBottom: 6 }}>Circle border (test): {fx}. {FX_NAMES[fx - 1]}</div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {FX_NAMES.map((name, i) => (
-              <button key={name} type="button" data-testid={`mailings-fx-${i + 1}`} title={name} onClick={() => setFx(i + 1)}
-                      style={{ flex: 1, height: 30, border: 'none', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
-                               background: fx === i + 1 ? PINK : '#E4E4E7', color: '#111' }}>
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </div>
         <div role="alert" style={{ color: '#FCA5A5', minHeight: 18, margin: '4px 0' }}>{!popup ? err : ''}</div>
         <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
           Continue
