@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -291,6 +291,30 @@ export default function AdminUsersPage() {
       console.error('Failed to fetch users:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Owner 12/7: print-size referral QR (Goat badge in the centre) for
+  // business cards. The API builds it; this only saves the file.
+  const [qrBusy, setQrBusy] = useState<string | null>(null)
+  const downloadQr = async (user: User) => {
+    if (qrBusy) return
+    setQrBusy(user.id)
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/admin/users/${user.id}/referral-qr?size=2400`)
+      if (!res.ok) throw new Error(String(res.status))
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `Ground_Goat_QR_${`${user.first_name || ''}_${user.last_name || ''}`.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'User'}.png`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      alert('That QR code could not be downloaded. Please try again.')
+    } finally {
+      setQrBusy(null)
     }
   }
 
@@ -910,12 +934,24 @@ export default function AdminUsersPage() {
                                 </button>
                               </div>
                             ) : (
-                              <button
-                                onClick={() => handleEdit(user)}
-                                className="p-1 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 rounded"
-                              >
-                                <Edit2 size={16} />
-                              </button>
+                              <div className="flex gap-1">
+                                <button
+                                  onClick={() => handleEdit(user)}
+                                  title="Edit"
+                                  className="p-1 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 rounded"
+                                >
+                                  <Edit2 size={16} />
+                                </button>
+                                <button
+                                  onClick={() => void downloadQr(user)}
+                                  disabled={qrBusy === user.id}
+                                  title="Download referral QR code"
+                                  data-testid={`qr-download-${user.id}`}
+                                  className="p-1 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 rounded"
+                                >
+                                  {qrBusy === user.id ? <Loader2 className="animate-spin" size={16} /> : <QrCode size={16} />}
+                                </button>
+                              </div>
                             )}
                           </td>
                         )}
