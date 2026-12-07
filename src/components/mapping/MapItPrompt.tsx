@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * MapItPrompt — the Map It project workflow card (owner 12/1), docked at
- * the top centre of the Explore map. Never a modal: no backdrop, the map
+ * MapItPrompt — the Map It project workflow card (owner 12/1). The
+ * Add-a-tract prompt docks on the right side (owner 12/7); the compact bar
+ * sits top centre. Never a modal: no backdrop, the map
  * stays free to pan and zoom ("scan") while it is up.
  *
  *   prompt   "Add a tract to <project>" — search box, Draw a tract /
@@ -74,6 +75,19 @@ const surface = (top: number, compact: boolean, center = false): CSSProperties =
   fontSize: 13, fontFamily: 'inherit',
 })
 
+// Owner 12/7: "Many users want to search the map themselves to find the
+// parcel" — the Add-a-tract card is a tall card docked on the RIGHT side, so
+// the middle of the map stays clear. It stays there with or without a search
+// answer. (The saved question and the compact bar are unchanged.)
+const sideSurface = (top: number): CSSProperties => ({
+  ...surface(top, false),
+  top, left: 'auto', right: 12, transform: 'none',
+  width: 'min(340px, calc(100% - 24px))',
+  maxHeight: `calc(100% - ${top + 12}px)`, overflowY: 'auto',
+  padding: '18px 16px 14px',
+})
+const sideBtn: CSSProperties = { width: '100%', justifyContent: 'center', height: 42 }
+
 /** The shine: a soft glossy band across the top + a faint diagonal sweep,
  *  and a thin pink glint on the top edge. Never catches a click. */
 function Sheen() {
@@ -92,13 +106,14 @@ function Sheen() {
 const btnRow: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }
 const muted: CSSProperties = { color: 'rgba(255,255,255,0.62)', fontSize: 12 }
 
-function Btn({ kind, onClick, children, testId, disabled, title }: {
+function Btn({ kind, onClick, children, testId, disabled, title, style }: {
   kind: 'pink' | 'gray'; onClick: () => void; children: ReactNode; testId: string; disabled?: boolean; title?: string
+  style?: CSSProperties
 }) {
   const base = kind === 'pink' ? pinkBtn : grayBtn
   return (
     <button type="button" data-testid={testId} onClick={onClick} disabled={disabled} title={title}
-            style={{ ...base, opacity: disabled ? 0.55 : 1, cursor: disabled ? 'default' : 'pointer' }}>
+            style={{ ...base, ...style, opacity: disabled ? 0.55 : 1, cursor: disabled ? 'default' : 'pointer' }}>
       {children}
     </button>
   )
@@ -212,19 +227,20 @@ export default function MapItPrompt(p: Props) {
 
   return (
     <div data-testid="mapit-prompt" data-stage="prompt" role="region" aria-label={words.title}
-         style={surface(p.top, false, !p.answer || ['message', 'outside', 'pick'].includes(p.answer.kind))} onMouseDown={(e) => e.stopPropagation()}>
+         data-dock="right" style={sideSurface(p.top)} onMouseDown={(e) => e.stopPropagation()}>
       <Sheen />
       <div style={{ position: 'relative' }}>
         <div data-testid="mapit-result-title" style={{ fontSize: 16, fontWeight: 700, overflowWrap: 'anywhere' }}>{words.title}</div>
         <div data-testid="mapit-result-line" style={{ ...muted, fontSize: 13, marginTop: 4, marginBottom: 12 }}>{words.line}</div>
         {searchRow}
-        {!a && <div style={{ ...muted, fontSize: 11, marginTop: 6, color: 'rgba(255,255,255,0.5)' }}>{SEARCH_EXAMPLES}</div>}
+        {!a && <div style={{ ...muted, fontSize: 11, marginTop: 8, lineHeight: 1.5, color: 'rgba(255,255,255,0.5)' }}>{SEARCH_EXAMPLES}</div>}
         {answerBits}
-        <div style={btnRow}>
-          <Btn kind="pink" testId="mapit-draw" onClick={p.onDraw}><PenTool size={14} /> Draw a tract</Btn>
-          <Btn kind="pink" testId="mapit-choose" onClick={p.onChoose}><MapPin size={14} /> Choose a parcel</Btn>
+        <div style={{ ...muted, fontSize: 12, marginTop: 16 }}>Or move the map yourself to find it, then:</div>
+        <div style={{ ...btnRow, flexDirection: 'column', marginTop: 8 }}>
+          <Btn kind="pink" testId="mapit-draw" onClick={p.onDraw} style={sideBtn}><PenTool size={14} /> Draw a tract</Btn>
+          <Btn kind="pink" testId="mapit-choose" onClick={p.onChoose} style={sideBtn}><MapPin size={14} /> Choose a parcel</Btn>
           {a && a.kind !== 'message' && (
-            <Btn kind="gray" testId="mapit-new-search" onClick={() => { setQ(''); p.onNewSearch(); inputRef.current?.focus() }}>New search</Btn>
+            <Btn kind="gray" testId="mapit-new-search" style={sideBtn} onClick={() => { setQ(''); p.onNewSearch(); inputRef.current?.focus() }}>New search</Btn>
           )}
         </div>
         <PopupCancel tone="dark" onClick={p.onCancel} testId="mapit-cancel" style={{ marginTop: 8, marginBottom: -6 }} />
