@@ -8,7 +8,9 @@ import ScrollToTopOnNav from '@/components/ScrollToTopOnNav'
 
 export default function ConditionalShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const isPortal = pathname.startsWith('/access')
+  // /admin/auction-companies carries no site branding at all (owner 12/7):
+  // no header, no footer. It is due to move to its own website.
+  const isPortal = pathname.startsWith('/access') || pathname.startsWith('/admin/auction-companies')
 
   // Global scroll-to-top on route change. Wrapped in Suspense because
   // useSearchParams() inside ScrollToTopOnNav requires a Suspense
