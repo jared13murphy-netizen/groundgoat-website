@@ -13,8 +13,10 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
 interface Earnings {
   rate: number
+  staff?: boolean
+  rate_year2?: number
   totals: { earned: number; paid_out: number; payout_pending: number; not_yet_bundled: number }
-  referred: { user_id: string; name: string; email: string; signed_up_at: string; first_paid_at: string | null; earned: number; status: string }[]
+  referred: { user_id: string; name: string; email: string; signed_up_at: string; first_paid_at: string | null; earned: number; status: string; last_paid_amount?: number | null; last_paid_months?: number | null }[]
   payouts: { id: string; period_start: string; period_end: string; total: number; status: string; paid_at: string | null; paid_method: string | null }[]
 }
 
@@ -117,16 +119,26 @@ export default function AccountReferralsPage() {
         {showCommissionPlan && (
           <>
             <p className="text-gg-gray-400 mb-6">
-              When someone signs up through your code and pays for a subscription, you earn {rate}% of what they pay for their first year, sent to you monthly.
+              {earnings?.staff
+                ? `When someone signs up through your link or QR code and pays for a subscription, you earn ${rate}% of what they pay in their first year and ${Math.round((earnings.rate_year2 || 0) * 100)}% in their second year. It stops if they cancel.`
+                : `When someone signs up through your code and pays for a subscription, you earn ${rate}% of what they pay for their first year, sent to you monthly.`}
             </p>
             {earnings && (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                  <Stat label="Earned so far" value={money(earnings.totals.earned)} />
-                  <Stat label="Paid to you" value={money(earnings.totals.paid_out)} />
-                  <Stat label="Coming this month" value={money(earnings.totals.payout_pending)} highlight />
-                  <Stat label="Building up" value={money(earnings.totals.not_yet_bundled)} />
-                </div>
+                {earnings.staff ? (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <Stat label="Earned so far" value={money(earnings.totals.earned)} />
+                    <Stat label="Paid to you" value={money(earnings.totals.paid_out)} />
+                    <Stat label="Owed to you" value={money(earnings.totals.payout_pending + earnings.totals.not_yet_bundled)} highlight />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <Stat label="Earned so far" value={money(earnings.totals.earned)} />
+                    <Stat label="Paid to you" value={money(earnings.totals.paid_out)} />
+                    <Stat label="Coming this month" value={money(earnings.totals.payout_pending)} highlight />
+                    <Stat label="Building up" value={money(earnings.totals.not_yet_bundled)} />
+                  </div>
+                )}
 
                 <h2 className="text-xl font-semibold text-white mb-3">People you referred ({earnings.referred.length})</h2>
                 <div className="card mb-6">
@@ -138,7 +150,10 @@ export default function AccountReferralsPage() {
                         <li key={u.user_id} className="py-3 flex justify-between items-center">
                           <div>
                             <p className="text-white">{u.name || u.email}</p>
-                            <p className="text-gg-gray-500 text-xs">Signed up {u.signed_up_at?.slice(0, 10)} · {u.status.replace('_', ' ')}</p>
+                            <p className="text-gg-gray-500 text-xs">
+                              Signed up {u.signed_up_at?.slice(0, 10)} · {u.status.replace('_', ' ')}
+                              {u.last_paid_amount != null ? ` · pays ${money(u.last_paid_amount)} a ${(u.last_paid_months || 1) >= 12 ? 'year' : 'month'}` : ''}
+                            </p>
                           </div>
                           <p className="text-white font-semibold">{money(u.earned)}</p>
                         </li>
