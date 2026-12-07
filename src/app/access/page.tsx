@@ -15,6 +15,7 @@ import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import { toRings as toTractRings, ringsToGeometry } from '@/lib/polygonRings'
 import { getDistanceToCounty, getCountyCoordinates } from '@/data/countyCoordinates'
 import PortalNavBar from '@/components/portal/PortalNavBar'
+import { keepPageAtTop } from '@/lib/keepPageAtTop'
 import PortalKPICards from '@/components/portal/PortalKPICards'
 import PortalListPanel from '@/components/portal/PortalListPanel'
 import PortalAnalyticsPanel from '@/components/portal/PortalAnalyticsPanel'
@@ -99,6 +100,8 @@ interface AnalyticsData {
 
 function AccessPortalPageInner() {
   const router = useRouter()
+  // iPad: never leave the one-screen Map page shifted (top menu out of view).
+  useEffect(() => keepPageAtTop(), [])
   const searchParams = useSearchParams()
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
