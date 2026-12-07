@@ -191,7 +191,7 @@ export function LandTypeToolRow({ editor: e, tone = 'dark', showOutlineButton = 
            text={e.tool === 'erase' ? 'Done Erasing' : 'Erase'}
            disabled={!e.selectedId && e.tool !== 'erase'} onClick={e.toggleErase} />
       <Btn tone={tone} icon={<Spline size={13} />} text="Simplify"
-           title={e.selectedId ? 'Remove extra dots from the selected polygon' : 'Remove extra dots from every polygon'}
+           title={e.selectedId ? 'Remove more dots from the selected polygon — press again to go further' : 'Remove more dots from every polygon — press again to go further'}
            disabled={busy || !e.shapes.length} onClick={e.simplify} />
       <Btn tone={tone} icon={<PaintBucket size={13} />}
            text={`Fill Holes${e.holesOnSelected > 0 ? ` (${e.holesOnSelected})` : ''}`}
