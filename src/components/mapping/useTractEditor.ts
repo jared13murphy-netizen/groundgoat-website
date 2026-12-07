@@ -758,7 +758,12 @@ export function useTractEditor({
 
   const holesOnSelected = useMemo(() => {
     const sh = shapes.find((x) => x.id === selectedId)
-    return sh ? sh.polys.reduce((n, rings) => n + Math.max(rings.length - 1, 0), 0) : 0
+    if (!sh) return 0
+    // Only EMPTY holes count: one with another land type sitting in it (a
+    // pond, a tree clump) is not a hole to fill (owner 12/7).
+    const others = shapes.filter((x) => x.id !== sh.id).map((x) => ringCentre(x.polys)).filter(Boolean) as Pt[]
+    return sh.polys.reduce((n, rings) => n + rings.slice(1)
+      .filter((hole) => !others.some((c) => pointInBoundary(c, [[hole]]))).length, 0)
   }, [shapes, selectedId])
 
   // ── tools ────────────────────────────────────────────────────────
