@@ -62,8 +62,11 @@ export function reportOptions(t: ReportsTarget, canUseReports: boolean, canUseMa
     const own: Option = { kind: t.type, desc: INFO[t.type].desc, off: canUseReports ? null : 'Not in your plan' }
     // Owner 11/16: every Map It report works on any parcel or tract.
     const noGround = t.type === 'parcel' && !t.llUuid && (t.lat == null || t.lng == null) ? 'No parcel here' : null
-    return [own, ...MAP_KINDS.map((k) => mapIt(k, mapOff || noGround,
-      k === 'aerial' ? `Aerial photo with the ${t.type} outlined` : undefined))]
+    const maps = MAP_KINDS.map((k) => mapIt(k, mapOff || noGround,
+      k === 'aerial' ? `Aerial photo with the ${t.type} outlined` : undefined))
+    // Owner 12/7: no Parcel Report on a parcel (the Summary Report covers
+    // it). An auction tract keeps its Tract Report.
+    return t.type === 'parcel' ? maps : [own, ...maps]
   }
   const projectName = t.projectName || 'this project'
   return MAP_KINDS.map((k) => mapIt(k, k === 'aerial' && !t.projectId ? 'No project' : mapOff,
@@ -236,7 +239,8 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     const list = jobs
     const many = list.length > 1
     const verb = delivery === 'email' ? 'Emailing' : 'Building'
-    setMsg({ ok: true, text: many ? `${verb} ${countLabel(list.length)} — keep this tab open.`
+    const oneFile = many && delivery === 'download' ? ' into 1 PDF' : ''
+    setMsg({ ok: true, text: many ? `${verb} ${countLabel(list.length)}${oneFile} — keep this tab open.`
       : delivery === 'email' ? 'Building it — we will email it to you when it is ready.' : 'Building it — it downloads when ready.' })
     try {
       // Several downloads become ONE file (owner 12/7): a browser asks
@@ -247,7 +251,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
         bundle ? (bytes) => { parts[list.indexOf(job)] = bytes } : undefined), {
         concurrency: 3,
         onProgress: (finished, total, failed) => {
-          if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${failed ? ` — ${failed} failed` : ''}…` })
+          if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${oneFile}${failed ? ` — ${failed} failed` : ''}…` })
         },
       })
       const built = parts.filter((x): x is ArrayBuffer => !!x)
@@ -381,7 +385,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
         </div>
         {msg
           ? <div data-testid="reports-msg" style={{ fontSize: 12, textAlign: 'center', color: msg.ok ? '#D4D4D8' : '#F87171' }}>{msg.text}</div>
-          : <div style={{ fontSize: 12, color: '#A1A1AA', textAlign: 'center' }}>{ready ? `${countLabel(jobs.length)} will be built. Pink notes print on them, with their products.`
+          : <div style={{ fontSize: 12, color: '#A1A1AA', textAlign: 'center' }}>{ready ? `${countLabel(jobs.length)} will be built${jobs.length > 1 ? ' — Download puts them into 1 PDF' : ''}. Pink notes print on them, with their products.`
               : !kinds.size ? 'Pick at least one report.' : 'Choose ground first.'}</div>}
       </div>
     </div>
