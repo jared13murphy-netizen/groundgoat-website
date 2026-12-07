@@ -149,7 +149,7 @@ export default function StaffCommissions() {
         </div>
         <p className="text-gg-gray-400 text-sm mt-4">
           50% of each subscription payment in a subscriber&apos;s first year, 25% in the second year, then nothing.
-          Only card payments count — the free trial, upgrades, mailing lists and App Store payments do not. Nothing more is earned after a subscriber cancels.
+          The free trial, upgrades and mailing lists do not count. Nothing more is earned after a subscriber cancels.
         </p>
       </div>
 
