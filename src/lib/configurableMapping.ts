@@ -710,15 +710,21 @@ export function reportFilename(projectName: string | null | undefined, kind: str
   return `${filenameSlug(projectName) || 'Project'}_${filenameSlug(REPORT_LABEL[kind] || kind) || 'Report'}_${d}.pdf`
 }
 
-export async function downloadReport(id: string, fallbackFilename: string): Promise<void> {
+/** The finished PDF's bytes and the name the API gave it. */
+export async function fetchReportPdf(id: string): Promise<{ bytes: ArrayBuffer; filename: string | null }> {
   const res = await fetchWithAuth(`${API_URL}/api/mapping/reports/${id}/download`)
   if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
-  // Prefer the name the API chose (one rule, one place); fall back to
-  // the same rule computed here if the header is not readable.
   const disposition = res.headers.get('content-disposition') || ''
   const m = /filename="?([^";]+)"?/i.exec(disposition)
-  const filename = m?.[1] || fallbackFilename
-  const blob = await res.blob()
+  return { bytes: await res.arrayBuffer(), filename: m?.[1] || null }
+}
+
+export async function downloadReport(id: string, fallbackFilename: string): Promise<void> {
+  // Prefer the name the API chose (one rule, one place); fall back to
+  // the same rule computed here if the header is not readable.
+  const got = await fetchReportPdf(id)
+  const filename = got.filename || fallbackFilename
+  const blob = new Blob([got.bytes], { type: 'application/pdf' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -1112,6 +1118,21 @@ export async function queueAndDownloadReport(
   projectName: string | null | undefined,
   params: Record<string, any> = {},
 ): Promise<void> {
+  await queueAndFinishReport(target, kind, params, (id) => downloadReport(id, reportFilename(projectName, kind)))
+}
+
+/** Same build and wait, but the PDF comes back as bytes instead of being
+ *  saved — several reports from one press are joined into one file. */
+export function queueAndFetchReport(target: ReportTarget, kind: ReportKind, params: Record<string, any> = {}) {
+  return queueAndFinishReport(target, kind, params, fetchReportPdf)
+}
+
+async function queueAndFinishReport<T>(
+  target: ReportTarget,
+  kind: ReportKind,
+  params: Record<string, any>,
+  finish: (id: string) => Promise<T>,
+): Promise<T> {
   const q = await queueReportSafely(target, kind, params)
   const started = Date.now()
   let misses = 0
@@ -1134,8 +1155,7 @@ export async function queueAndDownloadReport(
     if (row.status === 'done' && row.ready) {
       for (let attempt = 0; ; attempt++) {
         try {
-          await downloadReport(row.id, reportFilename(projectName, kind))
-          return
+          return await finish(row.id)
         } catch (e) {
           if (attempt >= 3) throw e
           await pause(2000 * (attempt + 1))
