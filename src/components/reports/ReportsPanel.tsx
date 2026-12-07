@@ -26,7 +26,7 @@ import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { getProject, queueAndDownloadReport, queueReport, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { getProject, queueAndDownloadReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
 import useSlide from '@/lib/useSlide'
@@ -208,7 +208,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
       : { parcelId: (t.type === 'farm' ? t.parcelId : job.groundId) || undefined }
     const params = { notes_print, ...(kind === 'elevation_3d' ? { exaggeration: DEFAULT_EXAGGERATION } : {}) }
     if (delivery === 'email') {
-      await queueReport(ref, kind as ReportKind, { ...params, deliver: 'email' })
+      await queueReportSafely(ref, kind as ReportKind, { ...params, deliver: 'email' })
     } else {
       // The file is named for the ground it is of, so several downloads
       // from one press do not all carry the project's name.

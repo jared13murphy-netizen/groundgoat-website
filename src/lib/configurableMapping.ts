@@ -1067,29 +1067,80 @@ export function getSavedTractDetail(id: string) {
   return j<SavedTractDetail>(`/api/mapping/parcels/${encodeURIComponent(id)}/detail`)
 }
 
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const reportListFor = (target: ReportTarget) => listReports(
+  target.parcelId ? { parcelId: target.parcelId } : target.projectId ? { projectId: target.projectId } : {})
+
+/** Queue a report so a dropped connection can never lose it or build it
+ *  twice (owner 12/7: "it needs to always work" — a user got "4 of 5 done"
+ *  although the server had built all five). If the answer to the request is
+ *  lost, look for the row the server may have made anyway before asking
+ *  again. Real answers from the server (a plan limit, "already 4 building")
+ *  pass straight through. */
+export async function queueReportSafely(
+  target: ReportTarget, kind: ReportKind, params: Record<string, any> = {},
+): Promise<{ id: string; kind: string; status: string }> {
+  let known: Set<string> | null = null
+  try { known = new Set(((await reportListFor(target)).reports || []).map((r) => r.id)) } catch { /* decided below */ }
+  let last: any = null
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await pause(2000 * attempt)
+    try {
+      return await queueReport(target, kind, params)
+    } catch (e: any) {
+      if (e?.message !== SLOW_MSG) throw e
+      last = e
+      // Without the "before" list a retry could build it twice — stop here.
+      if (!known) throw e
+      try {
+        const made = ((await reportListFor(target)).reports || [])
+          .find((r) => r.kind === kind && !known!.has(r.id) && r.status !== 'failed')
+        if (made) return { id: made.id, kind: made.kind, status: made.status }
+      } catch { /* still offline — the next attempt waits longer */ }
+    }
+  }
+  throw last
+}
+
 /** Queue one report, wait for the worker, then download it. Lives outside
  *  any component so a download the user asked for still lands if they
- *  close the panel while it builds (~5 min cap, polled every 3 s). */
+ *  close the panel while it builds (~5 min cap, polled every 3 s). A check
+ *  or a download that fails on the connection is simply tried again. */
 export async function queueAndDownloadReport(
   target: ReportTarget,
   kind: ReportKind,
   projectName: string | null | undefined,
   params: Record<string, any> = {},
 ): Promise<void> {
-  const q = await queueReport(target, kind, params)
+  const q = await queueReportSafely(target, kind, params)
   const started = Date.now()
+  let misses = 0
   while (Date.now() - started < 5 * 60 * 1000) {
-    await new Promise((r) => setTimeout(r, 3000))
+    await pause(3000)
     // A tract/parcel report belongs to no farm or project: it is in the
     // caller's own unfiltered list.
-    const { reports } = await listReports(
-      target.parcelId ? { parcelId: target.parcelId } : target.projectId ? { projectId: target.projectId } : {})
-    const row = (reports || []).find((r) => r.id === q.id)
+    let reports: ReportRow[]
+    try {
+      reports = (await reportListFor(target)).reports || []
+      misses = 0
+    } catch (e) {
+      // One slow or dropped check must not lose a report that is building.
+      if (++misses >= 20) throw e
+      continue
+    }
+    const row = reports.find((r) => r.id === q.id)
     if (!row) throw new Error('That report went missing.')
     if (row.status === 'failed') throw new Error(row.error || 'The report failed to build.')
     if (row.status === 'done' && row.ready) {
-      await downloadReport(row.id, reportFilename(projectName, kind))
-      return
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await downloadReport(row.id, reportFilename(projectName, kind))
+          return
+        } catch (e) {
+          if (attempt >= 3) throw e
+          await pause(2000 * (attempt + 1))
+        }
+      }
     }
   }
   throw new Error('The report is taking too long — check Reports in Saved Projects.')
