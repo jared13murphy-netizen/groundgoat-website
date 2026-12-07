@@ -236,16 +236,17 @@ export function simplifyShapeMore(sh: Shape): Shape {
 /** What the owner's users did by hand every time (12/7): Fill Holes on the
  *  biggest polygon, then Simplify. Pure part of the automatic tidy — the
  *  caller re-fits the result on the server so nothing overlaps. Returns the
- *  shapes with the biggest one LAST (the server lets the last shape win an
- *  overlap, so it swallows what sat in its holes) and whether anything
- *  changed. */
+ *  shapes with the biggest one FIRST: the server lets later shapes win an
+ *  overlap, so every other land type sitting inside it (a pond is a water
+ *  polygon, not a hole — owner 12/7) stays, and only truly empty holes are
+ *  filled. Also says whether anything changed. */
 export function autoTidyShapes(shapes: Shape[]): { shapes: Shape[]; changed: boolean } {
   if (!shapes.length) return { shapes, changed: false }
   const big = shapes.reduce((a, b) => (shapeAcres(b) > shapeAcres(a) ? b : a))
   const dots = (xs: Shape[]) => xs.reduce((n, sh) => n + sh.polys.reduce((m, rings) => m + rings.reduce((k, r) => k + r.length, 0), 0), 0)
   const hadHoles = big.polys.some((rings) => rings.length > 1)
   const filled: Shape = hadHoles ? { ...big, polys: big.polys.map((rings) => rings.slice(0, 1)) } : big
-  const out = [...shapes.filter((sh) => sh.id !== big.id), filled].map(simplifyShapeKeepAcres)
+  const out = [filled, ...shapes.filter((sh) => sh.id !== big.id)].map(simplifyShapeKeepAcres)
   return { shapes: out, changed: hadHoles || dots(out) < dots(shapes) }
 }
 

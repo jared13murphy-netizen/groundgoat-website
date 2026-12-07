@@ -36,7 +36,7 @@ import {
 import { addCmEditLayers, removeCmEditLayers } from './cmMapLayers'
 import { tractSessionId } from '@/lib/mapItFlow'
 
-export type TractTool = 'draw' | 'drawtract' | 'cutpoly' | 'erase' | null
+export type TractTool = 'draw' | 'drawtract' | 'cutpoly' | 'cutout' | 'erase' | null
 export type TractMode = 'outline' | 'landtypes'
 
 export interface SavedInfo {
@@ -568,7 +568,7 @@ export function useTractEditor({
   }, [dropDraftHist])
 
   // ── overlap enforcement ──────────────────────────────────────────
-  const enforceNoOverlap = useCallback(async (next: Shape[], keepId?: string | null) => {
+  const enforceNoOverlap = useCallback(async (next: Shape[], keepId?: string | null, keepLoses = false) => {
     const bGeom = polysToGeometry(boundaryRef.current) || detailRef.current?.boundary
     if (!bGeom) return
     // Normalising rebuilds every shape with a fresh id, so keep a
@@ -579,7 +579,13 @@ export function useTractEditor({
     // (the server lets the last shape in the list win), otherwise its
     // neighbour trims it back along the old shared edge and the corner the
     // user removed comes straight back.
-    const ordered = keep ? [...next.filter((sh) => sh.id !== keepId), keep] : next
+    // Fill Holes is the exception (owner 12/7: "a pond is not a hole, it
+    // should be a separate water polygon"): the filled shape goes FIRST, so
+    // every other land type sitting inside it stays exactly as it is and only
+    // truly empty holes are filled.
+    const ordered = keep
+      ? (keepLoses ? [keep, ...next.filter((sh) => sh.id !== keepId)] : [...next.filter((sh) => sh.id !== keepId), keep])
+      : next
     try {
       const res = await normalizeGeometry(bGeom, ordered
         .map((sh) => ({ cls: sh.cls, geometry: polysToGeometry(sh.polys) }))
@@ -609,8 +615,8 @@ export function useTractEditor({
   /** The overlap fit in flight, if any (an adapter save waits for it). */
   const enforcingRef = useRef<Promise<void> | null>(null)
   const enforceRef = useRef(enforceNoOverlap)
-  enforceRef.current = (next: Shape[], keepId?: string | null) => {
-    const run = enforceNoOverlap(next, keepId)
+  enforceRef.current = (next: Shape[], keepId?: string | null, keepLoses = false) => {
+    const run = enforceNoOverlap(next, keepId, keepLoses)
     enforcingRef.current = run
     void run.finally(() => { if (enforcingRef.current === run) enforcingRef.current = null })
     return run
@@ -683,7 +689,7 @@ export function useTractEditor({
       ...sh, polys: sh.polys.map((rings) => rings.slice(0, 1)),
     })
     mutate(() => next)
-    void enforceRef.current(next, id)
+    void enforceRef.current(next, id, true)
   }, [mutate])
 
   /** Simplify button: the selected polygon, or every polygon when none is
@@ -775,6 +781,46 @@ export function useTractEditor({
     if (toolRef.current === 'cutpoly') { setTool(null); setCutPts([]); return }
     setTool('cutpoly'); setCutPts([]); setDrawing(false); setDraft([])
   }, [])
+  /** Cut Out (owner 12/7): draw a shape; that ground is removed from every
+   *  land type it covers and left with no land type — a hole. */
+  const startCutOut = useCallback(() => {
+    if (toolRef.current === 'cutout' && drawingRef.current) { cancelDraft(); return }
+    setSelectedId(null)
+    setTool('cutout'); setDrawing(true); setDraft([]); setCutPts([])
+  }, [cancelDraft])
+  const runCutOut = useCallback(async (ring: Pt[]) => {
+    const bGeom = polysToGeometry(boundaryRef.current) || detailRef.current?.boundary
+    const before = shapesRef.current
+    if (!bGeom || !before.length) return
+    const cutter: Shape = { id: nextId(), cls: 'other', polys: [[ring]] }
+    const cutAcres = shapeAcres(cutter)
+    if (cutAcres < 0.02) { setNotice('That cut-out is too small — draw a bigger shape.'); return }
+    setBusy('Cutting out…'); setError(null)
+    try {
+      // The server lets the last shape win: send the cut-out last, then
+      // throw its own row away — what is left of the others has the hole.
+      const res = await normalizeGeometry(bGeom, [...before, cutter]
+        .map((sh) => ({ cls: sh.cls, geometry: polysToGeometry(sh.polys) }))
+        .filter((x) => x.geometry) as any)
+      const rows = res.polygons || []
+      const last = rows[rows.length - 1]
+      if (!last || last.cls !== 'other' || Math.abs(Number(last.acres) - cutAcres) > Math.max(0.02, cutAcres * 0.5)) {
+        setError('Could not cut that shape out — try drawing it again.')
+        return
+      }
+      const rebuilt = stripInsertedVertices(explodeShapes(rows.slice(0, -1) as any), [...before, cutter])
+      const gone = before.reduce((n, sh) => n + shapeAcres(sh), 0) - rebuilt.reduce((n, sh) => n + shapeAcres(sh), 0)
+      if (gone < 0.005) { setNotice('Nothing to cut out there — draw over a land type.'); return }
+      mutate(() => rebuilt)
+      shapesRef.current = rebuilt
+      setSelectedId(null)
+      setNotice(`Cut out ${gone.toFixed(2)} ac. Undo puts it back.`)
+    } catch (e: any) {
+      setError(e?.message || 'Could not cut that shape out.')
+    } finally { setBusy(null) }
+  }, [mutate, setBusy, setError])
+  const runCutOutRef = useRef(runCutOut); runCutOutRef.current = runCutOut
+
   const toggleErase = useCallback(() => {
     setTool(toolRef.current === 'erase' ? null : 'erase'); setMarq(null)
     setDrawing(false); setDraft([])
@@ -794,6 +840,9 @@ export function useTractEditor({
         setBoundaryState([[ring]])
         setShapesState([]); setClassified(false); setSelectedId(null)
         setFrame(null)
+        made = true
+      } else if (toolRef.current === 'cutout') {
+        void runCutOutRef.current(ring)
         made = true
       } else {
         const id = nextId()
@@ -1335,7 +1384,7 @@ export function useTractEditor({
       const { id, pi, ri, vi } = drag
       if (id === '__draft__') {
         const newPt: Pt = [e.lngLat.lng, e.lngLat.lat]
-        if (toolRef.current === 'draw' && boundaryRef.current.length
+        if ((toolRef.current === 'draw' || toolRef.current === 'cutout') && boundaryRef.current.length
             && !pointInBoundary(newPt, boundaryRef.current)) return
         if (!tookDraft) { snapshotDraft(); tookDraft = true }
         setDraft((prev) => prev.map((pt, i) => (i === vi ? newPt : pt)))
@@ -1494,9 +1543,9 @@ export function useTractEditor({
           if (snapped.snapped) pt = snapped.point
         }
         // Land types stay inside the tract outline.
-        if (toolRef.current === 'draw' && boundaryRef.current.length
+        if ((toolRef.current === 'draw' || toolRef.current === 'cutout') && boundaryRef.current.length
             && !pointInBoundary(pt, boundaryRef.current)) {
-          setNotice('Land types stay inside the tract outline.')
+          setNotice(toolRef.current === 'cutout' ? 'Cut-outs stay inside the tract outline.' : 'Land types stay inside the tract outline.')
           return
         }
         snapshotDraft()
@@ -1596,7 +1645,7 @@ export function useTractEditor({
     canRedo: redoRef.current.length > 0,
     hasEngineStart: !!detail?.polygons?.length,
     // actions
-    setMode, setDrawClass, startDrawTract, startDrawPolygon, toggleCut, toggleErase,
+    setMode, setDrawClass, startDrawTract, startDrawPolygon, startCutOut, toggleCut, toggleErase,
     deleteSelected, fillHoles, simplify, clearPolygons, startOver, snapToParcel,
     finishDraft, cancelDraft, undo, redo, save, loadParcel,
     addGeometry, deleteShapes,
