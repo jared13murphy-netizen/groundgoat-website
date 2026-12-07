@@ -65,8 +65,9 @@ export function reportOptions(t: ReportsTarget, canUseReports: boolean, canUseMa
     const maps = MAP_KINDS.map((k) => mapIt(k, mapOff || noGround,
       k === 'aerial' ? `Aerial photo with the ${t.type} outlined` : undefined))
     // Owner 12/7: no Parcel Report on a parcel (the Summary Report covers
-    // it). An auction tract keeps its Tract Report.
-    return t.type === 'parcel' ? maps : [own, ...maps]
+    // it). It stays only for an account that cannot make the Summary Report,
+    // so nobody is left without a report. A tract keeps its Tract Report.
+    return t.type === 'parcel' && canUseMapIt ? maps : [own, ...maps]
   }
   const projectName = t.projectName || 'this project'
   return MAP_KINDS.map((k) => mapIt(k, k === 'aerial' && !t.projectId ? 'No project' : mapOff,
