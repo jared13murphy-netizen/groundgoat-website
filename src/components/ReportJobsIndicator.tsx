@@ -34,6 +34,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, FileText, Download, X, AlertCircle, Mail } from 'lucide-react'
+import { isBundledJob } from '@/lib/reportBundle'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { onReportJobStarted } from '@/lib/reportJobStore'
 
@@ -159,7 +160,9 @@ export default function ReportJobsIndicator() {
       const res = await fetchWithAuth(`${API_URL}/api/reports/jobs`)
       if (!res.ok) return
       const body = await res.json()
-      const next: Job[] = body.jobs || []
+      // Reports being joined into one file are collected by the panel that
+      // asked for them — showing them here would save each one separately.
+      const next: Job[] = (body.jobs || []).filter((j: Job) => !isBundledJob(j.job_id))
       setJobs(next)
       const live = next.some((j) => j.status === 'queued' || j.status === 'running')
       if (live && !stopped.current) {

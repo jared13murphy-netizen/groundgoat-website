@@ -26,7 +26,8 @@ import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { getProject, queueAndDownloadReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { getProject, queueAndDownloadReport, queueAndFetchReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { buildLandReportPdf, bundleFilename, mergePdfs, savePdf } from '@/lib/reportBundle'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
 import useSlide from '@/lib/useSlide'
@@ -191,8 +192,16 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
 
   /** Build ONE report. Throws on failure (a "too many building" answer is
    *  thrown too — runBatch waits and tries it again). */
-  const runOne = async (job: BatchJob, delivery: 'download' | 'email', notes_print: ReturnType<typeof notesPrintBody>) => {
+  const runOne = async (job: BatchJob, delivery: 'download' | 'email', notes_print: ReturnType<typeof notesPrintBody>,
+                        collect?: (bytes: ArrayBuffer) => void) => {
     const kind = job.kind as Kind
+    if (collect && (kind === 'parcel' || kind === 'tract')) {
+      if (t.type === 'tract') collect((await buildLandReportPdf('tract', { tract_id: t.tractId, notes_print })).bytes)
+      else if (t.type === 'parcel' && t.llUuid) collect((await buildLandReportPdf('parcel', { ll_uuid: t.llUuid, notes_print })).bytes)
+      else if (t.type === 'parcel') collect((await buildLandReportPdf('parcel_by_point', { lat: t.lat, lng: t.lng, notes_print })).bytes)
+      else throw new Error('Pick a report')
+      return
+    }
     if (kind === 'parcel' || kind === 'tract') {
       let res: Response
       if (t.type === 'tract') res = await reportJobEnqueue('tract', delivery, { tract_id: t.tractId, notes_print })
@@ -209,6 +218,8 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     const params = { notes_print, ...(kind === 'elevation_3d' ? { exaggeration: DEFAULT_EXAGGERATION } : {}) }
     if (delivery === 'email') {
       await queueReportSafely(ref, kind as ReportKind, { ...params, deliver: 'email' })
+    } else if (collect) {
+      collect((await queueAndFetchReport(ref, kind as ReportKind, params)).bytes)
     } else {
       // The file is named for the ground it is of, so several downloads
       // from one press do not all carry the project's name.
@@ -228,14 +239,25 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     setMsg({ ok: true, text: many ? `${verb} ${countLabel(list.length)} — keep this tab open.`
       : delivery === 'email' ? 'Building it — we will email it to you when it is ready.' : 'Building it — it downloads when ready.' })
     try {
-      const r = await runBatch(list, (job) => runOne(job, delivery, notes_print), {
+      // Several downloads become ONE file (owner 12/7): a browser asks
+      // Block / Allow before it saves a second file, and people miss it.
+      const bundle = many && delivery === 'download'
+      const parts: (ArrayBuffer | null)[] = list.map(() => null)
+      const r = await runBatch(list, (job) => runOne(job, delivery, notes_print,
+        bundle ? (bytes) => { parts[list.indexOf(job)] = bytes } : undefined), {
         concurrency: 3,
         onProgress: (finished, total, failed) => {
           if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${failed ? ` — ${failed} failed` : ''}…` })
         },
       })
+      const built = parts.filter((x): x is ArrayBuffer => !!x)
+      if (bundle && built.length) {
+        setMsg({ ok: true, text: 'Putting them in one file…' })
+        const title = t.type === 'project' ? projectName : t.title
+        savePdf(built.length === 1 ? built[0] : await mergePdfs(built), bundleFilename(title, built.length))
+      }
       if (!r.failed.length) {
-        setMsg({ ok: true, text: delivery === 'email'
+        setMsg({ ok: true, text: bundle ? `${countLabel(r.done)} downloaded in one file.` : delivery === 'email'
           ? (many ? `${countLabel(r.done)} on the way to your email.` : 'Building it — it will arrive in your email.')
           : (many ? `${countLabel(r.done)} downloaded.` : 'Downloaded.') })
       } else if (!many) {
