@@ -6369,8 +6369,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           'text-size': 11,
           'text-anchor': 'bottom',
           'text-offset': [0, -0.7],
-          'text-allow-overlap': false,
-          'text-optional': true,
+          // Owner 12/8/2026: the tract's price/acres label is ALWAYS shown,
+          // on top of the tract, and the parcel label stays visible under
+          // the pink shape (as it was before the 6/12 GPU-label rebuild).
+          // With overlap off + optional on, a nearby owner-name label made
+          // the map drop this one at zoom 14+. It now neither yields to
+          // other labels nor hides them.
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
         },
         paint: {
           'text-color': '#ffffff',
