@@ -48,6 +48,8 @@ import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
 import TractDataCompare from '@/components/admin/TractDataCompare'
 import TractNumberBox from '@/components/admin/TractNumberBox'
 import UnsavedTillableModal from '@/components/admin/UnsavedTillableModal'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { priceConfirmMessage } from '@/lib/priceWarning'
 import {
   tractUid, findTractIndex, findOriginalTract, replaceTractInScrapedData, withoutDeletedTracts,
   addPendingDeletes, clearPendingDeletes, buildStagingPatchBody, removedTractUids, RowRereadGate,
@@ -1116,6 +1118,7 @@ export default function AdminStagingPage() {
   // that tract, which would silently drop unsaved Workshop edits. When the
   // Workshop is dirty, ask first (UnsavedTillableModal). Resolves true to
   // let the boundary save go ahead.
+  const { askPrice, priceModal } = usePriceCheck()
   const [tillableGuard, setTillableGuard] = useState<{ label: string; resolve: (go: boolean) => void } | null>(null)
   const confirmBoundarySave = (stagingId: number, idx: number, label: string): boolean | Promise<boolean> => {
     if (!dirtyTracts[`${stagingId}::${idx}::till`]) return true
@@ -1658,9 +1661,23 @@ export default function AdminStagingPage() {
       || (updatedScrapedData.tracts || []).some((t: any) => !tractUid(t))
 
     try {
-      const response = await patchStaging(editingListing.id, updatedScrapedData, {
+      // Unusual $/acre check (owner 12/9): the backend answers 422
+      // price_needs_confirm before saving a wildly wrong $/acre; ask, and
+      // re-send only on "Yes, save it" ("Fix the price" keeps the form open).
+      const send = (confirm: boolean) => patchStaging(editingListing.id, updatedScrapedData, {
         auction_date: editForm.sale_date || null,
+        confirm_unusual_price: confirm,
       })
+      let response = await send(false)
+      if (response.status === 422) {
+        const b = await response.clone().json().catch(() => null)
+        const msg = priceConfirmMessage(b)
+        if (msg) {
+          const tn = b?.detail?.tract_number
+          if (!(await askPrice(tn != null ? `Tract ${tn}: ${msg}` : msg))) return
+          response = await send(true)
+        }
+      }
 
       if (response.ok) {
         setListings((prev) =>
@@ -3637,6 +3654,7 @@ export default function AdminStagingPage() {
         </div>
       )}
 
+      {priceModal}
       <UnsavedTillableModal
 
         tractLabel={tillableGuard?.label ?? null}
