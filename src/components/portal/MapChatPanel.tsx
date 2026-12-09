@@ -251,7 +251,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       auto-clear on a short, message-length-scaled timer; 'info'/'err'
       toasts are sticky (dismissed via the X, a new search, or Clear
       search) with a 30s defensive fallback — see scheduleToastDismiss. */
-  const [toast, setToast] = useState<{ kind: ToastKind; text: string } | null>(null)
+  const [toast, setToast] = useState<{ kind: ToastKind; text: string; fill?: string } | null>(null)
   /** Analytics modal state — populated when the LLM picks the analytics
       tool instead of apply_map_filters. Modal renders the answer as
       ChatGPT-style typed text on a full pink-gradient background. */
@@ -576,7 +576,13 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       // for "show me X's parcels" queries, and it draws directly on the
       // map rather than opening a report panel, so it doesn't go through
       // onChatReportResult like the other two report-panel shapes below.
-      if (body.owner_parcels_response) {
+      if (body.name_hint && body.name_hint.message) {
+        // Only a person's name was typed (owner 12/9): nothing is searched. Show the
+        // hint with one example; tapping the example only fills the box.
+        const hintText = String(body.name_hint.message)
+        setToast({ kind: 'info', text: hintText, fill: body.name_hint.example ? String(body.name_hint.example) : undefined })
+        scheduleToastDismiss('info', hintText)
+      } else if (body.owner_parcels_response) {
         const orp = body.owner_parcels_response as OwnerParcelsResponse
         const isEmpty = !orp.dots || orp.dots.length === 0
         // Zero-result honesty: owner_parcels_response is also the shape
@@ -725,6 +731,22 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
           </motion.div>
         )}
       </AnimatePresence>
+      {toast?.fill && (
+        <button
+          type="button"
+          onClick={() => {
+            setInput(toast.fill || '')
+            clearToastTimer()
+            setToast(null)
+            setOpen(true)
+            setTimeout(() => inputRef.current?.focus(), 50)
+          }}
+          className="rounded-full px-4 py-2 text-[13px] font-semibold"
+          style={{ backgroundColor: '#f58cde', color: '#0a0a0a' }}
+        >
+          {toast.fill}
+        </button>
+      )}
 
       {/* Active Goat Search bubble (designer spec 2026-07-24) — replaces
           the old "Clear search" pill above AND the owner chip that used
