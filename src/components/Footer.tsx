@@ -58,7 +58,7 @@ function FooterSubscribeRow() {
           {success ? (
             <div className="flex items-center gap-2">
               <CheckCircle size={16} className="text-gg-pink flex-shrink-0" />
-              <span className="text-gg-gray-300 text-sm">Check your email to confirm your subscription.</span>
+              <span className="text-gg-gray-300 text-sm">Check your email to confirm.</span>
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate>
@@ -84,7 +84,7 @@ function FooterSubscribeRow() {
                   disabled={submitting}
                   className="btn-primary w-full md:w-auto justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {submitting ? 'Subscribing...' : 'Subscribe'}
+                  {submitting ? 'Signing up...' : 'Sign Up'}
                 </button>
               </div>
               {validationError && (
@@ -94,8 +94,8 @@ function FooterSubscribeRow() {
                 <p className="text-red-400 text-sm mt-2">{serverError}</p>
               )}
               <p className="text-gg-gray-500 text-xs mt-2">
-                By subscribing you agree to receive Ground Goat update emails.{' '}
-                <Link href="/privacy" className="underline hover:text-gg-pink">Unsubscribe anytime.</Link>
+                By signing up you agree to receive Ground Goat update emails.{' '}
+                <Link href="/privacy" className="underline hover:text-gg-pink">Stop anytime.</Link>
               </p>
             </form>
           )}

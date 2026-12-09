@@ -87,15 +87,15 @@ function ConfirmInner() {
         {status === 'confirming' && (
           <>
             <Loader2 className="mx-auto mb-4 text-gg-pink animate-spin" size={36} />
-            <p className="text-gray-600">Confirming your subscription…</p>
+            <p className="text-gray-600">Confirming…</p>
           </>
         )}
 
         {status === 'confirmed' && (
           <>
             <CheckCircle2 className="mx-auto mb-4 text-green-500" size={40} />
-            <h1 className="text-xl font-bold mb-2 text-gray-900">Thanks for subscribing!</h1>
-            <p className="text-gray-500 text-sm mb-1">You're subscribed to Ground Goat Updates</p>
+            <h1 className="text-xl font-bold mb-2 text-gray-900">You're on the list!</h1>
+            <p className="text-gray-500 text-sm mb-1">You'll get Ground Goat email updates</p>
             <p className="text-gray-600 mb-6">
               You'll hear from us when new listings, auction results, and market news are worth knowing.
             </p>
