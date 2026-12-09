@@ -6,6 +6,8 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Save, Loader2, Trash2 } from 'lucide-react'
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { priceConfirmMessage } from '@/lib/priceWarning'
 import { formatTillable } from '@/lib/tillable'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -46,6 +48,7 @@ export default function EditTractPage() {
   const [updateParentListing, setUpdateParentListing] = useState(false)
 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const { askPrice, priceModal } = usePriceCheck()
   const [deletingTract, setDeletingTract] = useState(false)
   const [deleteTractError, setDeleteTractError] = useState<string | null>(null)
   // Tract count on the parent listing — used to block deleting the listing's
@@ -186,14 +189,25 @@ export default function EditTractPage() {
       if (formData.sale_status) updateData.sale_status = formData.sale_status
       if (formData.image_url) updateData.image_url = formData.image_url
 
-      const response = await fetch(`${API_URL}/api/tracts/${tractId}`, {
+      // Unusual $/acre check (owner 12/9): the backend answers 422
+      // price_needs_confirm before saving a wildly wrong $/acre; ask, and
+      // re-send only on "Yes, save it".
+      const send = (confirm: boolean) => fetch(`${API_URL}/api/tracts/${tractId}`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(updateData),
+        body: JSON.stringify({ ...updateData, confirm_unusual_price: confirm }),
       })
+      let response = await send(false)
+      if (response.status === 422) {
+        const msg = priceConfirmMessage(await response.clone().json().catch(() => null))
+        if (msg) {
+          if (!(await askPrice(msg))) return
+          response = await send(true)
+        }
+      }
 
       if (response.ok) {
         // If checkbox is checked, update parent listing values
@@ -616,6 +630,7 @@ export default function EditTractPage() {
         </form>
       </div>
 
+      {priceModal}
       <ConfirmDeleteTractModal
         tract={showDeleteModal ? {
           tract_number: tract.tract_number ?? null,
