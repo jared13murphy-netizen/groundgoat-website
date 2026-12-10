@@ -829,8 +829,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
               {images.map((img) => (
                 <li key={img.id} className="min-w-0">
                   <Thumb image={img} load={load} onOpen={() => openViewer(img)} />
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <span className="flex-1 min-w-0 truncate text-xs text-gg-gray-300" title={img.name}>
+                  <div className="mt-1.5 flex flex-col items-start gap-1">
+                    <span className="block w-full truncate text-xs text-gg-gray-300" title={img.name}>
                       {img.name}
                     </span>
                     <button
@@ -874,7 +874,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                 <img
                   src={fullSrc}
                   alt={viewer.name}
-                  className="max-w-[95vw] max-h-[85vh] object-contain rounded-lg"
+                  className="max-w-[95vw] max-h-[70vh] object-contain rounded-lg"
                 />
               ) : fullError ? (
                 <p className="text-white">{fullError}</p>
