@@ -1,7 +1,7 @@
 /** priceWarning — run: node --experimental-strip-types src/lib/priceWarning.test.ts
  *  CASES is the backend's tests/test_price_warning.py CASES table, verbatim. */
 import assert from 'node:assert/strict'
-import { priceWarning, priceConfirmMessage, PPA_MIN, PPA_MAX } from './priceWarning.ts'
+import { priceWarning, priceConfirmMessage, listingPriceWarning, PPA_MIN, PPA_MAX } from './priceWarning.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) { fn(); passed++; console.log(`ok - ${name}`) }
@@ -56,6 +56,25 @@ test('reads the backend 422 body', () => {
   assert.equal(priceConfirmMessage({ detail: { code: 'price_needs_confirm', message: 'M' } }), 'M')
   assert.equal(priceConfirmMessage({ detail: 'Someone else saved tract 1' }), null)
   assert.equal(priceConfirmMessage(null), null)
+})
+
+test('listing fields: changed prices only, acres needed for totals', () => {
+  // Extra digit on a new listing's asking price.
+  assert.match(listingPriceWarning({ askingPrice: '7960000', acres: '80' }, {}) || '', /^Asking price: That works out to \$99,500 per acre/)
+  // Normal price: no popup.
+  assert.equal(listingPriceWarning({ askingPrice: '796000', acres: '80' }, {}), null)
+  // Acres unknown: a total price is never guessed at.
+  assert.equal(listingPriceWarning({ salePrice: '7960000', acres: '' }, {}), null)
+  // Unchanged odd price already saved: no nag.
+  const saved = { salePrice: 7960000, acres: 80 }
+  assert.equal(listingPriceWarning({ salePrice: '7960000', acres: '80' }, saved), null)
+  // Changed sale price, and a $/acre typo.
+  assert.match(listingPriceWarning({ salePrice: '8000000', acres: '80' }, saved) || '', /^Sale price: /)
+  assert.match(listingPriceWarning({ pricePerAcre: '99500', acres: '80' }, { pricePerAcre: 9950, acres: 80 }) || '', /^Price per acre: /)
+  // Fixing the typo back does not warn.
+  assert.equal(listingPriceWarning({ pricePerAcre: '9950', acres: '80' }, { pricePerAcre: 99500, acres: 80 }), null)
+  // Acres typo (80 -> 8) with the same sale price: checked again.
+  assert.match(listingPriceWarning({ salePrice: '796000', acres: '0.8' }, { salePrice: 796000, acres: 80 }) || '', /^Sale price: /)
 })
 
 console.log(`${passed} passed`)

@@ -92,6 +92,40 @@ export function priceWarning(p: {
   return slip(ppa, median(others), 'the other tracts in this listing')
 }
 
+type ListingPrices = { askingPrice?: Num; salePrice?: Num; pricePerAcre?: Num; acres?: Num }
+
+/** Listing-level price fields (Add / Edit Listing screens): the first warning,
+ *  prefixed with the field's name, or null. Only a price (or the acres) that
+ *  changed from `saved` is checked, so an odd price already on the listing
+ *  doesn't nag on every save. A total price needs the listing's acres —
+ *  unknown acres means no warning, never a guess. Pass `saved` = {} for a new
+ *  listing. */
+export function listingPriceWarning(typed: ListingPrices, saved: ListingPrices): string | null {
+  const ac = num(typed.acres)
+  const savedAc = num(saved.acres)
+  const acresChanged = ac !== savedAc
+  const changed = (a: Num, b: Num) => acresChanged || num(a) !== num(b)
+  const savedPpa = (total: Num) => {
+    const t = num(total)
+    return t !== null && savedAc !== null && savedAc > 0 ? t / savedAc : null
+  }
+  if (ac !== null && ac > 0) {
+    if (changed(typed.salePrice, saved.salePrice)) {
+      const msg = priceWarning({ salePrice: typed.salePrice, acres: ac, previousPpa: savedPpa(saved.salePrice) })
+      if (msg) return `Sale price: ${msg}`
+    }
+    if (changed(typed.askingPrice, saved.askingPrice)) {
+      const msg = priceWarning({ salePrice: typed.askingPrice, acres: ac, previousPpa: savedPpa(saved.askingPrice) })
+      if (msg) return `Asking price: ${msg}`
+    }
+  }
+  if (changed(typed.pricePerAcre, saved.pricePerAcre)) {
+    const msg = priceWarning({ acres: ac, pricePerAcre: typed.pricePerAcre, previousPpa: saved.pricePerAcre })
+    if (msg) return `Price per acre: ${msg}`
+  }
+  return null
+}
+
 /** The backend's 422 body when it wants the staff to confirm, else null. */
 export function priceConfirmMessage(body: unknown): string | null {
   const d = (body as { detail?: { code?: string; message?: string } } | null)?.detail

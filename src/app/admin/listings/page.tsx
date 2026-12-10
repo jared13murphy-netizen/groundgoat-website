@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { Loader2, Trash2, ChevronLeft, ChevronRight, MapPin, ArrowLeft, Filter, Pencil, CheckCircle, ExternalLink, Plus, X, FileText, Search } from 'lucide-react'
 import { getCountiesForState } from '@/data/counties'
 import PopupCancel from '@/components/PopupCancel'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { listingPriceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -92,6 +94,7 @@ function AdminListingsPageContent() {
   // Add listing modal
   const [showAddModal, setShowAddModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { askPrice, priceModal } = usePriceCheck()
   const [newListing, setNewListing] = useState({
     listing_type: 'auction',
     listing_company_id: '',
@@ -233,11 +236,26 @@ function AdminListingsPageContent() {
       if (newListing.auction_datetime) payload.auction_datetime = newListing.auction_datetime
       if (newListing.asking_price) payload.asking_price = parseFloat(newListing.asking_price)
 
-      const response = await fetchWithAuth(`${API_URL}/api/listings`, {
+      // Unusual $/acre check (owner 12/9), same popup as the tract screens.
+      const priceMsg = listingPriceWarning(
+        { askingPrice: newListing.asking_price, acres: newListing.total_acres }, {})
+      if (!(await askPrice(priceMsg))) return
+
+      // Re-send on 422 price_needs_confirm, as the tract screens do (the
+      // listing endpoint ignores the flag until it gets the server check).
+      const send = (confirm: boolean) => fetchWithAuth(`${API_URL}/api/listings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, confirm_unusual_price: confirm })
       })
+      let response = await send(priceMsg !== null)
+      if (response.status === 422) {
+        const msg = priceConfirmMessage(await response.clone().json().catch(() => null))
+        if (msg) {
+          if (!(await askPrice(msg))) return
+          response = await send(true)
+        }
+      }
 
       if (response.ok) {
         const created = await response.json()
@@ -792,6 +810,7 @@ function AdminListingsPageContent() {
           </div>
         )}
       </div>
+      {priceModal}
     </div>
   )
 }
