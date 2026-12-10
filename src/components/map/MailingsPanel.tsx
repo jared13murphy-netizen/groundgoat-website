@@ -558,19 +558,17 @@ export default function MailingsPanel({
                 <>
                   <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That&rsquo;s a big area</div>
                   <div data-testid="mailings-too-big" style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>
-                    {tb?.addresses
-                      ? <>This circle has about {tb.addresses.toLocaleString()} addresses. </>
-                      : <>This circle has more than {lim} addresses. </>}
+                    This circle has more than {lim} addresses.{' '}
                     A list can hold up to {lim}. Make the circle smaller or raise the acres, then count again.
                   </div>
                   {tb?.radius && (
                     <button type="button" data-testid="mailings-suggest-radius" style={sugBtn} onClick={() => again(tb.radius!.radius_miles, tb.radius!.min_acres)}>
-                      {tb.radius.radius_miles} miles: about {tb.radius.addresses.toLocaleString()} addresses
+                      Try {tb.radius.radius_miles} miles
                     </button>
                   )}
                   {tb?.acres && (
                     <button type="button" data-testid="mailings-suggest-acres" style={sugBtn} onClick={() => again(tb.acres!.radius_miles, tb.acres!.min_acres)}>
-                      {tb.acres.radius_miles !== popup.radius_miles ? `${tb.acres.radius_miles} miles, owners` : 'Owners'} with {tb.acres.min_acres}+ acres: about {tb.acres.addresses.toLocaleString()} addresses
+                      {tb.acres.radius_miles !== popup.radius_miles ? `Try ${tb.acres.radius_miles} miles, owners` : 'Try owners'} with {tb.acres.min_acres}+ acres
                     </button>
                   )}
                   <PopupCancel onClick={backToEdit} label="Change it myself" />
