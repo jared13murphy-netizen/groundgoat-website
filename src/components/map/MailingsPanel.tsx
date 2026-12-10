@@ -271,6 +271,17 @@ export default function MailingsPanel({
       if (!(here > 0) || !(px > 0)) return false
       return Math.abs(px - px * (mi / here)) <= GRAB_PX
     }
+    // Two-way arrows pointing in and out of the circle at that spot.
+    const arrows = (e: any) => {
+      const c = centerRef.current
+      if (!c || !e?.point) return 'ew-resize'
+      const cp = map.project([c.lng, c.lat])
+      const dx = e.point.x - cp.x, dy = e.point.y - cp.y
+      const a = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI)      // 0 = right, 180 = left
+      if (a < 22.5 || a > 157.5) return 'ew-resize'
+      if (a > 67.5 && a < 112.5) return 'ns-resize'
+      return dx * dy > 0 ? 'nwse-resize' : 'nesw-resize'
+    }
     const setFrom = (e: any) => {
       const c = centerRef.current
       if (!c || !e?.lngLat) return
@@ -282,11 +293,11 @@ export default function MailingsPanel({
       if (!onEdge(e)) return
       e.preventDefault()                 // this drag resizes; it does not pan the map
       resizingRef.current = true
-      canvas.style.cursor = 'grabbing'
+      canvas.style.cursor = arrows(e)
     }
     const move = (e: any) => {
-      if (resizingRef.current) { setFrom(e); return }
-      if (!e?.originalEvent?.touches) canvas.style.cursor = onEdge(e) ? 'grab' : 'crosshair'
+      if (resizingRef.current) { setFrom(e); canvas.style.cursor = arrows(e); return }
+      if (!e?.originalEvent?.touches) canvas.style.cursor = onEdge(e) ? arrows(e) : 'crosshair'
     }
     const end = (e: any) => {
       if (!resizingRef.current) return
