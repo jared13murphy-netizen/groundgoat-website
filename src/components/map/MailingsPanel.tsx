@@ -462,6 +462,11 @@ export default function MailingsPanel({
 
   const n = order?.address_count || 0
   const popup = order || null
+  // Paid count: what the server says; if an older answer lacks it, work it
+  // out from the price so the free line can never be missing or wrong.
+  const unitC = order?.unit_cents || 0
+  const billN = Math.max(0, Math.min(n, order?.billable_addresses ?? (unitC > 0 ? Math.round((order?.amount_cents || 0) / unitC) : n)))
+  const freeN = Math.max(0, order?.free_addresses ?? (n - billN))
   const counting = order?.status === 'counting'
 
   return (
@@ -563,14 +568,15 @@ export default function MailingsPanel({
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
-                  {(popup.free_addresses || 0) > 0 && (
-                    <div data-testid="mailings-free-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ color: '#A1A1AA' }}>{(popup.free_addresses || 0).toLocaleString()} free (from your first 500)</span>
-                      <span style={{ color: '#A1A1AA' }}>{money(0)}</span>
-                    </div>
-                  )}
+                  <div data-testid="mailings-free-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ color: '#FFFFFF', fontWeight: 600 }}>
+                      {freeN.toLocaleString()} free
+                      <span style={{ color: '#A1A1AA', fontWeight: 400 }}>{freeN > 0 ? ' (from your first 500)' : ' (your first 500 are used)'}</span>
+                    </span>
+                    <span style={{ color: '#FFFFFF', fontWeight: 600 }}>{money(0)}</span>
+                  </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{(popup.billable_addresses ?? n).toLocaleString()} × {money(popup.unit_cents || 0)}</span>
+                    <span style={{ color: '#A1A1AA' }}>{billN.toLocaleString()} × {money(popup.unit_cents || 0)}</span>
                     <span data-testid="mailings-total" style={{ fontSize: 19, fontWeight: 700 }}>{popup.free ? 'Free' : money(popup.amount_cents || 0)}</span>
                   </div>
                   {!popup.free && (
