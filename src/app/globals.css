@@ -455,3 +455,23 @@ select:-webkit-autofill {
 
 /* Sandbox indicator is a small fixed top-left badge (SandboxBanner.tsx);
    it no longer pushes the page chrome down. */
+
+
+/* ── Tutorial cards: a light that travels around the border now and then ── */
+.gg-shine{position:relative;overflow:hidden;padding:1.5px;background:rgba(255,255,255,.10);isolation:isolate;}
+.gg-shine::before{
+  content:"";position:absolute;left:50%;top:50%;width:200%;aspect-ratio:1;z-index:-1;
+  transform:translate(-50%,-50%) rotate(0deg);opacity:0;
+  background:conic-gradient(from 0deg,transparent 0 70%,rgba(245,140,222,.0) 74%,#f58cde 84%,#ffffff 90%,#f58cde 96%,transparent 100%);
+  animation:gg-shine-turn 9s linear infinite;animation-delay:var(--gg-shine-delay,0s);
+}
+.gg-shine-inner{width:100%;height:100%;border-radius:10.5px;overflow:hidden;}
+.group:hover .gg-shine{background:rgba(245,140,222,.5);}
+@keyframes gg-shine-turn{
+  0%{transform:translate(-50%,-50%) rotate(0deg);opacity:0;}
+  4%{opacity:1;}
+  30%{opacity:1;}
+  34%{transform:translate(-50%,-50%) rotate(360deg);opacity:0;}
+  100%{transform:translate(-50%,-50%) rotate(360deg);opacity:0;}
+}
+@media (prefers-reduced-motion: reduce){.gg-shine::before{animation:none;opacity:0;}}

@@ -163,13 +163,17 @@ export default function TutorialsPage() {
           <p className="text-gg-gray-300">No tutorials yet.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
-            {tutorials.map(t => (
+            {tutorials.map((t, i) => (
               <button key={t.id} className="text-left group" onClick={() => setPlaying(t)}>
-                <div className="aspect-video rounded-xl overflow-hidden border border-white/10 bg-gg-gray-900 group-hover:border-gg-pink/50 transition">
-                  {t.poster_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={t.poster_url} alt={t.title} className="w-full h-full object-cover" loading="lazy" />
-                  )}
+                {/* Border "shine" (owner 12/10): now and then a light travels once
+                    around the card's edge; each card starts a little after the last. */}
+                <div className="gg-shine aspect-video rounded-xl" style={{ ['--gg-shine-delay' as any]: `${(i % 6) * 1.1}s` }}>
+                  <div className="gg-shine-inner bg-gg-gray-900">
+                    {t.poster_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={t.poster_url} alt={t.title} className="w-full h-full object-cover" loading="lazy" />
+                    )}
+                  </div>
                 </div>
                 <div className="mt-3">
                   <div className="text-[15px] font-semibold">{t.feature}</div>
