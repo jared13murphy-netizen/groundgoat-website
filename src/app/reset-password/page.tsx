@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
+import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -26,12 +27,40 @@ function ResetPasswordForm() {
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
+  // Owner 12/10: a firm user gives their home state and county HERE, on
+  // their own account set-up (not on the firm admin's "add a user" form).
+  // The server says whether this person still owes them; people who already
+  // use Ground Goat are never asked.
+  const [needsHome, setNeedsHome] = useState(false)
+  const [homeState, setHomeState] = useState('')
+  const [homeCounty, setHomeCounty] = useState('')
+  const [counties, setCounties] = useState<string[]>([])
 
   useEffect(() => {
     if (!token) {
       setError('Invalid reset link. Please request a new password reset.')
+      return
     }
+    let live = true
+    fetch(`${API_URL}/api/auth/reset-password/check?token=${encodeURIComponent(token)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.needs_home) setNeedsHome(true) })
+      .catch(() => {})
+    return () => { live = false }
   }, [token])
+
+  useEffect(() => {
+    if (!homeState) { setCounties([]); return }
+    // Same sources as the sign-up page: the built-in list shows at once, the
+    // server's county table replaces it when it answers.
+    setCounties(getCountiesForState(homeState))
+    let live = true
+    fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(homeState))}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.counties?.length) setCounties(d.counties) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [homeState])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,13 +81,22 @@ function ResetPasswordForm() {
       return
     }
 
+    if (needsHome && (!homeState || !homeCounty)) {
+      setError('Please select your home state and county')
+      return
+    }
+
     setLoading(true)
 
     try {
       const response = await fetch(`${API_URL}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, new_password: password }),
+        body: JSON.stringify({
+          token,
+          new_password: password,
+          ...(needsHome ? { home_state: getStateAbbreviation(homeState), home_county: homeCounty } : {}),
+        }),
       })
 
       if (response.ok) {
@@ -88,8 +126,12 @@ function ResetPasswordForm() {
         }
         setSuccess(true)
       } else {
-        const data = await response.json()
-        setError(data.detail || 'Failed to reset password. The link may have expired.')
+        const data = await response.json().catch(() => null)
+        const detail = typeof data?.detail === 'string' ? data.detail : ''
+        // The server asked for a home state and county we were not showing
+        // (the check above did not get through): show the two boxes now.
+        if (/home state and county/i.test(detail)) setNeedsHome(true)
+        setError(detail || 'Failed to reset password. The link may have expired.')
       }
     } catch (err) {
       setError('Something went wrong. Please try again.')
@@ -204,6 +246,44 @@ function ResetPasswordForm() {
                 placeholder="Confirm new password"
               />
             </div>
+
+            {needsHome && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="home-state" className="block text-gg-gray-400 text-sm mb-2">
+                    Home State
+                  </label>
+                  <select
+                    id="home-state"
+                    value={homeState}
+                    onChange={(e) => { setHomeState(e.target.value); setHomeCounty('') }}
+                    className="w-full bg-white border border-gg-gray-300 rounded-lg px-3 py-3 text-black focus:border-gg-pink focus:outline-none"
+                  >
+                    <option value="">Select...</option>
+                    {US_STATES.map(st => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="home-county" className="block text-gg-gray-400 text-sm mb-2">
+                    Home County
+                  </label>
+                  <select
+                    id="home-county"
+                    value={homeCounty}
+                    onChange={(e) => setHomeCounty(e.target.value)}
+                    disabled={!homeState}
+                    className="w-full bg-white border border-gg-gray-300 rounded-lg px-3 py-3 text-black focus:border-gg-pink focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">{homeState ? 'Select...' : 'Select state first'}</option>
+                    {counties.map(c => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <button
@@ -214,10 +294,10 @@ function ResetPasswordForm() {
             {loading ? (
               <>
                 <Loader2 className="animate-spin" size={20} />
-                Resetting...
+                {isSetup ? 'Setting up...' : 'Resetting...'}
               </>
             ) : (
-              'Reset Password'
+              isSetup ? 'Set Up Account' : 'Reset Password'
             )}
           </button>
 
