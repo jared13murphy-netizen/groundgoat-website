@@ -10,6 +10,8 @@ import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
 import LandTypeButtons from '@/components/admin/LandTypeButtons'
 import { toRings } from '@/lib/polygonRings'
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { priceConfirmMessage } from '@/lib/priceWarning'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -158,11 +160,22 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
       }
       // Save any changed scalar fields.
       if (Object.keys(payload).length > 0) {
-        const res = await fetchWithAuth(`${API_URL}/api/tracts/${tract.id}`, {
+        // Unusual $/acre check (owner 12/9): the backend answers 422
+        // price_needs_confirm before saving a wildly wrong $/acre; ask, and
+        // re-send only on "Yes, save it".
+        const send = (confirm: boolean) => fetchWithAuth(`${API_URL}/api/tracts/${tract.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, confirm_unusual_price: confirm }),
         })
+        let res = await send(false)
+        if (res.status === 422) {
+          const msg = priceConfirmMessage(await res.clone().json().catch(() => null))
+          if (msg) {
+            if (!(await askPrice(msg))) return
+            res = await send(true)
+          }
+        }
         if (!res.ok) {
           const detail = (await res.json().catch(() => ({})))?.detail || `HTTP ${res.status}`
           if (String(detail).includes('PRICE_BASIS_REQUIRED')) {
@@ -220,6 +233,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
 
   const [deletingTract, setDeletingTract] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const { askPrice, priceModal } = usePriceCheck()
   const [deleteTractError, setDeleteTractError] = useState<string | null>(null)
 
   // Confirmation now happens in ConfirmDeleteTractModal before this is called.
@@ -557,6 +571,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
       />
       </div>
 
+      {priceModal}
       <ConfirmDeleteTractModal
         tract={showDeleteModal ? {
           tract_number: tract.tract_number ?? null,

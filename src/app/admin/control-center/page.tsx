@@ -11,6 +11,8 @@ import TractMapEditor from '@/components/admin/TractMapEditor'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
 import { localIsoDate } from '@/lib/localDate'
 import PopupCancel from '@/components/PopupCancel'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { priceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -128,6 +130,7 @@ export default function ControlCenterPage() {
   const [loading, setLoading] = useState(true)
   const [listings, setListings] = useState<Listing[]>([])
   const [tractStates, setTractStates] = useState<Record<string, TractState>>({})
+  const { askPrice, priceModal } = usePriceCheck()
   const [expandedListings, setExpandedListings] = useState<Set<string>>(new Set())
   // --- Per-tract polygon/tillable/soil editor (condensed — collapsed by
   // default; mirrors expandedListings). Opening a tract lazy-fetches its
@@ -750,6 +753,53 @@ export default function ControlCenterPage() {
     return computePrices(state, acres).salePrice
   }
 
+  // Unusual $/acre check (owner 12/9 — the Wiens typo went live at
+  // $99,500/acre). Runs before ANY tract is saved so a "Fix the price" never
+  // leaves half the auction saved. Returns the tract ids staff confirmed, or
+  // null when they chose "Fix the price". A warning, never a block.
+  const confirmUnusualPrices = async (listing: Listing): Promise<Set<string> | null> => {
+    const confirmed = new Set<string>()
+    const tracts = listing.tracts || []
+    const ppaOf = (t: Tract) => {
+      const ts = tractStates[t.id]
+      return ts ? computePrices(ts, ts.totalAcres).pricePerAcre : Number(t.price_per_acre || 0)
+    }
+    for (const t of tracts) {
+      const ts = tractStates[t.id]
+      if (!ts) continue
+      const { salePrice, pricePerAcre } = computePrices(ts, ts.totalAcres)
+      if (pricePerAcre <= 0 || pricePerAcre === ts.originalPricePerAcre) continue
+      const msg = priceWarning({
+        salePrice, acres: ts.totalAcres, pricePerAcre,
+        previousPpa: ts.originalPricePerAcre,
+        otherPpas: tracts.filter(o => o.id !== t.id).map(ppaOf),
+      })
+      if (!msg) continue
+      if (!(await askPrice(`Tract ${t.tract_number}: ${msg}`))) return null
+      confirmed.add(t.id)
+    }
+    return confirmed
+  }
+
+  // PATCH one tract. If the backend still wants the unusual price confirmed
+  // (422 price_needs_confirm), ask and re-send; null = staff chose to fix it.
+  const patchTractConfirming = async (tract: Tract, body: Record<string, unknown>, token: string | null) => {
+    const send = (confirm: boolean) => fetch(`${API_URL}/api/tracts/${tract.id}`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, confirm_unusual_price: confirm }),
+    })
+    let res = await send(body.confirm_unusual_price === true)
+    if (res.status === 422) {
+      const msg = priceConfirmMessage(await res.clone().json().catch(() => null))
+      if (msg) {
+        if (!(await askPrice(`Tract ${tract.tract_number}: ${msg}`))) return null
+        res = await send(true)
+      }
+    }
+    return res
+  }
+
   // Shared helper: build the listing-level aggregated body from a
   // fully up-to-date tractStates map. Uses computePrices() so every
   // tract's salePrice is rounded to whole dollars — no float cruft
@@ -844,6 +894,12 @@ export default function ControlCenterPage() {
         return
       }
 
+      const confirmedPrices = await confirmUnusualPrices(listing)
+      if (!confirmedPrices) {
+        setSavingListing(null)
+        return
+      }
+
       // 1) PATCH every tract; fail fast if any save errors out.
       for (const tract of allTracts) {
         const tState = tractStates[tract.id]
@@ -852,19 +908,20 @@ export default function ControlCenterPage() {
         // $/tillable acre and $/rating point are derived by the backend
         // (price_display.tract_rates) — never sent from here (owner 11/17:
         // sale ÷ rating was written as $/rating point on 75 tracts).
-        const tractRes = await fetch(`${API_URL}/api/tracts/${tract.id}`, {
-          method: 'PATCH',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sale_price: salePrice,
-            price_per_acre: pricePerAcre,
-            sale_status: toDbStatus(tState.status),
-            total_acres: tState.totalAcres,
-            tillable_acres: tState.tillableAcres,
-            soil_rating: tState.soilRating,
-            expected: expectedFor(tState),
-          }),
-        })
+        const tractRes = await patchTractConfirming(tract, {
+          sale_price: salePrice,
+          price_per_acre: pricePerAcre,
+          sale_status: toDbStatus(tState.status),
+          total_acres: tState.totalAcres,
+          tillable_acres: tState.tillableAcres,
+          soil_rating: tState.soilRating,
+          expected: expectedFor(tState),
+          confirm_unusual_price: confirmedPrices.has(tract.id),
+        }, token)
+        if (!tractRes) {
+          setSavingListing(null)
+          return
+        }
         if (tractRes.status === 409) {
           const b = await tractRes.json().catch(() => ({}))
           await reloadAfterConflict(listingId, `${b.detail || 'Someone else saved this auction.'} Notification NOT sent.`)
@@ -984,6 +1041,11 @@ export default function ControlCenterPage() {
 
     try {
       const allTracts = listing.tracts || []
+      const confirmedPrices = await confirmUnusualPrices(listing)
+      if (!confirmedPrices) {
+        setSavingListing(null)
+        return
+      }
       for (const tract of allTracts) {
         const tState = tractStates[tract.id]
         if (!tState) continue
@@ -991,19 +1053,20 @@ export default function ControlCenterPage() {
         // $/tillable acre and $/rating point are derived by the backend
         // (price_display.tract_rates) — never sent from here (owner 11/17:
         // sale ÷ rating was written as $/rating point on 75 tracts).
-        const tractRes = await fetch(`${API_URL}/api/tracts/${tract.id}`, {
-          method: 'PATCH',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sale_price: salePrice,
-            price_per_acre: pricePerAcre,
-            sale_status: toDbStatus(tState.status),
-            total_acres: tState.totalAcres,
-            tillable_acres: tState.tillableAcres,
-            soil_rating: tState.soilRating,
-            expected: expectedFor(tState),
-          }),
-        })
+        const tractRes = await patchTractConfirming(tract, {
+          sale_price: salePrice,
+          price_per_acre: pricePerAcre,
+          sale_status: toDbStatus(tState.status),
+          total_acres: tState.totalAcres,
+          tillable_acres: tState.tillableAcres,
+          soil_rating: tState.soilRating,
+          expected: expectedFor(tState),
+          confirm_unusual_price: confirmedPrices.has(tract.id),
+        }, token)
+        if (!tractRes) {
+          setSavingListing(null)
+          return
+        }
         if (tractRes.status === 409) {
           const b = await tractRes.json().catch(() => ({}))
           await reloadAfterConflict(listingId, b.detail || 'Someone else saved this auction.')
@@ -1895,6 +1958,7 @@ export default function ControlCenterPage() {
           </div>
         </div>
       )}
+      {priceModal}
     </div>
   )
 }
