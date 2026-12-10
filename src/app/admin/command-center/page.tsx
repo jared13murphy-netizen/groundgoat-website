@@ -1752,15 +1752,44 @@ function DbRow({ srv, db, onSaved }: { srv: any; db: any; onSaved: (r: DbReq) =>
   )
 }
 
-function AllDatabases({ state }: { state: { data: any; error: string | null; loading: boolean; refresh: () => void } }) {
+function AllDatabases({ state, storage, trend, backups }: {
+  state: { data: any; error: string | null; loading: boolean; refresh: () => void }
+  storage?: any; trend?: any; backups?: any
+}) {
   const [saved, setSaved] = useState<DbReq | null>(null)
   const closeSaved = useCallback(() => setSaved(null), [])
   const { data, error, loading, refresh } = state
   const servers = (data?.servers || []) as any[]
+  // ONE LAYOUT (owner 12/10): storage, backups and the database list were
+  // three cards saying parts of the same thing. Each server row now carries
+  // its own disk, use and backup; AWS's nightly snapshot reading is matched
+  // to the server by its AWS name.
+  const snaps = ((backups?.aws?.databases || []) as any[])
+  const snapOf = (srv: any) => snaps.find(x => x.database === srv?.id)
+  const snapBad = (x: any) => !x.retention_days || (x.snapshot_age_hours != null && x.snapshot_age_hours > 36)
+  const own = servers.filter(x => !x?.is_replica)
+  const noBackup = own.filter(x => { const b = snapOf(x); return b ? snapBad(b) : false })
+  const dbCount = servers.reduce((n, x) => n + ((x?.databases || []) as any[]).length, 0)
+  const tableCount = servers.reduce((n, x) => n + ((x?.databases || []) as any[])
+    .reduce((m: number, d: any) => m + (d?.table_count || 0), 0), 0)
+  const buckets = ((storage?.stores || []) as any[]).filter(x => x?.provider === 'AWS S3')
   return (
-    <div className="rows" style={{ borderTop: '1px solid var(--line)', paddingTop: 8, gap: 6 }}>
+    <div className="rows" style={{ gap: 6 }}>
+      {data && (
+        <div className="kpis" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+          <Kpi v={num(servers.length)} k={`database servers · ${num(dbCount)} databases · ${num(tableCount)} tables`} />
+          <Kpi small
+            v={!backups?.aws?.available ? '—' : noBackup.length === 0 ? 'All backed up' : num(noBackup.length)}
+            k={!backups?.aws?.available ? 'backup reading unavailable'
+              : noBackup.length === 0 ? 'every server, AWS nightly backup' : 'servers without a recent backup'}
+            tone={backups?.aws?.available && noBackup.length > 0 ? 'red' : ''} />
+          <Kpi small
+            v={trend ? `${num(Math.abs(trend.growth_gb_per_day ?? 0), 2)} GB a day` : '—'}
+            k={trend ? ((trend.growth_gb_per_day ?? 0) < 0 ? 'main database is shrinking' : 'main database is growing') : 'growth reading unavailable'} />
+        </div>
+      )}
       <div className="row">
-        <span className="more">All databases</span>
+        <span className="more">Every server, database and table</span>
         <span className="r" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="note">
             {loading && !data ? 'Loading…'
@@ -1792,17 +1821,46 @@ function AllDatabases({ state }: { state: { data: any; error: string | null; loa
                 {srv?.is_replica ? <Chip>copy{srv?.source ? ` of ${srv.source}` : ''}</Chip> : null}
                 {srv?.encrypted ? <Chip>encrypted</Chip> : null}
                 {srv?.reachable === false ? <Chip>we cannot open it</Chip> : null}
+                {(() => {
+                  const b = snapOf(srv)
+                  if (srv?.is_replica || !b) return null
+                  return snapBad(b)
+                    ? <Chip tone="red">{b.retention_days ? 'backup is stale' : 'backups are off'}</Chip>
+                    : <Chip tone="green">backed up</Chip>
+                })()}
                 <span className="pc">{size}</span>
               </div>
+              {(() => {
+                const pc = srv?.used_gb != null && srv?.storage_gb ? (srv.used_gb / srv.storage_gb) * 100 : null
+                if (pc == null) return null
+                const tone: Tone = pc >= 90 ? 'red' : pc >= 80 ? 'amber' : 'green'
+                return <div className="bar"><i className={tone} style={{ width: `${Math.min(100, pc)}%` }} /></div>
+              })()}
               {srv?.description ? <div className="note">{srv.description}</div> : null}
               <div className="dbmeta">
                 <span>{num(dbs.length)} {dbs.length === 1 ? 'database' : 'databases'}</span>
+                {srv?.used_gb != null && srv?.storage_gb
+                  ? <span>{num((srv.used_gb / srv.storage_gb) * 100, 1)}% full</span> : null}
                 {srv?.free_gb != null ? <span>{gb(srv.free_gb)} free</span> : null}
                 {srv?.connections != null ? <span>{num(srv.connections)} connected now</span> : null}
-                {srv?.backup_retention_days != null
-                  ? <span>Backups kept {num(srv.backup_retention_days)} days</span> : null}
                 <LastUsed iso={srv?.last_used} />
               </div>
+              {(() => {
+                const b = snapOf(srv)
+                if (srv?.is_replica) {
+                  return <div className="dbmeta"><span>Backed up with {srv?.source || 'the server it copies'}</span></div>
+                }
+                if (!b && srv?.backup_retention_days == null) return null
+                const kept = b?.retention_days ?? srv?.backup_retention_days
+                return (
+                  <div className="dbmeta">
+                    <span>Last backup {b ? (b.snapshot_age_hours == null ? 'never' : `${num(Math.round(b.snapshot_age_hours))}h ago`) : '—'}</span>
+                    <span>{kept ? `Backups kept ${num(kept)} days` : 'Backups are off'}</span>
+                    {b?.restore_lag_minutes != null
+                      ? <span>Can restore to {num(Math.round(b.restore_lag_minutes))} min ago</span> : null}
+                  </div>
+                )
+              })()}
             </div>
             {dbs.map((db: any, j: number) => (
               <DbRow key={db?.name ?? j} srv={srv} db={db} onSaved={setSaved} />
@@ -1810,6 +1868,29 @@ function AllDatabases({ state }: { state: { data: any; error: string | null; loa
           </div>
         )
       })}
+      {buckets.length > 0 && (
+        <div className="dbserver">
+          <div className="more" style={{ margin: '4px 0 2px' }}>File storage (pictures, reports, map tiles, backups)</div>
+          {buckets.map((b: any) => (
+            <div className="store" key={b.key}>
+              <div className="top">
+                <span>{b.label}</span>
+                <Chip>AWS S3</Chip>
+                <span className="pc">{gb(b.used_gb)}</span>
+              </div>
+              <div className="note">{b.note}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {trend?.days_to_cap != null && (
+        <Row label="Main server disk full in" value={`about ${num(trend.days_to_cap)} days`}
+          tone={trend.days_to_cap <= 120 ? 'red' : ''} />
+      )}
+      <div className="note">
+        AWS can grow a server&rsquo;s disk, so filling one is a bigger bill rather than an outage —
+        but nothing shrinks it back on its own.
+      </div>
       {saved && <SavedHere req={saved} onClose={closeSaved} />}
     </div>
   )
@@ -5162,24 +5243,16 @@ export default function CommandCenterPage() {
 
       case 'storage':
         return (
-          <div className="grid" style={{ gridTemplateRows: 'minmax(0,1fr) minmax(0,1.6fr)' }}>
-            <Panel span={7} title="Storage" tag="databases & backups" infoId="storage"
+          <div className="grid onecard" style={{ gridTemplateRows: 'minmax(0,1fr)' }}>
+            {/* ONE CARD (owner 12/10): every server and database with its
+                health, use, capacity and last backup in a single layout —
+                Storage, All databases and Backups used to be three cards. */}
+            <Panel span={12} title="Databases" tag="health, use, capacity and backups" infoId="storage"
               panelState={st('storage')} onChart={chart('storage')}
               pip={!storageD || storageD.volume_pct == null ? undefined
                 : storageD.volume_pct >= 90 ? 'red'
                 : storageD.volume_pct >= 80 ? 'amber' : 'green'}>
-              {storageD ? <Storage d={storageD} trend={storageTrendD} dbs={dbList.data} />
-                : <Unavailable why={whyMissing('storage')} />}
-            </Panel>
-            <Panel span={5} title="Backups" tag="every database" infoId="backups"
-              panelState={st('backups')}
-              pip={!backupsD ? undefined
-                : backupsD.worst === 'ok' ? 'green'
-                : backupsD.irreplaceable_at_risk?.length ? 'red' : 'amber'}>
-              {backupsD ? <Backups d={backupsD} /> : <Unavailable why={whyMissing('backups')} />}
-            </Panel>
-            <Panel span={12} title="All databases" tag="every server, database and table">
-              <AllDatabases state={dbList} />
+              <AllDatabases state={dbList} storage={storageD} trend={storageTrendD} backups={backupsD} />
             </Panel>
           </div>
         )
@@ -5487,6 +5560,9 @@ body:has(.shell){overflow:hidden;}
   gap:10px;align-items:stretch;
 }
 .grid > .panel{min-height:0;}
+/* A view that is ONE card (Storage & backups) fills the window at every
+   size; the half-height row cap below is for views with several cards. */
+.grid.onecard{height:100%;grid-auto-rows:minmax(0,1fr);}
 /* The v7 Overview owns the whole window and never scrolls, at any size. */
 .view.v7host{padding:0;overflow:hidden;}
 
