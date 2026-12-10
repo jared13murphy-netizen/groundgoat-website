@@ -116,15 +116,8 @@ const WAIT_SAYINGS = [
   'Releasing the goats…',
   'Chewing through the grass…',
   'Scouring the land…',
-  'Climbing the fence posts…',
-  'Sniffing out the mailboxes…',
   'Rounding up the herd…',
-  'Walking the fence line…',
-  'Checking every gate…',
-  'Kicking up some dust…',
   'Reading the plat book…',
-  'Knocking on barn doors…',
-  'Following the gravel roads…',
 ]
 
 export default function MailingsPanel({
