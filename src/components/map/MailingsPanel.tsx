@@ -547,7 +547,9 @@ export default function MailingsPanel({
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   <div style={{ color: '#D4D4D8', lineHeight: 1.5 }}>
-                    Your first 500 addresses are free. After that, {popup.unit_cents != null ? money(popup.unit_cents) : '…'} per address.
+                    {popup.free_remaining === 0
+                      ? <>{popup.unit_cents != null ? money(popup.unit_cents) : '…'} per address.</>
+                      : <>Your first 500 addresses are free. After that, {popup.unit_cents != null ? money(popup.unit_cents) : '…'} per address.</>}
                   </div>
                 </div>
                 <PopupCancel onClick={backToEdit} />
