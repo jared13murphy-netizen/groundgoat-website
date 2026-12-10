@@ -39,7 +39,7 @@ const R_MILES = 3958.7613
 
 type Order = {
   id: string
-  status: 'counting' | 'quoted' | 'paying' | 'paid' | 'failed'
+  status: 'counting' | 'quoted' | 'paying' | 'paid' | 'failed' | 'too_big'
   center: { lat: number; lng: number; label: string | null }
   radius_miles: number
   min_acres: number
@@ -56,6 +56,14 @@ type Order = {
   price_changed?: boolean
   card: { brand: string | null; last4: string | null } | null
   error: string | null
+  /** More than `limit` addresses (owner 12/10): nothing is counted; `radius`
+   *  and `acres` are changes that fit, each with a real total. */
+  too_big?: {
+    limit: number
+    addresses: number | null
+    radius: { radius_miles: number; min_acres: number; addresses: number } | null
+    acres: { radius_miles: number; min_acres: number; addresses: number } | null
+  } | null
   can_download: boolean
   checkout_url?: string
   client_secret?: string
@@ -329,7 +337,9 @@ export default function MailingsPanel({
     return () => clearInterval(t)
   }, [live])
 
-  const count = async () => {
+  const count = async (ov?: { miles: number; acres: number }) => {
+    const milesNum = ov ? ov.miles : Number(miles)
+    const acresNum = ov ? ov.acres : Number(acres)
     if (!center) { setErr('Click the map to pick the center of your list.'); return }
     if (!milesOk) { setErr(`Enter a radius from 1 to ${MAX_MILES} miles.`); return }
     if (!acresOk) { setErr('Enter the minimum acres, 0 or more.'); return }
@@ -518,7 +528,7 @@ export default function MailingsPanel({
                  style={{ width: 18, height: 18, accentColor: PINK }} />
         </label>
         <div role="alert" style={{ color: '#FCA5A5', minHeight: 18, margin: '4px 0' }}>{!popup ? err : ''}</div>
-        <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={count}>
+        <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={() => count()}>
           Continue
         </button>
         <PopupCancel onClick={onClose} label="Close" />
@@ -535,6 +545,38 @@ export default function MailingsPanel({
                 <PopupCancel onClick={backToEdit} label="Close" />
               </>
             )}
+            {popup.status === 'too_big' && (() => {
+              const tb = popup.too_big
+              const lim = (tb?.limit || 10000).toLocaleString()
+              const again = (mi: number, ac: number) => {
+                if (pollRef.current) clearTimeout(pollRef.current)
+                setMiles(String(mi)); setAcres(String(ac)); setOrder(null); setErr('')
+                void count({ miles: mi, acres: ac })
+              }
+              const sugBtn: React.CSSProperties = { ...pinkBtn, height: 'auto', padding: '10px 12px', lineHeight: 1.35, marginTop: 8 }
+              return (
+                <>
+                  <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That&rsquo;s a big area</div>
+                  <div data-testid="mailings-too-big" style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>
+                    {tb?.addresses
+                      ? <>This circle has about {tb.addresses.toLocaleString()} addresses. </>
+                      : <>This circle has more than {lim} addresses. </>}
+                    A list can hold up to {lim}. Make the circle smaller or raise the acres, then count again.
+                  </div>
+                  {tb?.radius && (
+                    <button type="button" data-testid="mailings-suggest-radius" style={sugBtn} onClick={() => again(tb.radius!.radius_miles, tb.radius!.min_acres)}>
+                      {tb.radius.radius_miles} miles: about {tb.radius.addresses.toLocaleString()} addresses
+                    </button>
+                  )}
+                  {tb?.acres && (
+                    <button type="button" data-testid="mailings-suggest-acres" style={sugBtn} onClick={() => again(tb.acres!.radius_miles, tb.acres!.min_acres)}>
+                      {tb.acres.radius_miles !== popup.radius_miles ? `${tb.acres.radius_miles} miles, owners` : 'Owners'} with {tb.acres.min_acres}+ acres: about {tb.acres.addresses.toLocaleString()} addresses
+                    </button>
+                  )}
+                  <PopupCancel onClick={backToEdit} label="Change it myself" />
+                </>
+              )
+            })()}
             {counting && (
               <>
                 {/* Pulses so it is plain the count is still running (owner 12/7). */}
