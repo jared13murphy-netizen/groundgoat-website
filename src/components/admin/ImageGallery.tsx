@@ -527,21 +527,28 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
     setUploading(true)
     setError(null)
     try {
-      const form = new FormData()
-      staged.forEach((f) => form.append('files', f, f.name))
+      // One picture per request: keeps each request small for the server.
       const tags = Array.from(new Set(splitTags(batchTags)))
-      if (tags.length) form.append('tags', tags.join(','))
-      const res = await fetchWithAuth(GALLERY_URL, { method: 'POST', body: form }, UPLOAD_TIMEOUT_MS)
-      if (!res.ok) {
-        setError(await plainError(res, 'The upload did not work. Please try again.'))
-        return
+      const failed: File[] = []
+      for (const f of staged) {
+        const form = new FormData()
+        form.append('files', f, f.name)
+        if (tags.length) form.append('tags', tags.join(','))
+        const res = await fetchWithAuth(GALLERY_URL, { method: 'POST', body: form }, UPLOAD_TIMEOUT_MS)
+        if (!res.ok) {
+          failed.push(f)
+          setError(await plainError(res, 'The upload did not work. Please try again.'))
+          if (res.status === 400 || res.status === 401 || res.status === 403) break
+          continue
+        }
+        const data = await res.json()
+        const added: GalleryImage[] = Array.isArray(data?.images) ? data.images.map(normalize) : []
+        const rej: Rejected[] = Array.isArray(data?.rejected) ? data.rejected : []
+        setImages((prev) => [...added, ...prev.filter((p) => !added.some((a) => a.id === p.id))])
+        setRejected((prev) => [...prev, ...rej])
       }
-      const data = await res.json()
-      const added: GalleryImage[] = Array.isArray(data?.images) ? data.images.map(normalize) : []
-      const rej: Rejected[] = Array.isArray(data?.rejected) ? data.rejected : []
-      setImages((prev) => [...added, ...prev.filter((p) => !added.some((a) => a.id === p.id))])
-      setRejected((prev) => [...prev, ...rej])
       if (tags.length) setAllTags((prev) => Array.from(new Set([...prev, ...tags])).sort())
+      if (failed.length) { setStaged(failed); return }
       setStaged([])
       setBatchTags('')
     } catch {
