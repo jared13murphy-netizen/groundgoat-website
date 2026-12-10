@@ -82,6 +82,20 @@ function ringPoint(lat: number, lng: number, miles: number, deg: number): [numbe
   return [(lo2 * 180) / Math.PI, (la2 * 180) / Math.PI]
 }
 
+/** Great-circle miles between two points. */
+export function milesBetween(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 3958.7613, t = Math.PI / 180
+  const a = Math.sin((lat2 - lat1) * t / 2) ** 2 +
+    Math.cos(lat1 * t) * Math.cos(lat2 * t) * Math.sin((lng2 - lng1) * t / 2) ** 2
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+
+/** A dragged radius, kept inside what a list allows (whole tenths of a mile). */
+export function dragMiles(raw: number, max = MAX_MILES) {
+  if (!Number.isFinite(raw)) return 1
+  return Math.min(max, Math.max(1, Math.round(raw * 10) / 10))
+}
+
 /** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
 export function circlePolygon(lat: number, lng: number, miles: number) {
   const ring: [number, number][] = []
@@ -145,6 +159,8 @@ export default function MailingsPanel({
   const checkoutRef = useRef<{ destroy: () => void } | null>(null)
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pickingRef = useRef(true)
+  const resizingRef = useRef(false)     // dragging the circle's edge
+  const justResizedRef = useRef(false)  // swallow the click that ends a drag
   pickingRef.current = !order
   // The parcel under the pin: owner, parcel ID, address.
   const [parcel, setParcel] = useState<{ owner: string; parcelId: string; address: string } | null>(null)
@@ -176,7 +192,7 @@ export default function MailingsPanel({
     const was = lastMilesRef.current
     const t = setTimeout(() => {
       lastMilesRef.current = milesNum
-      if (center && pickingRef.current && milesNum > was) fitCircle(center.lat, center.lng, milesNum)
+      if (center && pickingRef.current && milesNum > was && !resizingRef.current) fitCircle(center.lat, center.lng, milesNum)
     }, 350)
     return () => clearTimeout(t)
   }, [milesNum, milesOk]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -226,6 +242,7 @@ export default function MailingsPanel({
     if (!map || !mapLoaded) return
     const onClick = (e: maplibregl.MapMouseEvent) => {
       if (!pickingRef.current) return
+      if (justResizedRef.current) { justResizedRef.current = false; return }
       setCenter({ lat: e.lngLat.lat, lng: e.lngLat.lng })
       setErr('')
       fitCircle(e.lngLat.lat, e.lngLat.lng, milesRef.current)
@@ -235,6 +252,58 @@ export default function MailingsPanel({
     const prev = canvas.style.cursor
     canvas.style.cursor = 'crosshair'
     return () => { map.off('click', onClick); canvas.style.cursor = prev }
+  }, [map, mapLoaded, fitCircle])
+
+  // Drag the circle's edge to change the radius (owner 12/10), 1 to MAX_MILES.
+  // Works with a mouse and with one finger; the map does not pan meanwhile.
+  const centerRef = useRef(center)
+  centerRef.current = center
+  useEffect(() => {
+    if (!map || !mapLoaded) return
+    const canvas = map.getCanvas()
+    const GRAB_PX = 12
+    const onEdge = (e: any) => {
+      const c = centerRef.current, mi = milesRef.current
+      if (!c || !pickingRef.current || !(mi > 0) || !e?.point || !e?.lngLat) return false
+      const cp = map.project([c.lng, c.lat])
+      const px = Math.hypot(e.point.x - cp.x, e.point.y - cp.y)
+      const here = milesBetween(c.lat, c.lng, e.lngLat.lat, e.lngLat.lng)
+      if (!(here > 0) || !(px > 0)) return false
+      return Math.abs(px - px * (mi / here)) <= GRAB_PX
+    }
+    const setFrom = (e: any) => {
+      const c = centerRef.current
+      if (!c || !e?.lngLat) return
+      setMiles(String(dragMiles(milesBetween(c.lat, c.lng, e.lngLat.lat, e.lngLat.lng))))
+      setErr('')
+    }
+    const start = (e: any) => {
+      if (e?.originalEvent?.touches && e.originalEvent.touches.length !== 1) return
+      if (!onEdge(e)) return
+      e.preventDefault()                 // this drag resizes; it does not pan the map
+      resizingRef.current = true
+      canvas.style.cursor = 'grabbing'
+    }
+    const move = (e: any) => {
+      if (resizingRef.current) { setFrom(e); return }
+      if (!e?.originalEvent?.touches) canvas.style.cursor = onEdge(e) ? 'grab' : 'crosshair'
+    }
+    const end = (e: any) => {
+      if (!resizingRef.current) return
+      resizingRef.current = false
+      canvas.style.cursor = 'crosshair'
+      const isTouch = !!e?.originalEvent?.changedTouches
+      if (!isTouch) { justResizedRef.current = true; setTimeout(() => { justResizedRef.current = false }, 300) }
+      const c = centerRef.current
+      if (c) setTimeout(() => fitCircle(c.lat, c.lng, milesRef.current), 60)
+    }
+    map.on('mousedown', start); map.on('mousemove', move); map.on('mouseup', end)
+    map.on('touchstart', start); map.on('touchmove', move); map.on('touchend', end); map.on('touchcancel', end)
+    return () => {
+      map.off('mousedown', start); map.off('mousemove', move); map.off('mouseup', end)
+      map.off('touchstart', start); map.off('touchmove', move); map.off('touchend', end); map.off('touchcancel', end)
+      resizingRef.current = false
+    }
   }, [map, mapLoaded, fitCircle])
 
   // The circle: exactly the area that will be counted.
@@ -510,7 +579,7 @@ export default function MailingsPanel({
         </div>
         <div style={{ color: '#A1A1AA', margin: '6px 0 4px', lineHeight: 1.45 }}>
           {center
-            ? (order?.center?.label || 'Center set. Click the map again to move it.')
+            ? (order?.center?.label || 'Center set. Click the map to move it, or drag the edge of the circle to resize it.')
             : 'Click a parcel, a tract or any spot on the map to pick the center of your list.'}
         </div>
         {center && (
