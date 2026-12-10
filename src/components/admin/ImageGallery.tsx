@@ -866,8 +866,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
               {images.map((img) => (
                 <li key={img.id} className="min-w-0">
                   <Thumb image={img} load={load} onOpen={() => openViewer(img)} />
-                  <div className="mt-1.5 flex flex-col items-start gap-1">
-                    <span className="block w-full truncate text-xs text-gg-gray-300" title={img.name}>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="block flex-1 min-w-0 truncate text-xs text-gg-gray-300" title={img.name}>
                       {img.name}
                     </span>
                     <button
@@ -875,14 +875,14 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                       onClick={() => download(img)}
                       disabled={downloading === img.id}
                       aria-label={`Download ${img.name}`}
-                      className="shrink-0 inline-flex items-center gap-1 bg-gg-gray-600 text-white text-xs rounded px-2 py-1 hover:bg-gg-gray-500 disabled:opacity-60"
+                      title="Download"
+                      className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-full bg-gg-gray-600 text-white hover:bg-gg-gray-500 disabled:opacity-60"
                     >
                       {downloading === img.id ? (
-                        <Loader2 className="animate-spin" size={12} aria-hidden="true" />
+                        <Loader2 className="animate-spin" size={14} aria-hidden="true" />
                       ) : (
-                        <Download size={12} aria-hidden="true" />
+                        <Download size={14} aria-hidden="true" />
                       )}
-                      Download
                     </button>
                   </div>
                 </li>
