@@ -785,16 +785,16 @@ export default function TeamPage() {
                           setShowHomeStateDropdown(!showHomeStateDropdown)
                           setShowHomeCountyDropdown(false)
                         }}
-                        className="w-full bg-gg-gray-800 border border-gg-gray-700 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none"
+                        className="w-full !bg-white border border-gg-gray-300 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none"
                       >
-                        <span className={inviteForm.homeState ? 'text-white' : 'text-gg-gray-500'}>
+                        <span className={inviteForm.homeState ? 'text-black' : 'text-gg-gray-500'}>
                           {inviteForm.homeState || 'Select...'}
                         </span>
                         <ChevronDown size={16} className={`text-gg-gray-500 transition-transform ${showHomeStateDropdown ? 'rotate-180' : ''}`} />
                       </button>
 
                       {showHomeStateDropdown && (
-                        <div className="absolute z-20 w-full mt-1 bg-gg-gray-800 border border-gg-gray-700 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                        <div className="absolute z-20 w-full mt-1 bg-white border border-gg-gray-300 rounded-lg shadow-xl max-h-48 overflow-y-auto">
                           {US_STATES.map(state => (
                             <button
                               key={state}
@@ -803,7 +803,7 @@ export default function TeamPage() {
                                 setInviteForm(prev => ({ ...prev, homeState: state, homeCounty: '' }))
                                 setShowHomeStateDropdown(false)
                               }}
-                              className="w-full px-4 py-2 text-left text-sm text-white hover:bg-gg-gray-700 transition-colors"
+                              className="w-full px-4 py-2 text-left text-sm !bg-white !text-black hover:!bg-gray-100 transition-colors"
                             >
                               {state}
                             </button>
@@ -825,16 +825,16 @@ export default function TeamPage() {
                           }
                         }}
                         disabled={!inviteForm.homeState}
-                        className="w-full bg-gg-gray-800 border border-gg-gray-700 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full !bg-white border border-gg-gray-300 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        <span className={inviteForm.homeCounty ? 'text-white' : 'text-gg-gray-500'}>
+                        <span className={inviteForm.homeCounty ? 'text-black' : 'text-gg-gray-500'}>
                           {inviteForm.homeCounty || (inviteForm.homeState ? 'Select...' : 'Select state first')}
                         </span>
                         <ChevronDown size={16} className={`text-gg-gray-500 transition-transform ${showHomeCountyDropdown ? 'rotate-180' : ''}`} />
                       </button>
 
                       {showHomeCountyDropdown && homeCounties.length > 0 && (
-                        <div className="absolute z-20 w-full mt-1 bg-gg-gray-800 border border-gg-gray-700 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                        <div className="absolute z-20 w-full mt-1 bg-white border border-gg-gray-300 rounded-lg shadow-xl max-h-48 overflow-y-auto">
                           {homeCounties.map(county => (
                             <button
                               key={county}
@@ -843,7 +843,7 @@ export default function TeamPage() {
                                 setInviteForm(prev => ({ ...prev, homeCounty: county }))
                                 setShowHomeCountyDropdown(false)
                               }}
-                              className="w-full px-4 py-2 text-left text-sm text-white hover:bg-gg-gray-700 transition-colors"
+                              className="w-full px-4 py-2 text-left text-sm !bg-white !text-black hover:!bg-gray-100 transition-colors"
                             >
                               {county}
                             </button>
