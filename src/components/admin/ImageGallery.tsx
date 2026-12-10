@@ -14,7 +14,7 @@
  * is revoked when the gallery closes.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, Search, Upload, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 
@@ -617,6 +617,21 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // Tags already in use, most used first (counted over the loaded images), for the upload bar.
+  const commonTags = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const img of images) for (const t of img.tags) n.set(t, (n.get(t) || 0) + 1)
+    return [...allTags].sort((x, y) => (n.get(y) || 0) - (n.get(x) || 0) || x.localeCompare(y)).slice(0, 30)
+  }, [allTags, images])
+
+  const toggleBatchTag = (tag: string) => {
+    setBatchTags((prev) => {
+      const cur = Array.from(new Set(splitTags(prev)))
+      const next = cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag]
+      return next.join(', ')
+    })
+  }
+
   const pickTag = (tag: string) => {
     setViewer(null)
     setConfirmDelete(false)
@@ -742,7 +757,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                     }
                   }}
                   disabled={uploading}
-                  placeholder="Tags for these images (optional)"
+                  placeholder="Tags, separated by commas (optional)"
                   aria-label="Tags for these images (optional), separated by commas"
                   className="flex-1 min-w-[12rem] bg-white border border-gg-gray-300 rounded-lg px-3 py-2 text-black text-sm placeholder-gg-gray-500 focus:outline-none focus:border-gg-pink"
                 />
@@ -767,6 +782,28 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                   >
                     Cancel
                   </button>
+                )}
+                {commonTags.length > 0 && (
+                  <div className="w-full flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gg-gray-300">Tags already in use (click to add):</span>
+                    {commonTags.map((t) => {
+                      const on = splitTags(batchTags).includes(t)
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          disabled={uploading}
+                          aria-pressed={on}
+                          onClick={() => toggleBatchTag(t)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
+                            on ? 'bg-gg-pink text-gg-black' : 'bg-gg-gray-600 text-white hover:bg-gg-gray-500'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
             )}
@@ -829,8 +866,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
               {images.map((img) => (
                 <li key={img.id} className="min-w-0">
                   <Thumb image={img} load={load} onOpen={() => openViewer(img)} />
-                  <div className="mt-1.5 flex flex-col items-start gap-1">
-                    <span className="block w-full truncate text-xs text-gg-gray-300" title={img.name}>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="block flex-1 min-w-0 truncate text-xs text-gg-gray-300" title={img.name}>
                       {img.name}
                     </span>
                     <button
@@ -838,14 +875,14 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                       onClick={() => download(img)}
                       disabled={downloading === img.id}
                       aria-label={`Download ${img.name}`}
-                      className="shrink-0 inline-flex items-center gap-1 bg-gg-gray-600 text-white text-xs rounded px-2 py-1 hover:bg-gg-gray-500 disabled:opacity-60"
+                      title="Download"
+                      className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-full bg-gg-gray-600 text-white hover:bg-gg-gray-500 disabled:opacity-60"
                     >
                       {downloading === img.id ? (
-                        <Loader2 className="animate-spin" size={12} aria-hidden="true" />
+                        <Loader2 className="animate-spin" size={14} aria-hidden="true" />
                       ) : (
-                        <Download size={12} aria-hidden="true" />
+                        <Download size={14} aria-hidden="true" />
                       )}
-                      Download
                     </button>
                   </div>
                 </li>
