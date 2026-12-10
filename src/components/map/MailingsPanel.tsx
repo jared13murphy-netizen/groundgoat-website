@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { openReportUpgrade } from '@/lib/reportGate'
 import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -47,6 +48,12 @@ type Order = {
   unit_cents: number | null
   amount_cents: number | null
   free: boolean | null
+  /** First 500 addresses are free per user (owner 12/10). */
+  free_addresses?: number | null
+  billable_addresses?: number | null
+  free_remaining?: number | null
+  free_allowance?: number | null
+  price_changed?: boolean
   card: { brand: string | null; last4: string | null } | null
   error: string | null
   can_download: boolean
@@ -332,6 +339,13 @@ export default function MailingsPanel({
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lat: center.lat, lng: center.lng, radius_miles: milesNum, min_acres: acresNum, exclude_gov: skipGov }),
       })
+      if (r.status === 403) {
+        // Mailings is for Premium State and Management Firm plans (owner 12/10).
+        const j = await r.json().catch(() => null)
+        setErr(typeof j?.detail === 'string' ? j.detail : 'Mailings is part of the Premium State and Management Firm plans.')
+        openReportUpgrade()
+        return
+      }
       if (!r.ok) throw new Error(String(r.status))
       const o = await r.json()
       setOrder({ ...o, center: { ...center, label: null }, radius_miles: milesNum, min_acres: acresNum } as Order)
@@ -350,6 +364,11 @@ export default function MailingsPanel({
       })
       const o = await r.json().catch(() => null)
       if (!r.ok || !o) throw new Error(o?.detail || String(r.status))
+      if (o.price_changed) {
+        // Free addresses went to another list since this one was counted:
+        // show the new price and let them press Buy again. Nothing was charged.
+        setOrder(o); setErr('The price changed because your free addresses were used on another list.'); return
+      }
       if (o.client_secret && o.publishable_key) { setOrder(o); setPay({ secret: o.client_secret, key: o.publishable_key }); return }
       if (o.checkout_url) { window.location.href = o.checkout_url; return }
       setOrder(o)
@@ -522,9 +541,8 @@ export default function MailingsPanel({
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{shown.toLocaleString()} × {popup.unit_cents != null ? money(popup.unit_cents) : '…'}</span>
-                    <span style={{ fontSize: 19, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{popup.unit_cents != null ? money(shown * popup.unit_cents) : '…'}</span>
+                  <div style={{ color: '#D4D4D8', lineHeight: 1.5 }}>
+                    Your first 500 addresses are free. After that, {popup.unit_cents != null ? money(popup.unit_cents) : '…'} per address.
                   </div>
                 </div>
                 <PopupCancel onClick={backToEdit} />
@@ -545,8 +563,14 @@ export default function MailingsPanel({
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
+                  {(popup.free_addresses || 0) > 0 && (
+                    <div data-testid="mailings-free-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span style={{ color: '#A1A1AA' }}>{(popup.free_addresses || 0).toLocaleString()} free (from your first 500)</span>
+                      <span style={{ color: '#A1A1AA' }}>{money(0)}</span>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{n.toLocaleString()} × {money(popup.unit_cents || 0)}</span>
+                    <span style={{ color: '#A1A1AA' }}>{(popup.billable_addresses ?? n).toLocaleString()} × {money(popup.unit_cents || 0)}</span>
                     <span data-testid="mailings-total" style={{ fontSize: 19, fontWeight: 700 }}>{popup.free ? 'Free' : money(popup.amount_cents || 0)}</span>
                   </div>
                   {!popup.free && (

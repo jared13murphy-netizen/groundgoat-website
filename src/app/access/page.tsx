@@ -1335,7 +1335,7 @@ function AccessPortalPageInner() {
         // undefined removes the nav item. Flip UTILITIES_NAV_ENABLED to
         // bring it back.
         mailingsActive={mailingsActive}
-        onMailingsToggle={!subjectTractId ? () => { handleTabChange('map'); setMailingsOpenSignal(n => n + 1) } : undefined}
+        onMailingsToggle={!subjectTractId ? () => { if (!guardReport()) return; handleTabChange('map'); setMailingsOpenSignal(n => n + 1) } : undefined}
         onUtilitiesToggle={UTILITIES_NAV_ENABLED ? () => setUtilitiesToggleSignal(n => n + 1) : undefined}
         utilitiesActive={utilitiesActive}
         user={user}
