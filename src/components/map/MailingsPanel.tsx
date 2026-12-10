@@ -647,12 +647,6 @@ export default function MailingsPanel({
             {popup.status === 'too_big' && (() => {
               const tb = popup.too_big
               const lim = (tb?.limit || 50000).toLocaleString()
-              const again = (mi: number, ac: number) => {
-                if (pollRef.current) clearTimeout(pollRef.current)
-                setMiles(String(mi)); setAcres(String(ac)); setOrder(null); setErr('')
-                void count({ miles: mi, acres: ac })
-              }
-              const sugBtn: React.CSSProperties = { ...pinkBtn, height: 'auto', padding: '10px 12px', lineHeight: 1.35, marginTop: 8 }
               return (
                 <>
                   <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That&rsquo;s a big area</div>
@@ -662,17 +656,7 @@ export default function MailingsPanel({
                       : <>This circle has more than {lim} addresses. A list can hold up to {lim}. </>}
                     Make the circle smaller or raise the acres, then count again.
                   </div>
-                  {tb?.radius && (
-                    <button type="button" data-testid="mailings-suggest-radius" style={sugBtn} onClick={() => again(tb.radius!.radius_miles, tb.radius!.min_acres)}>
-                      Try {tb.radius.radius_miles} miles
-                    </button>
-                  )}
-                  {tb?.acres && (
-                    <button type="button" data-testid="mailings-suggest-acres" style={sugBtn} onClick={() => again(tb.acres!.radius_miles, tb.acres!.min_acres)}>
-                      {tb.acres.radius_miles !== popup.radius_miles ? `Try ${tb.acres.radius_miles} miles, owners` : 'Try owners'} with {tb.acres.min_acres}+ acres
-                    </button>
-                  )}
-                  <PopupCancel onClick={backToEdit} label="Change it myself" />
+                  <PopupCancel onClick={backToEdit} label="Change the circle" />
                 </>
               )
             })()}
