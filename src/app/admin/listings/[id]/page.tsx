@@ -8,6 +8,8 @@ import { ArrowLeft, Save, Loader2, Trash2, ExternalLink, Pencil, Plus, CheckCirc
 import { getCountiesForState } from '@/data/counties'
 import ListingTractCard from '@/components/admin/ListingTractCard'
 import { formatTillable } from '@/lib/tillable'
+import { usePriceCheck } from '@/components/admin/PriceCheckModal'
+import { listingPriceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -76,6 +78,7 @@ export default function EditListingPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [listing, setListing] = useState<Listing | null>(null)
+  const { askPrice, priceModal } = usePriceCheck()
   const [companies, setCompanies] = useState<Company[]>([])
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -367,14 +370,43 @@ export default function EditListingPage() {
         updateData.land_types = formData.land_types
       }
 
-      const response = await fetch(`${API_URL}/api/listings/${listingId}`, {
+      // Unusual $/acre check (owner 12/9), same popup as the tract screens.
+      // $/acre typed on a listing with tracts is ignored by the backend (its
+      // tracts set it), so it isn't checked.
+      const priceMsg = listingPriceWarning(
+        {
+          askingPrice: formData.asking_price,
+          salePrice: formData.sale_price,
+          pricePerAcre: listing?.tracts?.length ? null : formData.price_per_acre,
+          acres: formData.total_acres,
+        },
+        {
+          askingPrice: listing?.asking_price,
+          salePrice: listing?.sale_price,
+          pricePerAcre: listing?.tracts?.length ? null : listing?.price_per_acre,
+          acres: listing?.total_acres,
+        },
+      )
+      if (!(await askPrice(priceMsg))) return
+
+      // Re-send on 422 price_needs_confirm, as the tract screens do (the
+      // listing endpoint ignores the flag until it gets the server check).
+      const send = (confirm: boolean) => fetch(`${API_URL}/api/listings/${listingId}`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(updateData),
+        body: JSON.stringify({ ...updateData, confirm_unusual_price: confirm }),
       })
+      let response = await send(priceMsg !== null)
+      if (response.status === 422) {
+        const msg = priceConfirmMessage(await response.clone().json().catch(() => null))
+        if (msg) {
+          if (!(await askPrice(msg))) return
+          response = await send(true)
+        }
+      }
 
       if (response.ok) {
         // Stay on the page — this screen is the combined listing+tract editor,
@@ -1110,6 +1142,7 @@ export default function EditListingPage() {
           </div>
         </div>
       </div>
+      {priceModal}
     </div>
   )
 }

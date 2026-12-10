@@ -37,9 +37,20 @@ const MONTH_PILL: Record<string, [string, string]> = {
 function rowStatus(r: any): [string, string] {
   switch (r.status) {
     case 'matched': return ['g', `In QuickBooks ${day(r.deposit_date)}`]
+    case 'taken_back': return ['g', `Stripe took back from bank ${day(r.deposit_date)}`]
     case 'on_way': return ['n', r.deposit_date ? `On its way · ${day(r.deposit_date)}` : 'On its way']
     case 'missing': return ['b', r.type === 'Check' ? 'No deposit found' : `Not in QuickBooks · due ${day(r.deposit_date)}`]
     case 'apple': return ['w', 'Apple · estimate']
+    default: return ['w', 'Needs QuickBooks']
+  }
+}
+
+function debitStatus(x: any): [string, string] {
+  switch (x.status) {
+    case 'matched': return ['g', 'In QuickBooks']
+    case 'on_way': return ['n', 'Not in the bank yet']
+    case 'missing': return ['b', 'Not in QuickBooks']
+    case 'no_payout': return ['b', 'No Stripe payout behind it']
     default: return ['w', 'Needs QuickBooks']
   }
 }
@@ -54,6 +65,7 @@ export const RECON_INFO =
   'Every customer payment, month by month, followed into the bank deposit QuickBooks holds.\n' +
   'Two things must always be true: net + fees = paid, and the net equals what reached the bank. "Unexplained" should always be $0.00.\n' +
   'Stripe pays out in batches, so several payments land as one deposit. A payment says "In QuickBooks" once its whole batch is matched to a bank line of the same amount.\n' +
+  'When refunds or fees are more than Stripe is holding, Stripe takes the difference back out of the bank. Each time is listed on its own as "Stripe took back from bank", never mixed into deposits.\n' +
   'A one-off check is the only thing this page cannot know about. Use "Add a check" and it is matched to its bank deposit like everything else.\n' +
   'Apple amounts are our own records priced from Apple\'s price list with Apple\'s 15% taken off. They are an estimate until Apple\'s deposits can be read.'
 
@@ -245,6 +257,7 @@ export default function FinanceReconciliation() {
                       <tbody>
                         <tr><td>Net we should receive</td><td className="r">{money(b.net)}</td></tr>
                         <tr><td>Deposited, matched in QuickBooks</td><td className="r">{money(b.in_quickbooks)}</td></tr>
+                        {b.taken_back ? <tr><td>Stripe took back from bank</td><td className="r">{money(b.taken_back)}</td></tr> : null}
                         {b.on_its_way ? <tr><td>On its way to the bank</td><td className="r">{money(b.on_its_way)}</td></tr> : null}
                         {b.apple ? <tr><td>Apple (estimate, not checked yet)</td><td className="r">{money(b.apple)}</td></tr> : null}
                         {b.not_checked ? <tr><td>Not checked (needs QuickBooks)</td><td className="r">{money(b.not_checked)}</td></tr> : null}
@@ -254,6 +267,24 @@ export default function FinanceReconciliation() {
                     </table>
                   </div>
                 </div>
+
+                {(m.stripe_debits || []).length > 0 && (
+                  <div className="r-other">
+                    <div className="f-flowh">Stripe took back from bank this month · {money(m.stripe_taken_back)}</div>
+                    <div className="f-note" style={{ marginTop: 0 }}>Money Stripe pulled back out of the bank because refunds or fees were more than it was holding. Not counted as a deposit.</div>
+                    {m.stripe_debits.map((x: any, i: number) => {
+                      const st = debitStatus(x)
+                      return (
+                        <div className="r-orow" key={i}>
+                          <span>{day(x.date)}</span>
+                          <span className="r-olab">{x.label}{x.bank_label ? <span className="f-mut"> · {x.bank_label}</span> : null}</span>
+                          <span className="r-hn">{money(x.amount)}</span>
+                          <span className={`f-pill f-p${st[0]}`}>{st[1]}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
 
                 {(m.other_deposits || []).length > 0 && (
                   <div className="r-other">
