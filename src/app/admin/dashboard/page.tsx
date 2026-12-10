@@ -23,11 +23,13 @@ import {
   BarChart2,
   Gauge,
   Landmark,
+  Image as ImageIcon,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import type { ApiListing } from '@/components/map/mapTypes'
 import type { CountySalesData } from '@/components/map/CountySalesMap'
 import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
+import ImageGallery from '@/components/admin/ImageGallery'
 
 // The Financial Command Center tile is shown only to the owner's login.
 const FINANCE_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
@@ -69,6 +71,8 @@ export default function AdminDashboard() {
   const [financeSummary, setFinanceSummary] = useState<{ net_month: number | null, to_check: number } | null>(null)
   const [stats, setStats] = useState<any>(null)
   const [auditCount, setAuditCount] = useState<number | undefined>(undefined)
+  // Image Gallery opens as an overlay over this page (owner: no new page).
+  const [galleryOpen, setGalleryOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [listings, setListings] = useState<ApiListing[]>([])
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([])
@@ -427,6 +431,12 @@ export default function AdminDashboard() {
             href="/admin/companies"
             icon={<Building2 />}
             count={stats?.total_companies}
+          />
+          <QuickActionCard
+            title="Image Gallery"
+            description="View, download and upload images"
+            onClick={() => setGalleryOpen(true)}
+            icon={<ImageIcon />}
           />
           {/* Owner only, so it sits last (owner 12/8). */}
           {user?.id === FINANCE_OWNER_ID && (
@@ -855,13 +865,14 @@ export default function AdminDashboard() {
         )}
 
       </div>
+      {galleryOpen && <ImageGallery onClose={() => setGalleryOpen(false)} />}
     </div>
   )
 }
 
-function QuickActionCard({ title, description, href, icon, count }: { title: string, description: string, href: string, icon: React.ReactNode, count?: number | null }) {
-  return (
-    <Link href={href} className="card hover:border-gg-pink group">
+function QuickActionCard({ title, description, href, onClick, icon, count }: { title: string, description: string, href?: string, onClick?: () => void, icon: React.ReactNode, count?: number | null }) {
+  const body = (
+    <>
       <div className="flex items-start justify-between">
         <div className="w-12 h-12 bg-gg-pink/10 rounded-xl flex items-center justify-center text-gg-pink mb-4 group-hover:bg-gg-pink/20 transition-colors">
           {icon}
@@ -874,6 +885,19 @@ function QuickActionCard({ title, description, href, icon, count }: { title: str
       </div>
       <h3 className="font-semibold text-white mb-1">{title}</h3>
       <p className="text-sm text-gg-gray-400">{description}</p>
+    </>
+  )
+  // Click variant: opens something on this page (e.g. the Image Gallery overlay).
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="card hover:border-gg-pink group text-left w-full">
+        {body}
+      </button>
+    )
+  }
+  return (
+    <Link href={href ?? '#'} className="card hover:border-gg-pink group">
+      {body}
     </Link>
   )
 }
