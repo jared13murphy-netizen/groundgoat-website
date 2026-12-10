@@ -60,6 +60,7 @@ type Order = {
    *  and `acres` are changes that fit, each with a real total. */
   too_big?: {
     limit: number
+    proven?: boolean
     addresses: number | null
     radius: { radius_miles: number; min_acres: number; addresses: number } | null
     acres: { radius_miles: number; min_acres: number; addresses: number } | null
@@ -152,7 +153,7 @@ export default function MailingsPanel({
   const milesNum = Number(miles)
   const milesOk = miles.trim() !== '' && Number.isFinite(milesNum) && milesNum > 0 && milesNum <= MAX_MILES
   const acresNum = Number(acres)
-  const acresOk = acres.trim() !== '' && Number.isFinite(acresNum) && acresNum >= 0
+  const acresOk = acres.trim() !== '' && Number.isFinite(acresNum) && acresNum >= 1
 
   // Zoom so the whole circle shows, clear of the panel on the right.
   const fitCircle = useCallback((lat: number, lng: number, mi: number) => {
@@ -350,7 +351,7 @@ export default function MailingsPanel({
     const acresNum = ov ? ov.acres : Number(acres)
     if (!center) { setErr('Click the map to pick the center of your list.'); return }
     if (!milesOk) { setErr(`Enter a radius from 1 to ${MAX_MILES} miles.`); return }
-    if (!acresOk) { setErr('Enter the minimum acres, 0 or more.'); return }
+    if (!acresOk) { setErr('The smallest owner size is 1 acre. Enter 1 or more.'); return }
     setErr(''); setBusy(true)
     try {
       const r = await fetchWithAuth(`${API_URL}/api/mailings/quote`, {
@@ -565,7 +566,7 @@ export default function MailingsPanel({
             )}
             {popup.status === 'too_big' && (() => {
               const tb = popup.too_big
-              const lim = (tb?.limit || 10000).toLocaleString()
+              const lim = (tb?.limit || 50000).toLocaleString()
               const again = (mi: number, ac: number) => {
                 if (pollRef.current) clearTimeout(pollRef.current)
                 setMiles(String(mi)); setAcres(String(ac)); setOrder(null); setErr('')
@@ -576,8 +577,10 @@ export default function MailingsPanel({
                 <>
                   <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That&rsquo;s a big area</div>
                   <div data-testid="mailings-too-big" style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>
-                    This circle has more than {lim} addresses.{' '}
-                    A list can hold up to {lim}. Make the circle smaller or raise the acres, then count again.
+                    {tb?.proven === false
+                      ? <>This circle is too large to count at once. </>
+                      : <>This circle has more than {lim} addresses. A list can hold up to {lim}. </>}
+                    Make the circle smaller or raise the acres, then count again.
                   </div>
                   {tb?.radius && (
                     <button type="button" data-testid="mailings-suggest-radius" style={sugBtn} onClick={() => again(tb.radius!.radius_miles, tb.radius!.min_acres)}>
