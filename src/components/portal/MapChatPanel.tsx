@@ -578,9 +578,9 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       // onChatReportResult like the other two report-panel shapes below.
       if (body.name_hint && body.name_hint.message) {
         // Only a person's name was typed (owner 12/9): nothing is searched. Show the
-        // hint with one example; tapping the example only fills the box.
+        // hint (no example button, yellow notice — same as the apps).
         const hintText = String(body.name_hint.message)
-        setToast({ kind: 'info', text: hintText, fill: body.name_hint.example ? String(body.name_hint.example) : undefined })
+        setToast({ kind: 'info', text: hintText })
         scheduleToastDismiss('info', hintText)
       } else if (body.owner_parcels_response) {
         const orp = body.owner_parcels_response as OwnerParcelsResponse
@@ -701,21 +701,24 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
             transition={{ duration: 0.15 }}
             className="relative overflow-hidden rounded-full backdrop-blur-lg border border-white/15 flex items-center gap-2 px-5 py-3 max-w-[calc(100vw-32px)] sm:max-w-[440px] text-[13px] leading-[1.5]"
             style={{
-              backgroundColor: 'rgba(10,10,10,0.92)',
-              color: '#f5f5f5',
+              // Notices (owner 12/9-10, same as the apps): solid yellow
+              // bubble, black lettering, no dot, no example button.
+              backgroundColor: toast.kind === 'info' ? '#f5b800' : 'rgba(10,10,10,0.92)',
+              borderColor: toast.kind === 'info' ? '#f5b800' : undefined,
+              color: toast.kind === 'info' ? '#0a0a0a' : '#f5f5f5',
+              fontWeight: toast.kind === 'info' ? 500 : undefined,
               filter: 'drop-shadow(0 3px 12px rgba(0,0,0,0.7))',
             }}
           >
             {/* Kind accent — 3px left bar, same color as the leading icon */}
-            <span
-              className="absolute left-0 top-0 bottom-0 w-[3px]"
-              style={{ backgroundColor: TOAST_ACCENT[toast.kind] }}
-            />
+            {toast.kind !== 'info' && (
+              <span
+                className="absolute left-0 top-0 bottom-0 w-[3px]"
+                style={{ backgroundColor: TOAST_ACCENT[toast.kind] }}
+              />
+            )}
             {toast.kind === 'ok' && (
               <Check size={16} className="flex-shrink-0" style={{ color: TOAST_ACCENT.ok }} />
-            )}
-            {toast.kind === 'info' && (
-              <Info size={16} className="flex-shrink-0" style={{ color: TOAST_ACCENT.info }} />
             )}
             {toast.kind === 'err' && (
               <AlertTriangle size={16} className="flex-shrink-0" style={{ color: TOAST_ACCENT.err }} />
@@ -723,7 +726,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
             <span>{toast.text}</span>
             <button
               onClick={() => { clearToastTimer(); setToast(null) }}
-              className="p-4 -m-4 opacity-60 hover:opacity-100 flex-shrink-0"
+              className={`p-4 -m-4 flex-shrink-0 !bg-transparent ${toast.kind === 'info' ? 'opacity-90 hover:opacity-100' : 'opacity-60 hover:opacity-100'}`}
               aria-label="Dismiss"
             >
               <X size={14} />
@@ -731,22 +734,6 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
           </motion.div>
         )}
       </AnimatePresence>
-      {toast?.fill && (
-        <button
-          type="button"
-          onClick={() => {
-            setInput(toast.fill || '')
-            clearToastTimer()
-            setToast(null)
-            setOpen(true)
-            setTimeout(() => inputRef.current?.focus(), 50)
-          }}
-          className="rounded-full px-4 py-2 text-[13px] font-semibold"
-          style={{ backgroundColor: '#f58cde', color: '#0a0a0a' }}
-        >
-          {toast.fill}
-        </button>
-      )}
 
       {/* Active Goat Search bubble (designer spec 2026-07-24) — replaces
           the old "Clear search" pill above AND the owner chip that used
