@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
+import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil, ChevronDown } from 'lucide-react'
 import { SALES_CONTACT_EMAIL } from '@/config/pricing'
+import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -53,7 +54,31 @@ export default function TeamPage() {
     firstName: '',
     lastName: '',
     phone: '',
+    homeState: '',
+    homeCounty: '',
   })
+
+  // HOME STATE AND COUNTY, SAME AS SIGN-UP (owner 12/10). Every user picks
+  // these when they sign themselves up; a user the firm admin adds skipped
+  // them, so they had no home location. Same list and the same county source
+  // as the sign-up page, so the stored values match ('IL' / 'Hancock').
+  const [homeCounties, setHomeCounties] = useState<string[]>([])
+  const [showHomeStateDropdown, setShowHomeStateDropdown] = useState(false)
+  const [showHomeCountyDropdown, setShowHomeCountyDropdown] = useState(false)
+
+  useEffect(() => {
+    const state = inviteForm.homeState
+    if (!state) { setHomeCounties([]); return }
+    // The built-in copy shows at once; the server's county table replaces it
+    // the moment it answers — exactly what the sign-up page does.
+    setHomeCounties(getCountiesForState(state))
+    let live = true
+    fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(state))}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.counties?.length) setHomeCounties(d.counties) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [inviteForm.homeState])
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
@@ -103,9 +128,13 @@ export default function TeamPage() {
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault()
-    setInviting(true)
     setError('')
     setSuccess('')
+    if (!inviteForm.homeState || !inviteForm.homeCounty) {
+      setError("Pick the user's home state and county")
+      return
+    }
+    setInviting(true)
 
     const token = localStorage.getItem('auth_token')
     if (!token) {
@@ -116,7 +145,7 @@ export default function TeamPage() {
     // Owner 11/2: every user needs a cell phone, no matter the plan.
     if (inviteForm.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) {
       setError('A 10-digit cell phone number is required for every user')
-      setLoading(false)
+      setInviting(false)
       return
     }
     try {
@@ -132,6 +161,8 @@ export default function TeamPage() {
           first_name: inviteForm.firstName,
           last_name: inviteForm.lastName,
           phone: inviteForm.phone.trim(),
+          home_state: getStateAbbreviation(inviteForm.homeState),
+          home_county: inviteForm.homeCounty,
         })
       })
 
@@ -142,7 +173,7 @@ export default function TeamPage() {
 
       setSuccess(`Successfully added ${inviteForm.firstName} to your team!`)
       setShowInviteModal(false)
-      setInviteForm({ email: '', firstName: '', lastName: '', phone: '' })
+      setInviteForm({ email: '', firstName: '', lastName: '', phone: '', homeState: '', homeCounty: '' })
       
       // Refresh team list
       fetchTeamMembers(token)
@@ -742,6 +773,85 @@ export default function TeamPage() {
                     placeholder="(555) 123-4567"
                     required
                   />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Home State</label>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHomeStateDropdown(!showHomeStateDropdown)
+                          setShowHomeCountyDropdown(false)
+                        }}
+                        className="w-full !bg-white border border-gg-gray-300 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none"
+                      >
+                        <span className={inviteForm.homeState ? 'text-black' : 'text-gg-gray-500'}>
+                          {inviteForm.homeState || 'Select...'}
+                        </span>
+                        <ChevronDown size={16} className={`text-gg-gray-500 transition-transform ${showHomeStateDropdown ? 'rotate-180' : ''}`} />
+                      </button>
+
+                      {showHomeStateDropdown && (
+                        <div className="absolute z-20 w-full mt-1 bg-white border border-gg-gray-300 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                          {US_STATES.map(state => (
+                            <button
+                              key={state}
+                              type="button"
+                              onClick={() => {
+                                setInviteForm(prev => ({ ...prev, homeState: state, homeCounty: '' }))
+                                setShowHomeStateDropdown(false)
+                              }}
+                              className="w-full px-4 py-2 text-left text-sm !bg-white !text-black hover:!bg-gray-100 transition-colors"
+                            >
+                              {state}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Home County</label>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (inviteForm.homeState) {
+                            setShowHomeCountyDropdown(!showHomeCountyDropdown)
+                            setShowHomeStateDropdown(false)
+                          }
+                        }}
+                        disabled={!inviteForm.homeState}
+                        className="w-full !bg-white border border-gg-gray-300 rounded-lg px-4 py-3 text-left flex items-center justify-between focus:border-gg-pink focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        <span className={inviteForm.homeCounty ? 'text-black' : 'text-gg-gray-500'}>
+                          {inviteForm.homeCounty || (inviteForm.homeState ? 'Select...' : 'Select state first')}
+                        </span>
+                        <ChevronDown size={16} className={`text-gg-gray-500 transition-transform ${showHomeCountyDropdown ? 'rotate-180' : ''}`} />
+                      </button>
+
+                      {showHomeCountyDropdown && homeCounties.length > 0 && (
+                        <div className="absolute z-20 w-full mt-1 bg-white border border-gg-gray-300 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                          {homeCounties.map(county => (
+                            <button
+                              key={county}
+                              type="button"
+                              onClick={() => {
+                                setInviteForm(prev => ({ ...prev, homeCounty: county }))
+                                setShowHomeCountyDropdown(false)
+                              }}
+                              className="w-full px-4 py-2 text-left text-sm !bg-white !text-black hover:!bg-gray-100 transition-colors"
+                            >
+                              {county}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <p className="text-xs text-gg-gray-500">
