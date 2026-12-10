@@ -286,11 +286,11 @@ function TagEditor({
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
       {tags.map((t) => (
-        <span key={t} className="inline-flex items-center rounded-full bg-gg-gray-600 text-white text-xs">
+        <span key={t} className="inline-flex items-center overflow-hidden rounded-full bg-gg-gray-600 text-white text-xs">
           <button
             type="button"
             onClick={() => onPick(t)}
-            className="pl-3 pr-1 py-1 hover:underline focus:outline-none focus:underline"
+            className="!bg-transparent pl-3 pr-1 py-1 hover:underline focus:outline-none focus:underline"
             aria-label={`Search for tag ${t}`}
           >
             {t}
@@ -299,7 +299,7 @@ function TagEditor({
             type="button"
             onClick={() => onRemove(t)}
             disabled={busy}
-            className="pr-2 pl-1 py-1 text-gg-gray-300 hover:text-white disabled:opacity-50"
+            className="!bg-transparent pr-2.5 pl-1 py-1 text-gg-gray-300 hover:text-white disabled:opacity-50"
             aria-label={`Remove tag ${t}`}
           >
             <X size={12} aria-hidden="true" />
