@@ -112,6 +112,21 @@ function clearUrl() {
   } catch { /* no window */ }
 }
 
+const WAIT_SAYINGS = [
+  'Releasing the goats…',
+  'Chewing through the grass…',
+  'Scouring the land…',
+  'Climbing the fence posts…',
+  'Sniffing out the mailboxes…',
+  'Rounding up the herd…',
+  'Walking the fence line…',
+  'Checking every gate…',
+  'Kicking up some dust…',
+  'Reading the plat book…',
+  'Knocking on barn doors…',
+  'Following the gravel roads…',
+]
+
 export default function MailingsPanel({
   map, mapLoaded, onClose, resumeOrderId,
 }: {
@@ -478,6 +493,16 @@ export default function MailingsPanel({
   const billN = Math.max(0, Math.min(n, order?.billable_addresses ?? (unitC > 0 ? Math.round((order?.amount_cents || 0) / unitC) : n)))
   const freeN = Math.max(0, order?.free_addresses ?? (n - billN))
   const counting = order?.status === 'counting'
+  // Owner 12/10: until the first addresses come in, the top line cycles
+  // through light sayings so the wait never looks stuck.
+  const warming = counting && !(order?.progress_count && order.progress_count > 0)
+  const [sayIdx, setSayIdx] = useState(0)
+  useEffect(() => {
+    if (!warming) return
+    setSayIdx(Math.floor(Math.random() * WAIT_SAYINGS.length))
+    const t = setInterval(() => setSayIdx(i => (i + 1) % WAIT_SAYINGS.length), 2200)
+    return () => clearInterval(t)
+  }, [warming])
 
   return (
     <>
@@ -580,7 +605,7 @@ export default function MailingsPanel({
                 {/* Pulses so it is plain the count is still running (owner 12/7). */}
                 <style>{`@keyframes ggMailPulse{0%,100%{opacity:1}50%{opacity:.35}}
                   @media (prefers-reduced-motion: reduce){.gg-mail-pulse{animation:none!important}}`}</style>
-                <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>Counting mailing addresses…</div>
+                <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>{warming ? WAIT_SAYINGS[sayIdx % WAIT_SAYINGS.length] : 'Counting mailing addresses…'}</div>
                 <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
