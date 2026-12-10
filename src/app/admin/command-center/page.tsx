@@ -5162,7 +5162,7 @@ export default function CommandCenterPage() {
 
       case 'storage':
         return (
-          <div className="grid" style={{ gridTemplateRows: 'minmax(0,1fr)' }}>
+          <div className="grid" style={{ gridTemplateRows: 'minmax(0,1fr) minmax(0,1.6fr)' }}>
             <Panel span={7} title="Storage" tag="databases & backups" infoId="storage"
               panelState={st('storage')} onChart={chart('storage')}
               pip={!storageD || storageD.volume_pct == null ? undefined
@@ -5170,7 +5170,6 @@ export default function CommandCenterPage() {
                 : storageD.volume_pct >= 80 ? 'amber' : 'green'}>
               {storageD ? <Storage d={storageD} trend={storageTrendD} dbs={dbList.data} />
                 : <Unavailable why={whyMissing('storage')} />}
-              <AllDatabases state={dbList} />
             </Panel>
             <Panel span={5} title="Backups" tag="every database" infoId="backups"
               panelState={st('backups')}
@@ -5178,6 +5177,9 @@ export default function CommandCenterPage() {
                 : backupsD.worst === 'ok' ? 'green'
                 : backupsD.irreplaceable_at_risk?.length ? 'red' : 'amber'}>
               {backupsD ? <Backups d={backupsD} /> : <Unavailable why={whyMissing('backups')} />}
+            </Panel>
+            <Panel span={12} title="All databases" tag="every server, database and table">
+              <AllDatabases state={dbList} />
             </Panel>
           </div>
         )
