@@ -1353,7 +1353,8 @@ const gb = (v: any) => {
   return n > 0 && n < 10 ? `${num(n, 1)} GB` : `${num(n)} GB`
 }
 
-function Storage({ d, trend }: { d: any; trend: any }) {
+function Storage({ d, trend, dbs }: { d: any; trend: any; dbs?: any }) {
+  const dbServers = (dbs?.servers || []) as any[]
   const vp = d.volume_pct
   const vtone: Tone = vp == null ? '' : vp >= 90 ? 'red' : vp >= 80 ? 'amber' : 'green'
   return (
@@ -1401,6 +1402,12 @@ function Storage({ d, trend }: { d: any; trend: any }) {
                   ? `${gb(s.used_gb)} of ${s.own_rds_id ? `its own ${gb(s.cap_gb)} server (${s.own_rds_id})` : `the shared ${gb(s.cap_gb)} disk`} · ${s.note}`
                   : s.note}
               </div>
+              {/* Last used, from the all-databases list, when this row's
+                  database can be matched by name (owner 12/10). */}
+              {(() => {
+                const db = storeDb(s, d.stores || [], dbServers)
+                return db ? <div className="note"><LastUsed iso={db.last_used} since={db.stats_since} /></div> : null
+              })()}
             </div>
           )
         })}
@@ -1440,6 +1447,371 @@ function Storage({ d, trend }: { d: any; trend: any }) {
         a bigger bill rather than an outage — but nothing shrinks it back on its own.
       </div>
     </>
+  )
+}
+
+/* ── Every database and every table (owner 12/10) ──────────────────────
+   "Make sure every database and table is always shown on that screen", with
+   a short description of each, what is saved in it, and a last-used date so
+   an unused one stands out. Read from its own endpoint, only while Storage &
+   backups is open, so a slow catalogue read never holds up the rest of the
+   board. Every figure is the API's own; a missing one reads as a dash. */
+
+type DbReq = { server: string; database: string; table?: string; title: string; description?: string | null }
+
+function useDatabases(active: boolean) {
+  const [data, setData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [tick, setTick] = useState(0)
+  const refresh = useCallback(() => setTick(t => t + 1), [])
+
+  useEffect(() => {
+    if (!active) return
+    let stop = false
+    const load = async () => {
+      setLoading(true)
+      try {
+        const r = await fetchWithAuth(`${API_URL}/api/admin/command-center/databases`)
+        if (!r.ok) throw new Error(`the database list answered ${r.status}`)
+        const j = await r.json()
+        if (!stop) { setData(j); setError(null) }
+      } catch (e: any) {
+        if (!stop) setError(e?.message || 'could not load the database list')
+      } finally {
+        if (!stop) setLoading(false)
+      }
+    }
+    load()
+    // Same cadence as the map pins: once a minute while the section is open.
+    const t = setInterval(load, 60000)
+    return () => { stop = true; clearInterval(t) }
+  }, [active, tick])
+
+  return { data, error, loading, refresh }
+}
+
+/** Bytes as GB / MB / KB. Never rounds a small thing down to "0 GB". */
+function bytes(v: any): string {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '—'
+  const n = Number(v)
+  const KB = 1024, MB = KB * 1024, GB = MB * 1024
+  if (n >= GB) return `${num(n / GB, n / GB < 10 ? 1 : 0)} GB`
+  if (n >= MB) return `${num(n / MB, n / MB < 10 ? 1 : 0)} MB`
+  if (n >= KB) return `${num(n / KB, 0)} KB`
+  return `${num(n)} bytes`
+}
+
+const WEEK_MS = 7 * 86400 * 1000
+
+function shortDate(iso: string): string {
+  const d = new Date(iso)
+  const sameYear = d.getFullYear() === new Date().getFullYear()
+  return d.toLocaleDateString('en-US', sameYear
+    ? { month: 'short', day: 'numeric' }
+    : { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+/** "2 min ago · Dec 10". */
+function usedText(iso: string | null | undefined, since?: string | null): string {
+  if (!iso) return since ? `No use recorded since ${shortDate(since)}` : 'No use recorded'
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return 'No use recorded'
+  const s = Math.max(0, (Date.now() - t) / 1000)
+  const rel = s < 60 ? 'just now'
+    : s < 3600 ? `${Math.round(s / 60)} min ago`
+    : s < 86400 ? `${Math.round(s / 3600)} hr ago`
+    : `${Math.round(s / 86400)} days ago`
+  return `${rel} · ${shortDate(iso)}`
+}
+
+/** No use in 7+ days. Only said when we actually know: no recorded use with
+    no start date for the counter is "unknown", not "unused". */
+function staleUse(iso: string | null | undefined, since?: string | null): boolean {
+  const ref = iso || since
+  if (!ref) return false
+  const t = new Date(ref).getTime()
+  return !Number.isNaN(t) && Date.now() - t >= WEEK_MS
+}
+
+function LastUsed({ iso, since }: { iso: string | null | undefined; since?: string | null }) {
+  return (
+    <span style={staleUse(iso, since) ? { color: 'var(--amber)' } : undefined}>
+      Last used {usedText(iso, since)}
+    </span>
+  )
+}
+
+/** The database behind one of the Storage card's own rows, when it can be
+    matched by name without guessing. The row's note starts with the
+    database name ("gg_main — users, …"); a store with its own server only
+    matches that server. Two candidates means no answer, not the first one. */
+function storeDb(s: any, stores: any[], servers: any[]): any | null {
+  const name = (String(s.note || '').match(/^\s*([A-Za-z0-9_]+)/) || [])[1]
+  if (!name) return null
+  const owned = new Set(stores.map(x => x.own_rds_id).filter(Boolean))
+  const hits: any[] = []
+  for (const srv of servers) {
+    if (srv?.is_replica) continue
+    if (s.own_rds_id ? srv?.id !== s.own_rds_id : owned.has(srv?.id)) continue
+    for (const db of (srv?.databases || [])) if (db?.name === name) hits.push(db)
+  }
+  return hits.length === 1 ? hits[0] : null
+}
+
+function SavedHere({ req, onClose }: { req: DbReq; onClose: () => void }) {
+  const [data, setData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  useEffect(() => {
+    let stop = false
+    const qs = new URLSearchParams({ server: req.server, database: req.database })
+    if (req.table) qs.set('table', req.table)
+    fetchWithAuth(`${API_URL}/api/admin/command-center/databases/columns?${qs.toString()}`)
+      .then(async r => {
+        if (!r.ok) throw new Error(`the server answered ${r.status}`)
+        return r.json()
+      })
+      .then(j => { if (!stop) setData(j) })
+      .catch((e: any) => { if (!stop) setError(e?.message || 'could not load it') })
+    return () => { stop = true }
+  }, [req])
+
+  const columns = (data?.columns || []) as any[]
+  const tables = (data?.tables || []) as any[]
+  const f = q.trim().toLowerCase()
+  const shownTables = f
+    ? tables.filter(t => `${t?.schema || ''}.${t?.name || ''} ${t?.description || ''}`.toLowerCase().includes(f)
+        || (t?.columns || []).some((c: any) => String(c?.name || '').toLowerCase().includes(f)))
+    : tables
+
+  return (
+    <div className="popwrap" onClick={onClose}>
+      <div className="pop" role="dialog" aria-modal="true" aria-label={`What is saved here — ${req.title}`}
+        style={{ width: 'min(760px,100%)', maxHeight: '82vh' }}
+        onClick={e => e.stopPropagation()}>
+        <h5>What is saved here</h5>
+        <p style={{ color: 'var(--ink)', fontWeight: 600, marginBottom: 2 }}>{req.title}</p>
+        {req.description ? <p>{req.description}</p> : null}
+        {error ? <p className="warn">Could not load this: {error}</p>
+          : !data ? <p>Loading…</p>
+          : req.table ? (
+            columns.length === 0 ? <p>No columns came back for this table.</p> : (
+              <table className="dbcols">
+                <thead><tr><th>Column</th><th>Kind of data</th><th>What it holds</th></tr></thead>
+                <tbody>
+                  {columns.map((c: any, i: number) => (
+                    <tr key={`${c?.name}-${i}`}>
+                      <td className="mono">{c?.name ?? '—'}</td>
+                      <td>{c?.plain_type || c?.type || '—'}</td>
+                      <td className="dim">{c?.description || ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : (
+            <>
+              <input className="dbfilter" value={q} onChange={e => setQ(e.target.value)}
+                placeholder="Filter by table or column name" aria-label="Filter tables" />
+              <div className="more" style={{ margin: '0 0 6px' }}>
+                {f ? `${num(shownTables.length)} of ${num(tables.length)} tables` : `${num(tables.length)} tables`}
+              </div>
+              {shownTables.map((t: any, i: number) => (
+                <div className="dbsum" key={`${t?.schema}.${t?.name}-${i}`}>
+                  <div className="mono" style={{ color: 'var(--ink)' }}>
+                    {t?.schema && t.schema !== 'public' ? `${t.schema}.` : ''}{t?.name ?? '—'}
+                  </div>
+                  {t?.description ? <div className="note">{t.description}</div> : null}
+                  <div className="dbcolist">
+                    {((t?.columns || []) as any[]).map((c: any, j: number) => (
+                      <span key={j}><b>{c?.name}</b> {c?.plain_type || ''}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        <div style={{ textAlign: 'center', marginTop: 8 }}>
+          <PopupCancel tone="dark" label="Close" onClick={onClose} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type TableSort = 'size' | 'name' | 'used'
+
+function DbTables({ db, onOpen }: { db: any; onOpen: (t: any) => void }) {
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<TableSort>('size')
+  const all = (db?.tables || []) as any[]
+  const f = q.trim().toLowerCase()
+  const rows = all
+    .filter(t => !f || `${t?.schema || ''}.${t?.name || ''} ${t?.description || ''}`.toLowerCase().includes(f))
+    .slice()
+    .sort((a, b) => {
+      if (sort === 'name') return String(a?.name || '').localeCompare(String(b?.name || ''))
+      if (sort === 'used') {
+        const ta = a?.last_used ? new Date(a.last_used).getTime() : -Infinity
+        const tb = b?.last_used ? new Date(b.last_used).getTime() : -Infinity
+        return tb - ta
+      }
+      return (Number(b?.size_bytes) || 0) - (Number(a?.size_bytes) || 0)
+    })
+  if (all.length === 0) {
+    return <div className="note dbin">{db?.error ? '' : 'No tables listed for this database.'}</div>
+  }
+  return (
+    <div className="dbin">
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+        <input className="dbfilter" style={{ margin: 0, flex: 1 }} value={q}
+          onChange={e => setQ(e.target.value)}
+          placeholder="Filter tables" aria-label={`Filter tables in ${db?.name}`} />
+        <select className="dbfilter" style={{ margin: 0, width: 'auto' }} value={sort}
+          onChange={e => setSort(e.target.value as TableSort)} aria-label="Sort tables">
+          <option value="size">Biggest first</option>
+          <option value="name">Name</option>
+          <option value="used">Last used</option>
+        </select>
+      </div>
+      <div className="more" style={{ marginBottom: 3 }}>
+        {f ? `${num(rows.length)} of ${num(all.length)} tables` : `${num(all.length)} tables`} · click one to see what is saved in it
+      </div>
+      <table>
+        <thead><tr><th>Table</th><th className="n">Size</th><th className="n">Rows (about)</th><th className="n">Last used</th></tr></thead>
+        <tbody>
+          {rows.map((t: any, i: number) => {
+            const kind = t?.kind && !/^(r|table|base table)$/i.test(String(t.kind)) ? String(t.kind) : null
+            return (
+              <tr key={`${t?.schema}.${t?.name}-${i}`} className="dbtrow" tabIndex={0}
+                onClick={() => onOpen(t)}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(t) } }}>
+                <td className="t">
+                  {t?.schema && t.schema !== 'public' ? `${t.schema}.` : ''}{t?.name ?? '—'}
+                  {kind ? <> <Chip>{kind}</Chip></> : null}
+                  {t?.description ? <div className="more dbdesc">{t.description}</div> : null}
+                </td>
+                <td className="n dim">{bytes(t?.size_bytes)}</td>
+                <td className="n dim">{t?.rows == null || Number(t.rows) < 0 ? '—' : num(t.rows)}</td>
+                <td className="n" style={staleUse(t?.last_used, db?.stats_since) ? { color: 'var(--amber)' } : { color: 'var(--muted)' }}>
+                  {usedText(t?.last_used, db?.stats_since).replace(/^No use recorded since /, 'None since ')}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function DbRow({ srv, db, onSaved }: { srv: any; db: any; onSaved: (r: DbReq) => void }) {
+  const [open, setOpen] = useState(false)
+  const toggle = () => setOpen(v => !v)
+  return (
+    <>
+      <div className={`store dbrow ${open ? 'open' : ''}`} role="button" tabIndex={0}
+        aria-expanded={open} onClick={toggle}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() } }}>
+        <div className="top">
+          <span><span className="dbcaret">{open ? '▾' : '▸'}</span> {db?.name ?? '—'}</span>
+          {db?.error ? <Chip tone="amber">could not read</Chip> : null}
+          <span className="pc">{bytes(db?.size_bytes)}</span>
+        </div>
+        <div className="note">{db?.description || 'No description yet'}</div>
+        <div className="dbmeta">
+          <span>{num(db?.table_count)} tables</span>
+          <span>{num(db?.connections)} connected now</span>
+          <LastUsed iso={db?.last_used} since={db?.stats_since} />
+          <button type="button" className="dbbtn"
+            onClick={e => {
+              e.stopPropagation()
+              onSaved({ server: srv?.id, database: db?.name, title: `${db?.name} on ${srv?.label || srv?.id}`, description: db?.description })
+            }}>What is saved here</button>
+        </div>
+      </div>
+      {open && (
+        <>
+          {db?.error ? <div className="note dbin" style={{ color: 'var(--amber)' }}>Could not read this database: {db.error}</div> : null}
+          <DbTables db={db}
+            onOpen={t => onSaved({
+              server: srv?.id, database: db?.name,
+              table: `${t?.schema || 'public'}.${t?.name}`,
+              title: `${t?.schema && t.schema !== 'public' ? `${t.schema}.` : ''}${t?.name} in ${db?.name}`,
+              description: t?.description,
+            })} />
+        </>
+      )}
+    </>
+  )
+}
+
+function AllDatabases({ state }: { state: { data: any; error: string | null; loading: boolean; refresh: () => void } }) {
+  const [saved, setSaved] = useState<DbReq | null>(null)
+  const closeSaved = useCallback(() => setSaved(null), [])
+  const { data, error, loading, refresh } = state
+  const servers = (data?.servers || []) as any[]
+  return (
+    <div className="rows" style={{ borderTop: '1px solid var(--line)', paddingTop: 8, gap: 6 }}>
+      <div className="row">
+        <span className="more">All databases</span>
+        <span className="r" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="note">
+            {loading && !data ? 'Loading…'
+              : data?.generated_at ? `Read ${usedText(data.generated_at).split(' · ')[0]}` : ''}
+          </span>
+          <button type="button" className="dbbtn" onClick={refresh} disabled={loading}>
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </span>
+      </div>
+      {error && (
+        <div className="note" style={{ color: 'var(--amber)' }}>
+          Could not load the database list{data ? ' — showing the last one we read' : ''}: {error}
+        </div>
+      )}
+      {!data && !error && <div className="note">Loading every database…</div>}
+      {data && servers.length === 0 && <div className="note">No database servers came back.</div>}
+      {servers.map((srv: any, i: number) => {
+        const dbs = (srv?.databases || []) as any[]
+        const size = srv?.used_gb != null
+          ? `${gb(srv.used_gb)}${srv?.storage_gb != null ? ` of ${gb(srv.storage_gb)}` : ''}`
+          : srv?.storage_gb != null ? `${gb(srv.storage_gb)} disk` : '—'
+        return (
+          <div className="dbserver" key={srv?.id ?? i}>
+            <div className="store">
+              <div className="top">
+                <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{srv?.label || srv?.id || '—'}</span>
+                {srv?.status ? <Chip tone={srv.status === 'available' ? 'green' : 'amber'}>{srv.status}</Chip> : null}
+                {srv?.is_replica ? <Chip>copy{srv?.source ? ` of ${srv.source}` : ''}</Chip> : null}
+                {srv?.encrypted ? <Chip>encrypted</Chip> : null}
+                {srv?.reachable === false ? <Chip>we cannot open it</Chip> : null}
+                <span className="pc">{size}</span>
+              </div>
+              {srv?.description ? <div className="note">{srv.description}</div> : null}
+              <div className="dbmeta">
+                <span>{num(dbs.length)} {dbs.length === 1 ? 'database' : 'databases'}</span>
+                {srv?.free_gb != null ? <span>{gb(srv.free_gb)} free</span> : null}
+                {srv?.connections != null ? <span>{num(srv.connections)} connected now</span> : null}
+                {srv?.backup_retention_days != null
+                  ? <span>Backups kept {num(srv.backup_retention_days)} days</span> : null}
+                <LastUsed iso={srv?.last_used} />
+              </div>
+            </div>
+            {dbs.map((db: any, j: number) => (
+              <DbRow key={db?.name ?? j} srv={srv} db={db} onSaved={setSaved} />
+            ))}
+          </div>
+        )
+      })}
+      {saved && <SavedHere req={saved} onClose={closeSaved} />}
+    </div>
   )
 }
 
@@ -4434,6 +4806,9 @@ export default function CommandCenterPage() {
      page should be fetching a quarter of a megabyte of coordinates. */
   const wantsMap = section === 'map'
   const { data: mapPoints, error: mapError } = useMapPoints(authorised && wantsMap)
+  /* Every database and table — fetched only while Storage & backups is on
+     screen, and never in the way of the snapshot stream. */
+  const dbList = useDatabases(authorised && section === 'storage')
 
   /* Same admin gate as every other /admin page. The backend enforces it
      again on both endpoints — this only avoids showing an empty shell to
@@ -4793,8 +5168,9 @@ export default function CommandCenterPage() {
               pip={!storageD || storageD.volume_pct == null ? undefined
                 : storageD.volume_pct >= 90 ? 'red'
                 : storageD.volume_pct >= 80 ? 'amber' : 'green'}>
-              {storageD ? <Storage d={storageD} trend={storageTrendD} />
+              {storageD ? <Storage d={storageD} trend={storageTrendD} dbs={dbList.data} />
                 : <Unavailable why={whyMissing('storage')} />}
+              <AllDatabases state={dbList} />
             </Panel>
             <Panel span={5} title="Backups" tag="every database" infoId="backups"
               panelState={st('backups')}
@@ -5482,6 +5858,30 @@ svg.spark{display:block;width:100%;height:100%;}
    Starts a Claude Code agent on the problem beside it. Deliberately not
    the loudest thing on the card: it is an action with a cost, offered
    where a problem is already visible, not a call to action. */
+/* ── All databases (Storage & backups) ── */
+.dbserver{display:flex;flex-direction:column;gap:4px;padding:6px 0 2px;border-top:1px solid var(--line);}
+.dbmeta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;font-size:10.5px;color:var(--muted);}
+.dbrow{margin-left:14px;padding:5px 7px;border-radius:6px;cursor:pointer;}
+.dbrow:hover,.dbrow.open{background:var(--card-2);}
+.dbrow:focus-visible,.dbtrow:focus-visible{outline:2px solid var(--pink);outline-offset:1px;}
+.dbcaret{display:inline-block;width:10px;color:var(--faint);}
+.dbin{margin:0 0 6px 21px;}
+.dbtrow{cursor:pointer;}
+.dbtrow:hover td{background:var(--card-2);}
+.dbdesc{text-transform:none;letter-spacing:0;font-size:10.5px;margin-top:1px;white-space:normal;}
+.dbbtn{flex:none;padding:2px 9px;border-radius:999px;cursor:pointer;font-family:var(--label);
+  font-size:9.5px;font-weight:700;letter-spacing:.06em;white-space:nowrap;
+  background:var(--royal);color:#fff;border:1px solid var(--royal-line);}
+.dbbtn:hover{background:var(--royal-hi);}
+.dbbtn:disabled{background:var(--pill);color:var(--faint);border-color:var(--pill-line);cursor:default;}
+.dbfilter{width:100%;margin:0 0 8px;padding:5px 9px;font-size:12px;border-radius:var(--r);
+  border:1px solid var(--line-2);background:var(--card);color:var(--ink);font-family:inherit;}
+.dbcols td{padding:4px 10px 4px 0;font-size:11.5px;vertical-align:top;}
+.dbcols td.dim{color:var(--muted);}
+.dbsum{padding:6px 0;border-bottom:1px solid var(--line);}
+.dbcolist{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11px;color:var(--muted);margin-top:2px;}
+.dbcolist b{font-family:var(--mono);font-weight:500;color:var(--ink-2);}
+
 .fixbtn{
   flex:none;margin-left:8px;padding:2px 9px;border-radius:999px;cursor:pointer;
   font-family:var(--label);font-size:9.5px;font-weight:700;letter-spacing:.09em;
