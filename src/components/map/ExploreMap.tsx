@@ -1984,6 +1984,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // filter changes (see the fetch effect's dependency array below) — a
   // changed filter changes which parcels qualify, so the old union is stale.
   const durableDotsByIdRef = useRef<Map<string, GeoJSON.Feature>>(new Map())
+  // Wide views load dots without their print text; a deed shown on a tract card
+  // asks once for its small box (see recomputeCoincidentDeeds).
+  const deedDisplayAskedRef = useRef<Set<string>>(new Set())
+  const fetchDeedDisplayRef = useRef<((uuid: string, lng: number, lat: number) => void) | null>(null)
   // Size of the accumulator the LAST time it was pushed to the GL source.
   // -1 = "the source does not match the accumulator, push regardless".
   //
@@ -8627,6 +8631,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         const knownPath = path || deedPathByUuidRef.current.get(uuid) || null
         if (knownPath) newSuppressedPaths.add(knownPath)
 
+        if (props.display == null && !deedDisplayAskedRef.current.has(uuid)) {
+          // Loaded in a wide view (no print text): ask once for the small box
+          // around this dot, which always carries the text.
+          deedDisplayAskedRef.current.add(uuid)
+          const c = (dotFeature.geometry as any)?.coordinates
+          if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') {
+            setTimeout(() => { fetchDeedDisplayRef.current?.(uuid, c[0], c[1]) }, 0)
+          }
+        }
         const list = newDeeds.get(t.id) || []
         list.push({
           ll_uuid: uuid,
@@ -8760,6 +8773,37 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // function lets the chat-search effect call it directly, using the
   // SAME qbbox the tract fetch uses, at the same moment — see that
   // effect for the call site.
+  // One dot's print text, from the small box around it (a small box always
+  // carries the text). Its own request: it never supersedes or is superseded by
+  // the viewport's dot load, and it only fills in text for dots already held.
+  fetchDeedDisplayRef.current = async (uuid: string, lng: number, lat: number) => {
+    let got = false
+    try {
+      const pad = 0.01
+      const qs = new URLSearchParams({
+        min_lat: String(lat - pad), max_lat: String(lat + pad),
+        min_lng: String(lng - pad), max_lng: String(lng + pad),
+      })
+      const res = await fetchWithAuth(`${API_URL}/api/map/parcel-sale-dots?${qs.toString()}`)
+      if (res.ok) {
+        const data = await res.json()
+        for (const d of (data?.dots || []) as any[]) {
+          const held = durableDotsByIdRef.current.get(d.id)
+          if (!held || d.display == null) continue
+          if ((held.properties as any)?.display == null) {
+            held.properties = { ...(held.properties as any), display: d.display, price_mode: d.price_mode ?? (held.properties as any)?.price_mode ?? null }
+            if (d.id === uuid) got = true
+          }
+        }
+        if (got) recomputeCoincidentDeeds()
+      }
+    } catch {/* asked again later */}
+    // Text arrived: forget the ask (a filter change may reload this dot without it).
+    // No text: wait before asking again so a failing request can never loop.
+    if (got) deedDisplayAskedRef.current.delete(uuid)
+    else setTimeout(() => deedDisplayAskedRef.current.delete(uuid), 30000)
+  }
+
   const fetchDurableDotsForBounds = useCallback(async (
     bounds: { south: number; north: number; west: number; east: number },
     opts?: { bypassZoomGate?: boolean },
@@ -8874,6 +8918,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // has_polygon is a tract-only concept (dots have no polygon) —
       // strip it so it doesn't silently no-op server-side.
       qs.delete('has_polygon')
+      // This build can ask again for one dot's print text (fetchDeedDisplayRef),
+      // so the server may leave it out of a very wide view.
+      qs.set('lite_ok', '1')
       // Strip the SERVER-side date window too when it's an upcoming-auction
       // one and we're in comp mode. buildFilterParams turns "upcoming" into
       // date_from = today, which would make the endpoint return only sales
@@ -8928,13 +8975,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // just-cleared accumulator with dots that no longer qualify.
       if (gen !== durableDotsGenRef.current) return
       for (const d of filtered) {
+        // A wide view comes back without the print text (server: "lite"), so a
+        // dot that already has its text keeps it.
+        const heldDisplay = (durableDotsByIdRef.current.get(d.id)?.properties as any)?.display ?? null
         durableDotsByIdRef.current.set(d.id, {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [d.lng, d.lat] },
           properties: {
             id: d.id, saleprice: d.saleprice, saledate: d.saledate, acres: d.acres,
             // the server's print strings ride along (read from the ref, never queried back)
-            display: d.display ?? null, price_mode: d.price_mode ?? null,
+            display: d.display ?? heldDisplay, price_mode: d.price_mode ?? null,
           },
         })
       }
