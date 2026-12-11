@@ -699,7 +699,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.15 }}
-            className="relative overflow-hidden rounded-full backdrop-blur-lg border border-white/15 flex items-center gap-2 px-5 py-3 max-w-[calc(100vw-32px)] sm:max-w-[440px] text-[13px] leading-[1.5]"
+            className="relative overflow-hidden rounded-2xl backdrop-blur-lg border border-white/15 flex items-center gap-2 px-4 py-3 max-w-[calc(100vw-32px)] sm:max-w-[440px] text-[13px] leading-[1.5]"
             style={{
               // Notices (owner 12/9-10, same as the apps): solid yellow
               // bubble, black lettering, no dot, no example button.
