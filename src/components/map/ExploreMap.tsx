@@ -32,6 +32,8 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { notInPlanState, stateNameAtPoint, shouldAskAboutClick, addStateHref } from '@/lib/outOfPlanTap'
+import { MAX_STATES } from '@/config/pricing'
 import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
@@ -2647,6 +2649,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // When the current landDetail was set (ms) — pairs a panel with the click
   // whose national-layer lines it should show.
   const landDetailStampRef = useRef(0)
+  // Out-of-plan click (owner 12/11): the us-states outlines (loaded with the
+  // silhouettes) and the plan's states, for the map-level click listener.
+  const statesGeoRef = useRef<any>(null)
+  const allowedStatesRef = useRef(allowedStates); allowedStatesRef.current = allowedStates
+  const addStatePopupRef = useRef<maplibregl.Popup | null>(null)
+  // manual_access (accounts Ground Goat upgraded by hand) never get the Add a
+  // State offer — same rule as the Account pages. Read once, on first need.
+  const manualAccessRef = useRef<boolean | null>(null)
   const nationalPopupRef = useRef<maplibregl.Popup | null>(null)
   // Identity (by object reference — a fresh object per click, same pattern
   // LandDetailPanel's own settledForRef uses) of the selection the veil
@@ -4337,6 +4347,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         setStateSilhouettes(paths)
         setStateCentroids(centroids)
         setStateBboxes(bboxes)
+        statesGeoRef.current = geo
       })
       .catch(() => {})
     return () => { cancelled = true }
@@ -10557,12 +10568,104 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const at = e.lngLat
       window.setTimeout(() => {
         if (landDetailRef.current && landDetailStampRef.current >= clickT - 50) return
+        if (addStatePopupRef.current?.isOpen()) return   // the Add a State offer has the spot
         popup.setLngLat(at).setHTML(nationalPopupHtml(entries)).addTo(map)
       }, 300)
     }
     map.on('click', onClick)
     return () => { map.off('click', onClick); popup.remove() }
   }, [mapLoaded])
+
+  // ── Out-of-plan click → Add a State (owner 12/11) ───────────────────
+  // Parcels only draw in the plan's states, so a click on land in another
+  // state found nothing and did nothing. Show a small popup offering that
+  // state; its button opens the existing Add a State modal on it
+  // (/account/subscription?add=<State>, the same one /upgrade and the app
+  // open). The server decides (404 detail.code 'state_not_in_plan', by the
+  // click point's real state line); it is asked only when the outlines put
+  // the click outside the plan, so clicks inside the plan cost nothing.
+  const offerAddStateAt = useCallback(async (abbr: string, lng: number, lat: number) => {
+    const map = mapRef.current
+    const name = Object.keys(ALL_STATE_NAME_TO_ABBR).find(n => ALL_STATE_NAME_TO_ABBR[n] === abbr)
+    if (!map || !name) return false
+    const allowed = allowedStatesRef.current
+    if (!Array.isArray(allowed) || !allowed.length || allowed.length >= MAX_STATES || allowed.includes(abbr)) return false
+    if (manualAccessRef.current === null) {
+      try {
+        const r = await fetchWithAuth(`${API_URL}/api/subscriptions/areas`)
+        manualAccessRef.current = r.ok ? Boolean((await r.json())?.manual_access) : false
+      } catch { manualAccessRef.current = false }
+    }
+    if (manualAccessRef.current) return false
+    addStatePopupRef.current?.remove()
+    nationalPopupRef.current?.remove()
+    const el = document.createElement('div')
+    el.setAttribute('data-testid', 'add-state-popup')
+    el.style.cssText = 'font-size:13px;line-height:1.35;max-width:230px;color:#111;text-align:center;padding:2px 2px 0'
+    const head = document.createElement('div')
+    head.style.cssText = 'font-weight:700;font-size:14px'
+    head.textContent = `${name} is not in your plan`
+    const sub = document.createElement('div')
+    sub.style.cssText = 'color:#52525B;margin-top:4px'
+    sub.textContent = `Add ${name} to see its parcels, sales and owners.`
+    const add = document.createElement('a')
+    add.setAttribute('data-testid', 'add-state-popup-add')
+    add.href = addStateHref(name)
+    add.textContent = `Add ${name}`
+    add.style.cssText = 'display:flex;align-items:center;justify-content:center;height:36px;margin-top:10px;padding:0 14px;border-radius:10px;background:#F58CDE;color:#000;font-size:13px;font-weight:600;text-decoration:none'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.setAttribute('data-testid', 'add-state-popup-cancel')
+    cancel.textContent = 'Cancel'
+    cancel.style.cssText = 'display:block;margin:6px auto 0;background:none;border:none;padding:8px 14px;color:#52525B;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit'
+    el.append(head, sub, add, cancel)
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: true, maxWidth: '260px' })
+      .setLngLat([lng, lat]).setDOMContent(el).addTo(map)
+    cancel.onclick = () => popup.remove()
+    addStatePopupRef.current = popup
+    return true
+  }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    let gen = 0
+    const onClick = async (e: maplibregl.MapMouseEvent) => {
+      if (mapInteractionSuspendedRef.current || mappingModeRef.current) return
+      const allowed = allowedStatesRef.current
+      const { lng, lat } = e.lngLat
+      const pointState = ALL_STATE_NAME_TO_ABBR[stateNameAtPoint(statesGeoRef.current, lng, lat) || ''] || null
+      if (!shouldAskAboutClick({ allowedStates: allowed, zoom: map.getZoom(), minZoom: REGRID_MIN_ZOOM, pointState, maxStates: MAX_STATES })) return
+      // Anything else under the click keeps it: pins, dots, tracts, and any
+      // parcel the plan covers (an out-of-plan parcel on the legacy single
+      // source is drawn dimmed and its own click handler ignores it).
+      if (clickClaimedByLayers(map, e.point, [
+        ELEVATOR_LAYER, ...SALE_DOT_LAYERS, 'tract-pin-circles', 'tract-polygon-fill', 'today-pin-core',
+        'county-count-circles',
+      ])) return
+      try {
+        const fills = parcelLayers(map, 'fill').filter(id => map.getLayer(id))
+        const feats = fills.length ? map.queryRenderedFeatures(e.point, { layers: fills }) : []
+        const inPlan = (f: maplibregl.MapGeoJSONFeature) =>
+          (allowed || []).some(s => s.toLowerCase() === String((f.properties as any)?.path || '').slice(4, 6).toLowerCase())
+        if (feats.some(inPlan)) return
+      } catch { return }
+      const my = ++gen
+      const t0 = Date.now()
+      let body: unknown = null
+      try {
+        const res = await fetchWithAuth(`${API_URL}/api/regrid/parcel?lat=${lat}&lng=${lng}`)
+        if (res.status !== 404) return
+        body = await res.json()
+      } catch { return }
+      // A newer click, or a panel this same click opened, wins.
+      if (my !== gen || landDetailStampRef.current >= t0 - 50) return
+      const st = notInPlanState(body)
+      if (st) offerAddStateAt(st, lng, lat)
+    }
+    map.on('click', onClick)
+    return () => { map.off('click', onClick); addStatePopupRef.current?.remove() }
+  }, [mapLoaded, offerAddStateAt])
 
   // ── 3D Terrain — all-zoom implementation ────────────────────────────
   //
@@ -12587,6 +12690,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             : landDetailStampRef.current >= nationalHere.t - 50
         ) ? nationalHere.lines : null}
         onGeometryResolved={handleParcelGeometryResolved}
+        onStateNotInPlan={(st) => {
+          // The panel's own lookup said the spot is in a state outside the
+          // plan (owner 12/11): close it and offer that state instead.
+          const at = landDetail
+          setLandDetail(null)
+          if (at?.clickLng != null && at?.clickLat != null) offerAddStateAt(st, at.clickLng, at.clickLat)
+        }}
         onToggleReport={onToggleReport}
         reportIds={reportIds}
         canUseReports={Boolean(canUseReports)}
