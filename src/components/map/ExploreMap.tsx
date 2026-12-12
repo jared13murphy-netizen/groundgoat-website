@@ -132,6 +132,7 @@ import { locateNoteItem, type NoteSearchResult } from '@/lib/notes'
 import NotesPanel from '@/components/notes/NotesPanel'
 import { myMapsCounts, type MyMapsCounts, listSavedPins, createSavedPin, renameSavedPin, deleteSavedPin, SAVED_PIN_NAME_MAX, type SavedPin } from '@/lib/configurableMapping'
 import { pinMinZoom, tileDotMinZoom, saleDotFade } from '@/lib/pinZooms'
+import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDotLabel'
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 
@@ -188,6 +189,11 @@ const MARKER_LAYERS_BOTTOM_TO_TOP = [
   'my-tracts-label',
   'tract-pin-circles',
   'tract-pin-labels',
+  // Owner 12/11: auction tracts' full label (company / Tract n · acres /
+  // sold price + date or auction date), above the plain pin labels; the
+  // clear keep-out on each auction dot sits above it so it is placed first.
+  'tract-pin-labels-auction',
+  'tract-pin-dots-auction-keepout',
   'tract-pin-plus',
   // Today's-auction green dots sit ABOVE the regular pins (pulse halo first,
   // then the solid core on top of its own halo).
@@ -813,6 +819,11 @@ const TRACT_TIER_MIN = 9
 // same zoom as the pink parcel-sale dots (= parcel owner labels). The pink
 // tract OUTLINES keep TRACT_TIER_MIN.
 const TRACT_PIN_MIN_ZOOM = 12
+// Owner 12/11: auction tracts' labels live in tract-pin-labels-auction; the
+// plain tract-pin-labels layer shows every other tract (exploreMapTransform
+// sets auctionLabel on each pin).
+const TRACT_PIN_LABEL_BASE_FILTER = ['!=', ['get', 'auctionLabel'], 'yes']
+const TRACT_PIN_AUCTION_LABEL_BASE_FILTER = ['==', ['get', 'auctionLabel'], 'yes']
 // Owner 11/13: while a Goat Search is active its result pins (tract pins,
 // the search's sale dots) show at ANY zoom; the search framed at county zoom
 // showed nothing. Clearing the search brings the zoom-12 floor back.
@@ -6348,6 +6359,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         type: 'symbol',
         source: 'tract-pins',
         minzoom: pinMinZoom({ comp: !!subjectTractIdRef.current }, TRACT_PIN_MIN_ZOOM),
+        // Auction tracts have their own layer below (owner 12/11).
+        filter: TRACT_PIN_LABEL_BASE_FILTER as any,
         layout: {
           'text-field': ['get', 'pinLabel'],
           'text-font': ['Open Sans Bold'],
@@ -6367,6 +6380,63 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           'text-color': '#ffffff',
           'text-halo-color': 'rgba(0,0,0,0.85)',
           'text-halo-width': 1.4,
+        },
+      })
+      // Owner 12/11: an auction tract's label, worded like the app:
+      //   Sullivan Auctioneers / Tract 2 · 88.52 ac / $14,105/ac · Sold Dec 11, 2026
+      // Full text from the parcel owner label zoom (AUCTION_LABEL_FULL_ZOOM);
+      // below it (comp report / Goat Search) the short price/acres label.
+      // Always shown (owner 12/8: overlap allowed); MapLibre still tries each
+      // anchor for a free spot first — above the dot, then below, then
+      // beside — so it does not cover the next tract's label. It takes part
+      // in placement (ignore-placement off), and it sits above the parcel
+      // label layers, so a parcel owner label that would print under it
+      // yields instead of overlapping.
+      map.addLayer({
+        id: 'tract-pin-labels-auction',
+        type: 'symbol',
+        source: 'tract-pins',
+        minzoom: pinMinZoom({ comp: !!subjectTractIdRef.current }, TRACT_PIN_MIN_ZOOM),
+        filter: TRACT_PIN_AUCTION_LABEL_BASE_FILTER as any,
+        layout: {
+          'text-field': ['step', ['zoom'], ['get', 'pinLabel'], AUCTION_LABEL_FULL_ZOOM, ['get', 'pinLabelFull']] as any,
+          'text-font': ['Open Sans Bold'],
+          'text-size': 11,
+          'text-variable-anchor': [...AUCTION_LABEL_ANCHORS],
+          'text-radial-offset': 0.7,
+          'text-justify': 'auto',
+          'text-max-width': 16,
+          'text-allow-overlap': true,
+          'text-ignore-placement': false,
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': 'rgba(0,0,0,0.85)',
+          'text-halo-width': 1.4,
+        },
+      })
+      // Dots (circle layers) take no part in label placement, so a 3-line
+      // label could sit on the next tract's dot. This draws nothing (clear
+      // text); it only reserves each auction dot's middle so a label that
+      // would cover it moves to its next spot. Above the label layer so it
+      // is placed first. Clicks still go to tract-pin-circles.
+      map.addLayer({
+        id: 'tract-pin-dots-auction-keepout',
+        type: 'symbol',
+        source: 'tract-pins',
+        minzoom: pinMinZoom({ comp: !!subjectTractIdRef.current }, TRACT_PIN_MIN_ZOOM),
+        filter: TRACT_PIN_AUCTION_LABEL_BASE_FILTER as any,
+        layout: {
+          'text-field': 'O',
+          'text-font': ['Open Sans Bold'],
+          'text-size': 9,
+          'text-anchor': 'center',
+          'text-padding': 0,
+          'text-allow-overlap': true,
+          'text-ignore-placement': false,
+        },
+        paint: {
+          'text-color': 'rgba(0,0,0,0)',
         },
       })
       // Comp-mode-only "+" glyph on the SAME source/points as
@@ -9052,7 +9122,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map || !mapLoaded) return
     const mode = { search: searchActive, comp: !!subjectTractId }
     const tractFloor = pinMinZoom(mode, TRACT_PIN_MIN_ZOOM)
-    for (const id of ['tract-pin-circles', 'tract-pin-labels', 'tract-pin-plus']) {
+    for (const id of ['tract-pin-circles', 'tract-pin-labels', 'tract-pin-labels-auction', 'tract-pin-dots-auction-keepout', 'tract-pin-plus']) {
       try { if (map.getLayer(id)) map.setLayerZoomRange(id, tractFloor, 24) } catch {/* torn down */}
     }
     try {
@@ -11023,8 +11093,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (map.getLayer('tract-pin-circles')) {
         map.setLayoutProperty('tract-pin-circles', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
-      if (map.getLayer('tract-pin-labels')) {
-        map.setLayoutProperty('tract-pin-labels', 'visibility', nameDotsOn ? 'none' : 'visible')
+      for (const id of ['tract-pin-labels', 'tract-pin-labels-auction', 'tract-pin-dots-auction-keepout']) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nameDotsOn ? 'none' : 'visible')
       }
       // The pink tract polygon fill/outline must hide with the pins —
       // they're the same "pink tract" visual as far as an owner search
@@ -11469,7 +11539,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       : null
     try {
       map.setFilter('tract-pin-circles', filter)
-      map.setFilter('tract-pin-labels', filter)
+      // The label layers keep their plain / auction split (owner 12/11).
+      const withBase = (base: unknown) => (filter ? ['all', base, filter] : base) as any
+      map.setFilter('tract-pin-labels', withBase(TRACT_PIN_LABEL_BASE_FILTER))
+      map.setFilter('tract-pin-labels-auction', withBase(TRACT_PIN_AUCTION_LABEL_BASE_FILTER))
+      map.setFilter('tract-pin-dots-auction-keepout', withBase(TRACT_PIN_AUCTION_LABEL_BASE_FILTER))
     } catch {/* layer not ready */}
   }, [mapLoaded, comparableVisibleIds])
 

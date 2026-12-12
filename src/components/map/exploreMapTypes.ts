@@ -39,6 +39,10 @@ export interface ApiMapTract {
   display_total_price?: number | null
   listing_asking_price?: number | null
   listing_tract_count?: number | null
+  /** The tract's number within its listing and how many tracts the listing
+   *  has (backend map endpoints, 12/11) — the auction dot label's "Tract n". */
+  tract_number?: number | null
+  tract_count?: number | null
 }
 
 export interface MapTractsResponse {
