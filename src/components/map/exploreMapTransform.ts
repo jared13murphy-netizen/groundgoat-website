@@ -6,6 +6,8 @@ import { resolveTractDotLngLat } from '@/lib/polygonCentroid'
 import { toRings } from '@/lib/polygonRings'
 import { resolveTractPrice, totalLabelFor, type ResolvedTractPrice } from '@/lib/priceRules'
 import { tractPriceMode } from '@/lib/priceDisplay'
+import { formatAuctionDateForViewer } from '@/lib/auctionTime'
+import { auctionDotLabel, isAuctionTract } from '@/lib/auctionDotLabel'
 
 /** The tract's one price (owner 11/17): the backend's display figures — sale
  *  wins, else asking; a multi-tract listing's asking is the LISTING's $/ac,
@@ -23,6 +25,25 @@ export function tractPinPrice(t: ApiMapTract): { price: ResolvedTractPrice; labe
 }
 
 export { totalLabelFor }
+
+/** Owner 12/11: the full auction-dot label (company, "Tract n · acres", sold
+ *  price + date or the auction date), worded like the app. The sold price is
+ *  the tract's one price exactly as the pin and Tract Detail show it, and
+ *  only when that price is a sale; the date is in the viewer's zone. */
+export function tractAuctionLabel(t: ApiMapTract): string {
+  if (!isAuctionTract(t.listing_type)) return ''
+  const { price, label } = tractPinPrice(t)
+  return auctionDotLabel({
+    listingType: t.listing_type,
+    saleStatus: t.sale_status,
+    companyName: t.company_name,
+    tractNumber: t.tract_number,
+    tractCount: t.tract_count,
+    acresText: t.total_acres ? fmtAcres(t.total_acres) : null,
+    soldPriceText: price.basis === 'sold' ? label : null,
+    dateText: t.auction_date ? formatAuctionDateForViewer(t.auction_date, t.state) : null,
+  })
+}
 
 function getStateAbbr(state: string): string {
   return STATE_ABBR[state] || state
@@ -117,6 +138,8 @@ export function buildExplorePointGeoJSON(tracts: ApiMapTract[]): GeoJSON.Feature
       if (priceLabel) labelLines.push(priceLabel)
       if (t.total_acres) labelLines.push(`${fmtAcres(t.total_acres)} ac`)
       const pinLabel = labelLines.join('\n')
+      // Auction tracts get their own label layer (tract-pin-labels-auction).
+      const pinLabelFull = tractAuctionLabel(t)
 
       return {
         type: 'Feature' as const,
@@ -131,6 +154,8 @@ export function buildExplorePointGeoJSON(tracts: ApiMapTract[]): GeoJSON.Feature
           tractId: t.id,
           listingId: t.listing_id,
           pinLabel,
+          pinLabelFull,
+          auctionLabel: pinLabelFull ? 'yes' : 'no',
           totalAcres: t.total_acres,
           tillableAcres: t.tillable_acres,
           salePrice: t.sale_price,
