@@ -445,6 +445,12 @@ export default function MailingsPanel({
         openReportUpgrade()
         return
       }
+      if (r.status === 429 || r.status === 422) {
+        // Too many counts at once, or a value the server refused: say why.
+        const j = await r.json().catch(() => null)
+        setErr(typeof j?.detail === 'string' ? j.detail : "We couldn't start the count. Try again.")
+        return
+      }
       if (!r.ok) throw new Error(String(r.status))
       const o = await r.json()
       setOrder({ ...o, center: { ...center, label: null }, radius_miles: milesNum, min_acres: acresNum } as Order)
@@ -644,22 +650,13 @@ export default function MailingsPanel({
                 <PopupCancel onClick={backToEdit} label="Close" />
               </>
             )}
-            {popup.status === 'too_big' && (() => {
-              const tb = popup.too_big
-              const lim = (tb?.limit || 50000).toLocaleString()
-              return (
-                <>
-                  <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That&rsquo;s a big area</div>
-                  <div data-testid="mailings-too-big" style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>
-                    {tb?.proven === false
-                      ? <>This circle is too large to count at once. </>
-                      : <>This circle has more than {lim} addresses. A list can hold up to {lim}. </>}
-                    Make the circle smaller or raise the acres, then count again.
-                  </div>
-                  <PopupCancel onClick={backToEdit} label="Change the circle" />
-                </>
-              )
-            })()}
+            {popup.status === 'too_big' && (
+              // Old orders only: lists have no size limit (owner 12/10).
+              <>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Count this circle again</div>
+                <PopupCancel onClick={backToEdit} label="Close" />
+              </>
+            )}
             {counting && (
               <>
                 {/* Pulses so it is plain the count is still running (owner 12/7). */}
