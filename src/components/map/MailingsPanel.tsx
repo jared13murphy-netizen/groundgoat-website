@@ -486,7 +486,7 @@ export default function MailingsPanel({
     if (!order) return
     setDownloading(true); setErr('')
     try {
-      const r = await fetchWithAuth(`${API_URL}/api/mailings/${order.id}/download`)
+      const r = await fetchWithAuth(`${API_URL}/api/mailings/${order.id}/download?link=1`)
       if (!r.ok) {
         const j = await r.json().catch(() => null)
         throw new Error(j?.detail || 'x')
