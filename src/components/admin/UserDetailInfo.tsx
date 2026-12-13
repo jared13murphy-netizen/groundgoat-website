@@ -7,7 +7,7 @@
  * GET /api/admin/users/{id}/details.
  */
 import Link from 'next/link'
-import { websiteHref, websiteLabel } from '@/lib/firmWebsite'
+import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 
 export interface FirmMember {
@@ -182,7 +182,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Website({ value }: { value: string | null }) {
-  if (!value) return <span className="text-gg-gray-500">Not on file</span>
+  if (!value) return <span className="text-amber-400">Missing</span>
   const href = websiteHref(value)
   return href
     ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-gg-pink hover:underline">{websiteLabel(value)}</a>
@@ -291,7 +291,7 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Company">{firm.name}</Field>
             <Field label="Website"><Website value={firm.website} /></Field>
-            <Field label="Company phone">{firm.phone || '—'}</Field>
+            <Field label="Company phone">{firm.phone ? phoneLabel(firm.phone) : <span className="text-amber-400">Missing</span>}</Field>
             <Field label="Company email">{firm.email || '—'}</Field>
             <Field label="Address">{firm.address || '—'}</Field>
             <Field label="Firm admin">

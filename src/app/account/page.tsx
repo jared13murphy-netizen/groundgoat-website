@@ -5,7 +5,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircle, Loader2, Users, Mail, Trash2, Bell, Gift, Tags } from 'lucide-react'
+import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircle, Loader2, Users, Mail, Trash2, Bell, Gift, Tags, Building2 } from 'lucide-react'
 
 import { isRestrictedIndividual, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { trackCheckoutResult } from '@/lib/googleTags'
@@ -20,6 +20,9 @@ function AccountContent() {
   // Stripe fills {CHECKOUT_SESSION_ID} into the success URL (backend 11/20).
   const checkoutSessionId = subscriptionSuccess ? searchParams.get('session_id') : null
   const [user, setUser] = useState<any>(null)
+  // Owner 12/13: firm website + phone are required; firms from before that
+  // keep full access but are asked for what is missing (list from the server).
+  const [firmMissing, setFirmMissing] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null)
   const [subscriptionData, setSubscriptionData] = useState<any>(null)
@@ -81,6 +84,12 @@ function AccountContent() {
 
       const userData = await userResponse.json()
       setUser(userData)
+      if (userData.account_type === 'firm_admin' || userData.account_type === 'firm_user') {
+        fetchWithAuth(`${API_URL}/api/firm/profile`)
+          .then(r => (r.ok ? r.json() : null))
+          .then(p => setFirmMissing(Array.isArray(p?.missing_required) ? p.missing_required : []))
+          .catch(() => {})
+      }
       localStorage.setItem('user', JSON.stringify(userData))
 
       // Skip subscription check for admins and firm users (firm users inherit firm access)
@@ -446,6 +455,22 @@ const handleResendVerification = async () => {
           </div>
         </div>
 
+        {firmMissing.length > 0 && (
+          <div className="mb-6 rounded-xl border border-amber-500 bg-amber-500/10 p-4 flex items-start gap-3" data-testid="account-firm-missing-prompt">
+            <AlertCircle className="text-amber-400 flex-shrink-0 mt-0.5" size={20} />
+            <div className="flex-1">
+              <p className="text-white font-medium">
+                Your firm&apos;s {firmMissing.map(m => (m === 'website' ? 'website' : 'phone number')).join(' and ')} {firmMissing.length > 1 ? 'are' : 'is'} required.
+              </p>
+              {user?.account_type === 'firm_admin' ? (
+                <Link href="/account/firm-logo" className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 mt-3 rounded-lg bg-gg-pink text-gg-black hover:bg-gg-pink/90 transition-colors">Add it now</Link>
+              ) : (
+                <p className="text-sm text-gg-gray-300 mt-1">Please ask your firm admin to add {firmMissing.length > 1 ? 'them' : 'it'}.</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Menu Items */}
         <div className="space-y-4">
           <MenuItem
@@ -472,6 +497,16 @@ const handleResendVerification = async () => {
                   : 'Manage your plan, states, and billing'
               }
               href="/account/subscription"
+            />
+          )}
+
+          {/* Firm details (logo, website, phone) - owner 12/13 */}
+          {user?.account_type === 'firm_admin' && (
+            <MenuItem
+              icon={<Building2 size={20} />}
+              label="Firm Details"
+              description="Your firm's logo, website, and phone"
+              href="/account/firm-logo"
             />
           )}
 
