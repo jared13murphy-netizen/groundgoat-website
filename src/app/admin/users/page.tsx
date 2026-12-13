@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { websiteHref, websiteLabel } from '@/lib/firmWebsite'
+import { websiteHref, websiteLabel, firmWebsiteProblem, firmPhoneProblem, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -96,6 +96,7 @@ interface User {
   management_firm_id?: string | null
   firm_name?: string | null
   firm_website?: string | null
+  firm_phone?: string | null
   firm_has_logo?: boolean
   firm_logo_v?: number | null
   // Owner 12/13: only Ground Goat admins, sales and the people he named
@@ -227,6 +228,7 @@ export default function AdminUsersPage() {
   // Firm website, edited on a firm admin/member row and saved on the firm
   // (owner 12/13). Kept out of editForm so it never rides the user PATCH.
   const [firmWebsiteEdit, setFirmWebsiteEdit] = useState('')
+  const [firmPhoneEdit, setFirmPhoneEdit] = useState('')
   const [saving, setSaving] = useState(false)
   const [expandedUser, setExpandedUser] = useState<string | null>(null)
   const [paymentHistory, setPaymentHistory] = useState<Record<string, PaymentHistory>>({})
@@ -342,7 +344,8 @@ export default function AdminUsersPage() {
       access_override_firm_id: user.access_override_firm_id || '',
       access_override_reason: user.access_override_reason || '',
     })
-    setFirmWebsiteEdit(user.firm_website || '')
+    setFirmWebsiteEdit(user.firm_website ? websiteLabel(user.firm_website) : '')
+    setFirmPhoneEdit(user.firm_phone ? phoneLabel(user.firm_phone) : '')
   }
 
   const handleSave = async (userId: string) => {
@@ -393,22 +396,34 @@ export default function AdminUsersPage() {
       // Firm website (owner 12/13): saved on the firm, so every person in
       // that firm shows the new website.
       const editedUser = users.find(u => u.id === userId)
-      let savedWebsite: string | null | undefined
-      if (editedUser?.management_firm_id && firmWebsiteEdit.trim() !== (editedUser.firm_website || '')) {
-        const wRes = await fetchWithAuth(`${API_URL}/api/admin/management-firms/${editedUser.management_firm_id}/website`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ website: firmWebsiteEdit.trim() || null }),
-        })
-        const wData = await wRes.json().catch(() => ({}))
-        if (!wRes.ok) {
-          alert(`Website not saved: ${wData.detail || wRes.status}`)
-          setSaving(false)
-          return
+      // Owner 12/13: website + phone required; only what changed is sent,
+      // and the server never saves a blank.
+      if (editedUser?.management_firm_id) {
+        const contact: { website?: string; phone?: string } = {}
+        if (firmWebsiteEdit.trim() !== websiteLabel(editedUser.firm_website || '')) contact.website = firmWebsiteEdit.trim()
+        if (firmPhoneEdit.trim() !== phoneLabel(editedUser.firm_phone || '')) contact.phone = firmPhoneEdit.trim()
+        if (Object.keys(contact).length) {
+          const problem = ('website' in contact && firmWebsiteProblem(contact.website))
+            || ('phone' in contact && firmPhoneProblem(contact.phone))
+          if (problem) {
+            alert(problem)
+            setSaving(false)
+            return
+          }
+          const wRes = await fetchWithAuth(`${API_URL}/api/admin/management-firms/${editedUser.management_firm_id}/contact`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(contact),
+          })
+          const wData = await wRes.json().catch(() => ({}))
+          if (!wRes.ok) {
+            alert(`Not saved: ${wData.detail || wRes.status}`)
+            setSaving(false)
+            return
+          }
+          setUsers(prev => prev.map(u => u.management_firm_id === editedUser.management_firm_id
+            ? { ...u, firm_website: wData.website ?? null, firm_phone: wData.phone ?? null } : u))
         }
-        savedWebsite = wData.website ?? null
-        setUsers(prev => prev.map(u => u.management_firm_id === editedUser.management_firm_id
-          ? { ...u, firm_website: savedWebsite } : u))
       }
 
       if (response.ok) {
@@ -821,9 +836,20 @@ export default function AdminUsersPage() {
                                   type="text"
                                   value={firmWebsiteEdit}
                                   onChange={(e) => setFirmWebsiteEdit(e.target.value)}
-                                  placeholder="Firm website, e.g. example.com"
+                                  placeholder="Firm website (required), e.g. yourfirm.com"
                                   title="The firm's website. Saved for everyone in this firm."
                                   data-testid={`firm-website-input-${user.id}`}
+                                  className="bg-white border border-gg-gray-300 rounded px-2 py-1 text-gg-black text-xs w-full"
+                                />
+                              )}
+                              {user.management_firm_id && (
+                                <input
+                                  type="tel"
+                                  value={firmPhoneEdit}
+                                  onChange={(e) => setFirmPhoneEdit(e.target.value)}
+                                  placeholder="Firm phone (required)"
+                                  title="The firm's office phone. Saved for everyone in this firm."
+                                  data-testid={`firm-phone-input-${user.id}`}
                                   className="bg-white border border-gg-gray-300 rounded px-2 py-1 text-gg-black text-xs w-full"
                                 />
                               )}
@@ -861,7 +887,10 @@ export default function AdminUsersPage() {
                                   ) : user.firm_website ? (
                                     <p className="text-gg-gray-300 text-[10px] truncate">{user.firm_website}</p>
                                   ) : (
-                                    <p className="text-gg-gray-500 text-[10px]">No website on file</p>
+                                    <p className="text-amber-400 text-[10px]" data-testid={`firm-website-missing-${user.id}`}>Website: Missing</p>
+                                  )}
+                                  {!user.firm_phone && (
+                                    <p className="text-amber-400 text-[10px]" data-testid={`firm-phone-missing-${user.id}`}>Phone: Missing</p>
                                   )}
                                 </div>
                               )}
