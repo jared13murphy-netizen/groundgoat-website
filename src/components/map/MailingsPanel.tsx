@@ -45,6 +45,8 @@ type Order = {
   min_acres: number
   address_count: number | null
   progress_count?: number | null
+  // v2: 'queued' = waiting for a free builder, 'building' = the builder has started
+  phase?: 'queued' | 'building' | null
   unit_cents: number | null
   amount_cents: number | null
   free: boolean | null
@@ -587,6 +589,15 @@ export default function MailingsPanel({
   // through light sayings so the wait never looks stuck.
   const warming = counting && !(order?.progress_count && order.progress_count > 0)
   const [sayIdx, setSayIdx] = useState(0)
+  // A list still waiting for a free builder after a few seconds (busy
+  // moment): say so plainly instead of cycling sayings. Never "failed" —
+  // the server only fails a list it knows cannot finish.
+  const [queuedAt, setQueuedAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (counting && order?.phase === 'queued') setQueuedAt(t => t ?? Date.now())
+    else setQueuedAt(null)
+  }, [counting, order?.phase])
+  const longQueue = warming && queuedAt !== null && Date.now() - queuedAt > 8000
   useEffect(() => {
     if (!warming) return
     setSayIdx(Math.floor(Math.random() * WAIT_SAYINGS.length))
@@ -672,7 +683,7 @@ export default function MailingsPanel({
                 {/* Pulses so it is plain the count is still running (owner 12/7). */}
                 <style>{`@keyframes ggMailPulse{0%,100%{opacity:1}50%{opacity:.35}}
                   @media (prefers-reduced-motion: reduce){.gg-mail-pulse{animation:none!important}}`}</style>
-                <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>{warming ? WAIT_SAYINGS[sayIdx % WAIT_SAYINGS.length] : 'Counting mailing addresses…'}</div>
+                <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>{longQueue ? 'Building your list…' : warming ? WAIT_SAYINGS[sayIdx % WAIT_SAYINGS.length] : 'Counting mailing addresses…'}</div>
                 <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
                   within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
