@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { websiteHref, websiteLabel } from '@/lib/firmWebsite'
+import FirmLogo from '@/components/admin/FirmLogo'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
@@ -92,8 +93,11 @@ interface User {
   referred_by?: { id: string; first_name: string; last_name: string; email: string } | null
   payment_source: string | null
   // Owner 12/13: company name + website for firm admins and members.
+  management_firm_id?: string | null
   firm_name?: string | null
   firm_website?: string | null
+  firm_has_logo?: boolean
+  firm_logo_v?: number | null
   // Owner 12/13: only Ground Goat admins, sales and the people he named
   // have a referral QR code; the server refuses the download for anyone else.
   has_qr?: boolean
@@ -220,6 +224,9 @@ export default function AdminUsersPage() {
     access_override_firm_id: '',
     access_override_reason: '',
   })
+  // Firm website, edited on a firm admin/member row and saved on the firm
+  // (owner 12/13). Kept out of editForm so it never rides the user PATCH.
+  const [firmWebsiteEdit, setFirmWebsiteEdit] = useState('')
   const [saving, setSaving] = useState(false)
   const [expandedUser, setExpandedUser] = useState<string | null>(null)
   const [paymentHistory, setPaymentHistory] = useState<Record<string, PaymentHistory>>({})
@@ -335,6 +342,7 @@ export default function AdminUsersPage() {
       access_override_firm_id: user.access_override_firm_id || '',
       access_override_reason: user.access_override_reason || '',
     })
+    setFirmWebsiteEdit(user.firm_website || '')
   }
 
   const handleSave = async (userId: string) => {
@@ -380,6 +388,27 @@ export default function AdminUsersPage() {
             method: 'DELETE',
           })
         }
+      }
+
+      // Firm website (owner 12/13): saved on the firm, so every person in
+      // that firm shows the new website.
+      const editedUser = users.find(u => u.id === userId)
+      let savedWebsite: string | null | undefined
+      if (editedUser?.management_firm_id && firmWebsiteEdit.trim() !== (editedUser.firm_website || '')) {
+        const wRes = await fetchWithAuth(`${API_URL}/api/admin/management-firms/${editedUser.management_firm_id}/website`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ website: firmWebsiteEdit.trim() || null }),
+        })
+        const wData = await wRes.json().catch(() => ({}))
+        if (!wRes.ok) {
+          alert(`Website not saved: ${wData.detail || wRes.status}`)
+          setSaving(false)
+          return
+        }
+        savedWebsite = wData.website ?? null
+        setUsers(prev => prev.map(u => u.management_firm_id === editedUser.management_firm_id
+          ? { ...u, firm_website: savedWebsite } : u))
       }
 
       if (response.ok) {
@@ -787,6 +816,17 @@ export default function AdminUsersPage() {
                                   ))}
                                 </select>
                               )}
+                              {user.management_firm_id && (
+                                <input
+                                  type="text"
+                                  value={firmWebsiteEdit}
+                                  onChange={(e) => setFirmWebsiteEdit(e.target.value)}
+                                  placeholder="Firm website, e.g. example.com"
+                                  title="The firm's website. Saved for everyone in this firm."
+                                  data-testid={`firm-website-input-${user.id}`}
+                                  className="bg-white border border-gg-gray-300 rounded px-2 py-1 text-gg-black text-xs w-full"
+                                />
+                              )}
                               {editForm.access_override && (
                                 <input
                                   type="text"
@@ -801,8 +841,13 @@ export default function AdminUsersPage() {
                             <div className="space-y-1">
                               {getAccountTypeBadge(user.account_type)}
                               {user.firm_name && (
-                                <div className="max-w-[160px]" data-testid={`firm-line-${user.id}`}>
-                                  <p className="text-white text-[10px] font-medium truncate" title={user.firm_name}>{user.firm_name}</p>
+                                <div className="max-w-[180px]" data-testid={`firm-line-${user.id}`}>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {user.firm_has_logo && (
+                                      <FirmLogo firmId={user.management_firm_id} version={user.firm_logo_v} size={18} name={user.firm_name} />
+                                    )}
+                                    <p className="text-white text-[10px] font-medium truncate" title={user.firm_name}>{user.firm_name}</p>
+                                  </div>
                                   {websiteHref(user.firm_website) ? (
                                     <a
                                       href={websiteHref(user.firm_website)}

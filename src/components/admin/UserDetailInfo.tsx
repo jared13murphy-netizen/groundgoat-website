@@ -8,6 +8,7 @@
  */
 import Link from 'next/link'
 import { websiteHref, websiteLabel } from '@/lib/firmWebsite'
+import FirmLogo from '@/components/admin/FirmLogo'
 
 export interface FirmMember {
   id: string
@@ -30,6 +31,12 @@ export interface FirmDetail {
   phone: string | null
   address: string | null
   website: string | null
+  home_state: string | null
+  home_county: string | null
+  signup_source: string | null
+  signup_medium: string | null
+  signup_campaign: string | null
+  logo_url: string | null
   subscription_status: string | null
   billing_cycle: string | null
   seats_paid: number | null
@@ -275,7 +282,12 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
 
       {firm && (
         <div className="card mb-6" data-testid="user-firm-card">
-          <h2 className="text-lg font-semibold text-white mb-4">Management Firm</h2>
+          <div className="flex items-center gap-3 mb-4">
+            {firm.has_logo && (
+              <FirmLogo firmId={firm.id} version={firm.logo_updated_at ? Date.parse(firm.logo_updated_at) : 0} size={40} name={firm.name} />
+            )}
+            <h2 className="text-lg font-semibold text-white">Management Firm</h2>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Company">{firm.name}</Field>
             <Field label="Website"><Website value={firm.website} /></Field>
@@ -286,6 +298,9 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
               {firm.admins.length === 0 ? '—' : firm.admins.map((a, i) => (
                 <span key={a.id}>{i > 0 ? ', ' : ''}<Person p={a} /></span>
               ))}
+            </Field>
+            <Field label="Home county">
+              {firm.home_county || firm.home_state ? `${firm.home_county ? `${firm.home_county} County, ` : ''}${firm.home_state || ''}` : '—'}
             </Field>
             <Field label="Firm since">{day(firm.created_at)}</Field>
             <Field label="Firm plan">
@@ -300,6 +315,9 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
             <Field label="Logo">{firm.has_logo ? `Uploaded${firm.logo_updated_at ? ` ${day(firm.logo_updated_at)}` : ''}` : 'None'}</Field>
             <Field label="Name on reports">{firm.report_name || firm.name}</Field>
             <Field label="Products on file">{count(d.saved.firm_products)}</Field>
+            <Field label="Firm came from">
+              {[firm.signup_source, firm.signup_medium, firm.signup_campaign].filter(Boolean).join(' · ') || '—'}
+            </Field>
           </div>
 
           <div className="border-t border-gg-gray-700 my-5" />
