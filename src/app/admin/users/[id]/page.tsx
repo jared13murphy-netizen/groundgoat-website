@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, User, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import UserDetailInfo, { type UserDetails } from '@/components/admin/UserDetailInfo'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -90,6 +91,9 @@ export default function UserDetailPage() {
   // Every step of this person's signup (send_code, verify_code, register,
   // stripe_checkout, iap_purchase, login…) from signup_audit_log.
   const [signupSteps, setSignupSteps] = useState<SignupStep[]>([])
+  // Everything else on file for this person, incl. the management firm
+  // (owner 12/13). null until loaded, or when the server is older than this.
+  const [details, setDetails] = useState<UserDetails | null>(null)
 
   // ---- Access override ----------------------------------------------------
   const [firms, setFirms] = useState<FirmOption[]>([])
@@ -122,16 +126,32 @@ export default function UserDetailPage() {
           return
         }
 
+        // One person's details (owner 12/13). If the server does not have
+        // that yet, fall back to finding them in the full list as before.
+        const loadPerson = (): Promise<{ found: UserInfo | null; d: UserDetails | null }> =>
+          fetchWithAuth(`${API_URL}/api/admin/users/${id}/details`)
+            .then(async r => {
+              if (r.ok) {
+                const d: UserDetails = await r.json()
+                return { found: d.user as UserInfo, d }
+              }
+              if (r.status === 404 && (await r.clone().json().catch(() => ({}))).detail === 'User not found') {
+                return { found: null, d: null }
+              }
+              // No limit: this finds one user client-side, so a capped list
+              // silently 404s anyone outside the cap (users come back newest-first).
+              const usersData = await fetchWithAuth(`${API_URL}/api/admin/users`).then(x => x.json())
+              const users: UserInfo[] = usersData.users || usersData || []
+              return { found: users.find((u: UserInfo) => u.id === id) || null, d: null }
+            })
+
         Promise.all([
-          // No limit: this page finds one user client-side, so a capped list
-          // silently 404s anyone outside the cap (users come back newest-first).
-          fetchWithAuth(`${API_URL}/api/admin/users`).then(r => r.json()),
+          loadPerson(),
           fetchWithAuth(`${API_URL}/api/admin/users/${id}/usage`).then(r => r.json()),
         ])
-          .then(([usersData, usageData]) => {
-            const users: UserInfo[] = usersData.users || usersData || []
-            const found = users.find((u: UserInfo) => u.id === id) || null
+          .then(([{ found, d }, usageData]) => {
             setUserInfo(found)
+            setDetails(d)
             // Seed the override form from what is already set, so an admin
             // edits the existing grant rather than silently replacing it.
             if (found) {
@@ -261,6 +281,8 @@ export default function UserDetailPage() {
             )}
           </div>
         </div>
+
+        {details && <UserDetailInfo d={details} />}
 
         {/* Access override (2026-08-18). Grants access ABOVE what the user
             pays for. Never touches billing: no Stripe or Apple call is made

@@ -13,6 +13,7 @@ type FirmProfile = {
   name: string
   logo_url: string | null
   logo_updated_at: string | null
+  website?: string | null
   can_edit: boolean
 }
 
@@ -24,6 +25,11 @@ export default function FirmLogoPage() {
   const [preview, setPreview] = useState<string>('')
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  // Firm website (owner 12/13): kept on the firm record, edited here by the
+  // firm admin.
+  const [website, setWebsite] = useState('')
+  const [siteSaving, setSiteSaving] = useState(false)
+  const [siteMsg, setSiteMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
     const load = async () => {
@@ -31,7 +37,9 @@ export default function FirmLogoPage() {
         const res = await fetchWithAuth(`${API_URL}/api/firm/profile`)
         if (res.status === 401) { router.push('/signin'); return }
         if (!res.ok) { setMessage({ kind: 'err', text: 'Only firm accounts have a logo.' }); return }
-        setProfile(await res.json())
+        const prof = await res.json()
+        setProfile(prof)
+        setWebsite(prof.website || '')
       } finally {
         setLoading(false)
       }
@@ -83,6 +91,25 @@ export default function FirmLogoPage() {
       setMessage({ kind: 'ok', text: 'Logo removed.' })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveWebsite = async () => {
+    setSiteSaving(true)
+    setSiteMsg(null)
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/firm/website`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website: website.trim() || null }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { setSiteMsg({ kind: 'err', text: data?.detail || 'Could not save the website.' }); return }
+      setProfile(prev => (prev ? { ...prev, website: data.website ?? null } : prev))
+      setWebsite(data.website || '')
+      setSiteMsg({ kind: 'ok', text: data.website ? 'Website saved.' : 'Website removed.' })
+    } finally {
+      setSiteSaving(false)
     }
   }
 
@@ -157,6 +184,42 @@ export default function FirmLogoPage() {
               <div className={`flex items-center gap-2 text-sm ${message.kind === 'ok' ? 'text-green-400' : 'text-red-400'}`}>
                 {message.kind === 'ok' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
                 {message.text}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!loading && profile && (
+          <div className="card space-y-4 mt-6">
+            <div>
+              <p className="text-white font-medium">Firm website</p>
+              <p className="text-sm text-gg-gray-400 mt-1">Your company&apos;s website, for example example.com.</p>
+            </div>
+            {profile.can_edit ? (
+              <>
+                <input
+                  type="text"
+                  value={website}
+                  onChange={e => setWebsite(e.target.value)}
+                  placeholder="example.com"
+                  className="w-full bg-white border border-gg-gray-300 rounded-lg px-3 py-2 text-gg-black text-sm"
+                />
+                <button
+                  onClick={saveWebsite}
+                  disabled={siteSaving || website.trim() === (profile.website || '')}
+                  className="flex items-center gap-2 px-4 py-2 bg-gg-pink text-gg-black rounded-lg hover:bg-gg-pink/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {siteSaving ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle size={16} />}
+                  Save website
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-white">{profile.website || <span className="text-gg-gray-400">No website on file. Only your firm admin can add it.</span>}</p>
+            )}
+            {siteMsg && (
+              <div className={`flex items-center gap-2 text-sm ${siteMsg.kind === 'ok' ? 'text-green-400' : 'text-red-400'}`}>
+                {siteMsg.kind === 'ok' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
+                {siteMsg.text}
               </div>
             )}
           </div>
