@@ -13,6 +13,7 @@ import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp, adClickForSignup } from '@/lib/googleTags'
 import { firstTouchForSignup } from '@/lib/firstTouch'
+import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -255,6 +256,19 @@ function SignUpContent() {
   const handleFirmInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFirmData({ ...firmData, [e.target.name]: e.target.value })
     setError('')
+    // Once a box has shown a problem, re-check it as the person types so the
+    // message clears the moment it is right.
+    const name = e.target.name
+    if ((name === 'firmWebsite' || name === 'firmPhone') && firmFieldErrors[name]) {
+      checkFirmField(name, e.target.value)
+    }
+  }
+
+  // Owner 12/13: website + phone checked when the person leaves the box.
+  const [firmFieldErrors, setFirmFieldErrors] = useState<{ firmWebsite: string; firmPhone: string }>({ firmWebsite: '', firmPhone: '' })
+  const checkFirmField = (name: 'firmWebsite' | 'firmPhone', value: string) => {
+    const problem = name === 'firmWebsite' ? firmWebsiteProblem(value) : firmPhoneProblem(value)
+    setFirmFieldErrors(prev => ({ ...prev, [name]: problem || '' }))
   }
 
   const handleNewMemberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -307,8 +321,13 @@ function SignUpContent() {
 
   const validateFirmProfile = () => {
     if (!firmData.firmName.trim()) return 'Company name is required'
-    if (!firmData.firmPhone.trim()) return 'Company phone number is required'
-    if (!/^[\d\s()+.-]{7,}$/.test(firmData.firmPhone.trim())) return 'Please enter a valid phone number'
+    // Owner 12/13: website and phone are required, same rules as the server.
+    const siteProblem = firmWebsiteProblem(firmData.firmWebsite)
+    const phoneProblem = firmPhoneProblem(firmData.firmPhone)
+    if (siteProblem || phoneProblem) {
+      setFirmFieldErrors({ firmWebsite: siteProblem || '', firmPhone: phoneProblem || '' })
+      return siteProblem || phoneProblem
+    }
     if (!firmData.firmAddress.trim()) return 'Company address is required'
     if (!firmData.firmCity.trim()) return 'City is required'
     if (!firmData.firmState) return 'State is required'
@@ -640,7 +659,7 @@ function SignUpContent() {
           admin_first_name: formData.firstName,
           admin_last_name: formData.lastName,
           firm_name: firmData.firmName,
-          firm_website: firmData.firmWebsite || null,
+          firm_website: firmData.firmWebsite.trim(),
           firm_phone: firmData.firmPhone.trim(),
           firm_address: firmData.firmAddress.trim(),
           firm_city: firmData.firmCity.trim(),
@@ -1334,15 +1353,25 @@ function SignUpContent() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Website (optional)</label>
+                    <label htmlFor="firmWebsite" className="block text-sm font-medium text-gg-gray-300 mb-2">Website *</label>
                     <input
+                      id="firmWebsite"
                       type="text"
+                      inputMode="url"
+                      autoComplete="url"
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(firmFieldErrors.firmWebsite)}
                       name="firmWebsite"
                       value={firmData.firmWebsite}
                       onChange={handleFirmInputChange}
-                      className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none"
-                      placeholder="https://example.com"
+                      onBlur={e => checkFirmField('firmWebsite', e.target.value)}
+                      className={`w-full bg-gg-gray-900 border ${firmFieldErrors.firmWebsite ? 'border-red-500' : 'border-gg-gray-700'} rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none`}
+                      placeholder="yourfirm.com"
                     />
+                    {firmFieldErrors.firmWebsite && (
+                      <p className="text-xs text-red-400 mt-1" data-testid="firm-website-error">{firmFieldErrors.firmWebsite}</p>
+                    )}
                   </div>
 
                   <div>
@@ -1370,15 +1399,24 @@ function SignUpContent() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Phone *</label>
+                    <label htmlFor="firmPhone" className="block text-sm font-medium text-gg-gray-300 mb-2">Phone *</label>
                     <input
+                      id="firmPhone"
                       type="tel"
+                      autoComplete="tel"
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(firmFieldErrors.firmPhone)}
                       name="firmPhone"
                       value={firmData.firmPhone}
                       onChange={handleFirmInputChange}
-                      className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none"
+                      onBlur={e => checkFirmField('firmPhone', e.target.value)}
+                      className={`w-full bg-gg-gray-900 border ${firmFieldErrors.firmPhone ? 'border-red-500' : 'border-gg-gray-700'} rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none`}
                       placeholder="(555) 123-4567"
                     />
+                    {firmFieldErrors.firmPhone && (
+                      <p className="text-xs text-red-400 mt-1" data-testid="firm-phone-error">{firmFieldErrors.firmPhone}</p>
+                    )}
                   </div>
 
                   <div>
