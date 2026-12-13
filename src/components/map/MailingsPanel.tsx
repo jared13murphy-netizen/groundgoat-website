@@ -491,6 +491,16 @@ export default function MailingsPanel({
         const j = await r.json().catch(() => null)
         throw new Error(j?.detail || 'x')
       }
+      if ((r.headers.get('Content-Type') || '').includes('application/json')) {
+        // Mailings v2: a 60-second private link to exactly the paid file.
+        // The file comes down as an attachment, so the page stays put.
+        const j = await r.json().catch(() => null)
+        if (!j?.url) throw new Error('x')
+        const a = document.createElement('a')
+        a.href = j.url; a.rel = 'noopener noreferrer'
+        document.body.appendChild(a); a.click(); a.remove()
+        return
+      }
       const blob = await r.blob()
       const cd = r.headers.get('Content-Disposition') || ''
       const name = /filename="([^"]+)"/.exec(cd)?.[1] || 'ground-goat-mailing-list.xlsx'
