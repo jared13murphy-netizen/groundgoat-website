@@ -133,6 +133,14 @@ export default function AuctionCompanyAnalysis() {
   }, [prep])
   const featuredIds = useMemo(() => (prep ? prep.entities.filter(e => e.featured).map(e => e.id) : []), [prep])
   const onSet = useMemo(() => on || new Set(featuredIds), [on, featuredIds])
+  // Timeline under the map heading: auctions sold each month on file by the ticked companies.
+  const perMonth = useMemo(() => {
+    const g: Record<string, Set<string>> = {}
+    if (prep) for (const r of prep.rows) if (r.s === 1 && onSet.has(r.e)) (g[r.m] ||= new Set()).add(r.l)
+    const out: Record<string, number> = {}
+    for (const m in g) out[m] = g[m].size
+    return out
+  }, [prep, onSet])
   const shown = useMemo(() => inPeriod.filter(r => onSet.has(r.e) && (noSale || r.s === 1)), [inPeriod, onSet, noSale])
 
   if (error) return <Shell><div className="aq-card"><b>{error}</b></div></Shell>
@@ -226,6 +234,7 @@ export default function AuctionCompanyAnalysis() {
           </div>
           <label className="aq-check"><input type="checkbox" checked={noSale} onChange={e => setNoSale(e.target.checked)} /> Show no-sale tracts</label>
         </div>
+        <Timeline months={allMonths} counts={perMonth} from={from} to={to} onPick={(a, b) => { setFrom(a); setTo(b) }} />
         <div className="aq-mapwrap">
           <div className="aq-filter">
             <div className="top">
@@ -328,6 +337,51 @@ function panelTitle(p: Panel, ctx: Ctx): string {
   if (p.t === 'state') return `${p.name} · market share`
   const r = ctx.prep.rows.find(x => x.l === p.l)
   return r ? `${short(ctx.labelOf(r.e))} · ${fmtDate(r.d)}` : 'Auction'
+}
+
+/** Month strip: click a month, or drag across several, to set the dates for the whole page. */
+function Timeline({ months, counts, from, to, onPick }: { months: string[]; counts: Record<string, number>; from: string; to: string; onPick: (from: string, to: string) => void }) {
+  const [drag, setDrag] = useState<{ a: string; b: string } | null>(null)
+  useEffect(() => {
+    if (!drag) return
+    const up = () => { const [a, b] = drag.a <= drag.b ? [drag.a, drag.b] : [drag.b, drag.a]; onPick(a, b); setDrag(null) }
+    window.addEventListener('mouseup', up)
+    return () => window.removeEventListener('mouseup', up)
+  }, [drag, onPick])
+  const lo = drag ? (drag.a <= drag.b ? drag.a : drag.b) : from
+  const hi = drag ? (drag.a <= drag.b ? drag.b : drag.a) : to
+  const max = Math.max(1, ...months.map(m => counts[m] || 0))
+  const span = months.filter(m => m >= from && m <= to).length
+  const shift = (d: number) => {
+    const i = months.indexOf(from), j = months.indexOf(to)
+    if (i < 0 || j < 0 || i + d < 0 || j + d > months.length - 1) return
+    onPick(months[i + d], months[j + d])
+  }
+  return (
+    <div className="aq-tl">
+      <div className="aq-tl-top">
+        <span className="aq-lbl">Timeline</span>
+        <b>{from === to ? monthLabel(from) : `${monthLabel(from)} to ${monthLabel(to)}`}</b>
+        <span className="aq-dim">click a month, or drag across several · bars are auctions sold by the companies ticked</span>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+          <button type="button" className="aq-btn" onClick={() => shift(-span)} title="Move the same length of time earlier">← Earlier</button>
+          <button type="button" className="aq-btn" onClick={() => shift(span)} title="Move the same length of time later">Later →</button>
+        </span>
+      </div>
+      <div className="aq-tl-bars">
+        {months.map(m => {
+          const v = counts[m] || 0, inside = m >= lo && m <= hi
+          return (
+            <div key={m} className={'aq-tl-m' + (inside ? ' on' : '')} title={`${monthLabel(m)}: ${v} auction${v === 1 ? '' : 's'} sold`}
+              onMouseDown={e => { e.preventDefault(); setDrag({ a: m, b: m }) }} onMouseEnter={() => setDrag(d => (d ? { a: d.a, b: m } : d))}>
+              <div className="bar"><i style={{ height: `${v ? Math.max(6, (v / max) * 100) : 0}%` }} /></div>
+              <div className="lab">{monthLabel(m).slice(0, 3)}{m.endsWith('-01') || m === months[0] ? <b>{m.slice(0, 4)}</b> : null}</div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 /* ══ Panels ══════════════════════════════════════════════════════ */
@@ -649,6 +703,18 @@ const CSS = `
 .aq-p{margin:6px 0;color:#374151}
 .aq-warn{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 12px;margin:0 0 10px;font-size:13px}
 .aq-note{padding:40px;text-align:center;color:#6b7280}
+.aq-tl{margin:2px 0 12px;user-select:none}
+.aq-tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;font-size:13px}
+.aq-tl-bars{display:flex;gap:2px;align-items:stretch;background:#f3f5f8;border-radius:10px;padding:6px}
+.aq-tl-m{flex:1 1 0;min-width:0;cursor:pointer;border-radius:6px;padding:3px 1px 2px;text-align:center}
+.aq-tl-m .bar{height:46px;display:flex;align-items:flex-end;justify-content:center}
+.aq-tl-m .bar i{display:block;width:72%;max-width:26px;background:#b6c0cf;border-radius:3px 3px 0 0}
+.aq-tl-m .lab{font-size:10px;color:#6b7280;line-height:1.15;white-space:nowrap;overflow:hidden}
+.aq-tl-m .lab b{display:block;color:#111827;font-size:10px}
+.aq-tl-m:hover{background:#e4e7ec}
+.aq-tl-m.on{background:#111827}
+.aq-tl-m.on .bar i{background:#e0399f}
+.aq-tl-m.on .lab,.aq-tl-m.on .lab b{color:#fff}
 .aq-seg{display:inline-flex;background:#E4E4E7;border-radius:8px;padding:2px}
 .aq-seg button{border:0;background:none;padding:5px 11px;font-size:12.5px;font-weight:600;border-radius:6px;cursor:pointer;color:#374151}
 .aq-seg button.on{background:#111827;color:#fff}
