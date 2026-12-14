@@ -12,7 +12,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { TILE_URL, TILE_ATTRIBUTION, GLYPH_URL } from '@/components/map/mapConstants'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
-import { XRow, countyKey, normCounty, fmtDate, n1, usd0 } from './analysis'
+import { XRow, countyKey, normCounty } from './analysis'
 
 export interface CountyPick { key: string; name: string; st: string }
 
@@ -20,15 +20,17 @@ interface Props {
   rows: XRow[]                     // rows already filtered to period + companies (sold and no-sale)
   colorOf: (entityId: string) => string
   labelOf: (entityId: string) => string
-  metric: 'acres' | 'auctions'
+  metric: 'acres' | 'auctions' | 'none'
   selected: CountyPick | null
   onCounty: (c: CountyPick | null) => void
+  onDot: (listingId: string) => void   // a dot was clicked: open that auction
+  focusListing?: string | null         // ring the tracts of the auction that is open
   height?: number
 }
 
 const RAMP = ['#e8f1fb', '#bcd7f2', '#86b6e6', '#4d8fd3', '#2566b0', '#123f78']
 
-export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCounty, height = 640 }: Props) {
+export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCounty, onDot, focusListing, height = 640 }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const geoKeys = useRef<Record<string, { id: string; name: string; st: string }>>({})
@@ -37,8 +39,8 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
   const [ready, setReady] = useState(false)
   const [satellite, setSatellite] = useState(false)
   const [legend, setLegend] = useState<number[]>([])
-  const cb = useRef({ onCounty, labelOf })
-  cb.current = { onCounty, labelOf }
+  const cb = useRef({ onCounty, labelOf, onDot })
+  cb.current = { onCounty, labelOf, onDot }
 
   useEffect(() => {
     if (!box.current) return
@@ -104,23 +106,14 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
         },
       })
 
+      map.addLayer({
+        id: 'dots-focus', type: 'circle', source: 'dots', filter: ['==', ['get', 'l'], ''],
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 7, 10, 12, 14, 15], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#111827', 'circle-stroke-width': 2.5 },
+      })
+
       map.on('click', (e) => {
         const dot = map.queryRenderedFeatures(e.point, { layers: ['dots'] })[0]
-        if (dot) {
-          const p: any = dot.properties
-          const html = `<div style="font:12px/1.45 system-ui;color:#111827;min-width:210px">
-            <div style="font-weight:700">${esc(p.company)}</div>
-            <div>${esc(p.title)}${p.tn ? ' · ' + esc(p.tn) : ''}</div>
-            <div style="color:#4b5563">${esc(p.county)} County, ${esc(p.st)} · ${fmtDate(p.d)}</div>
-            <div style="margin-top:4px">${n1(+p.a)} acres${p.till !== '' ? ` · ${Math.round(+p.till * 100)}% tillable` : ''}</div>
-            <div>${+p.s === 1 ? `<b>${usd0(+p.p)}/acre</b> · ${usd0(+p.sp)} total` : '<b>No sale</b>'}</div>
-            ${p.r !== '' ? `<div>Soil rating ${p.r} (${esc(p.rt)})</div>` : ''}
-            ${+p.g === 1 ? '' : '<div style="color:#b45309">Approximate location (no tract boundary on file)</div>'}
-            <a href="/admin/listings/${esc(p.l)}" target="_blank" rel="noreferrer" style="color:#2563eb">Open the listing</a>
-          </div>`
-          new maplibregl.Popup({ maxWidth: '320px' }).setLngLat((dot.geometry as any).coordinates).setHTML(html).addTo(map)
-          return
-        }
+        if (dot) { cb.current.onDot(String((dot.properties as any).l)); return }
         const c = map.queryRenderedFeatures(e.point, { layers: ['county-fill'] })[0]
         if (c) cb.current.onCounty({ key: `${c.properties!.ST}|${normCounty(c.properties!.NAME)}`, name: c.properties!.NAME, st: c.properties!.ST })
       })
@@ -140,7 +133,8 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
     if (!ready || !map) return
     const sold = rows.filter(r => r.s === 1)
     const val: Record<string, number> = {}
-    if (metric === 'acres') for (const r of sold) val[countyKey(r)] = (val[countyKey(r)] || 0) + (r.a || 0)
+    if (metric === 'none') { /* no shading */ }
+    else if (metric === 'acres') for (const r of sold) val[countyKey(r)] = (val[countyKey(r)] || 0) + (r.a || 0)
     else {
       const seen: Record<string, Set<string>> = {}
       for (const r of sold) (seen[countyKey(r)] ||= new Set()).add(r.l)
@@ -195,6 +189,12 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
     map.setPaintProperty('county-line', 'line-color', satellite ? '#ffffff' : '#9aa5b4')
   }, [satellite, ready])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    map.setFilter('dots-focus', ['==', ['get', 'l'], focusListing || ''])
+  }, [focusListing, ready])
+
   const unit = metric === 'acres' ? 'acres' : 'auctions'
   return (
     <div style={{ position: 'relative', height, borderRadius: 10, overflow: 'hidden', border: '1px solid #e5e7eb' }}>
@@ -204,8 +204,8 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
         {satellite ? 'Satellite on' : 'Satellite off'}
       </button>
       <div style={{ position: 'absolute', left: 10, bottom: 10, background: '#fff', borderRadius: 8, padding: '8px 10px', fontSize: 11.5, color: '#374151', boxShadow: '0 1px 4px rgba(0,0,0,.15)' }}>
-        <div style={{ fontWeight: 700, marginBottom: 4 }}>County shading: {unit} sold</div>
-        <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end' }}>
+        {metric !== 'none' && <div style={{ fontWeight: 700, marginBottom: 4 }}>County shading: {unit} sold</div>}
+        <div style={{ display: metric === 'none' ? 'none' : 'flex', gap: 2, alignItems: 'flex-end' }}>
           {[0, ...legend].map((v, i) => (
             <div key={i} style={{ textAlign: 'left' }}>
               <div style={{ width: 44, height: 10, background: RAMP[i] }} />
@@ -213,12 +213,9 @@ export default function AcqMap({ rows, colorOf, labelOf, metric, selected, onCou
             </div>
           ))}
         </div>
-        <div style={{ marginTop: 6 }}>● sold tract &nbsp; ○ no-sale tract &nbsp; faded = approximate spot</div>
+        <div style={{ marginTop: 6 }}>Each dot is one sold tract, in its company&apos;s colour &nbsp;·&nbsp; ○ no sale &nbsp;·&nbsp; faded = approximate spot</div>
       </div>
     </div>
   )
 }
 
-function esc(s: any): string {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
-}
