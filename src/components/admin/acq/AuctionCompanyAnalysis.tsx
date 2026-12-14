@@ -24,7 +24,7 @@ import {
   Feed, Entity, XRow, Stats, prepare, stats, overlap, monthsBetween, monthLabel, neighborMatches, median, countyKey,
   n0, n1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, DASH,
 } from './analysis'
-import type { CountyPick } from './AcqMap'
+import type { CountyPick, MapShade } from './AcqMap'
 
 const AcqMap = dynamic(() => import('./AcqMap'), { ssr: false, loading: () => <div className="aq-note">Loading the map…</div> })
 
@@ -49,6 +49,7 @@ type Panel =
   | { t: 'metric'; id: string; k: string }
   | { t: 'auction'; l: string }
   | { t: 'county'; c: CountyPick }
+  | { t: 'state'; st: string; name: string }
 
 interface Metric { k: string; label: string; tip: string; v: (id: string) => number | null; f: (v: any) => string }
 
@@ -66,7 +67,7 @@ export default function AuctionCompanyAnalysis() {
   const [to, setTo] = useState(thisMonth())
   const [on, setOn] = useState<Set<string> | null>(null)
   const [stack, setStack] = useState<Panel[]>([])
-  const [shade, setShade] = useState<'acres' | 'auctions' | 'none'>('none')
+  const [shade, setShade] = useState<MapShade>('none')
   const [noSale, setNoSale] = useState(false)
   const [q, setQ] = useState('')
   const [grid, setGrid] = useState<'auctions' | 'acres'>('auctions')
@@ -218,8 +219,10 @@ export default function AuctionCompanyAnalysis() {
           <small><b>{n0(shownSold.length)}</b> sold tracts from <b>{n0(new Set(shownSold.map(r => r.l)).size)}</b> auctions by <b>{onSet.size}</b> {onSet.size === 1 ? 'company' : 'companies'} · click a dot for the auction, a county for its month-by-month</small>
           <div className="aq-seg">
             <button type="button" className={shade === 'none' ? 'on' : ''} onClick={() => setShade('none')}>Dots only</button>
-            <button type="button" className={shade === 'acres' ? 'on' : ''} onClick={() => setShade('acres')}>Shade counties by acres</button>
-            <button type="button" className={shade === 'auctions' ? 'on' : ''} onClick={() => setShade('auctions')}>by auctions</button>
+            <button type="button" className={shade === 'shareState' ? 'on' : ''} onClick={() => setShade('shareState')} title="Each state takes the colour of the ticked company that sold the most acres there">Market share by state</button>
+            <button type="button" className={shade === 'shareCounty' ? 'on' : ''} onClick={() => setShade('shareCounty')}>by county</button>
+            <button type="button" className={shade === 'acres' ? 'on' : ''} onClick={() => setShade('acres')}>County acres</button>
+            <button type="button" className={shade === 'auctions' ? 'on' : ''} onClick={() => setShade('auctions')}>County auctions</button>
           </div>
           <label className="aq-check"><input type="checkbox" checked={noSale} onChange={e => setNoSale(e.target.checked)} /> Show no-sale tracts</label>
         </div>
@@ -247,9 +250,9 @@ export default function AuctionCompanyAnalysis() {
               {listed.length === 0 && <div className="aq-note" style={{ padding: 16 }}>No company matches.</div>}
             </div>
           </div>
-          <AcqMap rows={shown} colorOf={colorOf} labelOf={labelOf} metric={shade} height={680}
+          <AcqMap rows={shown} allRows={inPeriod} colorOf={colorOf} labelOf={labelOf} metric={shade} height={680}
             selected={top?.t === 'county' ? top.c : null} focusListing={top?.t === 'auction' ? top.l : null}
-            onCounty={c => c && setStack([{ t: 'county', c }])} onDot={l => setStack([{ t: 'auction', l }])} />
+            onCounty={c => c && setStack([{ t: 'county', c }])} onDot={l => setStack([{ t: 'auction', l }])} onState={(st, name) => setStack([{ t: 'state', st, name }])} />
         </div>
         <p className="aq-fine">The number beside each company is its auctions sold in these dates. Top 10 picks the ten with the most.</p>
       </section>
@@ -309,6 +312,7 @@ export default function AuctionCompanyAnalysis() {
               {top.t === 'metric' && <MetricPanel ctx={ctx} id={top.id} k={top.k} />}
               {top.t === 'auction' && <AuctionPanel ctx={ctx} l={top.l} />}
               {top.t === 'county' && <CountyPanel ctx={ctx} c={top.c} rows={shown} />}
+              {top.t === 'state' && <StatePanel ctx={ctx} st={top.st} />}
             </div>
           </aside>
         </>
@@ -321,6 +325,7 @@ function panelTitle(p: Panel, ctx: Ctx): string {
   if (p.t === 'company') return ctx.labelOf(p.id)
   if (p.t === 'metric') return `${ctx.metrics.find(m => m.k === p.k)?.label} · ${short(ctx.labelOf(p.id))}`
   if (p.t === 'county') return `${p.c.name} County, ${p.c.st}`
+  if (p.t === 'state') return `${p.name} · market share`
   const r = ctx.prep.rows.find(x => x.l === p.l)
   return r ? `${short(ctx.labelOf(r.e))} · ${fmtDate(r.d)}` : 'Auction'
 }
@@ -537,6 +542,41 @@ function CountyPanel({ ctx, c, rows }: { ctx: Ctx; c: CountyPick; rows: XRow[] }
       <button type="button" className="aq-btn" style={{ marginTop: 8 }} onClick={csv}>Download this county</button>
       <h3>Auctions here</h3>
       <AuctionList ctx={ctx} rows={inCounty} showCompany />
+    </>
+  )
+}
+
+function StatePanel({ ctx, st }: { ctx: Ctx; st: string }) {
+  const sold = ctx.inPeriod.filter(r => r.st === st && r.s === 1)
+  if (!sold.length) return <p className="aq-p">No tracked company sold a tract at auction here in these dates.</p>
+  const g: Record<string, { acres: number; dollars: number; a: Set<string> }> = {}
+  for (const r of sold) { const x = (g[r.e] ||= { acres: 0, dollars: 0, a: new Set() }); x.acres += r.a || 0; x.dollars += r.sp || 0; x.a.add(r.l) }
+  const acres = sold.reduce((s, r) => s + (r.a || 0), 0), dollars = sold.reduce((s, r) => s + (r.sp || 0), 0)
+  const list = Object.entries(g).sort((a, b) => b[1].acres - a[1].acres)
+  const max = list[0][1].acres || 1
+  return (
+    <>
+      <div className="aq-tiles" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+        <Tile label="Auctions" value={n0(new Set(sold.map(r => r.l)).size)} />
+        <Tile label="Acres sold" value={n0(acres)} />
+        <Tile label="Sale total" value={usdM(dollars)} />
+      </div>
+      <p className="aq-p" style={{ marginTop: 10 }}>Share of the auction acres sold here by <b>every tracked company</b> ({list.length}), {monthLabel(ctx.from)} to {monthLabel(ctx.to)}. It is a share of what is tracked, not of every sale in the state.</p>
+      <h3>Share of acres sold</h3>
+      {list.map(([e, x]) => (
+        <div key={e} className="aq-bar" style={{ cursor: 'pointer' }} onClick={() => ctx.open({ t: 'company', id: e })} title={`${n0(x.acres)} acres · ${x.a.size} auctions · ${usdM(x.dollars)}`}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ctx.labelOf(e)}</span>
+          <span><span className="b" style={{ display: 'block', width: `${Math.max(1, (x.acres / max) * 100)}%`, background: ctx.colorOf(e) }} /></span>
+          <span style={{ textAlign: 'right' }}>{acres ? pct0(x.acres / acres) : DASH}</span>
+        </div>
+      ))}
+      <h3>By company</h3>
+      <table className="aq-table">
+        <thead><tr><th className="l">Company</th><th>Auctions</th><th>Acres</th><th>Share</th><th>$/acre</th></tr></thead>
+        <tbody>{list.map(([e, x]) => (
+          <tr key={e} className="aq-rowbtn" onClick={() => ctx.open({ t: 'company', id: e })}><td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(e) }} />{ctx.labelOf(e)}</td><td>{x.a.size}</td><td>{n0(x.acres)}</td><td>{acres ? pct0(x.acres / acres) : DASH}</td><td>{x.acres ? usd0(x.dollars / x.acres) : DASH}</td></tr>
+        ))}</tbody>
+      </table>
     </>
   )
 }
