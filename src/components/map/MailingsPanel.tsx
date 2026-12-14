@@ -5,7 +5,7 @@
  *
  * Opened from the pink "Mailings" button in the top bar. The user clicks the
  * map (a parcel, a tract or bare ground — any click sets the center), picks
- * a radius and "owns at least X acres", and the circle on the map shows
+ * a radius and "owner has at least X acres inside the circle", and the circle on the map shows
  * exactly what will be counted. "Continue" asks the server; a popup
  * then shows the number of unique mailing addresses and the price, with one
  * Buy button. After payment the spreadsheet is emailed and can be downloaded.
@@ -23,6 +23,7 @@ import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { openReportUpgrade } from '@/lib/reportGate'
 import PopupCancel from '@/components/PopupCancel'
+import { mailingsPinElement, MAIL_PIN_TIP_OFFSET } from './mailingsPin'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const PINK = '#F58CDE'
@@ -30,10 +31,8 @@ const MAX_MILES = 45   // owner 12/7 (was 75); the server enforces the same limi
 const SRC = 'gg-mailings-circle'
 const FILL = 'gg-mailings-circle-fill'
 const LINE = 'gg-mailings-circle-line'
-// Same red pin as Set Pin (ExploreMap PIN_RED / PIN_TIP_OFFSET): with anchor
-// 'bottom' and this offset the tip sits exactly on the clicked spot.
-const PIN_RED = '#E53935'
-const PIN_TIP_OFFSET: [number, number] = [0, 6]
+// The center pin: pink, with the goat (owner 12/14). With anchor 'bottom'
+// and MAIL_PIN_TIP_OFFSET the tip sits exactly on the clicked spot.
 const R_MILES = 3958.7613
 
 
@@ -199,10 +198,10 @@ export default function MailingsPanel({
     return () => clearTimeout(t)
   }, [milesNum, milesOk]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The red pin (same as Set Pin), tip exactly on the clicked spot.
+  // The pink goat pin, tip exactly on the clicked spot.
   useEffect(() => {
     if (!map || !mapLoaded || !center) return
-    const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
+    const marker = new maplibregl.Marker({ element: mailingsPinElement('pin'), anchor: 'bottom', offset: MAIL_PIN_TIP_OFFSET, subpixelPositioning: true })
       .setLngLat([center.lng, center.lat]).addTo(map)
     const el = marker.getElement()
     el.setAttribute('role', 'img')
@@ -644,7 +643,7 @@ export default function MailingsPanel({
                  onChange={e => { setMiles(e.target.value.replace(/[^0-9.]/g, '')); setErr('') }} disabled={!!order} />
         </div>
         <div style={row}>
-          <span>Owner has at least (acres)</span>
+          <span>Owner has at least this many acres inside the circle</span>
           <input data-testid="mailings-acres" style={inputStyle} inputMode="decimal" value={acres}
                  onChange={e => { setAcres(e.target.value.replace(/[^0-9.]/g, '')); setErr('') }} disabled={!!order} />
         </div>
@@ -686,7 +685,7 @@ export default function MailingsPanel({
                 <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>{longQueue ? 'Building your list…' : warming ? WAIT_SAYINGS[sayIdx % WAIT_SAYINGS.length] : 'Counting mailing addresses…'}</div>
                 <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
-                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
+                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   <div style={{ color: '#D4D4D8', lineHeight: 1.5 }}>
@@ -710,7 +709,7 @@ export default function MailingsPanel({
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>Unique mailing addresses</div>
                 <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
-                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres` : ''}
+                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   {freeN > 0 && (
