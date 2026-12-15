@@ -7,6 +7,7 @@ import maplibregl from 'maplibre-gl'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { addTownships } from '@/components/map/townships'
 import { addHighways } from './highways'
+import { goatSetPinMarkerOptions, goatSetPinCursor, GoatPinIcon, SET_PIN_CURSOR_FALLBACK } from './goatSetPin'
 import { addStreetNames, placeStreetNames } from './streetNames'
 import { CDL_PALETTE, CDL_LEGEND_ROWS, buildCropColorExpr } from './mapOverlays'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -1941,25 +1942,11 @@ const pinActionButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-// Owner 11/23: every map pin (dropped, shared, saved) is RED, not pink.
-const PIN_RED = '#E53935'
-// Owner 12/3: the red pin's tip must sit exactly on the clicked spot.
-// MapLibre's default red marker carries its own [0, -14] nudge, meant for
-// a centre anchor; with anchor 'bottom' that lifted the tip ~20px above
-// the spot. The tip is ~6px above the SVG's bottom edge (shadow below it),
-// so push the marker down 6px instead.
-const PIN_TIP_OFFSET: [number, number] = [0, 6]
-
-// ── Set Pin placement cursor (2026-09-08, web-only) — a small red
-// map-pin, 24x32, dark outline so it reads on both light and dark
-// basemap imagery. Hotspot (12, 30) points at the pin's tip. Falls back
-// to a plain crosshair if the data URI ever fails to load. ─────────────
-const SET_PIN_CURSOR_SVG =
-  "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='32' viewBox='0 0 24 32'>" +
-  "<path d='M12 0C5.373 0 0 5.373 0 12c0 9 12 20 12 20s12-11 12-20C24 5.373 18.627 0 12 0z' fill='#E53935' stroke='#000' stroke-width='1.5'/>" +
-  "<circle cx='12' cy='12' r='4.5' fill='#fff'/>" +
-  "</svg>"
-const SET_PIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(SET_PIN_CURSOR_SVG)}") 12 30, crosshair`
+// Owner 12/15: every Set Pin pin (dropped, shared, saved) and the placing
+// cursor is the pink goat pin from Mailings (goatSetPin.tsx, built from
+// mailingsPin.ts), was red. Its tip sits exactly on the clicked spot at
+// every zoom (anchor bottom + MAIL_PIN_TIP_OFFSET); the cursor's hotspot is
+// the same tip.
 
 /** Every project a saved farm is in (v2: `projects`; older API: its one project_id). */
 function tractProjectIds(t: PortfolioTract): string[] {
@@ -3122,16 +3109,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!pinMode || !map) return
     const canvas = map.getCanvas()
     const prevCursor = canvas.style.cursor
-    canvas.style.cursor = SET_PIN_CURSOR
+    canvas.style.cursor = SET_PIN_CURSOR_FALLBACK
+    let live = true
+    goatSetPinCursor().then(c => { if (live) canvas.style.cursor = c })
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPinMode(false)
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => {
+      live = false
       document.removeEventListener('keydown', handleKeyDown)
       canvas.style.cursor = prevCursor
     }
   }, [pinMode])
+
+  // Build the goat-pin cursor ahead of time so it is ready on the first Set Pin.
+  useEffect(() => { if (mapLoaded) goatSetPinCursor() }, [mapLoaded])
 
   // The actual placement click — registered once (persistent, not
   // map.once: a fresh once-listener added when placement mode starts
@@ -3497,10 +3490,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       pinMarkerRef.current = null
     }
     if (!pin || !map || !mapLoaded) return
-    // A saved pin is already on the map (its own red marker) while My Pins is on.
+    // A saved pin is already on the map (its own goat pin) while My Pins is on.
     if (pin.savedId && myPinsOn) return
 
-    const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
+    const marker = new maplibregl.Marker(goatSetPinMarkerOptions())
       .setLngLat([pin.lng, pin.lat])
       .addTo(map)
 
@@ -3522,7 +3515,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }
   }, [pin, mapLoaded, myPinsOn])
 
-  // Saved pins (owner 11/23): a red marker + name label per pin while My
+  // Saved pins (owner 11/23): a goat pin (owner 12/15) + name label per pin while My
   // Pins is on; a click opens the Pin view with Rename / Delete.
   const savedPinMarkersRef = useRef<maplibregl.Marker[]>([])
   useEffect(() => {
@@ -3531,7 +3524,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     savedPinMarkersRef.current = []
     if (!map || !mapLoaded || !myPinsOn || !savedPinsAvailable) return
     for (const sp of savedPins) {
-      const marker = new maplibregl.Marker({ color: PIN_RED, anchor: 'bottom', offset: PIN_TIP_OFFSET })
+      const marker = new maplibregl.Marker(goatSetPinMarkerOptions())
         .setLngLat([sp.lng, sp.lat])
         .addTo(map)
       const el = marker.getElement()
@@ -3541,7 +3534,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       el.style.cursor = 'pointer'
       const label = document.createElement('div')
       label.textContent = sp.name
-      label.style.cssText = 'position:absolute;left:24px;top:2px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;' +
+      label.style.cssText = 'position:absolute;left:38px;top:9px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;' +
         'padding:2px 6px;border-radius:4px;background:rgba(0,0,0,0.72);color:#fff;font:600 11px/1.3 system-ui,sans-serif;pointer-events:none'
       el.appendChild(label)
       el.addEventListener('click', (e) => {
@@ -5172,8 +5165,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [zoomToBoundsSignal?.nonce])
 
   // Shared-pin marker (/go Set-Pin share, sharedPin prop) — a DOM Marker,
-  // same visual treatment as the mobile app's own "dropped pin" (white
-  // outline behind a red glyph, anchor bottom) so a shared pin reads the
+  // the same pink goat pin as Set Pin and the mobile app's dropped pin
+  // (owner 12/15), tip on the point, so a shared pin reads the
   // same on both surfaces. No interaction beyond showing where the sender
   // meant — this isn't the tract-pin click system, just a marker.
   const sharedPinMarkerRef = useRef<maplibregl.Marker | null>(null)
@@ -5185,21 +5178,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     sharedPinMarkerRef.current = null
     if (!sharedPin) return
 
-    const el = document.createElement('div')
-    el.className = 'gg-shared-pin'
-    el.innerHTML = `
-      <svg width="40" height="40" viewBox="0 0 24 24" style="position:absolute;top:-3px;left:-3px">
-        <path fill="#fff" d="M12 2C7.6 2 4 5.6 4 10c0 5.4 6.6 11.2 7.2 11.7a1.2 1.2 0 0 0 1.6 0C13.4 21.2 20 15.4 20 10c0-4.4-3.6-8-8-8z"/>
-      </svg>
-      <svg width="34" height="34" viewBox="0 0 24 24">
-        <path fill="${PIN_RED}" d="M12 2C7.6 2 4 5.6 4 10c0 5.4 6.6 11.2 7.2 11.7a1.2 1.2 0 0 0 1.6 0C13.4 21.2 20 15.4 20 10c0-4.4-3.6-8-8-8z"/>
-      </svg>
-    `
-    el.style.position = 'relative'
-    el.style.width = '34px'
-    el.style.height = '34px'
-
-    const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+    const opts = goatSetPinMarkerOptions()
+    opts.element.classList.add('gg-shared-pin')
+    const marker = new maplibregl.Marker(opts)
       .setLngLat([sharedPin.lng, sharedPin.lat])
       .addTo(map)
     sharedPinMarkerRef.current = marker
@@ -13271,7 +13252,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     onClick={() => toggleMyPins()}
                     style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 2px', cursor: 'pointer', gap: 8 }}
                   >
-                    <MapPinIcon size={14} color={PIN_RED} fill={PIN_RED} style={{ flexShrink: 0 }} />
+                    <GoatPinIcon height={16} />
                     <span style={{ flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>My Pins</span>
                     {savedPinsLoaded && !savedPinsError && (
                       <span data-testid="mymaps-my-pins-count" style={{ fontSize: 13, color: '#A1A1AA', marginRight: 4 }}>{savedPins.length.toLocaleString()}</span>
