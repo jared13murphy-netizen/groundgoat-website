@@ -182,3 +182,11 @@ export function statePlanPriceNote(nationwide: boolean, cycle: Cycle, additional
   if (nationwide) return 'every U.S. state'
   return `first state · +${money(additional)}/${cycleShort(cycle)} each additional state (up to ${maxStates})`
 }
+
+/** Users a new firm is billed for at sign-up (per-user pricing): the admin,
+ *  each team member added, and any extra seats chosen. Sent as `paid_users`
+ *  on POST /api/auth/firm-checkout; the summary prices exactly this many. */
+export function firmPaidUsers(teamMembers: number, extraSeats: number): number {
+  const whole = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0)
+  return 1 + whole(teamMembers) + whole(extraSeats)
+}

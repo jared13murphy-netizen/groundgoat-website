@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -472,7 +472,7 @@ function SignUpContent() {
 
   // Firm users on the plan: the admin, the members added here, and any
   // extra seats bought now (CONTRACT §7: n = 1 + team + additional seats).
-  const firmUsers = 1 + teamMembers.length + additionalSeats
+  const firmUsers = firmPaidUsers(teamMembers.length, additionalSeats)
 
   // What the chosen plan costs per billing cycle. Firm: annual on today's
   // price, else per user for the chosen cycle. Basic / Premium: first state +
@@ -734,6 +734,9 @@ function SignUpContent() {
           // annual, as chosen on the plan step (CONTRACT §7).
           billing_cycle: firmPerUser ? billingCycle : 'annual',
           additional_seats: additionalSeats,
+          // Per-user pricing: the exact number of users to bill (the server
+          // uses it when present, else reads additional_seats the old way).
+          ...(firmPerUser ? { paid_users: firmUsers } : {}),
           promo_code: promoValidation?.valid ? promoCode.trim().toUpperCase() : null,
           referral_code: referralCode,
           logo_base64: firmData.firmLogo || null,
@@ -1981,7 +1984,7 @@ function SignUpContent() {
                     {firmPricing.perUser ? (
                       <div>
                         <p className="text-white font-medium">Users you&apos;ll add later</p>
-                        <p className="text-gg-gray-400 text-sm">Paid seats to fill from your account at any time</p>
+                        <p className="text-gg-gray-400 text-sm">Paid seats to fill later &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} each after the first {firmPricing.firstUsers} users</p>
                       </div>
                     ) : (
                     <div>

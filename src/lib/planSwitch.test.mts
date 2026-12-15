@@ -123,5 +123,6 @@ assert.ok(!home.includes('Interactive Map\n'), 'Basic card no longer lists the w
 assert.ok(home.includes('!firmPerUser && <CorporatePlansLink'), 'no "more than 10 users" path with per-user pricing')
 const team = read('../app/account/team/page.tsx')
 assert.ok(!team.includes('mailto:'), 'team page: no contact-us path')
-assert.ok(team.includes('charged_now') && team.includes('bill_drops_on'), 'team page shows the server amounts')
+assert.ok(team.includes('inviteResultMessage(') && team.includes('bill_drops_on'), 'team page shows the server amounts')
+assert.ok(read('./firmTeamBill.ts').includes('b.charged_now'), 'charged_now read in the shared helper')
 console.log('PASS plan switch + firm prices')

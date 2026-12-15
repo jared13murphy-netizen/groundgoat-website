@@ -8,6 +8,7 @@ import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, 
 import { money } from '@/lib/planSwitch'
 import {
   readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, longDate, type FirmBill,
+  inviteStatus, memberStatusChip, inviteResultMessage,
 } from '@/lib/firmTeamBill'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -26,6 +27,8 @@ interface TeamMember {
   // eight days before anyone noticed.
   has_signed_in?: boolean
   invite_expires_at?: string | null
+  // "pending_payment": bank debit still processing, not added until it clears.
+  invite_status?: string
 }
 
 const cycleShort = (c: string | undefined) => (c === 'monthly' ? 'mo' : 'yr')
@@ -159,12 +162,7 @@ export default function TeamPage() {
       }
 
       const added = await response.json().catch(() => ({}))
-      const charged = typeof added.charged_now === 'number' ? added.charged_now : null
-      setSuccess(charged == null
-        ? `Successfully added ${inviteForm.firstName} to your team!`
-        : charged > 0
-          ? `Added ${inviteForm.firstName}. ${money(charged)} was charged to your card today.`
-          : `Added ${inviteForm.firstName}. Nothing was charged today.`)
+      setSuccess(inviteResultMessage(inviteForm.firstName, added))
       setShowInviteModal(false)
       setInviteForm({ email: '', firstName: '', lastName: '', phone: '' })
       
@@ -547,12 +545,9 @@ export default function TeamPage() {
                       {/* A seat that is paid for but never used is the thing
                           worth seeing on this page, so it is said plainly
                           rather than left for the admin to infer. */}
-                      {member.has_signed_in === false && (
+                      {memberStatusChip(member) && (
                         <span className="text-xs bg-gg-gold/15 text-gg-gold px-2 py-0.5 rounded">
-                          {member.invite_expires_at
-                            && new Date(member.invite_expires_at) < new Date()
-                            ? 'Invitation expired'
-                            : 'Has not signed up yet'}
+                          {memberStatusChip(member)}
                         </span>
                       )}
                     </div>
@@ -572,7 +567,9 @@ export default function TeamPage() {
                       need Forgot Password instead. Labelled rather than an
                       icon alone, because it is the one control on this row
                       whose effect is invisible from the page. */}
-                  {member.has_signed_in === false && (
+                  {/* No resend while a bank payment is pending: the user is
+                      not added (or invited) until it clears. */}
+                  {member.has_signed_in === false && inviteStatus(member.invite_status) !== 'pending_payment' && (
                     <button
                       onClick={() => handleResendInvite(member)}
                       disabled={resendingId === member.id}
