@@ -631,6 +631,9 @@ function SignUpContent() {
   }
 
   const handleContinue = async () => {
+    // Plan, summary and checkout wait until the server's switch is read, so
+    // what is shown is what the server bills (same rule as /upgrade).
+    if (step >= 2 && !planSwitch.ready) return
     if (step === 1) {
       if (!codeSent) {
         const validationError = validateStep1()
@@ -1388,7 +1391,8 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2"
+                  disabled={!planSwitch.ready}
+                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {selectedPlan === 'firm' ? 'Company Info' : nationwide ? 'Continue' : 'Select States'}
                   <ArrowRight size={20} />
@@ -1820,7 +1824,7 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  disabled={nationwide ? !homeStateAbbr : selectedAreas.length === 0}
+                  disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Start My 30 Days Free
@@ -2061,7 +2065,8 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2"
+                  disabled={!planSwitch.ready}
+                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Start My 30 Days Free
                   <ArrowRight size={20} />

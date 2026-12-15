@@ -141,15 +141,24 @@ export default function SubscriptionPage() {
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   // Owner 10/1: an upgrade keeps the original subscription date. The server
   // prices today's charge (premium to the next anniversary minus unused credit).
-  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; annual_total: number; renewal_total?: number } | null>(null)
+  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; annual_total: number; renewal_total?: number; states?: number } | null>(null)
+  // One source for the Premium price on this page (Upgrade box AND the
+  // confirmation): the server's preview, which prices exactly what the
+  // upgrade bills (one unit once the nationwide switch is on, else every
+  // state on the plan). Fetched as soon as a card-billed Basic plan is
+  // shown, refreshed when the confirmation opens.
+  const previewWanted = !!subscriptionData?.areas?.some(sub =>
+    sub.subscription_type === 'basic_state' && sub.payment_platform !== 'apple' &&
+    ['active', 'trialing', 'past_due'].includes(String(sub.status || '')))
   useEffect(() => {
-    if (!showUpgradeConfirm) return
-    setUpgradePreview(null)
+    if (!previewWanted && !showUpgradeConfirm) return
+    let cancelled = false
     fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-preview?target_type=premium_state`)
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setUpgradePreview(d))
-      .catch(() => setUpgradePreview(null))
-  }, [showUpgradeConfirm])
+      .then(d => { if (!cancelled) setUpgradePreview(d && typeof d === 'object' ? d : null) })
+      .catch(() => { if (!cancelled) setUpgradePreview(null) })
+    return () => { cancelled = true }
+  }, [previewWanted, showUpgradeConfirm])
   const [upgrading, setUpgrading] = useState(false)
 
   // Reactivate (undo pending cancellation)
@@ -748,9 +757,18 @@ export default function SubscriptionPage() {
   const newPlanReplacesApple = activeSubscriptions.some(sub => sub.payment_platform === 'apple')
   // Basic -> Premium prices: one plan for every state when nationwide,
   // else one price per state on the plan.
-  const upgradeUnits = nationwide ? 1 : activeSubscriptions.length
-  const upgradeStatesNote = nationwide ? '' : ` for all ${activeSubscriptions.length} ${activeSubscriptions.length === 1 ? 'state' : 'states'}`
-  const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : premiumStates.length)
+  // What the person pays now = the summed live rows (the same figure as the
+  // plan's Total above); what Premium costs = the server's preview, else the
+  // same rule the server uses (one unit with the switch ON, else one per
+  // live row). So both screens always show identical numbers.
+  const previewNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const previewStates = previewNum(upgradePreview?.states)
+  const upgradeUnits = previewStates ?? (planSwitch.nationwide ? 1 : Math.max(activeSubscriptions.length, 1))
+  const basicNowTotal = calculateTotalMonthly()
+  const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)
+    ?? planTotal('premium_state', cycle, upgradeUnits)
+  const upgradeStatesNote = upgradeUnits > 1 ? ` for all ${upgradeUnits} states` : ''
+  const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : Math.max(premiumStates.length, 1))
   // The plan row whose status and dates stand for the whole plan.
   const primaryRow = activeSubscriptions.find(sub => sub.is_primary) || activeSubscriptions[0]
   const stateRows = nationwide ? (primaryRow ? [primaryRow] : []) : activeSubscriptions
@@ -1139,9 +1157,9 @@ export default function SubscriptionPage() {
                 <div>
                   <h3 className="font-medium text-white">Upgrade to Premium</h3>
                   <p className="text-sm text-gg-gray-400">
-                    {nationwide
-                      ? <>Get premium features for ${formatPrice(planTotal('premium_state', cycle, 1))}/{unit} (Basic is ${formatPrice(planTotal('basic_state', cycle, 1))}/{unit})</>
-                      : <>Get premium features for ${formatPrice(planTotal('premium_state', cycle, activeSubscriptions.length))}/{unit} for your {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'state' : 'states'} (Basic is ${formatPrice(planTotal('basic_state', cycle, activeSubscriptions.length))}/{unit})</>}
+                    {premiumByCard
+                      ? <>Get premium features for ${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}{sellNationwide ? ' for every U.S. state' : ''}</>
+                      : <>Get premium features for ${formatPrice(premiumAfterTotal)}/{unit}{upgradeStatesNote} (you pay ${formatPrice(basicNowTotal)}/{unit} now)</>}
                   </p>
                 </div>
               </div>
@@ -1504,7 +1522,7 @@ export default function SubscriptionPage() {
                 <h3 className="text-xl font-semibold text-white">Upgrade to Premium</h3>
               </div>
               <p className="text-gg-gray-400 mb-4">
-                Your plan will switch from Basic (${formatPrice(planTotal('basic_state', cycle, upgradeUnits))}/{unit}) to Premium (${formatPrice(planTotal('premium_state', cycle, upgradeUnits))}/{unit}){upgradeStatesNote}.
+                Your plan will switch from Basic (${formatPrice(basicNowTotal)}/{unit}) to Premium (${formatPrice(premiumAfterTotal)}/{unit}){upgradeStatesNote}.
               </p>
               {trialingSub ? (
                 <div className="mb-6 rounded-lg border-2 border-gg-pink/50 bg-gg-pink/10 p-3">
@@ -1512,17 +1530,19 @@ export default function SubscriptionPage() {
                   <p className="text-gg-gray-300 text-sm mt-1">
                     <span className="text-white font-medium">$0 charged today.</span> Your free days continue until{' '}
                     <span className="text-white font-medium">{formatDate(trialingSub.trial_end)}</span>. Only then will you be billed for
-                    Premium — <span className="text-white font-medium">${formatPrice(planTotal('premium_state', cycle, upgradeUnits))}/{unit}</span>
+                    Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal)}/{unit}</span>
                     {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
                 </div>
               ) : (
                 <p className="text-gg-gray-500 text-sm mb-6">
-                  {upgradePreview ? (
+                  {upgradePreview && previewNum(upgradePreview.charged_today) != null ? (
                     <>
                       <span className="text-white font-medium">${formatPrice(upgradePreview.charged_today)} charged today</span>
-                      {' '}(Premium through {upgradePreview.renews_on}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).
-                      {' '}Your plan keeps its original date and renews on <span className="text-white font-medium">{upgradePreview.renews_on}</span> at ${formatPrice(upgradePreview.renewal_total ?? upgradePreview.annual_total)}/{unit}.
+                      {previewNum(upgradePreview.premium_until_renewal) != null && previewNum(upgradePreview.credit_for_unused) != null && (
+                        <>{' '}(Premium through {upgradePreview.renews_on}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
+                      )}
+                      {' '}Your plan keeps its original date{upgradePreview.renews_on ? <> and renews on <span className="text-white font-medium">{upgradePreview.renews_on}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}.
                     </>
                   ) : (
                     <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>
@@ -1592,7 +1612,9 @@ export default function SubscriptionPage() {
                 </button>
                 <button
                   onClick={handlePremiumCheckout}
-                  disabled={startingCheckout}
+                  // Wait until the server's switch is read, so the price
+                  // above is the one checkout bills.
+                  disabled={startingCheckout || !planSwitch.ready}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {startingCheckout ? (<><Loader2 size={16} className="animate-spin" /> Opening...</>) : 'Continue to checkout'}

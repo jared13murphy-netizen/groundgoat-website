@@ -131,6 +131,7 @@ export function cycleUnit(cycle: BillingCycle): string {
 }
 
 // Format a number as a price string, trimming the cents when whole.
-export function formatPrice(amount: number): string {
+export function formatPrice(amount: number | null | undefined): string {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—'
   return Number.isInteger(amount) ? amount.toLocaleString('en-US') : amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }

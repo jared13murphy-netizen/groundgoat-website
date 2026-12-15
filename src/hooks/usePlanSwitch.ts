@@ -30,7 +30,11 @@ function parsePricingCache(v: any): ParsedPricing | null {
 export function loadPricing(): Promise<ParsedPricing | null> {
   if (memo && Date.now() - memo.at < FRESH_MS) return Promise.resolve(memo.value)
   if (inflight) return inflight
-  inflight = fetch(`${API_URL}/api/pricing`)
+  // 8 s cap: checkout buttons wait on this, so a hung request must not
+  // hold them forever (falls back to the last answer, else switch OFF).
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null
+  inflight = fetch(`${API_URL}/api/pricing`, ctrl ? { signal: ctrl.signal } : undefined)
     .then((r) => (r.ok ? r.json() : null))
     .then((body) => {
       const parsed = parsePricing(body)
@@ -42,7 +46,7 @@ export function loadPricing(): Promise<ParsedPricing | null> {
       return readCache()
     })
     .catch(() => readCache())
-    .finally(() => { inflight = null })
+    .finally(() => { inflight = null; if (timer) clearTimeout(timer) })
   return inflight
 }
 
