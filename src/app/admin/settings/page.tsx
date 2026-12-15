@@ -6,10 +6,15 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Save, Bell, Mail, Shield, Database, Globe, Loader2, Check } from 'lucide-react'
 import { PRICING, MAX_STATES, formatPrice } from '@/config/pricing'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { money } from '@/lib/planSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 export default function AdminSettingsPage() {
+  // The price table follows the server's switches (CONTRACT §1, W2).
+  const planSwitch = usePlanSwitch()
+  const firm = planSwitch.firm
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -243,20 +248,38 @@ export default function AdminSettingsPage() {
                   {(['basic_state', 'premium_state'] as const).map(k => (
                     <tr key={k} className="border-t border-gg-gray-800">
                       <td className="py-2 pr-4">{PRICING[k].name}</td>
-                      <td className="py-2 pr-4">${formatPrice(PRICING[k].monthly.first)} first state + ${formatPrice(PRICING[k].monthly.additional)} each additional</td>
-                      <td className="py-2 pr-4">${formatPrice(PRICING[k].annual.first)} first state + ${formatPrice(PRICING[k].annual.additional)} each additional</td>
+                      {planSwitch.nationwide ? (
+                        <>
+                          <td className="py-2 pr-4">${formatPrice(PRICING[k].monthly.first)}, every state</td>
+                          <td className="py-2 pr-4">${formatPrice(PRICING[k].annual.first)}, every state</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-2 pr-4">${formatPrice(PRICING[k].monthly.first)} first state + ${formatPrice(PRICING[k].monthly.additional)} each additional</td>
+                          <td className="py-2 pr-4">${formatPrice(PRICING[k].annual.first)} first state + ${formatPrice(PRICING[k].annual.additional)} each additional</td>
+                        </>
+                      )}
                     </tr>
                   ))}
                   <tr className="border-t border-gg-gray-800">
                     <td className="py-2 pr-4">{PRICING.firm.name}</td>
-                    <td className="py-2 pr-4 text-gg-gray-500">—</td>
-                    <td className="py-2 pr-4">${formatPrice(PRICING.firm.annualBase)} for {PRICING.firm.includedUsers} users + ${formatPrice(PRICING.firm.annualPerAdditionalUser)} per extra user (up to {PRICING.firm.maxUsers})</td>
+                    {firm.perUser ? (
+                      <>
+                        <td className="py-2 pr-4">{money(firm.monthly.first)} per user for the first {firm.firstUsers} + {money(firm.monthly.additional)} each after, no limit</td>
+                        <td className="py-2 pr-4">{money(firm.annual.first)} per user for the first {firm.firstUsers} + {money(firm.annual.additional)} each after, no limit</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-2 pr-4 text-gg-gray-500">—</td>
+                        <td className="py-2 pr-4">${formatPrice(PRICING.firm.annualBase)} for {PRICING.firm.includedUsers} users + ${formatPrice(PRICING.firm.annualPerAdditionalUser)} per extra user (up to {PRICING.firm.maxUsers})</td>
+                      </>
+                    )}
                   </tr>
                 </tbody>
               </table>
             </div>
             <p className="text-gg-gray-500 text-sm mt-4">
-              Up to {MAX_STATES} states on Basic and Premium. 30-day free trial on every plan. Prices are set in Stripe and App Store Connect.
+              {planSwitch.nationwide ? 'Basic and Premium cover every U.S. state.' : `Up to ${MAX_STATES} states on Basic and Premium.`} 30-day free trial on every plan. Prices are set in Stripe and App Store Connect.
             </p>
           </div>
         </div>

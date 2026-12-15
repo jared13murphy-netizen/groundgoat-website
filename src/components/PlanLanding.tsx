@@ -6,8 +6,10 @@ import {
   ArrowRight, Bell, Calendar, Check, FileText, Folder, History,
   Layers, LineChart, Map as MapIcon, Search, Smartphone, StickyNote, Users, Wheat,
 } from 'lucide-react'
-import { PRICING, FREE_LABEL, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
-import { PLAN_LANDING, type PlanHighlight } from '@/config/planLanding'
+import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, planFeatures, type BillingCycle } from '@/config/pricing'
+import { planLandingContent, type PlanHighlight } from '@/config/planLanding'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { firmPriceDisplay, statePlanPriceNote, type PlanSwitch } from '@/lib/planSwitch'
 import { CorporatePlansLink } from '@/components/CorporateContact'
 import { PromoVideoSection } from '@/components/PromoVideo'
 import type { PlanKey } from '@/config/pricing'
@@ -23,10 +25,11 @@ const ICONS: Record<PlanHighlight['icon'], typeof Bell> = {
 const PASS_THROUGH = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
 
 /** The signup link that continues this plan (step 1 = account, then the plan
- *  is already chosen). */
-function signupHref(plan: PlanKey, cycle: BillingCycle, extra: string): string {
+ *  is already chosen). The firm's cycle rides along once it has one (per-user
+ *  pricing is monthly or annual). */
+function signupHref(plan: PlanKey, cycle: BillingCycle, extra: string, firmCycle: boolean): string {
   const q = new URLSearchParams({ plan })
-  if (plan !== 'firm') q.set('cycle', cycle)
+  if (plan !== 'firm' || firmCycle) q.set('cycle', cycle)
   return `/signup?${q.toString()}${extra}`
 }
 
@@ -70,9 +73,15 @@ function Shot({ src, alt, frame }: { src: string; alt: string; frame: 'browser' 
   )
 }
 
-export default function PlanLanding({ plan }: { plan: PlanKey }) {
-  const c = PLAN_LANDING[plan]
+export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey; initialPlanSwitch?: PlanSwitch | null }) {
+  // Words and prices follow the server's switches (CONTRACT §1, W2).
+  const planSwitch = usePlanSwitch(initialPlanSwitch)
+  const nationwide = planSwitch.nationwide
+  const firmPerUser = planSwitch.firm.perUser
+  const c = planLandingContent(plan, { nationwide, firmPerUser })
   const isFirm = plan === 'firm'
+  // The firm is annual-only on today's price; monthly or annual per user.
+  const showCycle = !isFirm || firmPerUser
   const [cycle, setCycle] = useState<BillingCycle>('monthly')
   const [extra, setExtra] = useState('')
 
@@ -94,16 +103,24 @@ export default function PlanLanding({ plan }: { plan: PlanKey }) {
     setCardIdx(Math.round(el.scrollLeft / (first.offsetWidth + 12)))
   }
 
-  const href = signupHref(plan, cycle, extra)
-  const features = [...PRICING[plan].features, ...(c.extraFeatures || [])]
+  const href = signupHref(plan, cycle, extra, firmPerUser)
+  const features = [...planFeatures(plan, nationwide, firmPerUser), ...(c.extraFeatures || [])]
 
+  const firmPrice = firmPriceDisplay(planSwitch.firm, cycle)
   const price = isFirm
-    ? { amount: `$${formatPrice(PRICING.firm.annualBase)}`, unit: 'year', note: `${PRICING.firm.includedUsers} team members included · +$9.99/mo per user after ${PRICING.firm.includedUsers} (up to ${PRICING.firm.maxUsers}), billed annually` }
+    ? (firmPerUser
+        ? { amount: firmPrice.amount, unit: firmPrice.unit, note: firmPrice.note }
+        : { amount: `$${formatPrice(PRICING.firm.annualBase)}`, unit: 'year', note: `${PRICING.firm.includedUsers} team members included · +$9.99/mo per user after ${PRICING.firm.includedUsers} (up to ${PRICING.firm.maxUsers}), billed annually` })
     : {
         amount: `$${formatPrice(PRICING[plan][cycle].first)}`,
         unit: cycleUnit(cycle) === 'mo' ? 'month' : 'year',
-        note: `first state · +$${formatPrice(PRICING[plan][cycle].additional)}/${cycleUnit(cycle)} each additional state (up to 5)`,
+        note: statePlanPriceNote(nationwide, cycle, PRICING[plan][cycle].additional, MAX_STATES),
       }
+  // The short price after "30 Days Free, then".
+  const thenLine = isFirm
+    ? (firmPerUser ? `${price.amount} a ${cycleUnit(cycle) === 'mo' ? 'month' : 'year'} per user` : `${price.amount} a year with ${PRICING.firm.includedUsers} team members`)
+    : nationwide ? `${price.amount} a ${price.unit} for every U.S. state` : `${price.amount} a ${price.unit} for your first state`
+  const billedLine = isFirm && !firmPerUser ? 'Billed annually' : cycle === 'annual' ? 'Billed annually' : 'Billed monthly'
 
   const CTA = ({ big = false }: { big?: boolean }) => (
     <Link href={href} className={`btn-primary inline-flex items-center justify-center gap-2 ${big ? 'text-lg' : ''}`}>
@@ -123,9 +140,7 @@ export default function PlanLanding({ plan }: { plan: PlanKey }) {
             {c.topHeadline}
           </h1>
           <p className="text-base md:text-xl text-gg-gray-300">
-            <b className="text-white">{FREE_LABEL}</b>, then {isFirm
-              ? `${price.amount} a year with ${PRICING.firm.includedUsers} team members`
-              : `${price.amount} a ${price.unit} for your first state`}. Cancel anytime.
+            <b className="text-white">{FREE_LABEL}</b>, then {thenLine}. Cancel anytime.
           </p>
           {c.appOnly && (
             <p className="mt-3 inline-flex items-center gap-2 text-gg-gray-300 text-sm">
@@ -197,7 +212,7 @@ export default function PlanLanding({ plan }: { plan: PlanKey }) {
       {/* Price */}
       <section id="price" className="py-20 md:py-24 bg-gg-black">
         <div className="max-w-xl mx-auto px-4 sm:px-6">
-          {!isFirm && (
+          {showCycle && (
             <div className="flex justify-center mb-8">
               <div className="inline-flex bg-gg-gray-800 border border-gg-gray-700 rounded-full p-1">
                 {(['monthly', 'annual'] as const).map(k => (
@@ -234,10 +249,11 @@ export default function PlanLanding({ plan }: { plan: PlanKey }) {
               <CTA big />
             </div>
             <p className="text-center text-gg-gray-500 text-sm mt-4">
-              Nothing is charged for 30 days · {isFirm || cycle === 'annual' ? 'Billed annually' : 'Billed monthly'} · Cancel anytime
+              Nothing is charged for 30 days · {billedLine} · Cancel anytime
             </p>
           </div>
-          {isFirm && <CorporatePlansLink className="text-center mt-6" />}
+          {/* No user limit with per-user pricing: nothing to ask us for. */}
+          {isFirm && !firmPerUser && <CorporatePlansLink className="text-center mt-6" />}
           <p className="text-center mt-6">
             <a href="/#pricing" className="text-gg-gray-400 hover:text-gg-pink text-sm transition-colors">Compare all plans</a>
           </p>

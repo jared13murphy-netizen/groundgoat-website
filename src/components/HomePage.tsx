@@ -4,7 +4,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CorporatePlansLink } from '@/components/CorporateContact'
-import { PRICING, FREE_LABEL, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
+import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { firmPriceDisplay, statePlanPriceNote, PLAN_LABELS, type PlanSwitch } from '@/lib/planSwitch'
 import { PLAN_LANDING_PATH } from '@/config/planLanding'
 import Image from 'next/image'
 import { 
@@ -93,10 +95,17 @@ const FALLBACK_LISTINGS: Listing[] = [
 
 const ACCESS_ROLES = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
 
-export default function Home() {
+export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSwitch | null }) {
   const router = useRouter()
   const [listings, setListings] = useState<Listing[]>(FALLBACK_LISTINGS)
   const [pricingCycle, setPricingCycle] = useState<BillingCycle>('monthly')
+  // Coverage and price wording follow the server's switches (CONTRACT §1):
+  // `nationwide` = Basic/Premium cover every state; the firm card shows the
+  // per-user price (monthly or annual) once that switch is ON.
+  const planSwitch = usePlanSwitch(initialPlanSwitch)
+  const nationwide = planSwitch.nationwide
+  const firmPerUser = planSwitch.firm.perUser
+  const firmPrice = firmPriceDisplay(planSwitch.firm, pricingCycle)
   const [currentSlide, setCurrentSlide] = useState(0)
   const [userLocation, setUserLocation] = useState<string | null>(null)
 
@@ -342,7 +351,9 @@ export default function Home() {
             <FeatureCard 
               icon={<Bell />}
               title="Instant Alerts"
-              description="Get notified when new listings appear in your subscribed areas. Never miss an opportunity."
+              description={nationwide
+                ? 'Get notified the moment new listings appear. Never miss an opportunity.'
+                : 'Get notified when new listings appear in your subscribed areas. Never miss an opportunity.'}
             />
             <FeatureCard 
               icon={<TrendingUp />}
@@ -351,8 +362,10 @@ export default function Home() {
             />
             <FeatureCard 
               icon={<MapPin />}
-              title="Area Coverage"
-              description="Subscribe to specific counties or entire states. Pay only for the areas you need."
+              title={nationwide ? 'Every State' : 'Area Coverage'}
+              description={nationwide
+                ? 'Every plan covers every U.S. state and every county. No states to pick.'
+                : 'Subscribe to specific counties or entire states. Pay only for the areas you need.'}
             />
             <FeatureCard 
               icon={<BarChart3 />}
@@ -494,7 +507,8 @@ export default function Home() {
             <p className="text-xl text-gg-gray-400 max-w-2xl mx-auto">
               Choose the plan that fits your needs. All plans include access to our mobile app.
             </p>
-            {/* Basic / Premium are sold monthly or annually (owner 2026-11-06). */}
+            {/* Basic / Premium are sold monthly or annually (owner 2026-11-06);
+                Management Firm too once per-user pricing is ON. */}
             <div className="mt-8 inline-flex bg-gg-gray-800 border border-gg-gray-700 rounded-full p-1">
               {(['monthly', 'annual'] as const).map(c => (
                 <button
@@ -513,20 +527,20 @@ export default function Home() {
 
           {/* Pricing Cards */}
           <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {/* Basic State Plan */}
+            {/* Basic Plan */}
             <div className="card relative flex flex-col">
               <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
-              <h3 className="font-display text-2xl font-bold text-white mb-2">Basic State</h3>
+              <h3 className="font-display text-2xl font-bold text-white mb-2">{PLAN_LABELS.basic_state}</h3>
               <p className="text-gg-gray-400 mb-6">For active land investors</p>
               <div className="mb-1">
                 <span className="text-4xl font-bold text-white">${formatPrice(PRICING.basic_state[pricingCycle].first)}</span>
                 <span className="text-gg-gray-400">/{cycleUnit(pricingCycle) === 'mo' ? 'month' : 'year'}</span>
               </div>
-              <p className="text-gg-gray-500 text-sm mb-6">first state &middot; +${formatPrice(PRICING.basic_state[pricingCycle].additional)}/{cycleUnit(pricingCycle)} each additional state (up to 5)</p>
+              <p className="text-gg-gray-500 text-sm mb-6">{statePlanPriceNote(nationwide, pricingCycle, PRICING.basic_state[pricingCycle].additional, MAX_STATES)}</p>
               <ul className="space-y-3 mb-8 flex-grow">
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Full state coverage (all counties)
+                  {nationwide ? 'Every U.S. state, every county' : 'Full state coverage (all counties)'}
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
@@ -550,7 +564,7 @@ export default function Home() {
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Interactive Map
+                  Map of every auction in the app
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
@@ -573,23 +587,23 @@ export default function Home() {
               </p>
             </div>
 
-            {/* Premium State Plan - Featured */}
+            {/* Premium Plan - Featured */}
             <div className="card relative border-gg-pink glow-pink-sm flex flex-col">
               <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gg-pink text-black text-sm font-semibold px-4 py-1 rounded-full">
                 Most Popular
               </div>
               <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
-              <h3 className="font-display text-2xl font-bold text-white mb-2">Premium State</h3>
+              <h3 className="font-display text-2xl font-bold text-white mb-2">{PLAN_LABELS.premium_state}</h3>
               <p className="text-gg-gray-400 mb-6">For data-driven land professionals</p>
               <div className="mb-1">
                 <span className="text-4xl font-bold text-white">${formatPrice(PRICING.premium_state[pricingCycle].first)}</span>
                 <span className="text-gg-gray-400">/{cycleUnit(pricingCycle) === 'mo' ? 'month' : 'year'}</span>
               </div>
-              <p className="text-gg-gray-500 text-sm mb-6">first state &middot; +${formatPrice(PRICING.premium_state[pricingCycle].additional)}/{cycleUnit(pricingCycle)} each additional state (up to 5)</p>
+              <p className="text-gg-gray-500 text-sm mb-6">{statePlanPriceNote(nationwide, pricingCycle, PRICING.premium_state[pricingCycle].additional, MAX_STATES)}</p>
               <ul className="space-y-3 mb-8 flex-grow">
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Everything in Basic State
+                  Everything in Basic
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
@@ -630,10 +644,10 @@ export default function Home() {
               <h3 className="font-display text-2xl font-bold text-white mb-2">Management Firm</h3>
               <p className="text-gg-gray-400 mb-6">For teams and professionals</p>
               <div className="mb-1">
-                <span className="text-4xl font-bold text-white">$2,400</span>
-                <span className="text-gg-gray-400">/year</span>
+                <span className="text-4xl font-bold text-white">{firmPrice.amount}</span>
+                <span className="text-gg-gray-400">/{firmPrice.unit}</span>
               </div>
-              <p className="text-gg-gray-500 text-sm mb-6">+$9.99/mo per user after 3 (up to 10)</p>
+              <p className="text-gg-gray-500 text-sm mb-6">{firmPerUser ? firmPrice.note : '+$9.99/mo per user after 3 (up to 10)'}</p>
               <ul className="space-y-3 mb-8 flex-grow">
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
@@ -645,7 +659,7 @@ export default function Home() {
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Up to 3 team members included
+                  {firmPerUser ? 'As many team members as you need' : 'Up to 3 team members included'}
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
@@ -672,13 +686,14 @@ export default function Home() {
                   See all the land a person owns
                 </li>
               </ul>
-              <Link href={PLAN_LANDING_PATH.firm} className="btn-secondary w-full text-center block">
+              <Link href={firmPerUser ? `${PLAN_LANDING_PATH.firm}?cycle=${pricingCycle}` : PLAN_LANDING_PATH.firm} className="btn-secondary w-full text-center block">
                 Get {FREE_LABEL}
               </Link>
               <p className="text-center text-gg-gray-500 text-sm mt-4">
-                Billed annually • Cancel anytime
+                {firmPrice.billed} • Cancel anytime
               </p>
-              <CorporatePlansLink className="text-center mt-3" />
+              {/* No user limit once per-user pricing is ON: nothing to ask us for. */}
+              {!firmPerUser && <CorporatePlansLink className="text-center mt-3" />}
             </div>
           </div>
         </div>
