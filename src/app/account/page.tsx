@@ -7,7 +7,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircle, Loader2, Users, Mail, Trash2, Bell, Gift, Tags, Building2 } from 'lucide-react'
 
-import { isRestrictedIndividual, getAllowedStates, formatStateList } from '@/lib/stateAccess'
+import { isRestrictedIndividual, isNationwidePlan, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
 
@@ -26,7 +26,7 @@ function AccountContent() {
   const [loading, setLoading] = useState(true)
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null)
   const [subscriptionData, setSubscriptionData] = useState<any>(null)
-  // True for Basic State / Premium State subscribers — the plans whose day-to-day
+  // True for Basic / Premium subscribers — the plans whose day-to-day
   // use happens in the mobile app rather than on the website.
   const isStatePlan = Boolean(
     subscriptionData?.areas?.some(
@@ -34,11 +34,11 @@ function AccountContent() {
         && (a.status === 'active' || a.status === 'trialing'),
     ),
   )
-  // Premium State subscribers also get the website map for their state(s)
+  // Premium subscribers also get the website map for their state(s)
   // (owner 2026-09-15, item 18). The app CTA below must not tell them their
   // plan lives only in the app.
   // Plan actions right on the Account page (owner 11/11): Add a State and, for
-  // Basic State, Upgrade to Premium. Apple-billed plans change in the app.
+  // Basic, Upgrade to Premium. Apple-billed plans change in the app.
   const activeStateAreas = (subscriptionData?.areas || []).filter(
     (a: any) => ['basic_state', 'premium_state'].includes(a.subscription_type) && ['active', 'trialing'].includes(a.status),
   )
@@ -47,9 +47,12 @@ function AccountContent() {
   // Ground Goat set up (lib/addStateMode).
   const appleBilled = addStateMode(subscriptionData?.areas) === 'apple_app'
   const onBasic = activeStateAreas.length > 0 && activeStateAreas.every((a: any) => a.subscription_type === 'basic_state')
-  const canAddState = activeStateAreas.length > 0 && activeStateAreas.length < 5
+  // Nationwide plans (server switch ON, CONTRACT §2.2/§2.4): the plan already
+  // covers every state, so there is no state to add anywhere.
+  const nationwide = isNationwidePlan(user) || subscriptionData?.nationwide === true
+  const canAddState = !nationwide && activeStateAreas.length > 0 && activeStateAreas.length < 5
   const hasWebMap = isRestrictedIndividual(user)
-  const webMapStates = hasWebMap ? formatStateList(getAllowedStates(user) || []) : ''
+  const webMapStates = !hasWebMap ? '' : nationwide ? 'every U.S. state' : formatStateList(getAllowedStates(user) || [])
   const [sendingVerification, setSendingVerification] = useState(false)
   const [verificationSent, setVerificationSent] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -340,15 +343,16 @@ const handleResendVerification = async () => {
             <h3 className="font-semibold text-white mb-1">Grow your plan</h3>
             {appleBilled ? (
               <p className="text-gg-gray-400 text-sm">
-                You subscribed in the Ground Goat app, so Apple handles your billing. To add a state
-                {onBasic ? ' or upgrade to Premium' : ''}, open the app and go to <span className="text-white">Profile</span>.
+                You subscribed in the Ground Goat app, so Apple handles your billing. To {nationwide ? 'upgrade to Premium' : <>add a state{onBasic ? ' or upgrade to Premium' : ''}</>}, open the app and go to <span className="text-white">Profile</span>.
                 {' '}No iPhone any more?{' '}
                 <Link href="/account/subscription#apple-upgrade" className="text-gg-pink hover:underline">See your options</Link>.
               </p>
             ) : (
               <>
                 <p className="text-gg-gray-400 text-sm mb-4">
-                  Add another state for every county in it{onBasic ? ', or upgrade to Premium for soil ratings, comparable sales and Land Reports' : ''}.
+                  {nationwide
+                    ? 'Your plan covers every U.S. state. Upgrade to Premium for soil ratings, comparable sales and Land Reports.'
+                    : <>Add another state for every county in it{onBasic ? ', or upgrade to Premium for soil ratings, comparable sales and Land Reports' : ''}.</>}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
                   {canAddState && (
@@ -395,7 +399,7 @@ const handleResendVerification = async () => {
                 {hasWebMap
                   ? `Open the map to see every auction, sale result and parcel in ${webMapStates}. The Ground Goat app adds real-time auction alerts on your phone.`
                   : isStatePlan
-                  ? 'Your State plan is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results. Manage your plan and billing here on the website any time.'
+                  ? 'Your plan is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results. Manage your plan and billing here on the website any time.'
                   : 'Get real-time auction alerts, browse listings, and never miss a sale. The full Ground Goat experience, right in your pocket.'}
               </p>
             </div>
@@ -494,7 +498,7 @@ const handleResendVerification = async () => {
               description={
                 user?.account_type === 'firm_admin'
                   ? 'Manage your firm plan, billing, and payment method'
-                  : 'Manage your plan, states, and billing'
+                  : nationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'
               }
               href="/account/subscription"
             />
