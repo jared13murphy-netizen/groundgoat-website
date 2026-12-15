@@ -11,11 +11,15 @@ import { isPointInStateBounds } from '@/components/map/mapConstants'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 // Same gate /access itself uses (@/lib/stateAccess's isAllowedForExplore) —
-// only these account types (plus a premium_state individual with a
-// non-empty allowed_states, owner 2026-09-15 item 18) have an Explore map
-// on the website at all. basic_state ('individual' with no allowed_states)
-// still falls through to the "get the app" page below even when signed
-// in — that's correct, not a bug.
+// only these account types (plus a Premium individual, owner 2026-09-15
+// item 18) have an Explore map on the website at all. Basic (app-only on
+// the website) still falls through to the "get the app" page below even
+// when signed in — that's correct, not a bug.
+//
+// /go?open=tutorials (the 48-hour email to Basic, CONTRACT §8): the app
+// opens its Tutorials screen from this link; when the link opens here
+// instead (no app, or a computer) the page offers the app and the same
+// videos on the website.
 
 // The app's real custom URL scheme, per ios/GroundGoat/Info.plist
 // CFBundleURLTypes (NOT the Expo OTA scheme "exp+ground-goat-mobile", and
@@ -50,7 +54,7 @@ function GoPageInner() {
       const area = searchParams.get('area')
 
       const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-      if (!token || !lat || !lng) {
+      if (searchParams.get('open') === 'tutorials' || !token || !lat || !lng) {
         if (!cancelled) { setShowGetApp(true); setChecking(false) }
         return
       }
@@ -115,11 +119,12 @@ function GoPageInner() {
   if (!showGetApp) return null
 
   const appSchemeParams = new URLSearchParams()
-  ;['lat', 'lng', 'z', 'pin', 'area'].forEach((key) => {
+  ;['lat', 'lng', 'z', 'pin', 'area', 'open'].forEach((key) => {
     const v = searchParams.get(key)
     if (v) appSchemeParams.set(key, v)
   })
   const appDeepLink = buildAppSchemeUrl(appSchemeParams)
+  const tutorials = searchParams.get('open') === 'tutorials'
 
   return (
     <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 py-16">
@@ -129,11 +134,21 @@ function GoPageInner() {
         </Link>
 
         <h1 className="font-display text-2xl font-bold text-white mb-3">
-          Someone shared a spot on Ground Goat with you
+          {tutorials ? 'Ground Goat tutorials' : 'Someone shared a spot on Ground Goat with you'}
         </h1>
         <p className="text-gg-gray-400 mb-8">
-          Get the app to see it on the map.
+          {tutorials ? 'Short videos that show you how to get the most out of Ground Goat.' : 'Get the app to see it on the map.'}
         </p>
+
+        {tutorials && (
+          <div className="flex flex-col gap-3 mb-6">
+            <a href={appDeepLink} className="btn-primary text-center">Open in the app</a>
+            <Link href="/tutorials" className="inline-flex items-center justify-center bg-gg-gray-700 hover:bg-gg-gray-600 transition-colors px-4 py-3 rounded-full text-sm font-semibold text-white">
+              Watch on the website
+            </Link>
+          </div>
+        )}
+        {tutorials && <p className="text-gg-gray-500 text-sm mb-3">No app yet?</p>}
 
         <div className="flex flex-col gap-3 mb-6">
           <a
@@ -161,17 +176,21 @@ function GoPageInner() {
           </a>
         </div>
 
-        <a
-          href={appDeepLink}
-          className="block text-gg-pink hover:underline text-sm font-medium mb-8"
-        >
-          Already have the app? Open in the app
-        </a>
+        {!tutorials && (
+          <>
+            <a
+              href={appDeepLink}
+              className="block text-gg-pink hover:underline text-sm font-medium mb-8"
+            >
+              Already have the app? Open in the app
+            </a>
 
-        <p className="text-gg-gray-500 text-sm">
-          Already signed in?{' '}
-          <Link href="/signin" className="text-gg-pink hover:underline">Sign in</Link>
-        </p>
+            <p className="text-gg-gray-500 text-sm">
+              Already signed in?{' '}
+              <Link href="/signin" className="text-gg-pink hover:underline">Sign in</Link>
+            </p>
+          </>
+        )}
       </div>
     </div>
   )
