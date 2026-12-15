@@ -12,6 +12,10 @@ import { Send, Search, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
+// Ask Goat often needs 15-25 s (several lookups, then the written answer).
+// fetchWithAuth gives up after 20 s by default, so questions came back
+// "aborted" (owner 12/15). Wait up to 3 minutes (the API load balancer allows 5).
+const ASK_TIMEOUT_MS = 180_000
 
 type Cell = string | number | null
 type AskTable = { title?: string; columns: string[]; rows: Cell[][] }
@@ -143,7 +147,7 @@ export default function CcAskPanel() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: q, history }),
-      })
+      }, ASK_TIMEOUT_MS)
       const j = await r.json().catch(() => ({} as any))
       if (!r.ok || j.error) {
         finish({ error: j.error || j.detail || `Request failed (${r.status})` })
@@ -151,7 +155,9 @@ export default function CcAskPanel() {
       }
       finish({ a: j.answer || '', tables: j.tables || [], queries: j.queries || [], ms: j.ms })
     } catch (e: any) {
-      finish({ error: e?.message || 'Request failed' })
+      finish({ error: e?.name === 'AbortError'
+        ? 'No answer after 3 minutes. Please ask again.'
+        : (e?.message || 'Request failed') })
     }
   }, [])
 
