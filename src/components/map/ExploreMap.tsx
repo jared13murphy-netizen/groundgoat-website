@@ -13157,7 +13157,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   onClick={() => { setYearReturnView('menu'); setUtilitiesView('year') }}
                 />
                 <UtilityTile
-                  icon={<MapPinIcon size={20} />}
+                  icon={<GoatPinIcon height={20} />}
                   label="Set Pin"
                   active={pinMode}
                   onClick={() => { setUtilitiesOpen(false); setDrawMode(false); setPinMode(true) }}
