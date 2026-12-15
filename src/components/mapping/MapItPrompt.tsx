@@ -26,7 +26,7 @@ import Link from 'next/link'
 import { grayBtn, pinkBtn, whiteInput } from './MyMapsShell'
 import PopupCancel from '@/components/PopupCancel'
 import {
-  promptText, savedText, SEARCH_EXAMPLES, SEARCH_PLACEHOLDER, STATE_NAMES, type MapItSearchAnswer,
+  addStateOffer, promptText, savedText, SEARCH_EXAMPLES, SEARCH_PLACEHOLDER, STATE_NAMES, type MapItSearchAnswer,
 } from '@/lib/mapItFlow'
 
 const PINK = '#F58CDE'
@@ -58,6 +58,9 @@ interface Props {
   onFinished: () => void
   /** The saved popup's bottom Cancel: stay on this tract (owner 12/1: no ×). */
   onKeepEditing: () => void
+  /** The plan is limited to its states (switch OFF): an "outside" answer may
+   *  offer Add a State. False for every-state plans (nationwide, firm, staff). */
+  stateLimited?: boolean
 }
 
 // A question the user must answer sits in the middle of the map (owner 12/2:
@@ -159,7 +162,7 @@ export default function MapItPrompt(p: Props) {
   const a = p.answer
   const words = promptText(p.projectName, a)
   const found = !!a && a.kind !== 'message' && a.kind !== 'outside' && a.kind !== 'pick'
-  const addState = a?.kind === 'outside' && a.add_state ? a.add_state : null
+  const addState = addStateOffer(a, !!p.stateLimited)
 
   const searchRow = (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

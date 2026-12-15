@@ -185,6 +185,15 @@ export function savedText(tractName: string | null | undefined, projectName: str
 export const SEARCH_PLACEHOLDER = 'Owner, parcel ID, county, township, section, or lat/lng'
 export const SEARCH_EXAMPLES = 'Examples: John Smith, Hancock IL · 4-5N-6W Hancock IL · Walker Township IL · 40.41, -91.13 — or just move the map'
 
+/** The state an "outside your plan" answer offers to add, or null. Only a
+ *  plan limited to its states (switch OFF) gets the offer; a plan that
+ *  covers every state (nationwide, firm, staff) never does, even if an
+ *  older server still names one (CONTRACT §1: no add-a-state anywhere). */
+export function addStateOffer(answer: MapItSearchAnswer | null | undefined, stateLimited: boolean): string | null {
+  if (!stateLimited || !answer || answer.kind !== 'outside' || !answer.add_state) return null
+  return answer.add_state
+}
+
 /** A state code → its name, for the Add a State hand-off. */
 export const STATE_NAMES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',

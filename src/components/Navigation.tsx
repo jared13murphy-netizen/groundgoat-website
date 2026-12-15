@@ -6,23 +6,23 @@ import { useState, useEffect } from 'react'
 import { Menu, X, LogOut, User, MapPin, Smartphone } from 'lucide-react'
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { useRouter, usePathname } from 'next/navigation'
-import { isAllowedForExplore, isAppOnlySubscriber } from '@/lib/stateAccess'
+import { isAllowedForExplore, isAppOnlySubscriber, isNationwidePlan } from '@/lib/stateAccess'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const APP_STORE_URL = 'https://apps.apple.com/us/app/ground-goat/id6753321116'
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.groundgoat.app'
 
-// Basic State is app-only (owner 10/5): tell the subscriber where their data
+// Basic is app-only (owner 10/5): tell the subscriber where their data
 // is and keep the download one tap away (owner 11/9).
-function AppOnlyNote() {
+function AppOnlyNote({ nationwide }: { nationwide: boolean }) {
   return (
     <div className="rounded-lg border border-gg-pink/40 bg-gg-pink/10 p-3">
       <p className="flex items-center gap-2 text-sm font-semibold text-white">
         <Smartphone size={16} />
-        Your Basic State data is in the app
+        Your Basic plan is in the app
       </p>
       <p className="mt-1 text-xs text-gg-gray-300">
-        Auctions, sale results and alerts for your state are in the Ground Goat app.
+        Auctions, sale results and alerts for {nationwide ? 'every state' : 'your state'} are in the Ground Goat app.
       </p>
       <div className="mt-3 flex flex-col gap-2">
         <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className="btn-primary text-center text-sm py-2">
@@ -133,9 +133,9 @@ export default function Navigation() {
 
   const isAdmin = user?.account_type === 'groundgoat_admin' || user?.account_type === 'groundgoat_sales'
   // Same gate /access and /go use: the four staff/firm roles, or
-  // an individual with a Premium State subscription (allowed_states from
+  // an individual with a Premium subscription (allowed_states from
   // /api/auth/me). Before 2026-10-22 this listed the roles only, so a
-  // Premium State user never saw a Map link anywhere on the site.
+  // Premium user never saw a Map link anywhere on the site.
   const canViewMap = isAllowedForExplore(user)
   const appOnly = isAppOnlySubscriber(user)
 
@@ -212,7 +212,7 @@ export default function Navigation() {
                       </Link>
                       {appOnly && (
                         <div className="px-4 py-2">
-                          <AppOnlyNote />
+                          <AppOnlyNote nationwide={isNationwidePlan(user)} />
                         </div>
                       )}
                       {/* Your firm's admin, for anyone in a firm. Shown to the
@@ -328,7 +328,7 @@ export default function Navigation() {
                       <p className="text-sm text-gg-gray-400">{user.email}</p>
                     </div>
                   </div>
-                  {appOnly && <AppOnlyNote />}
+                  {appOnly && <AppOnlyNote nationwide={isNationwidePlan(user)} />}
                   {canViewMap && (
                     <Link
                       href="/access"
