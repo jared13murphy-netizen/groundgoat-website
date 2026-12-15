@@ -132,7 +132,9 @@ export function firmNextUserPrice(users: number, cycle: Cycle, firm: FirmPerUser
 }
 
 /** "$40" / "$29.99" / "$2,400" */
-export function money(n: number): string {
+export function money(n: number | null | undefined): string {
+  // Null-safe: a figure the server could not give shows as a dash.
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
   return `$${Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
