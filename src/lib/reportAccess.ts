@@ -14,7 +14,7 @@ import { reportDecision } from './reportGate'
 
 export const REPORT_ALLOWED_ROLES = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
 
-/** Owner 11/30: buttons are no longer hidden for Basic State — they open the
+/** Owner 11/30: buttons are no longer hidden for Basic — they open the
  *  upgrade screen (lib/reportGate). This stays for callers that only need
  *  the yes/no for a loaded user. */
 export function canUseReportsFor(me: any): boolean {

@@ -25,7 +25,7 @@ export default async function reportJobEnqueue(
   delivery: ReportDelivery,
   params: Record<string, unknown>,
 ): Promise<Response> {
-  // Basic State (owner 11/30): no job is created — the upgrade screen opens.
+  // Basic (owner 11/30): no job is created — the upgrade screen opens.
   // The 403 is only what the caller sees while the page changes.
   if (!(await ensureReportAccess())) {
     return new Response(JSON.stringify({ detail: { code: 'premium_required', message: 'Reports are part of Premium.' } }),

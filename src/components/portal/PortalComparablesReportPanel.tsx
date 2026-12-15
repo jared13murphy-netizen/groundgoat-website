@@ -201,7 +201,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   const compTotals = useServerCompTotals(buildReportBody, reportTracts.length)
 
   const handleEmail = async () => {
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', buildReportBody())
@@ -220,7 +220,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   }
 
   const handleDownload = async () => {
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     setDownloading(true)
     try {
       const res = await reportJobEnqueue('comparables', 'download', buildReportBody())
@@ -493,7 +493,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         <div className="px-5 py-4 shrink-0 flex gap-2">
           <button
             onClick={async () => {
-              // Basic State: the upgrade screen opens instead, like Download/Email.
+              // Basic: the upgrade screen opens instead, like Download/Email.
               if (!chooserOpen && !(await ensureReportAccess())) return
               setChooserOpen(v => !v)
             }}

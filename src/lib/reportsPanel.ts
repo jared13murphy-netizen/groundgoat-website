@@ -22,7 +22,7 @@ export interface ReportsOpen {
 let current: ReportsOpen | null = null
 const listeners = new Set<(s: ReportsOpen | null) => void>()
 
-/** Basic State (owner 11/30): every Reports button stays on screen, but it
+/** Basic (owner 11/30): every Reports button stays on screen, but it
  *  opens the upgrade screen instead of this panel. */
 export function openReports(s: ReportsOpen) {
   if (!guardReport()) return

@@ -195,7 +195,7 @@ export default function AdminReportsPage() {
                 <div key={`${b.plan}:${b.billing_cycle}`} className="bg-gg-gray-800 rounded-xl p-6 text-center">
                   <div className="text-3xl font-bold text-white mb-2">{b.rows}</div>
                   <div className="text-gg-gray-400">
-                    {({ basic_state: 'Basic State', premium_state: 'Premium State', firm: 'Management Firms', state: 'State (old plan)', county: 'County (old plan)' } as Record<string, string>)[b.plan] || b.plan}
+                    {({ basic_state: 'Basic', premium_state: 'Premium', firm: 'Management Firms', state: 'State (old plan)', county: 'County (old plan)' } as Record<string, string>)[b.plan] || b.plan}
                     {' · '}{b.billing_cycle === 'monthly' ? 'Monthly' : 'Annual'}
                   </div>
                   <div className="text-gg-pink text-sm mt-1">${b.mrr.toFixed(2)}/mo</div>

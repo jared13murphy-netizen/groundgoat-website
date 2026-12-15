@@ -133,8 +133,8 @@ const ACCOUNT_TYPE_LABELS: Record<string, string> = {
 }
 
 const PLAN_LABELS: Record<string, string> = {
-  basic_state: 'Basic State',
-  premium_state: 'Premium State',
+  basic_state: 'Basic',
+  premium_state: 'Premium',
   county: 'County',
   state: 'State',
   firm: 'Management Firm',

@@ -2,7 +2,7 @@
  * Report gate — the ONE place the website decides whether a report button
  * runs or sends the person to the upgrade screen (owner 11/30).
  *
- * Reports are Premium-only. A Basic State subscriber SEES every report
+ * Reports are Premium-only. A Basic subscriber SEES every report
  * button a Premium subscriber sees (Find Comps, Add Comp, + Report, Add All
  * to Report, Reports, Download / Email), but pressing any of them opens the
  * existing "Upgrade to Premium" confirmation on the subscription page
@@ -22,8 +22,8 @@
  * No imports on purpose, so `node src/lib/reportGate.test.mts` runs it.
  */
 
-/** The upgrade screen Basic State users already use: the app's "Upgrade to
- *  Premium State" button and the Account page link here, and the page opens
+/** The upgrade screen Basic users already use: the app's "Upgrade to
+ *  Premium" button and the Account page link here, and the page opens
  *  its upgrade confirmation straight away. */
 export const REPORT_UPGRADE_PATH = '/account/subscription?upgrade=premium'
 
@@ -79,7 +79,7 @@ export function normalizeState(state: unknown): string | null {
 /** True when a response body is the server's "reports need Premium" 403.
  *  Accepts the standard body ({detail: {code: "premium_required", ...}}),
  *  a flat {code|error: "premium_required"}, and the older plain-text
- *  details ("... Premium State ..."). */
+ *  details ("... Premium ..."). */
 export function isPremiumRequired(status: number, body: unknown): boolean {
   if (status !== 403) return false
   const b = (body && typeof body === 'object') ? body as Record<string, any> : null

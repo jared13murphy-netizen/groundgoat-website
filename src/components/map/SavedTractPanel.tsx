@@ -286,7 +286,7 @@ export default function SavedTractPanel({
                 <Layers size={16} /> Map It
               </button>
             )}
-            {/* Owner 11/30: shown on every plan; Basic State gets the upgrade screen. */}
+            {/* Owner 11/30: shown on every plan; Basic gets the upgrade screen. */}
             {onFindComparables && !compMode && (
               <button
                 data-testid="saved-tract-find-comps"
