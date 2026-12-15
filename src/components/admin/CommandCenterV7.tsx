@@ -924,6 +924,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
     if (ev.ref) q.set('ref', ev.ref)
     if (ev.uid) q.set('uid', ev.uid)
     if (ev.email) q.set('email', ev.email)
+    if (ev.t) q.set('t', ev.t)   // which device at that moment (owner 12/15)
     fetchWithAuth(`${API_URL}/api/admin/command-center/live/event?${q}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then(j => { if (alive) { if (j?.available === false) setErr(j.reason || 'not available'); else setD(j) } })
@@ -934,6 +935,11 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
   const [tag, cls] = (ev && EV[ev.type]) || ['•', 'i-map']
   const rows: [string, any][] = gsRows(ev, d)
   const act = ev?.act
+  // Owner 12/15: "show me what device the user is on" — the action's own
+  // device when it carried one, else what the server knows for that moment.
+  const device: string | null = act?.device || d?.device || null
+  const devRows: [string, any][] = [['Device', device || (d ? 'Not recorded for this one' : null)]]
+    .filter(([, v]) => v) as any
   const actRows: [string, any][] = act ? [
     ['Request', act.endpoint], ['Took', isNum(act.ms) ? secs(act.ms) : null],
     ['Answer', isNum(act.status) ? (Number(act.status) < 400 ? `OK (${act.status})` : `Failed (${act.status})`) : null],
@@ -953,7 +959,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
           <div className="v-evscroll">
             <div className="v-dl">
               <div><b>What happened</b><span /></div>
-              {[...actRows, ...rows].length ? [...actRows, ...rows].map(([k, v], i) => (
+              {[...devRows, ...actRows, ...rows].length ? [...devRows, ...actRows, ...rows].map(([k, v], i) => (
                 (LONG_ROWS.has(k) && String(v).length > 60) || (k === GS_ANSWER && /\n|.{61}/.test(String(v)))
                   ? <div key={i} className="v-long"><span>{k}</span><pre>{String(v)}</pre></div>
                   : <div key={i}><span>{k}</span><b>{String(v)}</b></div>
@@ -972,6 +978,9 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
                 <div><span>Days used (30)</span><b>{n0(p.days_used_30d)}</b></div>
                 <div><span>Signed up</span><b>{dayTime(p.signed_up)}</b></div>
                 <div><span>Last active</span><b>{lastActive(p.last_active, p.last_active_exact)}</b></div>
+                <div><span>Devices lately</span><b>{(p.devices || []).length
+                  ? (p.devices as any[]).map(x => `${x.device} (${feedTime(x.last)})`).join(', ')
+                  : `${DASH} none recorded yet`}</b></div>
                 {p.came_from ? <div><span>Came from</span><b>{p.came_from}</b></div> : null}
               </> : <div><span className="v-mut">{!d && !err ? 'Loading…' : `${DASH} no account for this one`}</span><b /></div>}
             </div>
