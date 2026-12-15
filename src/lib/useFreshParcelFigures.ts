@@ -9,6 +9,7 @@
 // rows are untouched.
 import { useEffect, useRef } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { withRowSlot } from '@/lib/requestSlots'
 import type { TractSaleData } from '@/components/portal/PortalTractDetail'
 import { findServerFigures, fromServerFigures, parcelRowFields } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
@@ -36,7 +37,8 @@ export default function useFreshParcelFigures(
       if (!uuid || done.current.has(t.id)) continue
       done.current.add(t.id)
       const rowId = t.id
-      fetchWithAuth(`${API_URL}/api/parcel-enrichment/by-uuid?ll_uuid=${encodeURIComponent(uuid)}`)
+      // At most MAX_ROW_REQUESTS at a time per tab (requestSlots.ts).
+      withRowSlot(() => fetchWithAuth(`${API_URL}/api/parcel-enrichment/by-uuid?ll_uuid=${encodeURIComponent(uuid)}`))
         .then(r => (r.ok ? r.json() : null))
         .then(f => {
           // Server `figures` (owner 11/20): the row takes every figure AND its

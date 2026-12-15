@@ -7,7 +7,8 @@
 // saves it for next time. Hidden until it has loaded; hidden for good if
 // there is no boundary to draw (404).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { requestSlot } from '@/lib/requestSlots'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -20,16 +21,43 @@ interface Props {
 
 export default function CardThumb({ kind, id, size = 72, className = '' }: Props) {
   const [ok, setOk] = useState(false)
-  useEffect(() => { setOk(false) }, [kind, id])
-  if (!id) return null
+  // The image request waits for a free row slot (requestSlots.ts, 12/14): a
+  // report with many new parcel cards renders them a few at a time instead
+  // of all at once. The slot is held until the image loads or fails.
+  const [src, setSrc] = useState<string | null>(null)
+  const releaseRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    setOk(false)
+    setSrc(null)
+    if (!id) return
+    const url = `${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}`
+    const slot = requestSlot()
+    let live = true
+    slot.ready.then((release) => {
+      if (!live) { release(); return }
+      releaseRef.current = release
+      setSrc(url)
+    })
+    return () => {
+      live = false
+      releaseRef.current = null
+      slot.cancel()
+    }
+  }, [kind, id])
+  const done = () => {
+    const r = releaseRef.current
+    releaseRef.current = null
+    r?.()
+  }
+  if (!id || !src) return null
   return (
     <img
-      src={`${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}`}
+      src={src}
       alt=""
       width={size}
       height={size}
-      onLoad={() => setOk(true)}
-      onError={() => setOk(false)}
+      onLoad={() => { done(); setOk(true) }}
+      onError={() => { done(); setOk(false) }}
       className={`rounded-lg object-cover shrink-0 border border-white/10 bg-black/40 ${className}`}
       style={{ width: size, height: size, display: ok ? 'block' : 'none' }}
     />
