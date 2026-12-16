@@ -15,6 +15,10 @@ export interface AddUserQuote {
   perUserPrice: number | null
   perUserPriceAfterDiscount: number | null
   discount: string | null
+  /** "percent" lowers each user's price; "amount" comes off each bill once
+   *  (bill_discount, e.g. "$50 off each bill"). null = older server / none. */
+  discountKind: 'percent' | 'amount' | null
+  billDiscount: string | null
   cycle: 'monthly' | 'annual'
 }
 
@@ -32,6 +36,8 @@ export function readAddUserQuote(raw: unknown): AddUserQuote | null {
     perUserPrice: num(q.per_user_price),
     perUserPriceAfterDiscount: num(q.per_user_price_after_discount),
     discount: typeof q.discount === 'string' && q.discount.trim() ? q.discount : null,
+    discountKind: q.discount_kind === 'percent' || q.discount_kind === 'amount' ? q.discount_kind : null,
+    billDiscount: typeof q.bill_discount === 'string' && q.bill_discount.trim() ? q.bill_discount : null,
     cycle: q.cycle === 'monthly' ? 'monthly' : 'annual',
   }
 }
@@ -63,6 +69,12 @@ const money = (n: number): string =>
 /** "$32/mo after your 20% off discount ($40/mo list price)" / "$40/mo" / null. */
 export function quoteUserPrice(q: AddUserQuote): string | null {
   const unit = q.cycle === 'monthly' ? 'mo' : 'yr'
+  // Amount-off coupon: the user's price is the list price; the coupon comes
+  // off each bill once, as the server words it.
+  if (q.discountKind === 'amount') {
+    if (q.perUserPrice == null) return null
+    return `${money(q.perUserPrice)}/${unit}${q.billDiscount ? ` (${q.billDiscount})` : ''}`
+  }
   const net = q.perUserPriceAfterDiscount ?? (q.discount ? null : q.perUserPrice)
   if (net == null) return null
   if (q.discount && q.perUserPrice != null && Math.abs(q.perUserPrice - net) > 0.004) {

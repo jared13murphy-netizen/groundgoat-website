@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, billLineText, removalNote, removedMessage, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
   memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
@@ -543,7 +543,7 @@ export default function TeamPage() {
               {legacyAddUsers}
             </div>
             <div className="space-y-1.5 text-sm">
-              {billView.lines.map((line) => (
+              {billAddsUp(billView) && billView.lines.map((line) => (
                 <div key={line.label} className="flex justify-between gap-4">
                   <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
                   <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
@@ -555,12 +555,34 @@ export default function TeamPage() {
                   className={`flex justify-between gap-4 ${i === 0 ? 'pt-2 border-t border-gg-gray-700' : ''}`}
                 >
                   <span className={row.kind === 'total' ? 'text-white font-semibold' : 'text-gg-gray-400'}>{row.label}</span>
-                  <span className={row.kind === 'total' ? 'text-white font-semibold' : row.kind === 'discount' ? 'text-green-400' : 'text-white'}>
-                    {row.amount}/{cycleShort(billView.cycle)}
+                  <span className={row.kind === 'total' || row.kind === 'next' ? 'text-white font-semibold' : row.kind === 'discount' ? 'text-green-400' : 'text-white'}>
+                    {row.amount}{row.kind === 'adjustment' || row.kind === 'next' ? '' : `/${cycleShort(billView.cycle)}`}
                   </span>
                 </div>
               ))}
             </div>
+            {billView.reducedBill && (
+              // The lower bill from a later renewal, as its own dated block.
+              <div className="mt-4 pt-3 border-t border-gg-gray-700 space-y-1.5 text-sm" data-testid="reduced-bill">
+                <p className="text-white font-semibold">
+                  From {billDate(billView.reducedBill.date) || 'a later renewal'}:
+                </p>
+                {billAddsUp(billView.reducedBill) && billView.reducedBill.lines.map((line) => (
+                  <div key={line.label} className="flex justify-between gap-4">
+                    <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
+                    <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
+                  </div>
+                ))}
+                {billSummaryRows(billView.reducedBill).map((row) => (
+                  <div key={row.kind} className="flex justify-between gap-4">
+                    <span className={row.kind === 'total' ? 'text-white font-semibold' : 'text-gg-gray-400'}>{row.label}</span>
+                    <span className={row.kind === 'total' ? 'text-white font-semibold' : row.kind === 'discount' ? 'text-green-400' : 'text-white'}>
+                      {row.amount}/{cycleShort(billView.cycle)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             {nextBillText(billView, billDate) && (
               <p className="text-gg-gray-400 text-sm mt-3" data-testid="next-bill">
                 <span className="text-white">{nextBillText(billView, billDate)}</span>

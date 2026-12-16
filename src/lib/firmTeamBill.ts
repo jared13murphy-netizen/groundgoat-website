@@ -28,6 +28,11 @@ export interface FirmBill {
    *  renewal recount already ran (sixth review 12/16). */
   reducedBillAmount: number | null
   reducedBillDate: string | null
+  /** Credits / pending prorations on the next bill (round three 12/16):
+   *  next_bill_amount = total + balance_adjustment. null = none. */
+  balanceAdjustment: number | null
+  /** The lower bill from a later renewal, with its own lines and total. */
+  reducedBill: BillBlock | null
   // add_user_free_seat / add_user_charge_now are no longer read: the
   // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
@@ -35,12 +40,18 @@ export interface FirmBill {
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
-/** Normalise the server block; null when there is no block at all. */
-export function readFirmBill(raw: unknown): FirmBill | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const p = raw as Record<string, unknown>
-  const lines: FirmBillLine[] = Array.isArray(p.lines)
-    ? p.lines.flatMap((l) => {
+/** One bill: its lines, subtotal, discount and total (server _bill_block). */
+export interface BillBlock {
+  date: string | null
+  lines: FirmBillLine[]
+  subtotal: number | null
+  discount: { label: string; amount: number } | null
+  total: number | null
+}
+
+function readLines(v: unknown): FirmBillLine[] {
+  return Array.isArray(v)
+    ? v.flatMap((l) => {
       if (!l || typeof l !== 'object') return []
       const o = l as Record<string, unknown>
       const amount = num(o.amount)
@@ -48,6 +59,40 @@ export function readFirmBill(raw: unknown): FirmBill | null {
       return [{ label: str(o.label) || 'Users', quantity: num(o.quantity) ?? 1, unitPrice: num(o.unit_price) ?? amount, amount }]
     })
     : []
+}
+
+function readDiscount(d: unknown): { label: string; amount: number } | null {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null
+  const amount = num((d as Record<string, unknown>).amount)
+  if (amount == null || amount === 0) return null
+  return { label: str((d as Record<string, unknown>).label) || 'Discount', amount: Math.abs(amount) }
+}
+
+export function readBillBlock(raw: unknown): BillBlock | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  const total = num(p.total)
+  if (total == null) return null
+  return { date: str(p.date), lines: readLines(p.lines), subtotal: num(p.subtotal), discount: readDiscount(p.discount), total }
+}
+
+const cents = (n: number) => Math.round(n * 100)
+
+/** Do the lines add up to the total shown (lines − discount = total, and
+ *  the subtotal when sent)? The page shows lines only when they do. */
+export function billAddsUp(b: { lines: FirmBillLine[]; subtotal: number | null; discount: { amount: number } | null; total: number | null }): boolean {
+  if (!b.lines.length || b.total == null) return false
+  const sum = b.lines.reduce((t, l) => t + cents(l.amount), 0)
+  if (b.lines.some((l) => cents(l.quantity * l.unitPrice) !== cents(l.amount))) return false
+  if (b.subtotal != null && cents(b.subtotal) !== sum) return false
+  return sum - cents(b.discount?.amount ?? 0) === cents(b.total)
+}
+
+/** Normalise the server block; null when there is no block at all. */
+export function readFirmBill(raw: unknown): FirmBill | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  const lines = readLines(p.lines)
   return {
     perUser: p.per_user === true,
     cycle: p.cycle === 'monthly' ? 'monthly' : 'annual',
@@ -55,19 +100,15 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     paidSeats: num(p.paid_seats) ?? 0,
     lines,
     subtotal: num(p.subtotal),
-    discount: (() => {
-      const d = p.discount
-      if (!d || typeof d !== 'object' || Array.isArray(d)) return null
-      const amount = num((d as Record<string, unknown>).amount)
-      if (amount == null || amount === 0) return null
-      return { label: str((d as Record<string, unknown>).label) || 'Discount', amount: Math.abs(amount) }
-    })(),
+    discount: readDiscount(p.discount),
     total: num(p.total),
     nextBillDate: str(p.next_bill_date),
     nextBillAmount: num(p.next_bill_amount),
     legacyPricing: p.legacy_pricing === true,
     newPriceFrom: str(p.new_price_from),
     newPriceTotal: num(p.new_price_total),
+    balanceAdjustment: (() => { const a = num(p.balance_adjustment); return a && cents(a) !== 0 ? a : null })(),
+    reducedBill: readBillBlock(p.reduced_bill),
     reducedBillAmount: num(p.reduced_bill_amount),
     reducedBillDate: str(p.reduced_bill_date),
   }
@@ -86,11 +127,11 @@ export function usesInviteAndPay(bill: FirmBill | null): boolean {
   return !!bill && (bill.perUser || bill.users < bill.paidSeats)
 }
 
-export interface BillRow { label: string; amount: string; kind: 'subtotal' | 'discount' | 'total' }
+export interface BillRow { label: string; amount: string; kind: 'subtotal' | 'discount' | 'total' | 'adjustment' | 'next' }
 
 /** Rows under the line items: Subtotal → Discount → Total when the server
  *  sent a discount, else just Total (exactly as older servers render). */
-export function billSummaryRows(bill: FirmBill): BillRow[] {
+export function billSummaryRows(bill: Pick<FirmBill, 'discount' | 'subtotal' | 'total'> & Partial<Pick<FirmBill, 'balanceAdjustment' | 'nextBillAmount'>>): BillRow[] {
   const rows: BillRow[] = []
   if (bill.discount) {
     const subtotal = bill.subtotal ?? (bill.total != null ? Math.round((bill.total + bill.discount.amount) * 100) / 100 : null)
@@ -98,6 +139,13 @@ export function billSummaryRows(bill: FirmBill): BillRow[] {
     rows.push({ label: bill.discount.label, amount: `−${moneyOrDash(bill.discount.amount)}`, kind: 'discount' })
   }
   rows.push({ label: 'Total', amount: moneyOrDash(bill.total), kind: 'total' })
+  // Credits / pending prorations: their own line, so Total + this = the
+  // next bill shown (both one-off figures, no "/cycle").
+  if (bill.balanceAdjustment != null && bill.nextBillAmount != null) {
+    const a = bill.balanceAdjustment
+    rows.push({ label: a < 0 ? 'Credits on your account' : 'Adjustments on your next bill', amount: `${a < 0 ? '−' : '+'}${moneyOrDash(Math.abs(a))}`, kind: 'adjustment' })
+    rows.push({ label: 'Next bill', amount: moneyOrDash(bill.nextBillAmount), kind: 'next' })
+  }
   return rows
 }
 
@@ -160,6 +208,8 @@ export function nextBillText(bill: FirmBill | null, formatDate: DateFmt): string
   if (!d1) return null
   const first = bill.nextBillAmount != null ? `Next bill ${moneyOrDash(bill.nextBillAmount)} on ${d1}` : `Next bill on ${d1}`
   const d2 = formatDate(bill.reducedBillDate)
+  // With a reduced_bill block the later bill is shown as its own block.
+  if (bill.reducedBill) return first
   return bill.reducedBillAmount != null && d2 ? `${first}; ${moneyOrDash(bill.reducedBillAmount)} from ${d2}` : first
 }
 

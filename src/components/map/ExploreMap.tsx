@@ -138,7 +138,7 @@ import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDot
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
-import { countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
+import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -4416,25 +4416,26 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // report was actually about (4-county IL filter, z6-8, no loading feedback
   // while it ran).
   //
-  // By view (backend c89ccaf, lib/countyCountsView): every request carries
-  // the current view's bounds (padded), switch on or off; a pan/zoom asks
-  // again (500 ms debounce, the older request aborted) only when circles
-  // show at this zoom and the view is not inside an area already answered.
-  // Answers MERGE into the circles on screen, so nothing blinks out while a
-  // new view loads; a filter change still clears first (never stale). An
-  // answer with no `scope` (older server, whole set) or scope "all" ends
-  // the asking for this filter set — exactly today's behaviour. scope
-  // "states" is asked once more ~3 s later.
+  // By view (lib/countyCountsView, server contract 12/16): every request
+  // carries the current view's bounds (padded). What happens next follows
+  // the ANSWER, decided in CountyCountsLoader (tested in node):
+  //   no scope / no view_honoured (nationwide OFF): exactly today — one
+  //   request per filter change, nothing on pan, no re-ask.
+  //   view_honoured: a settled pan (500 ms debounce, older request aborted)
+  //   asks again only when circles show and the view left the answered area.
+  //   "states"/"partial": re-asked after retry_after_ms (else 3 s), up to 5
+  //   times per view with back-off; a pan/filter change/unmount cancels it;
+  //   never two requests in flight.
+  // Answers MERGE into the circles on screen (a partial never lowers what
+  // is shown); a filter change still clears first (never stale).
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded) return
     let disposed = false
-    let ac: AbortController | null = null
+    const loader = new CountyCountsLoader()
+    const controllers = new Map<number, AbortController>()
     let debounce: ReturnType<typeof setTimeout> | null = null
     let reaskTimer: ReturnType<typeof setTimeout> | null = null
-    let reasked = false
-    let complete = false
-    const answered: ViewBounds[] = []
     setCountyCounts([])
 
     const viewNow = (): ViewBounds | null => {
@@ -4443,54 +4444,60 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return { min_lat: b.getSouth(), max_lat: b.getNorth(), min_lng: b.getWest(), max_lng: b.getEast() }
       } catch { return null }
     }
+    const clearReask = () => { if (reaskTimer) { clearTimeout(reaskTimer); reaskTimer = null } }
+    const armReask = (ms: number | null) => {
+      clearReask()
+      if (ms == null || disposed) return
+      reaskTimer = setTimeout(() => {
+        reaskTimer = null
+        const req = loader.onReask(viewNow())
+        if (req) send(req)
+      }, ms)
+    }
 
-    const ask = (first: boolean) => {
-      if (disposed) return
-      const view = viewNow()
-      if (!first) {
-        if (complete) return
-        if (!circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN)) return
-        if (view && boundsCovered(view, answered)) return
-      }
-      const asked = view ? padBounds(view) : null
-      ac?.abort()
-      const mine = new AbortController()
-      ac = mine
+    const send = (req: { id: number; bounds: ViewBounds | null }) => {
+      // one request in flight: any older one is aborted
+      controllers.forEach((c) => c.abort())
+      controllers.clear()
+      const ac = new AbortController()
+      controllers.set(req.id, ac)
       countCountsInflightRef.current += 1
       setCountCountsLoading(true)
       fetchWithAuth(countyCountsUrl(API_URL, {
-        stateFilter: appliedFilters.stateFilter, filterParamString, bounds: asked,
-      }), { signal: mine.signal })
-        .then(r => r.ok ? r.json() : null)
+        stateFilter: appliedFilters.stateFilter, filterParamString, bounds: req.bounds,
+      }), { signal: ac.signal })
+        .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
         .then(d => {
-          if (disposed || mine.signal.aborted || !d) return
-          setCountyCounts(prev => mergeCountyCounts(prev, d.counties))
-          const next = afterAnswer(answerScope(d), reasked)
-          if (next.remember && asked) answered.push(asked)
-          if (next.complete) complete = true
-          if (next.reask) {
-            reasked = true
-            reaskTimer = setTimeout(() => ask(true), REASK_MS)
-          }
+          if (disposed || ac.signal.aborted) return
+          const out = loader.onAnswer(req.id, d)
+          if (!out.apply) return
+          setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))
+          armReask(out.reaskIn)
         })
-        .catch(() => {/* aborted, or failed: circles stay as they are (cleared on a filter change) */})
+        .catch(() => { if (!disposed) loader.onFailed(req.id) })
         .finally(() => {
+          controllers.delete(req.id)
           countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
           if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
         })
     }
 
-    ask(true)
+    send(loader.start(viewNow()))
     const onMoveEnd = () => {
       if (debounce) clearTimeout(debounce)
-      debounce = setTimeout(() => ask(false), 500)
+      debounce = setTimeout(() => {
+        const out = loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))
+        clearReask()
+        if (out.request) send(out.request)
+        else armReask(out.reaskIn)
+      }, 500)
     }
     map.on('moveend', onMoveEnd)
     return () => {
       disposed = true
-      ac?.abort()
+      controllers.forEach((c) => c.abort())
       if (debounce) clearTimeout(debounce)
-      if (reaskTimer) clearTimeout(reaskTimer)
+      clearReask()
       map.off('moveend', onMoveEnd)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
