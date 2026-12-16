@@ -4654,12 +4654,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   //     403s an inactive account before this ever runs, so a deactivated
   //     GG account cannot reach ANY authenticated route, this one
   //     included.
-  //   - true for firm_admin / firm_user ONLY when their firm's
-  //     subscription is active/trialing, the firm bought at least one
-  //     Configurable Mapping seat (firm.cm_seats), AND this specific
-  //     user's seat is switched on (user.cm_enabled) — the paid add-on,
-  //     not bare firm membership.
-  //   - false for everyone else (individual, solo, trial, expired).
+  //   - true for every firm_admin / firm_user whose firm's subscription
+  //     is active/trialing, and for Premium. Map It is part of the plan,
+  //     never a separate charge (owner 12/16).
+  //   - false for everyone else (Basic, no plan, expired).
   // That is exactly the owner's spec, so this is a single passthrough of
   // fetchMappingAccess() — no separate client-side account_type check,
   // which is what caused the last bug (a client-side firm_admin/
