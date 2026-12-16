@@ -1171,14 +1171,14 @@ export default function SubscriptionPage() {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => setShowRemoveConfirm(null)}
-                              className="text-sm text-gg-gray-400 hover:text-white"
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white"
                             >
                               Keep
                             </button>
                             <button
                               onClick={() => handleRemoveState(sub.id)}
                               disabled={removingId === sub.id}
-                              className="text-sm text-red-400 hover:text-red-300 flex items-center gap-1"
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center gap-1 disabled:opacity-50"
                             >
                               {removingId === sub.id ? (
                                 <Loader2 size={14} className="animate-spin" />
@@ -1189,7 +1189,7 @@ export default function SubscriptionPage() {
                         ) : (
                           <button
                             onClick={() => setShowRemoveConfirm(sub.id)}
-                            className="text-sm text-gg-gray-500 hover:text-red-400 flex items-center gap-1"
+                            className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white flex items-center gap-1"
                           >
                             <Minus size={14} />
                             {nationwide ? 'Cancel' : 'Remove'}

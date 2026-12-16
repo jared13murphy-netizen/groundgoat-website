@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, firmRateHint, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, firmExtraUsersHint, money, statePlanPriceNote } from '@/lib/planSwitch'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -2008,7 +2008,7 @@ function SignUpContent() {
                     {firmPricing.perUser ? (
                       <div>
                         <p className="text-white font-medium">Users you&apos;ll add later</p>
-                        <p className="text-gg-gray-400 text-sm">Paid seats to fill later &middot; {firmRateHint(firmUsers, billingCycle, firmPricing)}</p>
+                        <p className="text-gg-gray-400 text-sm">{firmExtraUsersHint(1 + teamMembers.length, additionalSeats, billingCycle, firmPricing)}</p>
                       </div>
                     ) : (
                     <div>

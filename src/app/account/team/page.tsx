@@ -392,18 +392,18 @@ export default function TeamPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.detail || 'Failed to add seats')
+        throw new Error(data.detail || 'Could not add users')
       }
 
       const data = await response.json()
-      setSuccess(data.message || `Added ${seats} seat(s)!`)
+      setSuccess(data.message || `Added ${seats} user${seats === 1 ? '' : 's'}.`)
       setMaxSeats(data.max_users || maxSeats + seats)
       setShowSeatsModal(false)
       fetchTeamMembers(token)
       // They came here to invite someone — go straight to the invite form.
       setShowInviteModal(true)
     } catch (err: any) {
-      setError(err.message || 'Failed to upgrade seats')
+      setError(err.message || 'Could not add users')
     } finally {
       setUpgradingSeats(false)
     }
