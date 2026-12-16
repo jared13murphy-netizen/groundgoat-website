@@ -23,6 +23,8 @@ export interface AddUserQuote {
   /** The quote's price_change {on, add_user_price_now/_after + labels};
    *  read with firmTeamBill.readAddUserOffer. null = none. */
   priceChange: unknown
+  /** The quote's max_users: 10 on the old plan, null = no limit, undefined = not sent. */
+  maxUsers: number | null | undefined
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -44,6 +46,7 @@ export function readAddUserQuote(raw: unknown): AddUserQuote | null {
     billDiscount: typeof q.bill_discount === 'string' && q.bill_discount.trim() ? q.bill_discount : null,
     cycle: q.cycle === 'monthly' ? 'monthly' : 'annual',
     priceChange: q.price_change ?? null,
+    maxUsers: 'max_users' in q ? num(q.max_users) : undefined,
   }
 }
 
