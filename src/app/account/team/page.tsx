@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, removalKeepsMinimum, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, removalKeepsMinimum, nextBillText, readAddUserOffer, addUserOfferText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
   memberStatusChip, inviteResultMessage, billSummaryRows, teamCountText } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
@@ -101,7 +101,8 @@ export default function TeamPage() {
   }, [])
   // Quote when the add-user dialog opens (never on page load); forget it
   // when the dialog closes. Same invite-and-pay rule as the page below.
-  const quoteWanted = showInviteModal && usesInviteAndPay(bill)
+  // Also in the price-change window: the dialog says what one more user costs now and after.
+  const quoteWanted = showInviteModal && (usesInviteAndPay(bill) || !!bill?.addUserOffer)
   useEffect(() => {
     if (quoteWanted) { void loadQuote() }
     if (!showInviteModal) { setQuote(null); setQuoteError(''); setQuoteNotice('') }
@@ -443,6 +444,9 @@ export default function TeamPage() {
     ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow })
     : null
   const removeNote = removalNote(bill, billDate, { trialing })
+  // "$9.99/mo until <renewal>, then $30.00/mo" (server figures), price-change window only.
+  const addOfferText = addUserOfferText(bill?.addUserOffer ?? null, (d) => billDate(d, 'long'))
+  const quoteOfferText = quote ? addUserOfferText(readAddUserOffer(quote.q.priceChange), (d) => billDate(d, 'long')) : null
 
   // Today's "+ Add users" (seats bought before inviting), used whenever the
   // invite cannot add the seat itself. No "contact us" (owner 12/1 ruling
@@ -457,7 +461,7 @@ export default function TeamPage() {
         onClick={() => { setError(''); setSeatsToAdd(1); setShowSeatsModal(true) }}
         className="text-xs bg-gg-pink/20 text-gg-pink px-3 py-1.5 rounded-full hover:bg-gg-pink/30 transition font-medium"
       >
-        + Add users ({seatPriceLabel} each)
+        + Add users ({addOfferText || `${seatPriceLabel} each`})
       </button>
       {maxTotalUsers != null && <span className="text-[11px] text-gg-gray-500">Up to {maxTotalUsers} users total</span>}
     </div>
@@ -897,7 +901,7 @@ export default function TeamPage() {
               <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
-                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {seatPriceLabel}{maxTotalUsers != null ? `, up to ${maxTotalUsers} users total` : ''}.
+                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}{maxTotalUsers != null ? `, up to ${maxTotalUsers} users total` : ''}.
                   {trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
@@ -937,6 +941,11 @@ export default function TeamPage() {
                 <div className="mb-6 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm flex items-center justify-between gap-3">
                   <p className="text-red-300">{quoteError}</p>
                   <button type="button" onClick={() => void loadQuote()} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">Try again</button>
+                </div>
+              )}
+              {quoteOfferText && !quoteLoading && (
+                <div className="mb-6 rounded-lg bg-gg-gray-800 p-3 text-sm" data-testid="invite-offer">
+                  <p className="text-gg-gray-300">One more user: <span className="text-white font-semibold">{quoteOfferText}</span></p>
                 </div>
               )}
               {inviteCharge && !quoteLoading && (
