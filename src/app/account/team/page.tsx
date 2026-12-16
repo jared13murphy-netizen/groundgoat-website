@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, removalKeepsMinimum, nextBillText, readAddUserOffer, addUserOfferText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, removalKeepsMinimum, nextBillText, readAddUserOffer, addUserOfferText, userCap, userCapText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
   memberStatusChip, inviteResultMessage, billSummaryRows, teamCountText } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
@@ -444,6 +444,11 @@ export default function TeamPage() {
     ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow })
     : null
   const removeNote = removalNote(bill, billDate, { trialing })
+  // Every user limit comes from the server (pricing.max_users; null = none).
+  const cap = userCap(bill, maxTotalUsers)
+  const capText = userCapText(bill, maxTotalUsers, (d) => billDate(d, 'long'))
+  // Add Member dialog: the quote's own max_users when it sent one (null = no limit, say nothing).
+  const dialogCapText = quote && quote.q.maxUsers !== undefined ? (quote.q.maxUsers == null ? null : (capText || `Up to ${quote.q.maxUsers} users total`)) : capText
   // "$9.99/mo until <renewal>, then $30.00/mo" (server figures), price-change window only.
   const addOfferText = addUserOfferText(bill?.addUserOffer ?? null, (d) => billDate(d, 'long'))
   const quoteOfferText = quote ? addUserOfferText(readAddUserOffer(quote.q.priceChange), (d) => billDate(d, 'long')) : null
@@ -451,9 +456,9 @@ export default function TeamPage() {
   // Today's "+ Add users" (seats bought before inviting), used whenever the
   // invite cannot add the seat itself. No "contact us" (owner 12/1 ruling
   // 10): at an older server's user limit the page just says so.
-  const legacyAddUsers = inviteAndPay ? null : (maxTotalUsers != null && maxSeats >= maxTotalUsers) ? (
+  const legacyAddUsers = inviteAndPay ? null : (cap != null && maxSeats >= cap) ? (
     <span className="text-xs text-gg-gray-400">
-      Your plan has the most users it can have ({maxTotalUsers}).
+      Your plan has the most users it can have ({cap}).
     </span>
   ) : (
     <div className="flex flex-col items-end gap-1">
@@ -463,7 +468,7 @@ export default function TeamPage() {
       >
         + Add users ({addOfferText || `${seatPriceLabel} each`})
       </button>
-      {maxTotalUsers != null && <span className="text-[11px] text-gg-gray-500">Up to {maxTotalUsers} users total</span>}
+      {capText && <span className="text-[11px] text-gg-gray-500">{capText}</span>}
     </div>
   )
 
@@ -890,8 +895,9 @@ export default function TeamPage() {
 
         {/* Add seats modal (at the cap, or from the plan card) */}
         {showSeatsModal && (() => {
-          const remaining = maxTotalUsers == null ? 50 : Math.max(0, maxTotalUsers - maxSeats)
-          const n = Math.min(seatsToAdd, remaining)
+          // null = no limit: the stepper never stops at a number of its own.
+          const remaining = cap == null ? null : Math.max(0, cap - maxSeats)
+          const n = remaining == null ? seatsToAdd : Math.min(seatsToAdd, remaining)
           // During the free days the next bill IS the trial end: show the server's
           // one day for both, so this pop-up and the bill card always agree.
           const trialRunning = !!trialEnd && new Date(trialEnd) > new Date()
@@ -901,14 +907,14 @@ export default function TeamPage() {
               <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
-                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}{maxTotalUsers != null ? `, up to ${maxTotalUsers} users total` : ''}.
+                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}.{capText ? ` ${capText}.` : ''}
                   {trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
                 <div className="flex items-center gap-3 mb-6">
                   <button type="button" onClick={() => setSeatsToAdd(v => Math.max(1, v - 1))} className="w-10 h-10 rounded-lg bg-gg-gray-800 text-white text-lg">−</button>
                   <span className="text-white text-xl font-semibold w-8 text-center">{n}</span>
-                  <button type="button" onClick={() => setSeatsToAdd(v => Math.min(remaining, v + 1))} className="w-10 h-10 rounded-lg bg-gg-gray-800 text-white text-lg">+</button>
+                  <button type="button" onClick={() => setSeatsToAdd(v => (remaining == null ? v + 1 : Math.min(remaining, v + 1)))} className="w-10 h-10 rounded-lg bg-gg-gray-800 text-white text-lg">+</button>
                   <span className="text-gg-gray-400 text-sm">→ {maxSeats + n} users total</span>
                 </div>
                 {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
@@ -942,6 +948,9 @@ export default function TeamPage() {
                   <p className="text-red-300">{quoteError}</p>
                   <button type="button" onClick={() => void loadQuote()} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">Try again</button>
                 </div>
+              )}
+              {dialogCapText && !quoteLoading && (
+                <p className="mb-3 text-xs text-gg-gray-400" data-testid="invite-cap">{dialogCapText}</p>
               )}
               {quoteOfferText && !quoteLoading && (
                 <div className="mb-6 rounded-lg bg-gg-gray-800 p-3 text-sm" data-testid="invite-offer">

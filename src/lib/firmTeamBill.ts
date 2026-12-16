@@ -46,6 +46,12 @@ export interface FirmBill {
   /** What ONE more user costs now and after the price change (server
    *  price_change add_user_price_*); null outside the window. */
   addUserOffer: AddUserOffer | null
+  /** The most users the firm may have now (server pricing.max_users): 10 on
+   *  the old plan, null = no limit (per-user firms), undefined = older
+   *  server (the page falls back to the Team answer's max_total_users). */
+  maxUsers: number | null | undefined
+  /** In the price-change window: the limit until `on` and after it (null = none). */
+  maxUsersChange: { now: number | null; after: number | null; date: string | null } | null
   // add_user_free_seat / add_user_charge_now are no longer read: the
   // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
@@ -102,6 +108,34 @@ export function readPriceChange(raw: unknown): (BillBlock & { todayTotal: number
     date: str(p.on), lines: readLines(p.new_lines), subtotal: num(p.new_subtotal),
     discount: readDiscount(p.new_discount), total, todayTotal: num(p.today_total),
   }
+}
+
+function readMaxUsersChange(raw: unknown): { now: number | null; after: number | null; date: string | null } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  if (!('max_users_now' in p) && !('max_users_after' in p)) return null
+  return { now: num(p.max_users_now), after: num(p.max_users_after), date: str(p.on) }
+}
+
+/** The user limit that applies now: the server's max_users (null = none);
+ *  an older server's Team max_total_users only when pricing says nothing. */
+export function userCap(bill: Pick<FirmBill, 'perUser' | 'maxUsers'> | null, legacyMaxTotal: number | null): number | null {
+  if (bill?.perUser) return null
+  if (bill && bill.maxUsers !== undefined) return bill.maxUsers
+  return legacyMaxTotal
+}
+
+/** "Up to 10 users total" / "Up to 10 users until January 10, 2027, then
+ *  no limit" / null (no limit: say nothing). */
+export function userCapText(bill: Pick<FirmBill, 'perUser' | 'maxUsers' | 'maxUsersChange'> | null, legacyMaxTotal: number | null, formatDate: DateFmt): string | null {
+  const cap = userCap(bill, legacyMaxTotal)
+  if (cap == null) return null
+  const ch = bill?.maxUsersChange
+  if (ch && ch.after == null) {
+    const d = formatDate(ch.date)
+    return d ? `Up to ${ch.now ?? cap} users until ${d}, then no limit` : `Up to ${ch.now ?? cap} users until your next renewal, then no limit`
+  }
+  return `Up to ${cap} users total`
 }
 
 /** One more user in the price-change window (owner 12/16): the server's
@@ -167,6 +201,9 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     reducedBill: readBillBlock(p.reduced_bill),
     priceChange: readPriceChange(p.price_change),
     addUserOffer: readAddUserOffer(p.price_change),
+    // Per-user firms are never capped (owner 12/16), whatever an older server says.
+    maxUsers: p.per_user === true ? null : ('max_users' in p ? num(p.max_users) : undefined),
+    maxUsersChange: readMaxUsersChange(p.price_change),
     reducedBillAmount: num(p.reduced_bill_amount),
     reducedBillDate: str(p.reduced_bill_date),
   }
