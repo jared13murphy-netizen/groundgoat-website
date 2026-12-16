@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { planRowNote } from '@/lib/userPlanNote'
 import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
+import { billDate } from '@/lib/billDate'
 
 export interface FirmMember {
   id: string
@@ -157,10 +158,7 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 function day(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
+  return billDate(iso, 'short') || '—'
 }
 
 function money(v: number | null | undefined): string {

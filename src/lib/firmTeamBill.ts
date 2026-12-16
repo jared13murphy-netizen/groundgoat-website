@@ -103,19 +103,16 @@ export function moneyOrDash(n: number | null | undefined): string {
   return `$${Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-export function longDate(d: string | null | undefined): string | null {
-  if (!d) return null
-  // Date-only strings ("2027-01-15") are calendar days, not UTC midnights.
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
-  const dt = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(d)
-  return Number.isNaN(dt.getTime()) ? null : dt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-}
+/** Date formatter (pages pass lib/billDate's billDate, the site's one date
+ *  helper; kept as a parameter so this file stays import-free). */
+export type DateFmt = (d: unknown) => string | null
+
 
 export interface InviteCharge { pays: boolean; headline: string; detail: string }
 
 /** What adding one user does, said before the button is pressed. Server
  *  figures only; null when the invite-and-pay flow does not apply. */
-export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: number | null; seatPriceLabel: string; trialEnd: string | null; now?: Date }): InviteCharge | null {
+export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: number | null; seatPriceLabel: string; trialEnd: string | null; now?: Date; formatDate: DateFmt }): InviteCharge | null {
   if (!bill || !usesInviteAndPay(bill)) return null
   if (bill.addUserFreeSeat) {
     return { pays: false, headline: 'No charge', detail: 'You already pay for an open seat, so adding this user costs nothing.' }
@@ -127,7 +124,8 @@ export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: numbe
   // adding the list seat price to it would be wrong. Only the exact charge
   // and the server's own figures are shown.
   const now = opts.now ?? new Date()
-  const trialDate = opts.trialEnd && new Date(opts.trialEnd) > now ? longDate(opts.trialEnd) : null
+  // During the free days the next bill is the trial end: one day for both.
+  const trialDate = opts.trialEnd && new Date(opts.trialEnd) > now ? (opts.formatDate(bill.nextBillDate) || opts.formatDate(opts.trialEnd)) : null
   if (charge <= 0) {
     return {
       pays: false,
@@ -135,7 +133,7 @@ export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: numbe
       detail: `This adds one user at ${price}.${trialDate ? ` Your 30 days free run until ${trialDate}.` : ''}`,
     }
   }
-  const nextDate = longDate(bill.nextBillDate)
+  const nextDate = opts.formatDate(bill.nextBillDate)
   return {
     pays: true,
     headline: `Charged today: ${moneyOrDash(charge)}`,
@@ -153,18 +151,18 @@ export function removalLowersBill(bill: FirmBill | null): boolean {
 }
 
 /** The note in the Remove pop-up; null = say nothing about the bill. */
-export function removalNote(bill: FirmBill | null): string | null {
+export function removalNote(bill: FirmBill | null, formatDate: DateFmt): string | null {
   if (!bill) return null
   if (!removalLowersBill(bill)) return 'Your bill stays the same: your plan already includes up to 3 users.'
-  const date = longDate(bill.nextBillDate)
+  const date = formatDate(bill.nextBillDate)
   return date
     ? `Your bill goes down at your next renewal on ${date}. Nothing is refunded for the time already paid.`
     : 'Your bill goes down at your next renewal. Nothing is refunded for the time already paid.'
 }
 
 /** The message after a removal, from the server's DELETE answer. */
-export function removedMessage(billDropsOn: unknown): string {
-  const d = typeof billDropsOn === 'string' ? longDate(billDropsOn) : null
+export function removedMessage(billDropsOn: unknown, formatDate: DateFmt): string {
+  const d = typeof billDropsOn === 'string' ? formatDate(billDropsOn) : null
   return d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully'
 }
 
