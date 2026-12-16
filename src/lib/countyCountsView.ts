@@ -8,8 +8,8 @@
 // Import-free for node tests.
 
 export interface ViewBounds { min_lat: number; max_lat: number; min_lng: number; max_lng: number }
-export interface CountyCount { state: string; county: string; count: number; lat: number; lng: number; dot_count?: number }
-export type CountScope = 'view' | 'all' | 'states'
+export interface CountyCount { state: string; county: string; count: number; lat: number; lng: number; dot_count?: number | null }
+export type CountScope = 'view' | 'all' | 'states' | 'partial'
 
 /** Round to 4 decimals (about 11 m): the same view gives the same URL. */
 const r4 = (n: number) => Math.round(n * 10000) / 10000
@@ -46,7 +46,7 @@ export function circlesShown(zoom: number, hasActiveFilters: boolean, tractTierM
 /** The answer's scope; null = an older server (no field). */
 export function answerScope(body: unknown): CountScope | null {
   const s = body && typeof body === 'object' ? (body as Record<string, unknown>).scope : undefined
-  return s === 'view' || s === 'all' || s === 'states' ? s : null
+  return s === 'view' || s === 'all' || s === 'states' || s === 'partial' ? s : null
 }
 
 /** What the map does after an answer.
@@ -56,11 +56,21 @@ export function answerScope(body: unknown): CountScope | null {
  *  - `reask`: ask once more in ~3 s ("states", not asked again yet). */
 export function afterAnswer(scope: CountScope | null, alreadyReasked: boolean): { remember: boolean; complete: boolean; reask: boolean } {
   if (scope === 'view') return { remember: true, complete: false, reask: false }
-  if (scope === 'states') return { remember: false, complete: false, reask: !alreadyReasked }
+  // "partial": listing counts without dot counts while the server warms.
+  if (scope === 'states' || scope === 'partial') return { remember: false, complete: false, reask: !alreadyReasked }
   return { remember: false, complete: true, reask: false }
 }
 
 export const REASK_MS = 3000
+
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** The number on a circle: listings + dots; a null dot_count ("partial")
+ *  adds nothing. null = no circle (never "0" or NaN). */
+export function countyCircleCount(c: { count?: unknown; dot_count?: unknown }): number | null {
+  const n = (finite(c.count) ?? 0) + (finite(c.dot_count) ?? 0)
+  return n > 0 ? n : null
+}
 
 const key = (c: { state: string; county: string }) => `${c.state}|${String(c.county).toLowerCase()}`
 

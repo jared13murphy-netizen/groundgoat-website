@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS,
+  countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, countyCircleCount,
 } from './countyCountsView.ts'
 
 const API = 'https://api.example'
@@ -43,6 +43,17 @@ assert.deepEqual(afterAnswer(null, false), { remember: false, complete: true, re
 assert.deepEqual(afterAnswer('states', false), { remember: false, complete: false, reask: true })
 assert.deepEqual(afterAnswer('states', true), { remember: false, complete: false, reask: false }, 'once only')
 assert.equal(REASK_MS, 3000)
+// "partial" (server warming: listing counts, dot_count null) = re-ask once, like "states".
+assert.equal(answerScope({ counties: [], scope: 'partial' }), 'partial')
+assert.deepEqual(afterAnswer('partial', false), { remember: false, complete: false, reask: true })
+assert.deepEqual(afterAnswer('partial', true), { remember: false, complete: false, reask: false })
+assert.equal(countyCircleCount({ count: 4, dot_count: null }), 4, 'listing count only')
+assert.equal(countyCircleCount({ count: 4, dot_count: 6 }), 10)
+assert.equal(countyCircleCount({ count: 0, dot_count: null }), null, 'no "0" circle')
+assert.equal(countyCircleCount({ count: null, dot_count: undefined }), null, 'no NaN')
+assert.equal(countyCircleCount({ count: 0, dot_count: 3 }), 3)
+const mapSrc = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+assert.ok(mapSrc.includes('count: countyCircleCount(c) as number,') && !mapSrc.includes('c.count + (c.dot_count || 0)'))
 
 // Merge: never drops circles already on screen; same county takes the new figure.
 const a = [{ state: 'IL', county: 'Adams', count: 3, lat: 40, lng: -91 }, { state: 'IA', county: 'Lee', count: 1, lat: 40.6, lng: -91.4 }]

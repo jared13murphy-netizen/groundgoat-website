@@ -138,7 +138,7 @@ import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDot
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
-import { countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, type ViewBounds } from '@/lib/countyCountsView'
+import { countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -2502,7 +2502,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Read by the county-count view loader (declared before hasActiveFilters).
   const hasActiveFiltersRef = useRef(false)
   const [countyCounts, setCountyCounts] = useState<
-    Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number }>
+    Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number | null }>
   >([])
   // Full nationwide county centroid list (3,221 entries). Loaded once
   // from /data/county-centroids.json so we can render a badge for every
@@ -5790,12 +5790,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Greene IN) — the backend now returns them so the circle shows
         // wherever sold-parcel dots render, per "the circle must equal the
         // dots underneath." Was `c.count` alone, which dropped them.
-        .filter(c => (c.count || c.dot_count) && c.lat != null && c.lng != null)
+        .filter(c => countyCircleCount(c) != null && c.lat != null && c.lng != null)
         .map(c => ({
           type: 'Feature' as const,
           geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
           properties: {
-            count: c.count + (c.dot_count || 0),
+            count: countyCircleCount(c) as number,
             state: c.state,
             county: c.county,
           },
