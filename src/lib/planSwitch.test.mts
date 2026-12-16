@@ -111,7 +111,7 @@ assert.equal(planLabel('county'), 'County')
 // Wiring: the marketing pages render per request and read the switch at
 // most once a minute (never stale-on-first-visit ISR), and nothing on the site still says "Basic State"/"Premium State".
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-for (const page of ['../app/page.tsx', '../app/basic-state/page.tsx', '../app/premium-state/page.tsx', '../app/management-firm/page.tsx', '../app/terms/page.tsx']) {
+for (const page of ['../app/page.tsx', '../app/basic/page.tsx', '../app/premium/page.tsx', '../app/management-firm/page.tsx', '../app/terms/page.tsx']) {
   const src = read(page)
   assert.ok(src.includes("export const dynamic = 'force-dynamic'") && !/export const revalidate/.test(src), `${page} renders per request (switch <= 60 s old)`)
   assert.ok(src.includes('getPlanSwitch()'), `${page} reads the switch on the server`)

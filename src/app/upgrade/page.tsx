@@ -381,7 +381,7 @@ function UpgradePageContent() {
                         // An older plan may still carry its old per-state price, so the
                         // exact amount is shown on the confirm step, from their own rows.
                         ? 'Added to your current plan — you’ll see the price before you confirm (all counties included)'
-                        : `$${formatPrice(statePrice)}/${cycleUnit(activeCycle) === 'mo' ? 'month' : 'year'} (all counties included)`}
+                        : `$${formatPrice(statePrice, { cents: true })}/${cycleUnit(activeCycle) === 'mo' ? 'month' : 'year'} (all counties included)`}
                     </p>
                   </div>
                   <div className="w-5 h-5 bg-gg-pink rounded-full flex items-center justify-center">

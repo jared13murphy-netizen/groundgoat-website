@@ -10,8 +10,8 @@
 // coverage and price words follow the server's switches (CONTRACT §1): each
 // plan's `nationwide` / `firmPerUser` fields replace the switch-OFF words when
 // that switch is ON. Pages call planLandingContent(), never PLAN_LANDING
-// directly for copy. The URLs (/basic-state, /premium-state) never change:
-// ads point at them.
+// directly for copy. The URLs are /basic and /premium (12/16); the old
+// /basic-state and /premium-state redirect there (next.config.js), so ads still work.
 
 import type { PlanKey } from './pricing'
 
@@ -61,7 +61,7 @@ type SwitchCopy = Partial<Pick<PlanLandingContent, 'metaDescription' | 'headline
 export const PLAN_LANDING: Record<PlanKey, PlanLandingContent> = {
   basic_state: {
     plan: 'basic_state',
-    slug: 'basic-state',
+    slug: 'basic',
     pageTitle: 'Basic | Ground Goat',
     metaDescription: 'Every land auction and sale in your state in the Ground Goat app, with Goat Search and alerts the moment new ground is listed. 30 days free.',
     eyebrow: 'Basic',
@@ -93,7 +93,7 @@ export const PLAN_LANDING: Record<PlanKey, PlanLandingContent> = {
   },
   premium_state: {
     plan: 'premium_state',
-    slug: 'premium-state',
+    slug: 'premium',
     pageTitle: 'Premium | Ground Goat',
     metaDescription: 'Soil ratings, comparable sales reports and AI land search for every acre in your state. 30 days free.',
     eyebrow: 'Premium',

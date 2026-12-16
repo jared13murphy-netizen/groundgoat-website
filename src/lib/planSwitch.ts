@@ -131,11 +131,14 @@ export function firmNextUserPrice(users: number, cycle: Cycle, firm: FirmPerUser
   return users < firm.firstUsers ? firm[cycle].first : firm[cycle].additional
 }
 
-/** "$40" / "$29.99" / "$2,400" */
-export function money(n: number | null | undefined): string {
+/** The site's one money format. "$40" / "$29.99" / "$2,400" on price cards;
+ *  { cents: true } -> "$40.00" for every bill, charge and quote (owner 12/16:
+ *  "$35 charged today" must read "$35.00"). */
+export function money(n: number | null | undefined, opts?: { cents?: boolean }): string {
   // Null-safe: a figure the server could not give shows as a dash.
   if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
-  return `$${Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const whole = Number.isInteger(n) && !opts?.cents
+  return `$${whole ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export const cycleShort = (cycle: Cycle) => (cycle === 'monthly' ? 'mo' : 'yr')
@@ -169,7 +172,7 @@ export function firmPriceDisplay(firm: FirmPricing, cycle: Cycle): { amount: str
 export function firmRateHint(users: number, cycle: Cycle, firm: FirmPerUser): string {
   const unit = cycleShort(cycle)
   return firmLines(users, cycle, firm)
-    .map((l) => `${l.quantity} × ${money(l.unitPrice)}/${unit} (${l.label.toLowerCase()})`)
+    .map((l) => `${l.quantity} × ${money(l.unitPrice, { cents: true })}/${unit} (${l.label.toLowerCase()})`)
     .join(' + ')
 }
 

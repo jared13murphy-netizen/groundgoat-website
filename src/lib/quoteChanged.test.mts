@@ -40,8 +40,8 @@ assert.ok(subPage.includes('previewNum(upgradePreview?.list_renewal_total)'), 'l
 
 // (3) GET /api/firms/team seat_payment_notices + pricing reduced_bill_*.
 const notices = readSeatNotices([
-  { id: 'in_123', removed: ['Pat Lee'], amount: '$30', at: '2026-12-16T15:00:00+00:00',
-    message: 'The $30 payment for adding Pat Lee did not go through, so Pat Lee was taken off your team. Nothing else changed.' },
+  { id: 'in_123', removed: ['Pat Lee'], amount: '$30.00', at: '2026-12-16T15:00:00+00:00',
+    message: 'The $30.00 payment for adding Pat Lee did not go through, so Pat Lee was taken off your team. Nothing else changed.' },
   { id: null, message: 'x' }, 'junk',
 ])
 assert.equal(notices.length, 1)
@@ -55,17 +55,17 @@ assert.ok(/bg-gg-gray-700[^"]*text-white font-semibold[^"]*"\s*>\s*Dismiss/.test
 const base = { per_user: true, cycle: 'monthly', users: 4, paid_seats: 4, lines: [], total: 150,
   next_bill_date: '2027-01-10', next_bill_amount: 150, legacy_pricing: false }
 assert.equal(nextBillText(readFirmBill({ ...base, reduced_bill_date: '2027-02-10', reduced_bill_amount: 120 }), billDate),
-  'Next bill $150 on January 10, 2027; $120 from February 10, 2027')
+  'Next bill $150.00 on January 10, 2027; $120.00 from February 10, 2027')
 assert.equal(nextBillText(readFirmBill({ ...base, reduced_bill_date: null, reduced_bill_amount: null }), billDate),
-  'Next bill $150 on January 10, 2027')
+  'Next bill $150.00 on January 10, 2027')
 assert.equal(nextBillText(readFirmBill({ ...base, next_bill_amount: null }), billDate), 'Next bill on January 10, 2027')
 assert.equal(nextBillText(readFirmBill({ ...base, next_bill_date: null }), billDate), null)
 assert.ok(team.includes('nextBillText(billView, billDate)'))
 // DELETE next_bill {amount, date, lower_amount, lower_from}
 assert.equal(removedMessage(null, billDate, { amount: 150, date: '2027-01-10', lower_amount: 120, lower_from: '2027-02-10' }),
-  'Team member removed successfully. Your next bill: $150 on January 10, 2027; $120 from February 10, 2027.')
+  'Team member removed successfully. Your next bill: $150.00 on January 10, 2027; $120.00 from February 10, 2027.')
 assert.equal(removedMessage(null, billDate, { amount: 120, date: '2027-01-10', lower_amount: null, lower_from: null }),
-  'Team member removed successfully. Your next bill: $120 on January 10, 2027.')
+  'Team member removed successfully. Your next bill: $120.00 on January 10, 2027.')
 
 // (4) GET /api/admin/users subscriptions: monthly_price (list) + billed_price.
 assert.deepEqual(rowPrice({ monthly_price: 480, billed_price: 384, billing_cycle: 'annual' }), { pays: 384, list: 480 })

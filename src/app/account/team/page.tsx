@@ -546,7 +546,7 @@ export default function TeamPage() {
               {billAddsUp(billView) && billView.lines.map((line) => (
                 <div key={line.label} className="flex justify-between gap-4">
                   <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
-                  <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
+                  <span className="text-white">{money(line.amount, { cents: true })}/{cycleShort(billView.cycle)}</span>
                 </div>
               ))}
               {billSummaryRows(billView).map((row, i) => (
@@ -570,7 +570,7 @@ export default function TeamPage() {
                 {billAddsUp(billView.reducedBill) && billView.reducedBill.lines.map((line) => (
                   <div key={line.label} className="flex justify-between gap-4">
                     <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
-                    <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
+                    <span className="text-white">{money(line.amount, { cents: true })}/{cycleShort(billView.cycle)}</span>
                   </div>
                 ))}
                 {billSummaryRows(billView.reducedBill).map((row) => (
@@ -591,7 +591,7 @@ export default function TeamPage() {
             {billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (
               <p className="text-gg-gray-400 text-sm mt-1">
                 From <span className="text-white">{billDate(billView.newPriceFrom)}</span> your plan is priced per user:{' '}
-                <span className="text-white">{money(billView.newPriceTotal)}/{cycleShort(billView.cycle)}</span> for your current users.
+                <span className="text-white">{money(billView.newPriceTotal, { cents: true })}/{cycleShort(billView.cycle)}</span> for your current users.
               </p>
             )}
           </div>
@@ -985,7 +985,7 @@ export default function TeamPage() {
                       setShowInviteModal(false)
                       setError('')
                     }}
-                    className="btn-secondary flex-1"
+                    className="btn-solid-secondary flex-1"
                   >
                     Cancel
                   </button>

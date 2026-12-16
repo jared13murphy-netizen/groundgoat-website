@@ -490,12 +490,12 @@ function SignUpContent() {
   // each additional state, or one price for every state when nationwide.
   const calculatePrice = () => {
     if (selectedPlan === 'firm') {
-      if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing))
+      if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing), { cents: true })
       const firm = PLANS.firm
-      return formatPrice(firm.basePrice + additionalSeats * firm.additionalUserPrice)
+      return formatPrice(firm.basePrice + additionalSeats * firm.additionalUserPrice, { cents: true })
     }
     const states = nationwide ? 1 : Math.max(selectedAreas.length, 1)
-    return formatPrice(planTotal(selectedPlan as 'basic_state' | 'premium_state', billingCycle, states))
+    return formatPrice(planTotal(selectedPlan as 'basic_state' | 'premium_state', billingCycle, states), { cents: true })
   }
 
   const getTotalSteps = () => {
@@ -2043,8 +2043,8 @@ function SignUpContent() {
                 <div className="space-y-2 text-sm">
                   {firmLines(firmUsers, billingCycle, firmPricing).map(line => (
                     <div key={line.label} className="flex justify-between">
-                      <span className="text-gg-gray-400">{line.label}: {line.quantity} × {money(line.unitPrice)}/{cycleUnit(billingCycle)}</span>
-                      <span className="text-white">{money(line.amount)}/{cycleUnit(billingCycle)}</span>
+                      <span className="text-gg-gray-400">{line.label}: {line.quantity} × {money(line.unitPrice, { cents: true })}/{cycleUnit(billingCycle)}</span>
+                      <span className="text-white">{money(line.amount, { cents: true })}/{cycleUnit(billingCycle)}</span>
                     </div>
                   ))}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
@@ -2059,12 +2059,12 @@ function SignUpContent() {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gg-gray-400">Management Firm Base Plan</span>
-                    <span className="text-white">${formatPrice(PLANS.firm.basePrice)}/yr</span>
+                    <span className="text-white">${formatPrice(PLANS.firm.basePrice, { cents: true })}/yr</span>
                   </div>
                   {additionalSeats > 0 && (
                     <div className="flex justify-between">
                       <span className="text-gg-gray-400">{additionalSeats} Additional User(s)</span>
-                      <span className="text-white">${formatPrice(additionalSeats * PLANS.firm.additionalUserPrice)}/yr</span>
+                      <span className="text-white">${formatPrice(additionalSeats * PLANS.firm.additionalUserPrice, { cents: true })}/yr</span>
                     </div>
                   )}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">

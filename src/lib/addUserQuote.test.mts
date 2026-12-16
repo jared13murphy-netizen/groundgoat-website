@@ -15,12 +15,12 @@ assert.equal(paid.quoteTs, 1797400000)
 const t = quoteText(paid, { nextBillDate: 'March 1, 2027' })
 assert.equal(t.headline, 'Charged today: $287.98', "the quote's own charge, not a page figure")
 assert.equal(t.pays, true)
-assert.ok(t.detail.includes('$288/yr after your 20% off discount ($360/yr list price)'))
+assert.ok(t.detail.includes('$288.00/yr after your 20% off discount ($360.00/yr list price)'))
 assert.ok(t.detail.includes('until March 1, 2027'))
 // no discount
 const plain = readAddUserQuote({ quote_ts: 1797400000, free_seat: false, charge_now: 12.5, per_user_price: 30,
   per_user_price_after_discount: 30, discount: null, cycle: 'monthly' })!
-assert.equal(quoteUserPrice(plain), '$30/mo')
+assert.equal(quoteUserPrice(plain), '$30.00/mo')
 // free seat
 const free = readAddUserQuote({ quote_ts: 1797400000, free_seat: true, charge_now: 0, per_user_price: 30,
   per_user_price_after_discount: 30, discount: null, cycle: 'monthly' })!
