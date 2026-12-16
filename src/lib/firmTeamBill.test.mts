@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalLowersBill, removalNote, removedMessage, moneyOrDash,
+  readFirmBill, showsBill, billSummaryRows, usesInviteAndPay, inviteChargeText, removalLowersBill, removalNote, removedMessage, moneyOrDash,
 } from './firmTeamBill.ts'
 import { money } from './planSwitch.ts'
 
@@ -53,7 +53,7 @@ const charge = inviteChargeText(perUser, { seatPrice: 30, seatPriceLabel: '$30/m
 assert.equal(charge.headline, 'Charged today: $17.42')
 assert.equal(charge.pays, true)
 assert.ok(!/up to/i.test(charge.headline + charge.detail))
-assert.ok(charge.detail.includes('$180/mo'), 'new total = server total + next user')
+assert.ok(!charge.detail.includes('$180'), 'no made-up new total (server total may be net of a discount)')
 const trial = readFirmBill({ ...shell(), per_user: true, total: 150, add_user_charge_now: 0 })
 const trialText = inviteChargeText(trial, { ...seat, trialEnd: '2099-01-01T00:00:00Z' })!
 assert.equal(trialText.headline, 'Nothing is charged today')
@@ -74,9 +74,39 @@ assert.equal(removedMessage(null), 'Team member removed successfully', 'server n
 assert.equal(removedMessage('2027-01-10'), 'Team member removed. Your bill goes down on January 10, 2027, at your next renewal.')
 assert.equal(removedMessage(42), 'Team member removed successfully')
 
+// Discount (server: subtotal, discount {label, amount}, total NET).
+const lines4 = [{ label: 'Users 1–3', quantity: 3, unit_price: 40, amount: 120 }, { label: 'Additional users', quantity: 1, unit_price: 30, amount: 30 }]
+const discounted = readFirmBill(shell({ per_user: true, cycle: 'monthly', total: 120, subtotal: 150, discount: { label: 'Founding firm 20% off', amount: 30 }, lines: lines4 }))!
+assert.deepEqual(billSummaryRows(discounted), [
+  { label: 'Subtotal', amount: '$150', kind: 'subtotal' },
+  { label: 'Founding firm 20% off', amount: '−$30', kind: 'discount' },
+  { label: 'Total', amount: '$120', kind: 'total' },
+])
+const noDiscount = readFirmBill(shell({ per_user: true, total: 150, subtotal: 150, discount: null, lines: lines4 }))!
+assert.deepEqual(billSummaryRows(noDiscount), [{ label: 'Total', amount: '$150', kind: 'total' }])
+// older server: no subtotal / discount fields -> exactly as before (Total only)
+const older = { ...shell({ total: 2400, lines: [{ label: 'Base', quantity: 1, unit_price: 2400, amount: 2400 }] }) } as Record<string, unknown>
+delete older.subtotal; delete older.discount
+const olderBill = readFirmBill(older)!
+assert.equal(olderBill.subtotal, null)
+assert.equal(olderBill.discount, null)
+assert.deepEqual(billSummaryRows(olderBill), [{ label: 'Total', amount: '$2,400', kind: 'total' }])
+// partial / bad discount fields never throw
+assert.equal(readFirmBill(shell({ total: 100, discount: { label: null, amount: null } }))!.discount, null)
+assert.equal(readFirmBill(shell({ total: 100, discount: { amount: 0 } }))!.discount, null)
+assert.equal(readFirmBill(shell({ total: 100, discount: 'x' }))!.discount, null)
+const noLabel = readFirmBill(shell({ total: 90, subtotal: null, discount: { amount: -10 } }))!
+assert.deepEqual(billSummaryRows(noLabel).map(r => r.amount), ['$100', '−$10', '$90'], 'subtotal from net total + discount when missing')
+assert.deepEqual(billSummaryRows(readFirmBill(shell({ total: null, discount: { label: 'X', amount: 5 } }))!).map(r => r.amount), ['—', '−$5', '—'])
+// invite confirmation with a discount: only the exact charge, no list-price total
+const discCharge = inviteChargeText(readFirmBill(shell({ per_user: true, cycle: 'monthly', total: 120, subtotal: 150, discount: { label: 'D', amount: 30 }, add_user_charge_now: 9.99, lines: lines4 })), { seatPrice: 30, seatPriceLabel: '$30/mo', trialEnd: null })!
+assert.equal(discCharge.headline, 'Charged today: $9.99')
+assert.ok(!/\$150|\$180|plan is/.test(discCharge.detail))
+
 // Wiring on the page.
 const page = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(page.includes('readFirmBill(data.pricing)'))
+assert.ok(page.includes('billSummaryRows(billView)'), 'Subtotal / Discount / Total from the helper')
 assert.ok(page.includes('{billView ? ('), 'bill view only with a real total')
 assert.ok(page.includes('if (!inviteAndPay && teamMembers.length + 1 >= maxSeats)'), 'legacy seats flow kept')
 assert.ok(page.includes('const legacyAddUsers = inviteAndPay ? null'), '+ Add users kept whenever the invite cannot buy')

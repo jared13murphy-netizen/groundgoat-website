@@ -12,7 +12,12 @@ export interface FirmBill {
   users: number
   paidSeats: number
   lines: FirmBillLine[]
-  /** null = the server could not read the bill: show today's plan card. */
+  /** Before any discount; null on older servers (no Subtotal row then). */
+  subtotal: number | null
+  /** Stripe discount on the plan; null = none (or an older server). */
+  discount: { label: string; amount: number } | null
+  /** What Stripe bills at renewal, NET of the discount.
+   *  null = the server could not read the bill: show today's plan card. */
   total: number | null
   nextBillDate: string | null
   nextBillAmount: number | null
@@ -48,6 +53,14 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     users: num(p.users) ?? 0,
     paidSeats: num(p.paid_seats) ?? 0,
     lines,
+    subtotal: num(p.subtotal),
+    discount: (() => {
+      const d = p.discount
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return null
+      const amount = num((d as Record<string, unknown>).amount)
+      if (amount == null || amount === 0) return null
+      return { label: str((d as Record<string, unknown>).label) || 'Discount', amount: Math.abs(amount) }
+    })(),
     total: num(p.total),
     nextBillDate: str(p.next_bill_date),
     nextBillAmount: num(p.next_bill_amount),
@@ -68,6 +81,21 @@ export function showsBill(bill: FirmBill | null): bill is FirmBill & { total: nu
  *  invite can: a free open seat, or a quoted charge. Else today's flow. */
 export function usesInviteAndPay(bill: FirmBill | null): boolean {
   return !!bill && (bill.addUserFreeSeat || bill.addUserChargeNow != null)
+}
+
+export interface BillRow { label: string; amount: string; kind: 'subtotal' | 'discount' | 'total' }
+
+/** Rows under the line items: Subtotal → Discount → Total when the server
+ *  sent a discount, else just Total (exactly as older servers render). */
+export function billSummaryRows(bill: FirmBill): BillRow[] {
+  const rows: BillRow[] = []
+  if (bill.discount) {
+    const subtotal = bill.subtotal ?? (bill.total != null ? Math.round((bill.total + bill.discount.amount) * 100) / 100 : null)
+    rows.push({ label: 'Subtotal', amount: moneyOrDash(subtotal), kind: 'subtotal' })
+    rows.push({ label: bill.discount.label, amount: `−${moneyOrDash(bill.discount.amount)}`, kind: 'discount' })
+  }
+  rows.push({ label: 'Total', amount: moneyOrDash(bill.total), kind: 'total' })
+  return rows
 }
 
 export function moneyOrDash(n: number | null | undefined): string {
@@ -95,23 +123,23 @@ export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: numbe
   const charge = bill.addUserChargeNow as number
   const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
   const price = opts.seatPrice != null ? `${moneyOrDash(opts.seatPrice)}/${unit}` : opts.seatPriceLabel
-  const newTotal = opts.seatPrice != null && bill.total != null
-    ? `${moneyOrDash(Math.round((bill.total + opts.seatPrice) * 100) / 100)}/${unit}`
-    : null
+  // No "new total" here: the server's total is net of any discount, so
+  // adding the list seat price to it would be wrong. Only the exact charge
+  // and the server's own figures are shown.
   const now = opts.now ?? new Date()
   const trialDate = opts.trialEnd && new Date(opts.trialEnd) > now ? longDate(opts.trialEnd) : null
   if (charge <= 0) {
     return {
       pays: false,
       headline: 'Nothing is charged today',
-      detail: `This adds one user at ${price}.${trialDate ? ` Your 30 days free run until ${trialDate}.` : ''}${newTotal ? ` Your plan becomes ${newTotal}.` : ''}`,
+      detail: `This adds one user at ${price}.${trialDate ? ` Your 30 days free run until ${trialDate}.` : ''}`,
     }
   }
   const nextDate = longDate(bill.nextBillDate)
   return {
     pays: true,
     headline: `Charged today: ${moneyOrDash(charge)}`,
-    detail: `This adds one user at ${price}. Today's charge covers the days left${nextDate ? ` until ${nextDate}` : ' in this billing period'}${newTotal ? `; from then your plan is ${newTotal}` : ''}.`,
+    detail: `This adds one user at ${price}. Today's charge covers the days left${nextDate ? ` until ${nextDate}` : ' in this billing period'}.`,
   }
 }
 

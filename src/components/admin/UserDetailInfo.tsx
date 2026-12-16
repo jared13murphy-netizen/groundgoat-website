@@ -7,6 +7,7 @@
  * GET /api/admin/users/{id}/details.
  */
 import Link from 'next/link'
+import { planRowNote } from '@/lib/userPlanNote'
 import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 
@@ -81,6 +82,8 @@ export interface UserDetails {
   }
   plan: {
     states: string[]
+    // Newer servers: states the plan had before it moved to every state.
+    previously_states?: string[] | null
     subscriptions: {
       plan: string | null
       state: string | null
@@ -93,6 +96,8 @@ export interface UserDetails {
       renews_or_ends: string | null
       started: string | null
       cancelled_at: string | null
+      // Newer servers, e.g. "previously: IL, IA, MO".
+      note?: string | null
     }[]
   }
   firm: FirmDetail | null
@@ -264,7 +269,12 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
                 {d.plan.subscriptions.map((s, i) => (
                   <tr key={i} className="border-t border-gg-gray-800 text-gg-gray-200">
                     <td className="py-2 pr-4 whitespace-nowrap">{(s.plan && PLAN_LABELS[s.plan]) || s.plan || '—'}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{s.plan === 'firm' ? 'All states' : (s.county ? `${s.county} County, ${s.state}` : s.state || '—')}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {s.plan === 'firm' ? 'All states' : (s.county ? `${s.county} County, ${s.state}` : s.state || '—')}
+                      {planRowNote(s, d.plan, i) && (
+                        <div className="text-xs text-gg-gray-500 whitespace-normal">{planRowNote(s, d.plan, i)}</div>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 whitespace-nowrap">{status(s.status)}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.billing_cycle === 'annual' ? 'Annual' : s.billing_cycle === 'monthly' ? 'Monthly' : '—'}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{money(s.price)}</td>
