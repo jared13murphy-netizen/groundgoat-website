@@ -1,0 +1,173 @@
+// The Team page's reading of the server's firm bill (GET /api/firms/team
+// `pricing`, built by the backend's firm_pricing.team_pricing). The server
+// ALWAYS sends the block, switch OFF too; any figure in it may be null
+// (no Stripe subscription, or Stripe unreachable: `lines: []`, `total: null`).
+// Import-free so node can run its tests directly.
+
+export interface FirmBillLine { label: string; quantity: number; unitPrice: number; amount: number }
+
+export interface FirmBill {
+  perUser: boolean
+  cycle: 'monthly' | 'annual'
+  users: number
+  paidSeats: number
+  lines: FirmBillLine[]
+  /** null = the server could not read the bill: show today's plan card. */
+  total: number | null
+  nextBillDate: string | null
+  nextBillAmount: number | null
+  legacyPricing: boolean
+  newPriceFrom: string | null
+  newPriceTotal: number | null
+  /** Adding one user now fills a seat already paid for. */
+  addUserFreeSeat: boolean
+  /** What the invite charges today; null = the invite cannot buy a seat
+   *  (switch OFF / Stripe unreachable): use today's "Add users" flow. */
+  addUserChargeNow: number | null
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+
+/** Normalise the server block; null when there is no block at all. */
+export function readFirmBill(raw: unknown): FirmBill | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  const lines: FirmBillLine[] = Array.isArray(p.lines)
+    ? p.lines.flatMap((l) => {
+      if (!l || typeof l !== 'object') return []
+      const o = l as Record<string, unknown>
+      const amount = num(o.amount)
+      if (amount == null) return []
+      return [{ label: str(o.label) || 'Users', quantity: num(o.quantity) ?? 1, unitPrice: num(o.unit_price) ?? amount, amount }]
+    })
+    : []
+  return {
+    perUser: p.per_user === true,
+    cycle: p.cycle === 'monthly' ? 'monthly' : 'annual',
+    users: num(p.users) ?? 0,
+    paidSeats: num(p.paid_seats) ?? 0,
+    lines,
+    total: num(p.total),
+    nextBillDate: str(p.next_bill_date),
+    nextBillAmount: num(p.next_bill_amount),
+    legacyPricing: p.legacy_pricing === true,
+    newPriceFrom: str(p.new_price_from),
+    newPriceTotal: num(p.new_price_total),
+    addUserFreeSeat: p.add_user_free_seat === true,
+    addUserChargeNow: num(p.add_user_charge_now),
+  }
+}
+
+/** Show the line-by-line bill only when the server read a real total. */
+export function showsBill(bill: FirmBill | null): bill is FirmBill & { total: number } {
+  return !!bill && bill.total != null
+}
+
+/** Invite-and-pay (the invite adds the seat) only when the server says the
+ *  invite can: a free open seat, or a quoted charge. Else today's flow. */
+export function usesInviteAndPay(bill: FirmBill | null): boolean {
+  return !!bill && (bill.addUserFreeSeat || bill.addUserChargeNow != null)
+}
+
+export function moneyOrDash(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
+  return `$${Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+export function longDate(d: string | null | undefined): string | null {
+  if (!d) return null
+  // Date-only strings ("2027-01-15") are calendar days, not UTC midnights.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
+  const dt = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(d)
+  return Number.isNaN(dt.getTime()) ? null : dt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+}
+
+export interface InviteCharge { pays: boolean; headline: string; detail: string }
+
+/** What adding one user does, said before the button is pressed. Server
+ *  figures only; null when the invite-and-pay flow does not apply. */
+export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: number | null; seatPriceLabel: string; trialEnd: string | null; now?: Date }): InviteCharge | null {
+  if (!bill || !usesInviteAndPay(bill)) return null
+  if (bill.addUserFreeSeat) {
+    return { pays: false, headline: 'No charge', detail: 'You already pay for an open seat, so adding this user costs nothing.' }
+  }
+  const charge = bill.addUserChargeNow as number
+  const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
+  const price = opts.seatPrice != null ? `${moneyOrDash(opts.seatPrice)}/${unit}` : opts.seatPriceLabel
+  const newTotal = opts.seatPrice != null && bill.total != null
+    ? `${moneyOrDash(Math.round((bill.total + opts.seatPrice) * 100) / 100)}/${unit}`
+    : null
+  const now = opts.now ?? new Date()
+  const trialDate = opts.trialEnd && new Date(opts.trialEnd) > now ? longDate(opts.trialEnd) : null
+  if (charge <= 0) {
+    return {
+      pays: false,
+      headline: 'Nothing is charged today',
+      detail: `This adds one user at ${price}.${trialDate ? ` Your 30 days free run until ${trialDate}.` : ''}${newTotal ? ` Your plan becomes ${newTotal}.` : ''}`,
+    }
+  }
+  const nextDate = longDate(bill.nextBillDate)
+  return {
+    pays: true,
+    headline: `Charged today: ${moneyOrDash(charge)}`,
+    detail: `This adds one user at ${price}. Today's charge covers the days left${nextDate ? ` until ${nextDate}` : ' in this billing period'}${newTotal ? `; from then your plan is ${newTotal}` : ''}.`,
+  }
+}
+
+/** Will removing a user lower the bill? Same rule as the server's remove
+ *  (per-user plan, moving to per-user at this renewal, or more than the 3
+ *  users the old base covers). `users` counts the admin. */
+export function removalLowersBill(bill: FirmBill | null): boolean {
+  if (!bill) return false
+  const movesNow = bill.legacyPricing && !!bill.newPriceFrom && !!bill.nextBillDate && bill.newPriceFrom <= bill.nextBillDate
+  return bill.perUser || movesNow || bill.users > 3
+}
+
+/** The note in the Remove pop-up; null = say nothing about the bill. */
+export function removalNote(bill: FirmBill | null): string | null {
+  if (!bill) return null
+  if (!removalLowersBill(bill)) return 'Your bill stays the same: your plan already includes up to 3 users.'
+  const date = longDate(bill.nextBillDate)
+  return date
+    ? `Your bill goes down at your next renewal on ${date}. Nothing is refunded for the time already paid.`
+    : 'Your bill goes down at your next renewal. Nothing is refunded for the time already paid.'
+}
+
+/** The message after a removal, from the server's DELETE answer. */
+export function removedMessage(billDropsOn: unknown): string {
+  const d = typeof billDropsOn === 'string' ? longDate(billDropsOn) : null
+  return d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully'
+}
+
+// ── Invite status (server: "added" | "pending_payment"; missing = added) ──
+// pending_payment: a bank debit is still processing; the user is not added
+// until it clears.
+export type InviteStatus = 'added' | 'pending_payment'
+export function inviteStatus(v: unknown): InviteStatus {
+  return v === 'pending_payment' ? 'pending_payment' : 'added'
+}
+
+/** The chip on a member's row; null = no chip. */
+export function memberStatusChip(
+  m: { invite_status?: unknown; has_signed_in?: boolean; invite_expires_at?: string | null },
+  now: Date = new Date(),
+): string | null {
+  if (inviteStatus(m.invite_status) === 'pending_payment') return 'Waiting for payment to clear'
+  if (m.has_signed_in !== false) return null
+  return m.invite_expires_at && new Date(m.invite_expires_at) < now ? 'Invitation expired' : 'Has not signed up yet'
+}
+
+/** What to say after the invite answered OK. Never "nothing was charged"
+ *  while a bank payment is still processing. */
+export function inviteResultMessage(firstName: string, body: unknown): string {
+  const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+  const charged = typeof b.charged_now === 'number' && Number.isFinite(b.charged_now) ? b.charged_now : null
+  if (inviteStatus(b.invite_status) === 'pending_payment') {
+    return `${firstName} will be added when your bank payment${charged != null && charged > 0 ? ` of ${moneyOrDash(charged)}` : ''} clears. This can take a few business days.`
+  }
+  if (charged == null) return `Successfully added ${firstName} to your team!`
+  return charged > 0
+    ? `Added ${firstName}. ${moneyOrDash(charged)} was charged to your card today.`
+    : `Added ${firstName}. Nothing was charged today.`
+}

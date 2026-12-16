@@ -17,7 +17,9 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.groundgoat.com'),
   alternates: { canonical: './' },
   title: 'Ground Goat | Land Auction Intelligence',
-  description: 'Access comprehensive land auction data, sale results, and property insights across the United States. Subscribe to counties or states you care about.',
+  // True with the nationwide switch OFF and ON (CONTRACT W2), so the root
+  // layout stays a plain static value: no state-count wording here.
+  description: 'Access comprehensive land auction data, sale results, and property insights across the United States.',
   keywords: 'land auctions, farm land, rural property, auction results, land sales, property data',
   icons: {
     icon: '/favicon.ico',

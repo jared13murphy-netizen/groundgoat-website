@@ -234,7 +234,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
 
   const send = async (delivery: 'download' | 'email') => {
     if (!ready || busy) return
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     setBusy(delivery); setMsg(null)
     const notes_print = notesPrintBody(notes)
     const list = jobs

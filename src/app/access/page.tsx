@@ -33,7 +33,7 @@ import MapChatPanel from '@/components/portal/MapChatPanel'
 import PortalWatchlistPanel from '@/components/portal/PortalWatchlistPanel'
 import type { TractSaleData } from '@/components/portal/PortalTractDetail'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
-import { isAllowedForExplore, getAllowedStates, formatStateList } from '@/lib/stateAccess'
+import { isAllowedForExplore, isAppOnlySubscriber, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { countyFilterMatches } from '@/lib/countyFilter'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 
@@ -360,7 +360,7 @@ function AccessPortalPageInner() {
     // from (owner 11/29 — 2,810 lookups closed the app). See lib/addAllLimit.
     const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor, reportRoom(reportIds.size))
     if (!dots.length || addingAllOwned) return
-    // Basic State: the button shows, but opens the upgrade screen (owner 11/30).
+    // Basic: the button shows, but opens the upgrade screen (owner 11/30).
     if (!guardReport(user)) return
     setAddingAllOwned({ done: 0, total: dots.length })
     const queue = [...dots]
@@ -555,19 +555,20 @@ function AccessPortalPageInner() {
 
       const userData = await response.json()
 
-      // Fail closed: an individual only gets past this gate with a
-      // non-empty allowed_states array (isAllowedForExplore) — a
-      // failed /me call above already hits the catch below and
-      // redirects home, so there's no path where a restricted
-      // individual is admitted without a real allowed_states value.
-      if (!isAllowedForExplore(userData)) {
-        router.replace('/')
+      // Fail closed: an individual only gets past this gate with the
+      // website map AND a non-empty allowed_states array or a nationwide
+      // plan (isAllowedForExplore) — a failed /me call above already hits
+      // the catch below and redirects home.
+      // Owner 10/5: Basic is app-only — no Explore map on the website.
+      // /me says so via can_use_web_map (premium/firm/staff). Checked
+      // first: the gate below turns Basic away too, but to the home page,
+      // and a subscriber belongs on their account page.
+      if (isAppOnlySubscriber(userData)) {
+        router.replace('/account')
         return
       }
-      // Owner 10/5: basic_state is app-only — no Explore map on the
-      // website. /me says so via can_use_web_map (premium/firm/staff).
-      if (userData?.can_use_web_map === false) {
-        router.replace('/account')
+      if (!isAllowedForExplore(userData)) {
+        router.replace('/')
         return
       }
 
@@ -842,7 +843,7 @@ function AccessPortalPageInner() {
     // The subject parcel is never its own comparable.
     if (subjectParcel && tract.id === subjectParcel.ll_uuid) return
     const isAdding = !reportIds.has(tract.id)
-    // Basic State: every add button shows, but opens the upgrade screen
+    // Basic: every add button shows, but opens the upgrade screen
     // instead of adding (owner 11/30). Removing is always allowed. Per state
     // too: a sale in one of the person's Basic states opens the upgrade even
     // when they have Premium elsewhere (mixed plans, 11/30).
@@ -1530,7 +1531,7 @@ function AccessPortalPageInner() {
                    through the map handler, which clears the list first. */
                 onViewListing={(listingId) => handleViewListingFromMap(listingId)}
                 onView3DTerrain={handleView3DTerrain}
-                /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+                /* Owner 11/30: "+ Report" shows for everyone; Basic gets
                    the upgrade screen from handleToggleReport. */
                 onToggleReport={(tract) => {
                   handleToggleReport(tract)
@@ -1549,7 +1550,7 @@ function AccessPortalPageInner() {
             <TractDetailActionBar
               tract={selectedTract}
               onView3DTerrain={handleView3DTerrain}
-              /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+              /* Owner 11/30: "+ Report" shows for everyone; Basic gets
                  the upgrade screen from handleToggleReport. */
               onToggleReport={(tract) => {
                 handleToggleReport(tract)

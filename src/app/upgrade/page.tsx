@@ -8,6 +8,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -28,6 +29,16 @@ interface AreasResponse {
 function UpgradePageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+
+  // Nationwide plans (server switch ON, CONTRACT W1): there is no state to
+  // unlock, so old links from the app (/upgrade?state=…) go to the
+  // Subscription page (signed in) or sign-up (signed out).
+  const planSwitch = usePlanSwitch()
+  useEffect(() => {
+    if (!planSwitch.ready || !planSwitch.nationwide) return
+    const token = localStorage.getItem('auth_token')
+    router.replace(token ? '/account/subscription' : '/signup')
+  }, [planSwitch.ready, planSwitch.nationwide, router])
 
   const [loading, setLoading] = useState(true)
   const [areasData, setAreasData] = useState<AreasResponse | null>(null)
@@ -244,7 +255,7 @@ function UpgradePageContent() {
     router.push(`/signup?redirect=${returnUrl}`)
   }
 
-  if (loading) {
+  if (loading || !planSwitch.ready || planSwitch.nationwide) {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-gg-pink" />

@@ -5325,7 +5325,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [selectedSale?.tractId])
 
   const toggleSelection = (tract: SaleDetail) => {
-    // Basic State: "+ Add to Report" opens the upgrade screen (owner 11/30).
+    // Basic: "+ Add to Report" opens the upgrade screen (owner 11/30).
     // Per state too (mixed plans, 11/30): a Basic-state sale opens the upgrade.
     if (!selectedIds.has(tract.id) && !guardReport(undefined, tract.state)) return
     setSelectedIds(prev => {
@@ -7193,12 +7193,17 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // null = unlimited (no filter applied). The tile carries
   // `path` = "/us/<state>/<county>/..." in lowercase; slice(4,6)
   // yields the 2-letter state.
+  // A user with every state (staff, firms, a nationwide plan: allowedStates
+  // null from /me) is never dimmed, even when the tile config came from a
+  // host that has not flipped the nationwide switch yet (CONTRACT §1: both
+  // answers are valid while hosts disagree).
   const regridStateFilter = useMemo<any | null>(() => {
+    if (allowedStates == null) return null
     if (!regridConfig || regridConfig.unlimited) return null
     const states = (regridConfig.subscribed_state_abbrevs || []).map((s) => s.toLowerCase())
     if (states.length === 0) return null
     return ['in', ['slice', ['get', 'path'], 4, 6], ['literal', states]]
-  }, [regridConfig])
+  }, [regridConfig, allowedStates])
 
   // Plain-JS mirror of regridStateFilter's ['slice',['get','path'],4,6]
   // membership test — click handlers on the Regrid fill/dot layers use
@@ -7208,6 +7213,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // fires and must be rejected here instead of opening LandDetailPanel
   // for land the subscription doesn't cover.
   const isRegridPropsInAllowedState = (props: any): boolean => {
+    if (allowedStates == null) return true
     if (!regridConfig || regridConfig.unlimited) return true
     const states = regridConfig.subscribed_state_abbrevs
     if (!states || states.length === 0) return true
@@ -12691,6 +12697,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
           top={portalMode ? 76 : 16}
           answer={promptAnswer}
+          stateLimited={allowedStates != null}
           hint={promptHint}
           searching={promptSearching}
           onSearch={(q) => { void runMapItSearch(q) }}

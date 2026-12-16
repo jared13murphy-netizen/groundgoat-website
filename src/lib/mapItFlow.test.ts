@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  cameraFor, chosenParcelId, highlightFeatures, newSessionKey, promptText, savedText, searchErrorText,
+  addStateOffer, cameraFor, chosenParcelId, highlightFeatures, newSessionKey, promptText, savedText, searchErrorText,
   tractSessionId, uniqueTractName, zoomHint, PARCEL_LINES_ZOOM, SEARCH_EXAMPLES, SEARCH_PLACEHOLDER,
   type MapItSearchAnswer,
 } from './mapItFlow.ts'
@@ -161,8 +161,8 @@ test('search errors are sentences, never codes or browser errors', () => {
   assert.equal(searchErrorText(new TypeError('Failed to fetch')), plain)
   assert.equal(searchErrorText(new Error('signal is aborted without reason')), plain)
   assert.equal(searchErrorText(null), plain)
-  assert.equal(searchErrorText(new Error('Projects and saved farms are included with Premium State and firm plans. Upgrade to save projects.')),
-    'Projects and saved farms are included with Premium State and firm plans. Upgrade to save projects.')
+  assert.equal(searchErrorText(new Error('Projects and saved farms are included with Premium and firm plans. Upgrade to save projects.')),
+    'Projects and saved farms are included with Premium and firm plans. Upgrade to save projects.')
 })
 
 test('owner 12/1: no × on the workflow popups; text-only Cancel at the bottom', () => {
@@ -173,6 +173,19 @@ test('owner 12/1: no × on the workflow popups; text-only Cancel at the bottom',
   const pc = readFileSync(new URL('../components/PopupCancel.tsx', import.meta.url), 'utf8')
   assert.match(pc, /light: '#52525B', dark: '#A1A1AA'/)
   assert.match(pc, /background: 'none', border: 'none'/)
+})
+
+test('Add a State hand-off only for a plan limited to its states (CONTRACT §1)', () => {
+  const outside: MapItSearchAnswer = { kind: 'outside', message: 'That is outside your plan.', add_state: 'IA' }
+  assert.equal(addStateOffer(outside, true), 'IA', 'switch OFF: offered as today')
+  assert.equal(addStateOffer(outside, false), null, 'every-state plan: never offered')
+  assert.equal(addStateOffer({ ...outside, add_state: null }, true), null)
+  assert.equal(addStateOffer({ kind: 'place', message: 'x', add_state: 'IA' }, true), null)
+  assert.equal(addStateOffer(null, true), null)
+  const prompt = readFileSync(new URL('../components/mapping/MapItPrompt.tsx', import.meta.url), 'utf8')
+  assert.ok(prompt.includes('addStateOffer(a, !!p.stateLimited)'))
+  const map = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+  assert.ok(map.includes('stateLimited={allowedStates != null}'))
 })
 
 console.log(`\n${passed} passed`)

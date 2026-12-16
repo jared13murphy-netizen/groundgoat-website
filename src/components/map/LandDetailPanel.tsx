@@ -1125,7 +1125,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                   <Layers size={16} /> Map It
                 </button>
               )}
-              {/* Owner 11/30: shown on every plan; Basic State gets the upgrade screen. */}
+              {/* Owner 11/30: shown on every plan; Basic gets the upgrade screen. */}
               {onFindComparables && !compMode && llUuid && (
                 <button
                   data-testid="parcel-find-comps"

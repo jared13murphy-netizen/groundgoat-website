@@ -5,7 +5,11 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
-import { SALES_CONTACT_EMAIL } from '@/config/pricing'
+import { money } from '@/lib/planSwitch'
+import {
+  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, longDate, type FirmBill,
+  inviteStatus, memberStatusChip, inviteResultMessage,
+} from '@/lib/firmTeamBill'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -23,7 +27,11 @@ interface TeamMember {
   // eight days before anyone noticed.
   has_signed_in?: boolean
   invite_expires_at?: string | null
+  // "pending_payment": bank debit still processing, not added until it clears.
+  invite_status?: string
 }
+
+const cycleShort = (c: string | undefined) => (c === 'monthly' ? 'mo' : 'yr')
 
 export default function TeamPage() {
   const router = useRouter()
@@ -40,7 +48,11 @@ export default function TeamPage() {
   // "$9.99/mo" and only offered one seat at a time — David Looman
   // (MidAmerica, in trial) was told "User limit reached" and gave up.
   const [seatPriceLabel, setSeatPriceLabel] = useState('$119.88/yr')
-  const [maxTotalUsers, setMaxTotalUsers] = useState(10)
+  // null = no user limit (per-user pricing, CONTRACT §7).
+  const [maxTotalUsers, setMaxTotalUsers] = useState<number | null>(10)
+  // Price of the next user added, per cycle (server).
+  const [seatPrice, setSeatPrice] = useState<number | null>(null)
+  const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [showSeatsModal, setShowSeatsModal] = useState(false)
   const [seatsToAdd, setSeatsToAdd] = useState(1)
@@ -85,11 +97,14 @@ export default function TeamPage() {
       
       if (response.ok) {
         const data = await response.json()
-        setTeamMembers(data.members || data || [])
+        setTeamMembers(Array.isArray(data?.members) ? data.members : Array.isArray(data) ? data : [])
         if (data.max_seats) setMaxSeats(data.max_seats)
-      if (data.seat_price_label) setSeatPriceLabel(data.seat_price_label)
-      if (data.max_total_users) setMaxTotalUsers(data.max_total_users)
-      setTrialEnd(data.trial_end || null)
+        if (data.seat_price_label) setSeatPriceLabel(data.seat_price_label)
+        if (data.max_total_users === null) setMaxTotalUsers(null)
+        else if (data.max_total_users) setMaxTotalUsers(data.max_total_users)
+        setSeatPrice(typeof data.seat_price === 'number' ? data.seat_price : null)
+        setBill(readFirmBill(data.pricing))
+        setTrialEnd(data.trial_end || null)
       } else if (response.status === 404) {
         // Endpoint doesn't exist yet - show empty state
         setTeamMembers([])
@@ -137,10 +152,17 @@ export default function TeamPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
+        // 402: the card was declined; the server added no one (CONTRACT §7).
+        if (response.status === 402) {
+          throw new Error(typeof data.detail === 'string' && data.detail
+            ? data.detail
+            : 'Your card was declined, so no one was added and nothing was charged. Update your card under Subscription, then try again.')
+        }
         throw new Error(data.detail || 'Failed to invite team member')
       }
 
-      setSuccess(`Successfully added ${inviteForm.firstName} to your team!`)
+      const added = await response.json().catch(() => ({}))
+      setSuccess(inviteResultMessage(inviteForm.firstName, added))
       setShowInviteModal(false)
       setInviteForm({ email: '', firstName: '', lastName: '', phone: '' })
       
@@ -263,7 +285,8 @@ export default function TeamPage() {
         throw new Error(data.detail || 'Failed to remove team member')
       }
 
-      setSuccess('Team member removed successfully')
+      const removed = await response.json().catch(() => ({}))
+      setSuccess(removedMessage(removed?.bill_drops_on))
       fetchTeamMembers(token)
     } catch (err: any) {
       setError(err.message || 'Failed to remove team member')
@@ -329,6 +352,33 @@ export default function TeamPage() {
     )
   }
 
+  // Server bill (always sent; figures may be null). Line-by-line view only
+  // with a real total; invite-and-pay only when the server says the invite
+  // can add the user (free open seat or a quoted charge). Else today's flow.
+  const billView = showsBill(bill) ? bill : null
+  const inviteAndPay = usesInviteAndPay(bill)
+  const inviteCharge = inviteChargeText(bill, { seatPrice, seatPriceLabel, trialEnd })
+  const removeNote = removalNote(bill)
+
+  // Today's "+ Add users" (seats bought before inviting), used whenever the
+  // invite cannot add the seat itself. No "contact us" (owner 12/1 ruling
+  // 10): at an older server's user limit the page just says so.
+  const legacyAddUsers = inviteAndPay ? null : (maxTotalUsers != null && maxSeats >= maxTotalUsers) ? (
+    <span className="text-xs text-gg-gray-400">
+      Your plan has the most users it can have ({maxTotalUsers}).
+    </span>
+  ) : (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        onClick={() => { setError(''); setSeatsToAdd(1); setShowSeatsModal(true) }}
+        className="text-xs bg-gg-pink/20 text-gg-pink px-3 py-1.5 rounded-full hover:bg-gg-pink/30 transition font-medium"
+      >
+        + Add users ({seatPriceLabel} each)
+      </button>
+      {maxTotalUsers != null && <span className="text-[11px] text-gg-gray-500">Up to {maxTotalUsers} users total</span>}
+    </div>
+  )
+
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
       <div className="max-w-3xl mx-auto px-6">
@@ -350,7 +400,10 @@ export default function TeamPage() {
           <button
             onClick={() => {
               setError('')
-              if (teamMembers.length + 1 >= maxSeats) { setSeatsToAdd(1); setShowSeatsModal(true) } else { setShowInviteModal(true) }
+              // Invite-and-pay: the invite itself adds the paid seat, after
+              // the confirmation in the invite form. Otherwise (switch OFF,
+              // older server, Stripe unreadable): seats are bought first.
+              if (!inviteAndPay && teamMembers.length + 1 >= maxSeats) { setSeatsToAdd(1); setShowSeatsModal(true) } else { setShowInviteModal(true) }
             }}
             className="btn-primary flex shrink-0 items-center gap-2 whitespace-nowrap"
           >
@@ -374,7 +427,50 @@ export default function TeamPage() {
           </div>
         )}
 
-        {/* Plan Info */}
+        {/* Plan Info. With a newer server: the firm's bill exactly as Stripe
+            has it (lines, total, cycle, next bill), CONTRACT §7. */}
+        {billView ? (
+          <div className="card bg-gradient-to-r from-gg-pink/10 to-purple-500/10 border-gg-pink/30 mb-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gg-pink/20 rounded-xl flex items-center justify-center shrink-0">
+                  <Crown className="text-gg-pink" size={24} />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-white">Management Firm Plan</h3>
+                  <p className="text-gg-gray-400 text-sm">
+                    {billView.users} {billView.users === 1 ? 'user' : 'users'} · {billView.paidSeats} paid · billed {billView.cycle === 'monthly' ? 'monthly' : 'annually'}
+                  </p>
+                </div>
+              </div>
+              {legacyAddUsers}
+            </div>
+            <div className="space-y-1.5 text-sm">
+              {billView.lines.map((line) => (
+                <div key={line.label} className="flex justify-between gap-4">
+                  <span className="text-gg-gray-400">{line.label}{line.quantity > 1 ? ` (${line.quantity} × ${money(line.unitPrice)})` : ''}</span>
+                  <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 pt-2 border-t border-gg-gray-700">
+                <span className="text-white font-semibold">Total</span>
+                <span className="text-white font-semibold">{money(billView.total)}/{cycleShort(billView.cycle)}</span>
+              </div>
+            </div>
+            {billView.nextBillDate && (
+              <p className="text-gg-gray-400 text-sm mt-3">
+                Next bill: <span className="text-white">{longDate(billView.nextBillDate)}</span>
+                {billView.nextBillAmount != null && <> · <span className="text-white">{money(billView.nextBillAmount)}</span></>}
+              </p>
+            )}
+            {billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (
+              <p className="text-gg-gray-400 text-sm mt-1">
+                From <span className="text-white">{longDate(billView.newPriceFrom)}</span> your plan is priced per user:{' '}
+                <span className="text-white">{money(billView.newPriceTotal)}/{cycleShort(billView.cycle)}</span> for your current users.
+              </p>
+            )}
+          </div>
+        ) : (
         <div className="card bg-gradient-to-r from-gg-pink/10 to-purple-500/10 border-gg-pink/30 mb-8">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -388,26 +484,10 @@ export default function TeamPage() {
                 </p>
               </div>
             </div>
-            {maxSeats >= maxTotalUsers ? (
-              <a
-                href={`mailto:${SALES_CONTACT_EMAIL}`}
-                className="text-xs bg-gg-pink/20 text-gg-pink px-3 py-1.5 rounded-full hover:bg-gg-pink/30 transition font-medium"
-              >
-                Need more than {maxTotalUsers} users? Contact us
-              </a>
-            ) : (
-              <div className="flex flex-col items-end gap-1">
-                <button
-                  onClick={() => { setError(''); setSeatsToAdd(1); setShowSeatsModal(true) }}
-                  className="text-xs bg-gg-pink/20 text-gg-pink px-3 py-1.5 rounded-full hover:bg-gg-pink/30 transition font-medium"
-                >
-                  + Add users ({seatPriceLabel} each)
-                </button>
-                <span className="text-[11px] text-gg-gray-500">Up to {maxTotalUsers} users total</span>
-              </div>
-            )}
+            {legacyAddUsers}
           </div>
         </div>
+        )}
 
         {/* Team Members List */}
         <div className="space-y-4">
@@ -465,12 +545,9 @@ export default function TeamPage() {
                       {/* A seat that is paid for but never used is the thing
                           worth seeing on this page, so it is said plainly
                           rather than left for the admin to infer. */}
-                      {member.has_signed_in === false && (
+                      {memberStatusChip(member) && (
                         <span className="text-xs bg-gg-gold/15 text-gg-gold px-2 py-0.5 rounded">
-                          {member.invite_expires_at
-                            && new Date(member.invite_expires_at) < new Date()
-                            ? 'Invitation expired'
-                            : 'Has not signed up yet'}
+                          {memberStatusChip(member)}
                         </span>
                       )}
                     </div>
@@ -490,7 +567,9 @@ export default function TeamPage() {
                       need Forgot Password instead. Labelled rather than an
                       icon alone, because it is the one control on this row
                       whose effect is invisible from the page. */}
-                  {member.has_signed_in === false && (
+                  {/* No resend while a bank payment is pending: the user is
+                      not added (or invited) until it clears. */}
+                  {member.has_signed_in === false && inviteStatus(member.invite_status) !== 'pending_payment' && (
                     <button
                       onClick={() => handleResendInvite(member)}
                       disabled={resendingId === member.id}
@@ -626,6 +705,9 @@ export default function TeamPage() {
                 Remove {memberPendingRemoval.first_name} {memberPendingRemoval.last_name} from your firm?
                 They will immediately lose access to your firm&apos;s subscription.
               </p>
+              {removeNote && (
+                <p className="text-gg-gray-400 text-sm -mt-3 mb-6">{removeNote}</p>
+              )}
 
               <div className="flex gap-3">
                 <button
@@ -654,15 +736,15 @@ export default function TeamPage() {
 
         {/* Add seats modal (at the cap, or from the plan card) */}
         {showSeatsModal && (() => {
-          const remaining = Math.max(0, maxTotalUsers - maxSeats)
+          const remaining = maxTotalUsers == null ? 50 : Math.max(0, maxTotalUsers - maxSeats)
           const n = Math.min(seatsToAdd, remaining)
-          const trialDate = trialEnd ? new Date(trialEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null
+          const trialDate = trialEnd && !Number.isNaN(new Date(trialEnd).getTime()) ? new Date(trialEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null
           return (
             <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
               <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
-                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {seatPriceLabel}, up to {maxTotalUsers} users total.
+                  You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {seatPriceLabel}{maxTotalUsers != null ? `, up to ${maxTotalUsers} users total` : ''}.
                   {trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
@@ -691,8 +773,14 @@ export default function TeamPage() {
             <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
               <h2 className="font-display text-xl font-semibold text-white mb-4">Add Team Member</h2>
               <p className="text-gg-gray-400 text-sm mb-6">
-                Create an account for a new team member. They'll have access to all your firm's subscribed areas.
+                Create an account for a new team member. They&apos;ll see everything your firm sees.
               </p>
+              {inviteCharge && (
+                <div className="mb-6 rounded-lg bg-gg-gray-800 p-3 text-sm" data-testid="invite-charge">
+                  <p className="text-white font-semibold">{inviteCharge.headline}</p>
+                  <p className="text-gg-gray-300 mt-1">{inviteCharge.detail}</p>
+                </div>
+              )}
 
               <form onSubmit={handleInvite} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -776,7 +864,7 @@ export default function TeamPage() {
                     ) : (
                       <>
                         <UserPlus size={18} />
-                        Add Member
+                        {inviteCharge?.pays ? 'Add and pay now' : 'Add Member'}
                       </>
                     )}
                   </button>

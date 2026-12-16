@@ -541,13 +541,13 @@ export default function AdminUsersPage() {
   }
 
   // Human-readable plan names — kept in sync with how the app already names
-  // these tiers elsewhere (mobile IAP config's "Basic State"/"Premium State",
+  // these tiers elsewhere (mobile IAP config's "Basic"/"Premium",
   // the website account page's getPlanLabel, and pricing.ts's "Management
   // Firm"), not invented here.
   const getPlanLabel = (type: string | null | undefined) => {
     switch (type) {
-      case 'basic_state': return 'Basic State'
-      case 'premium_state': return 'Premium State'
+      case 'basic_state': return 'Basic'
+      case 'premium_state': return 'Premium'
       case 'county': return 'County'
       case 'state': return 'State'
       case 'firm': return 'Management Firm'

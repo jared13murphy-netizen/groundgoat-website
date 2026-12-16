@@ -10,7 +10,10 @@ import { parseApiError } from '@/lib/parseApiError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, type BillingCycle } from '@/config/pricing'
 import {
   addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
+  NATIONWIDE_INCLUDED_MESSAGE,
 } from '@/lib/addStateMode'
+import { isNationwidePlan } from '@/lib/stateAccess'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -41,6 +44,9 @@ interface SubscriptionData {
   unlimited: boolean
   areas: Subscription[]
   manual_access?: boolean
+  /** The plan covers every U.S. state (server nationwide switch ON,
+   *  CONTRACT §2.4). Missing on an older server = false. */
+  nationwide?: boolean
 }
 
 // The one self-serve way this account reaches Premium (owner 11/30: every
@@ -135,26 +141,39 @@ export default function SubscriptionPage() {
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   // Owner 10/1: an upgrade keeps the original subscription date. The server
   // prices today's charge (premium to the next anniversary minus unused credit).
-  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; annual_total: number; renewal_total?: number } | null>(null)
+  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; annual_total: number; renewal_total?: number; states?: number } | null>(null)
+  // One source for the Premium price on this page (Upgrade box AND the
+  // confirmation): the server's preview, which prices exactly what the
+  // upgrade bills (one unit once the nationwide switch is on, else every
+  // state on the plan). Fetched as soon as a card-billed Basic plan is
+  // shown, refreshed when the confirmation opens.
+  const previewWanted = !!subscriptionData?.areas?.some(sub =>
+    sub.subscription_type === 'basic_state' && sub.payment_platform !== 'apple' &&
+    ['active', 'trialing', 'past_due'].includes(String(sub.status || '')))
   useEffect(() => {
-    if (!showUpgradeConfirm) return
-    setUpgradePreview(null)
+    if (!previewWanted && !showUpgradeConfirm) return
+    let cancelled = false
     fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-preview?target_type=premium_state`)
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setUpgradePreview(d))
-      .catch(() => setUpgradePreview(null))
-  }, [showUpgradeConfirm])
+      .then(d => { if (!cancelled) setUpgradePreview(d && typeof d === 'object' ? d : null) })
+      .catch(() => { if (!cancelled) setUpgradePreview(null) })
+    return () => { cancelled = true }
+  }, [previewWanted, showUpgradeConfirm])
   const [upgrading, setUpgrading] = useState(false)
 
   // Reactivate (undo pending cancellation)
   const [reactivating, setReactivating] = useState(false)
 
   // Self-serve Premium by card (owner 11/30): granted Basic, Apple Basic
-  // with renewal off, and ended plans buy Premium State through Stripe.
+  // with renewal off, and ended plans buy Premium through Stripe.
   const [upgradeRoute, setUpgradeRoute] = useState<UpgradeRoute | null>(null)
   const [showPremiumCheckout, setShowPremiumCheckout] = useState(false)
   const [startingCheckout, setStartingCheckout] = useState(false)
   const [showNoIphoneSteps, setShowNoIphoneSteps] = useState(false)
+  // The server's public switch (CONTRACT §1): what a NEW Premium plan bought
+  // here covers. A subscriber's own plan is read from the server's answer
+  // about them (areas.nationwide / me.nationwide_plan), see `nationwide`.
+  const planSwitch = usePlanSwitch()
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
@@ -287,6 +306,16 @@ export default function SubscriptionPage() {
         // code new_card_plan, and this modal switches to the one card plan
         // for every state (its price shows before anything is paid).
         const refusal = addStateRefusal(data, parseApiError(data, 'Could not add the state. Nothing was charged.'))
+        if (refusal.nationwideIncluded) {
+          // The plan already has every state (CONTRACT §2.6): say so and
+          // show the plan as it is now. Nothing was charged.
+          setShowAddModal(false)
+          setAddStateStep('select')
+          setSelectedState('')
+          setSuccessMessage(refusal.message)
+          await fetchSubscriptions(token)
+          return
+        }
         if (refusal.switchToNewPlan) setForceNewPlan(true)
         throw new Error(refusal.message)
       }
@@ -351,13 +380,19 @@ export default function SubscriptionPage() {
     }
   }
 
-  // Buy Premium State by card for the route's states (owner 11/30). The
+  // Buy Premium by card for the route's states (owner 11/30). The
   // server lets a granted Basic row, or an Apple Basic plan whose renewal is
   // already off, be taken over by the paid Premium plan (the old row is
   // retired when the payment completes); a renewing Apple plan is never
   // offered this (it would bill twice).
   const handlePremiumCheckout = async () => {
-    const states = upgradeRoute?.states || []
+    // Switch ON (CONTRACT §2.5): one plan for every state, sent with the home
+    // state (the server uses the profile's home state first).
+    const sellNationwide = planSwitch.nationwide || subscriptionData?.nationwide === true || isNationwidePlan(user)
+    const home = typeof user?.home_state === 'string' && /^[A-Za-z]{2}$/.test(user.home_state) ? user.home_state.toUpperCase() : null
+    const states = sellNationwide
+      ? [home || (upgradeRoute?.states || [])[0]].filter(Boolean) as string[]
+      : upgradeRoute?.states || []
     if (!states.length) { router.push('/signup?step=2'); return }
     setStartingCheckout(true)
     setError('')
@@ -368,7 +403,7 @@ export default function SubscriptionPage() {
         body: JSON.stringify({
           subscription_type: 'premium_state',
           state: states[0],
-          additional_areas: states.slice(1).map((st) => ({ state: st })),
+          additional_areas: sellNationwide ? [] : states.slice(1).map((st) => ({ state: st })),
           billing_cycle: upgradeRoute?.billing_cycle === 'monthly' ? 'monthly' : 'annual',
           is_upgrade: true,
         }),
@@ -438,7 +473,7 @@ export default function SubscriptionPage() {
       }
 
       const data = await response.json()
-      setSuccessMessage(data.message || 'Successfully upgraded to Premium State.')
+      setSuccessMessage(data.message || 'Successfully upgraded to Premium.')
       setShowUpgradeConfirm(false)
       await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
@@ -544,8 +579,8 @@ export default function SubscriptionPage() {
 
   const getPlanLabel = (type: string) => {
     switch (type) {
-      case 'basic_state': return 'Basic State'
-      case 'premium_state': return 'Premium State'
+      case 'basic_state': return 'Basic'
+      case 'premium_state': return 'Premium'
       case 'county': return 'County'
       case 'state': return 'State'
       default: return type
@@ -561,7 +596,7 @@ export default function SubscriptionPage() {
       .reduce((total, sub) => total + (sub.monthly_price || 0), 0)
   }
 
-  // Arriving from the app's "Upgrade to Premium State" button
+  // Arriving from the app's "Upgrade to Premium" button
   // (/account/subscription?upgrade=premium): open the confirmation as soon as
   // the subscription has loaded. Must sit above the early returns below so
   // React sees the same hooks on every render.
@@ -595,7 +630,11 @@ export default function SubscriptionPage() {
     addStateParamHandled.current = true
     router.replace('/account/subscription')
     const active = subscriptionData.areas?.filter((sub: any) => sub.status === 'active' || sub.status === 'trialing') || []
-    if (addStateMode(subscriptionData.areas) === 'apple_app') {
+    const mode = addStateMode(subscriptionData.areas, subscriptionData.nationwide === true || isNationwidePlan(user))
+    if (mode === 'included') {
+      // Old links from the app (?addState=1) when the plan has every state.
+      setSuccessMessage(NATIONWIDE_INCLUDED_MESSAGE)
+    } else if (mode === 'apple_app') {
       setError('You subscribed in the Ground Goat app, so Apple handles your billing. Add states in the app: Profile → Add a State. No iPhone any more? See the steps under Managed through the App Store below.')
     } else if (active.length >= MAX_STATES) {
       setError(`Your plan already covers ${MAX_STATES} states, the most a subscription can include.`)
@@ -621,9 +660,14 @@ export default function SubscriptionPage() {
     addParamHandled.current = true
     router.replace('/account/subscription')
     const active = subscriptionData.areas?.filter((sub: any) => sub.status === 'active' || sub.status === 'trialing') || []
-    const apple = addStateMode(subscriptionData.areas) === 'apple_app'
+    const mode = addStateMode(subscriptionData.areas, subscriptionData.nationwide === true || isNationwidePlan(user))
+    const apple = mode === 'apple_app'
     const owned = active.some((sub: any) => (STATE_TO_ABBR[add] || add) === sub.state)
-    if (owned) {
+    if (mode === 'included') {
+      // Old links from the app and /upgrade (?add=Iowa) when the plan has
+      // every state: nothing to add, nothing charged.
+      setSuccessMessage(NATIONWIDE_INCLUDED_MESSAGE)
+    } else if (owned) {
       setSuccessMessage(`${add} is already on your plan.`)
     } else if (apple) {
       setError(`You subscribed in the Ground Goat app, so Apple handles your billing. Add ${add} in the app: Profile → Add a State. No iPhone any more? See the steps under Managed through the App Store below.`)
@@ -696,7 +740,12 @@ export default function SubscriptionPage() {
   const atStateLimit = activeSubscriptions.length >= MAX_STATES
   // Owner 12/1 (ruling 10): how this account adds a state — lib/addStateMode.
   // forceNewPlan: the server said this account has no card plan to add to.
-  const addMode = addStateMode(subscriptionData?.areas)
+  // The person's plan covers every U.S. state (server switch ON; legacy
+  // county/state plans stay limited, CONTRACT Q8): no states to add or remove.
+  const nationwide = subscriptionData?.nationwide === true || isNationwidePlan(user)
+  // A new Premium plan bought here covers every state (public switch).
+  const sellNationwide = planSwitch.nationwide || nationwide
+  const addMode = addStateMode(subscriptionData?.areas, nationwide)
   const addByNewPlan = addMode === 'new_card_plan' || forceNewPlan
   // Manage Billing (Stripe's page) and Remove only for card-billed rows: on a
   // plan Ground Goat set up they were dead ends (sandbox 12/1).
@@ -706,6 +755,23 @@ export default function SubscriptionPage() {
   const newPlanCount = activeSubscriptions.length + 1
   const newPlanTotal = planTotal(newPlanTierKey, cycle, Math.min(newPlanCount, MAX_STATES))
   const newPlanReplacesApple = activeSubscriptions.some(sub => sub.payment_platform === 'apple')
+  // Basic -> Premium prices: one plan for every state when nationwide,
+  // else one price per state on the plan.
+  // What the person pays now = the summed live rows (the same figure as the
+  // plan's Total above); what Premium costs = the server's preview, else the
+  // same rule the server uses (one unit with the switch ON, else one per
+  // live row). So both screens always show identical numbers.
+  const previewNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const previewStates = previewNum(upgradePreview?.states)
+  const upgradeUnits = previewStates ?? (planSwitch.nationwide ? 1 : Math.max(activeSubscriptions.length, 1))
+  const basicNowTotal = calculateTotalMonthly()
+  const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)
+    ?? planTotal('premium_state', cycle, upgradeUnits)
+  const upgradeStatesNote = upgradeUnits > 1 ? ` for all ${upgradeUnits} states` : ''
+  const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : Math.max(premiumStates.length, 1))
+  // The plan row whose status and dates stand for the whole plan.
+  const primaryRow = activeSubscriptions.find(sub => sub.is_primary) || activeSubscriptions[0]
+  const stateRows = nationwide ? (primaryRow ? [primaryRow] : []) : activeSubscriptions
 
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
@@ -720,7 +786,7 @@ export default function SubscriptionPage() {
           </Link>
           <div>
             <h1 className="font-display text-3xl font-bold text-white">Subscription</h1>
-            <p className="text-gg-gray-400">Manage your plan, states, and billing</p>
+            <p className="text-gg-gray-400">{nationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'}</p>
           </div>
         </div>
 
@@ -777,7 +843,7 @@ export default function SubscriptionPage() {
                     {isBasicPlan && canManageSubscription() && (
                       <>
                         <p className="text-gg-gray-400 text-sm mt-2">
-                          Get Premium State by card now. Premium starts today and replaces your Apple plan. Apple does not refund the unused part of the Apple plan.
+                          Get Premium by card now. Premium starts today and replaces your Apple plan. Apple does not refund the unused part of the Apple plan.
                         </p>
                         <button onClick={() => { setError(''); setShowPremiumCheckout(true) }} className="btn-primary text-sm py-2.5 px-4 mt-3">
                           Get Premium by card
@@ -792,7 +858,7 @@ export default function SubscriptionPage() {
                     </p>
                     <p className="text-white text-sm font-medium mt-3">Have your iPhone?</p>
                     <p className="text-gg-gray-400 text-sm mt-1">
-                      Open Ground Goat on it and go to <span className="text-white">Profile</span> to upgrade to Premium or add a state. To change your payment method or cancel, open
+                      Open Ground Goat on it and go to <span className="text-white">Profile</span> to upgrade to Premium{nationwide ? '' : ' or add a state'}. To change your payment method or cancel, open
                       <span className="text-white"> Settings &gt; [your name] &gt; Subscriptions</span>.
                     </p>
                     <button
@@ -807,7 +873,7 @@ export default function SubscriptionPage() {
                       <ol className="text-gg-gray-400 text-sm mt-2 space-y-1 list-decimal list-inside">
                         <li>Open Apple&apos;s subscriptions page below and sign in with the Apple Account you subscribed with.</li>
                         <li>Choose Ground Goat, then Cancel Subscription. You keep your plan until the end of the time you paid for.</li>
-                        <li>Come back to this page. Once Apple tells us the renewal is off, you can get Premium State by card right here.</li>
+                        <li>Come back to this page. Once Apple tells us the renewal is off, you can get Premium by card right here.</li>
                       </ol>
                     )}
                   </>
@@ -939,7 +1005,7 @@ export default function SubscriptionPage() {
               </div>
               <div className="text-right">
                 <p className="text-gg-gray-400 text-sm">
-                  {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'state' : 'states'}
+                  {nationwide ? 'Every U.S. state' : `${activeSubscriptions.length} ${activeSubscriptions.length === 1 ? 'state' : 'states'}`}
                 </p>
                 {activeSubscriptions[0]?.current_period_end && (
                   <p className="text-gg-gray-500 text-xs mt-1">
@@ -961,12 +1027,12 @@ export default function SubscriptionPage() {
                 {/* Owner 11/30: an ended plan goes straight to Premium for the
                     state(s) it had, not a generic "subscribe" dead end. */}
                 <p className="text-gg-gray-400 mb-6">
-                  Your plan has ended. Get Premium State for {premiumStates.map(getStateName).join(', ')}: reports, comparable sales, soil ratings and everything in Basic.
+                  Your plan has ended. Get Premium for {sellNationwide ? 'every U.S. state' : premiumStates.map(getStateName).join(', ')}: reports, comparable sales, soil ratings and everything in Basic.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <button onClick={() => { setError(''); setShowPremiumCheckout(true) }} className="btn-primary inline-flex items-center gap-2">
                     <Crown size={18} />
-                    Get Premium State
+                    Get Premium
                   </button>
                   <Link href="/signup?step=2" className="text-gg-pink hover:underline text-sm">
                     Choose a different plan
@@ -989,7 +1055,7 @@ export default function SubscriptionPage() {
         {activeSubscriptions.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-white">Your States</h2>
+              <h2 className="font-semibold text-white">{nationwide ? 'Your Plan' : 'Your States'}</h2>
               {canBuyMore() && (addMode === 'add_to_card_plan' || addByNewPlan) && !atStateLimit && (
                 <button
                   onClick={() => {
@@ -1009,7 +1075,10 @@ export default function SubscriptionPage() {
               )}
             </div>
             <div className="space-y-3">
-              {activeSubscriptions.map((sub) => (
+              {/* Nationwide: one card for the whole plan (every state), with
+                  the plan's total; the only action is cancelling a plan
+                  that is down to its one row (CONTRACT §2.6). */}
+              {stateRows.map((sub) => (
                 <div key={sub.id} className="card">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
@@ -1019,17 +1088,18 @@ export default function SubscriptionPage() {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <h3 className="font-medium text-white">
-                            {sub.county ? `${sub.county}, ${getStateName(sub.state)}` : getStateName(sub.state)}
+                            {nationwide ? 'Every U.S. state' : sub.county ? `${sub.county}, ${getStateName(sub.state)}` : getStateName(sub.state)}
                           </h3>
                           {getStatusBadge(sub.status)}
                         </div>
                         <p className="text-sm text-gg-gray-500">
-                          ${sub.monthly_price?.toFixed(2) || '0.00'}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                          ${nationwide ? calculateTotalMonthly().toFixed(2) : (sub.monthly_price?.toFixed(2) || '0.00')}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
                         </p>
                       </div>
                     </div>
                     <div>
-                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub) && (
+                      {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub)
+                        && (!nationwide || activeSubscriptions.length === 1) && (
                         showRemoveConfirm === sub.id ? (
                           <div className="flex items-center gap-2">
                             <button
@@ -1055,7 +1125,7 @@ export default function SubscriptionPage() {
                             className="text-sm text-gg-gray-500 hover:text-red-400 flex items-center gap-1"
                           >
                             <Minus size={14} />
-                            Remove
+                            {nationwide ? 'Cancel' : 'Remove'}
                           </button>
                         )
                       )}
@@ -1085,9 +1155,11 @@ export default function SubscriptionPage() {
                   <ArrowUpCircle className="text-purple-400" size={20} />
                 </div>
                 <div>
-                  <h3 className="font-medium text-white">Upgrade to Premium State</h3>
+                  <h3 className="font-medium text-white">Upgrade to Premium</h3>
                   <p className="text-sm text-gg-gray-400">
-                    Get premium features for ${formatPrice(planTotal('premium_state', cycle, activeSubscriptions.length))}/{unit} for your {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'state' : 'states'} (Basic State is ${formatPrice(planTotal('basic_state', cycle, activeSubscriptions.length))}/{unit})
+                    {premiumByCard
+                      ? <>Get premium features for ${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}{sellNationwide ? ' for every U.S. state' : ''}</>
+                      : <>Get premium features for ${formatPrice(premiumAfterTotal)}/{unit}{upgradeStatesNote} (you pay ${formatPrice(basicNowTotal)}/{unit} now)</>}
                   </p>
                 </div>
               </div>
@@ -1289,7 +1361,7 @@ export default function SubscriptionPage() {
               {addStateStep === 'confirm' && addByNewPlan && (
                 <>
                   <p className="text-gg-gray-300 text-sm mb-4">
-                    Add <span className="text-white font-medium">{selectedState}</span> with one {newPlanTierKey === 'premium_state' ? 'Premium State' : 'Basic State'} plan for all {newPlanCount} of your states, paid by card.
+                    Add <span className="text-white font-medium">{selectedState}</span> with one {newPlanTierKey === 'premium_state' ? 'Premium' : 'Basic'} plan for all {newPlanCount} of your states, paid by card.
                   </p>
                   <div className="bg-gg-gray-800 border border-gg-gray-700 rounded-lg p-4 mb-4 space-y-2">
                     <div className="flex justify-between text-sm gap-4">
@@ -1450,7 +1522,7 @@ export default function SubscriptionPage() {
                 <h3 className="text-xl font-semibold text-white">Upgrade to Premium</h3>
               </div>
               <p className="text-gg-gray-400 mb-4">
-                Your plan will switch from Basic State (${formatPrice(planTotal('basic_state', cycle, activeSubscriptions.length))}/{unit}) to Premium State (${formatPrice(planTotal('premium_state', cycle, activeSubscriptions.length))}/{unit}) for all {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'state' : 'states'}.
+                Your plan will switch from Basic (${formatPrice(basicNowTotal)}/{unit}) to Premium (${formatPrice(premiumAfterTotal)}/{unit}){upgradeStatesNote}.
               </p>
               {trialingSub ? (
                 <div className="mb-6 rounded-lg border-2 border-gg-pink/50 bg-gg-pink/10 p-3">
@@ -1458,17 +1530,19 @@ export default function SubscriptionPage() {
                   <p className="text-gg-gray-300 text-sm mt-1">
                     <span className="text-white font-medium">$0 charged today.</span> Your free days continue until{' '}
                     <span className="text-white font-medium">{formatDate(trialingSub.trial_end)}</span>. Only then will you be billed for
-                    Premium — <span className="text-white font-medium">${formatPrice(planTotal('premium_state', cycle, activeSubscriptions.length))}/{unit}</span>
-                    {activeSubscriptions.length > 1 ? ` (${activeSubscriptions.length} states)` : ''}.
+                    Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal)}/{unit}</span>
+                    {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
                 </div>
               ) : (
                 <p className="text-gg-gray-500 text-sm mb-6">
-                  {upgradePreview ? (
+                  {upgradePreview && previewNum(upgradePreview.charged_today) != null ? (
                     <>
                       <span className="text-white font-medium">${formatPrice(upgradePreview.charged_today)} charged today</span>
-                      {' '}(Premium through {upgradePreview.renews_on}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).
-                      {' '}Your plan keeps its original date and renews on <span className="text-white font-medium">{upgradePreview.renews_on}</span> at ${formatPrice(upgradePreview.renewal_total ?? upgradePreview.annual_total)}/{unit}.
+                      {previewNum(upgradePreview.premium_until_renewal) != null && previewNum(upgradePreview.credit_for_unused) != null && (
+                        <>{' '}(Premium through {upgradePreview.renews_on}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
+                      )}
+                      {' '}Your plan keeps its original date{upgradePreview.renews_on ? <> and renews on <span className="text-white font-medium">{upgradePreview.renews_on}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}.
                     </>
                   ) : (
                     <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>
@@ -1500,7 +1574,7 @@ export default function SubscriptionPage() {
           </div>
         )}
 
-        {/* Premium State by card (owner 11/30): granted Basic, Apple Basic
+        {/* Premium by card (owner 11/30): granted Basic, Apple Basic
             with renewal off, or an ended plan. */}
         {showPremiumCheckout && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
@@ -1509,15 +1583,20 @@ export default function SubscriptionPage() {
                 <div className="w-10 h-10 bg-gg-pink/20 rounded-full flex items-center justify-center">
                   <Crown className="text-gg-pink" size={20} />
                 </div>
-                <h3 className="text-xl font-semibold text-white">Get Premium State</h3>
+                <h3 className="text-xl font-semibold text-white">Get Premium</h3>
               </div>
-              {premiumStates.length > 0 ? (
+              {sellNationwide ? (
                 <p className="text-gg-gray-400 mb-3">
-                  Premium State for {premiumStates.map(getStateName).join(', ')}:{' '}
-                  <span className="text-white font-medium">${formatPrice(planTotal('premium_state', premiumCycle, premiumStates.length))}/{cycleUnit(premiumCycle)}</span>, paid by card.
+                  Premium for every U.S. state:{' '}
+                  <span className="text-white font-medium">${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}</span>, paid by card.
+                </p>
+              ) : premiumStates.length > 0 ? (
+                <p className="text-gg-gray-400 mb-3">
+                  Premium for {premiumStates.map(getStateName).join(', ')}:{' '}
+                  <span className="text-white font-medium">${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}</span>, paid by card.
                 </p>
               ) : (
-                <p className="text-gg-gray-400 mb-3">Choose the states for your Premium State plan.</p>
+                <p className="text-gg-gray-400 mb-3">Choose the states for your Premium plan.</p>
               )}
               <p className="text-gg-gray-500 text-sm mb-6">
                 {upgradeRoute?.apple_renewal_off
@@ -1533,7 +1612,9 @@ export default function SubscriptionPage() {
                 </button>
                 <button
                   onClick={handlePremiumCheckout}
-                  disabled={startingCheckout}
+                  // Wait until the server's switch is read, so the price
+                  // above is the one checkout bills.
+                  disabled={startingCheckout || !planSwitch.ready}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {startingCheckout ? (<><Loader2 size={16} className="animate-spin" /> Opening...</>) : 'Continue to checkout'}

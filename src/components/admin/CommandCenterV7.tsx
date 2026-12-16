@@ -64,7 +64,7 @@ type Mode = 'new' | 'growth' | 'now' | 'all'
 type Plan = 'all' | 'basic' | 'premium' | 'county' | 'firm' | 'trial'
 
 const PLAN_NAME: Record<Plan, string> = {
-  all: 'all plans', basic: 'Basic State', premium: 'Premium State',
+  all: 'all plans', basic: 'Basic', premium: 'Premium',
   county: 'County', firm: 'Firm', trial: 'Free trial',
 }
 
@@ -394,8 +394,8 @@ function onNowParts(live: any, o: any): string {
  *  at a time, so he can see which plan we lose most. */
 const RATIO_PLANS: { key: string; label: string; title: string }[] = [
   { key: 'all', label: 'All', title: 'Every plan' },
-  { key: 'basic', label: 'Basic', title: 'Basic State' },
-  { key: 'premium', label: 'Premium', title: 'Premium State' },
+  { key: 'basic', label: 'Basic', title: 'Basic' },
+  { key: 'premium', label: 'Premium', title: 'Premium' },
   { key: 'firm', label: 'Firm', title: 'Management Firm' },
 ]
 
@@ -786,7 +786,7 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
 /* ── County drawer (owner 11/25): click a county → everyone who lives there ── */
 
 const PLAN_SHORT: Record<string, string> = {
-  basic: 'Basic State', premium: 'Premium State', county: 'County', firm: 'Firm',
+  basic: 'Basic', premium: 'Premium', county: 'County', firm: 'Firm',
   trial: 'Free trial', none: 'No plan',
 }
 const PLAN_DOT: Record<string, string> = {
@@ -1349,7 +1349,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             <h3 className="v-maptitle">Where we&apos;re growing</h3>
             <Seg value={mode} on={setMode} items={[['new', 'New users'], ['growth', 'Growth vs last period'], ['now', 'On now'], ['all', 'All customers']]} />
             <div className="v-gap" />
-            <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic State'], ['premium', 'Premium State'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
+            <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic'], ['premium', 'Premium'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
             <Seg value={per} on={setPer} items={[[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
             <Seg value={view} on={setView} items={[['map', 'Map'], ['sat', 'Satellite']]} />
           </div>

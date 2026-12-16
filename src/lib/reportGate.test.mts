@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { reportDecision, isPremiumRequired, isReportCall, REPORT_UPGRADE_PATH } from './reportGate.ts'
 
 // Who runs reports
-assert.equal(reportDecision({ account_type: 'individual', can_use_reports: false, allowed_states: ['IL'] }), 'upgrade', 'Basic State -> upgrade')
-assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true }), 'allow', 'Premium State -> allow')
+assert.equal(reportDecision({ account_type: 'individual', can_use_reports: false, allowed_states: ['IL'] }), 'upgrade', 'Basic -> upgrade')
+assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true }), 'allow', 'Premium -> allow')
 assert.equal(reportDecision({ account_type: 'individual' }), 'upgrade', 'no flag on an individual -> upgrade')
 for (const r of ['groundgoat_admin', 'groundgoat_sales', 'groundgoat_sales_manager', 'firm_admin', 'firm_user']) {
   assert.equal(reportDecision({ account_type: r, can_use_reports: false }), 'allow', `${r} always allowed`)
@@ -15,8 +15,10 @@ assert.equal(reportDecision(undefined), 'allow')
 // Server "premium required" 403
 assert.ok(isPremiumRequired(403, { detail: { code: 'premium_required', message: 'x' } }))
 assert.ok(isPremiumRequired(403, { code: 'premium_required' }))
-assert.ok(isPremiumRequired(403, { detail: 'Reports are included with Premium State and firm plans. Upgrade to run reports.' }))
-assert.ok(isPremiumRequired(403, { detail: 'Report access requires a Ground Goat staff, Management Firm, or Premium State subscription account' }))
+assert.ok(isPremiumRequired(403, { detail: 'Reports are included with Premium and firm plans. Upgrade to run reports.' }))
+assert.ok(isPremiumRequired(403, { detail: 'Report access requires a Ground Goat staff, Management Firm, or Premium subscription account' }))
+// Older servers still say the old plan name (CONTRACT §9 renames it server-side).
+assert.ok(isPremiumRequired(403, { detail: 'Reports are included with Premium State and firm plans. Upgrade to run reports.' }), 'older server wording')
 assert.ok(!isPremiumRequired(403, { detail: 'Your firm subscription has ended' }))
 assert.ok(!isPremiumRequired(401, { detail: { code: 'premium_required' } }))
 assert.ok(!isPremiumRequired(403, null))
@@ -46,6 +48,14 @@ assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true,
 assert.equal(reportDecision({ account_type: 'individual', can_use_reports: true }, 'NE'), 'allow', 'older server: no list')
 assert.equal(reportDecision({ account_type: 'firm_user', report_states: [] }, 'NE'), 'allow', 'firm always')
 assert.equal(reportDecision({ account_type: 'individual', can_use_reports: false, report_states: ['IA'] }, 'IA'), 'upgrade')
+// Nationwide switch ON (CONTRACT §2.2, I6): Premium makes reports in every
+// state (report_states null); Basic still gets the upgrade screen everywhere.
+const premiumOn = { account_type: 'individual', can_use_reports: true, report_states: null, nationwide_plan: true, allowed_states: ['IL'] }
+for (const st of ['IL', 'NE', 'Texas', null]) assert.equal(reportDecision(premiumOn, st), 'allow', `Premium ON in ${st}`)
+const basicOn = { account_type: 'individual', can_use_reports: false, report_states: [], nationwide_plan: true, allowed_states: ['IL'] }
+for (const st of ['IL', 'NE', null]) assert.equal(reportDecision(basicOn, st), 'upgrade', `Basic ON in ${st}`)
+// Switch OFF from a newer server: same as today.
+assert.equal(reportDecision({ ...mixed, nationwide_plan: false }, 'NE'), 'upgrade')
 // Comparables reads now open the upgrade on premium_required (FIX 2)
 assert.ok(isReportCall(`${API}/api/comparables/tract/abc`), 'GET comp map for a tract')
 assert.ok(isReportCall(`${API}/api/comparables/map-view?subject_tract_id=1`))
