@@ -265,8 +265,8 @@ export default function AdminSettingsPage() {
                     <td className="py-2 pr-4">{PRICING.firm.name}</td>
                     {firm.perUser ? (
                       <>
-                        <td className="py-2 pr-4">{money(firm.monthly.first)} per user for the first {firm.firstUsers} + {money(firm.monthly.additional)} each after, no limit</td>
-                        <td className="py-2 pr-4">{money(firm.annual.first)} per user for the first {firm.firstUsers} + {money(firm.annual.additional)} each after, no limit</td>
+                        <td className="py-2 pr-4">{money(firm.monthly.first)} per user, {firm.minUsers}-user minimum, for the first {firm.firstUsers} + {money(firm.monthly.additional)} each after, no limit</td>
+                        <td className="py-2 pr-4">{money(firm.annual.first)} per user, {firm.minUsers}-user minimum, for the first {firm.firstUsers} + {money(firm.annual.additional)} each after, no limit</td>
                       </>
                     ) : (
                       <>

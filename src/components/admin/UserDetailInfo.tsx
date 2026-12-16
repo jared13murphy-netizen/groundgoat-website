@@ -44,8 +44,6 @@ export interface FirmDetail {
   billing_cycle: string | null
   seats_paid: number | null
   seats_used: number
-  map_it_seats: number | null
-  map_it_seats_on: number
   promo_code: string | null
   had_trial: boolean
   has_logo: boolean
@@ -325,8 +323,7 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
               {firm.billing_cycle ? ` · ${firm.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}` : ''}
               {firm.billed_in_stripe ? ' · Stripe' : ''}
             </Field>
-            <Field label="Seats">{`${firm.seats_used} used of ${firm.seats_paid ?? '—'}`}</Field>
-            <Field label="Map It seats">{`${firm.map_it_seats_on} on of ${firm.map_it_seats ?? 0}`}</Field>
+            <Field label="Users">{`${firm.seats_used} of ${firm.seats_paid ?? '—'} paid`}</Field>
             <Field label="States members pay for">{firm.plan_states.length ? firm.plan_states.join(', ') : 'Every state (firm plan)'}</Field>
             <Field label="Promo code">{firm.promo_code || '—'}</Field>
             <Field label="Logo">{firm.has_logo ? `Uploaded${firm.logo_updated_at ? ` ${day(firm.logo_updated_at)}` : ''}` : 'None'}</Field>

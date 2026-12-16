@@ -91,7 +91,7 @@ export default async function TermsPage() {
                 </>
               )}
               {firm.perUser ? (
-                <li>Management Firm subscriptions at {money(firm.monthly.first)}/month or {money(firm.annual.first)}/year per user for the first {firm.firstUsers} users, plus {money(firm.monthly.additional)}/month or {money(firm.annual.additional)}/year for each additional user, with no limit on users. A user added during a billing period is charged a prorated amount at once; a user removed comes off the bill at the next renewal, with no refund for the current period</li>
+                <li>Management Firm subscriptions at {money(firm.monthly.first)}/month or {money(firm.annual.first)}/year per user (billed for at least {firm.minUsers} users) for the first {firm.firstUsers} users, plus {money(firm.monthly.additional)}/month or {money(firm.annual.additional)}/year for each additional user, with no limit on users. A user added during a billing period is charged a prorated amount at once; a user removed comes off the bill at the next renewal, with no refund for the current period</li>
               ) : (
                 <li>Management Firm subscriptions at $2,400/year for up to 3 users, plus $9.99/month per additional user (billed annually) for users 4–10</li>
               )}

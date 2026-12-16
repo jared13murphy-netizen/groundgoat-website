@@ -24,7 +24,7 @@ assert.equal(quoteUserPrice(plain), '$30.00/mo')
 // free seat
 const free = readAddUserQuote({ quote_ts: 1797400000, free_seat: true, charge_now: 0, per_user_price: 30,
   per_user_price_after_discount: 30, discount: null, cycle: 'monthly' })!
-assert.equal(quoteText(free, {}).headline, 'No charge')
+assert.equal(quoteText(free, {}).headline, '$0.00 more')
 // trial: nothing today
 const trial = readAddUserQuote({ ...{ quote_ts: 1, free_seat: false, charge_now: 0, per_user_price: 40,
   per_user_price_after_discount: 40, discount: null, cycle: 'monthly' } })!

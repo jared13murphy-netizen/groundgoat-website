@@ -50,14 +50,7 @@ console.log('PASS walk-through 12/16')
 // Round 2: Team step prices only the extra users; "users" not "seats";
 // solid Keep / Cancel Subscription / Cancel on the plan row.
 {
-  const { firmExtraUsersHint } = await import('./planSwitch.ts')
-  const f = { perUser: true as const, firstUsers: 3, trialDays: 30, monthly: { first: 40, additional: 30 }, annual: { first: 480, additional: 360 } }
-  assert.equal(firmExtraUsersHint(1, 0, 'monthly', f), 'None')
-  assert.equal(firmExtraUsersHint(1, 1, 'monthly', f), '1 × $40.00/mo')
-  assert.equal(firmExtraUsersHint(2, 3, 'monthly', f), '1 × $40.00/mo + 2 × $30.00/mo')
-  assert.equal(firmExtraUsersHint(4, 2, 'annual', f), '2 × $360.00/yr')
-  const signup = read('../app/signup/page.tsx')
-  assert.ok(!/seats to fill/i.test(signup) && signup.includes('firmExtraUsersHint(1 + teamMembers.length, additionalSeats, billingCycle, firmPricing)'))
+  // (Team-step extra-users stepper removed 12/16: 2-user minimum, no users bought ahead.)
   assert.ok(!/seat\(s\)|'You already pay for an open seat|Failed to (add|upgrade) seats/.test(team + read('./addUserQuote.ts')))
   assert.ok(!/className="text-sm text-gg-gray-400 hover:text-white"\s*>\s*Keep/.test(sub) && sub.includes('bg-red-600 hover:bg-red-500 text-white flex items-center gap-1 disabled:opacity-50'))
   console.log('PASS walk-through 12/16 round 2')

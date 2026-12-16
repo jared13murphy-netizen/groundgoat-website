@@ -11,6 +11,10 @@ export interface FirmBill {
   cycle: 'monthly' | 'annual'
   users: number
   paidSeats: number
+  /** Users the bill charges for (owner 12/16: at least 2); null = older server. */
+  billedUsers: number | null
+  /** The server billed the minimum, not the users on the team. */
+  minimumApplied: boolean
   lines: FirmBillLine[]
   /** Before any discount; null on older servers (no Subtotal row then). */
   subtotal: number | null
@@ -98,6 +102,8 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     cycle: p.cycle === 'monthly' ? 'monthly' : 'annual',
     users: num(p.users) ?? 0,
     paidSeats: num(p.paid_seats) ?? 0,
+    billedUsers: num(p.billed_users),
+    minimumApplied: p.minimum_applied === true,
     lines,
     subtotal: num(p.subtotal),
     discount: readDiscount(p.discount),
@@ -125,6 +131,14 @@ export function usesInviteAndPay(bill: FirmBill | null): boolean {
   // Per-user firms buy the seat with the invite; an old-plan firm invites
   // straight in only into a seat it already pays for (else "Add users").
   return !!bill && (bill.perUser || bill.users < bill.paidSeats)
+}
+
+/** The plan card's count line, from the server's numbers only:
+ *  "1 user · 2-user minimum" / "1 user · 5 paid". */
+export function teamCountText(bill: Pick<FirmBill, 'users' | 'paidSeats' | 'billedUsers' | 'minimumApplied'>): string {
+  const who = `${bill.users} ${bill.users === 1 ? 'user' : 'users'}`
+  if (bill.minimumApplied && bill.billedUsers != null) return `${who} · ${bill.billedUsers}-user minimum`
+  return `${who} · ${bill.paidSeats} paid`
 }
 
 export interface BillRow { label: string; amount: string; kind: 'subtotal' | 'discount' | 'total' | 'adjustment' | 'next' }

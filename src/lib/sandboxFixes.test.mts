@@ -5,9 +5,9 @@ import { billLineText } from './firmTeamBill.ts'
 import { readFileSync } from 'node:fs'
 import { firmRates, firmLines, firmRateHint, type FirmPerUser } from './planSwitch.ts'
 
-const firm: FirmPerUser = { perUser: true, firstUsers: 3, trialDays: 30, monthly: { first: 40, additional: 30 }, annual: { first: 480, additional: 360 } }
-assert.equal(firmRates(firm, 'monthly'), '$40/month per user for the first 3, $30 for each one after')
-assert.equal(firmRates(firm, 'annual'), '$480/year per user for the first 3, $360 for each one after')
+const firm: FirmPerUser = { perUser: true, firstUsers: 3, minUsers: 2, trialDays: 30, monthly: { first: 40, additional: 30 }, annual: { first: 480, additional: 360 } }
+assert.equal(firmRates(firm, 'monthly'), '$40/month per user · 2-user minimum · $30/mo for each user after the first 3 · no limit')
+assert.equal(firmRates(firm, 'annual'), '$480/year per user · 2-user minimum · $360/yr for each user after the first 3 · no limit')
 // 1-3 users: one charge line only (the $30 rate is an explanatory note).
 for (const n of [1, 2, 3]) assert.equal(firmLines(n, 'monthly', firm).length, 1)
 assert.equal(firmLines(4, 'monthly', firm).length, 2)
@@ -18,10 +18,10 @@ assert.ok(landing.includes('firmRates(planSwitch.firm, cycle)'), '/management-fi
 assert.ok(!landing.includes("a ${cycleUnit(cycle) === 'mo' ? 'month' : 'year'} per user"), 'no "$40 a month per user" alone')
 const signup = read('../app/signup/page.tsx')
 assert.ok(signup.includes('{line.quantity} × {money(line.unitPrice, { cents: true })}/{cycleUnit(billingCycle)}'), 'qty × unit price on every line')
-assert.ok(signup.includes('firmExtraUsersHint(1 + teamMembers.length, additionalSeats, billingCycle, firmPricing)'), 'Team step prices only the extra users')
+assert.ok(!signup.includes('firmExtraUsersHint') && !signup.includes('add later'), 'no users bought ahead (owner 12/16)')
 assert.ok(!signup.includes('Each user after the first'), 'no after-3 rate shown for 1-3 users')
 // Round 2 item 4: 1-3 users -> only the first-user rate; 4+ -> both.
-assert.equal(firmRateHint(1, 'monthly', firm), '1 × $40.00/mo (user 1)')
+assert.equal(firmRateHint(1, 'monthly', firm), '2 × $40.00/mo (2-user minimum)')
 assert.equal(firmRateHint(3, 'monthly', firm), '3 × $40.00/mo (users 1–3)')
 assert.ok(!firmRateHint(3, 'monthly', firm).includes('$30'))
 assert.equal(firmRateHint(5, 'annual', firm), '3 × $480.00/yr (users 1–3) + 2 × $360.00/yr (additional users)')

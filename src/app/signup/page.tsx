@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, firmExtraUsersHint, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -483,7 +483,9 @@ function SignUpContent() {
 
   // Firm users on the plan: the admin, the members added here, and any
   // extra seats bought now (CONTRACT §7: n = 1 + team + additional seats).
-  const firmUsers = firmPaidUsers(teamMembers.length, additionalSeats)
+  // Per-user (owner 12/16): the users entered (admin + team members); the
+  // 2-user minimum is applied in firmLines. No extra seats bought ahead.
+  const firmUsers = firmPaidUsers(teamMembers.length, firmPerUser ? 0 : additionalSeats)
 
   // What the chosen plan costs per billing cycle. Firm: annual on today's
   // price, else per user for the chosen cycle. Basic / Premium: first state +
@@ -752,7 +754,7 @@ function SignUpContent() {
           // Today's firm plan is annual only; per-user pricing is monthly or
           // annual, as chosen on the plan step (CONTRACT §7).
           billing_cycle: firmPerUser ? billingCycle : 'annual',
-          additional_seats: additionalSeats,
+          additional_seats: firmPerUser ? 0 : additionalSeats,
           // Per-user pricing: the exact number of users to bill (the server
           // uses it when present, else reads additional_seats the old way).
           ...(firmPerUser ? { paid_users: firmUsers } : {}),
@@ -1356,8 +1358,8 @@ function SignUpContent() {
                               <span className="text-2xl font-bold text-white">{money(firmPricing[billingCycle].first)}</span>
                               <span className="text-gg-gray-400 text-sm">/{cycleUnit(billingCycle)} per user</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">
-                              first {firmPricing.firstUsers} users &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} each after
+                            <div className="text-gg-gray-400 text-xs mt-0.5">
+                              {firmPricing.minUsers}-user minimum &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} for each user after the first {firmPricing.firstUsers} &middot; no limit
                             </div>
                           </>
                         ) : key === 'firm' ? (
@@ -2003,19 +2005,16 @@ function SignUpContent() {
                   </button>
                 )}
 
+                {/* Per-user firms (owner 12/16): no users bought ahead; the
+                    Order Summary prices the users entered. Today's plan keeps
+                    its extra-users stepper. */}
+                {!firmPricing.perUser && (
                 <div className="mt-6 pt-6 border-t border-gg-gray-700">
                   <div className="flex items-center justify-between">
-                    {firmPricing.perUser ? (
-                      <div>
-                        <p className="text-white font-medium">Users you&apos;ll add later</p>
-                        <p className="text-gg-gray-400 text-sm">{firmExtraUsersHint(1 + teamMembers.length, additionalSeats, billingCycle, firmPricing)}</p>
-                      </div>
-                    ) : (
                     <div>
                       <p className="text-white font-medium">Need more users?</p>
                       <p className="text-gg-gray-400 text-sm">${formatPrice(PLANS.firm.additionalUserPrice / 12)}/user/month</p>
                     </div>
-                    )}
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => setAdditionalSeats(Math.max(0, additionalSeats - 1))}
@@ -2026,8 +2025,8 @@ function SignUpContent() {
                       </button>
                       <span className="text-white font-semibold w-8 text-center">{additionalSeats}</span>
                       <button
-                        onClick={() => setAdditionalSeats(firmPricing.perUser ? additionalSeats + 1 : Math.min(MAX_ADDITIONAL_SEATS, additionalSeats + 1))}
-                        disabled={!firmPricing.perUser && additionalSeats >= MAX_ADDITIONAL_SEATS}
+                        onClick={() => setAdditionalSeats(Math.min(MAX_ADDITIONAL_SEATS, additionalSeats + 1))}
+                        disabled={additionalSeats >= MAX_ADDITIONAL_SEATS}
                         className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
                       >
                         +
@@ -2035,6 +2034,7 @@ function SignUpContent() {
                     </div>
                   </div>
                 </div>
+                )}
               </div>
 
               <div className="card">
@@ -2047,6 +2047,14 @@ function SignUpContent() {
                       <span className="text-white">{money(line.amount, { cents: true })}/{cycleUnit(billingCycle)}</span>
                     </div>
                   ))}
+                  {firmUsers < firmPricing.minUsers && (() => {
+                    const l = firmLines(firmUsers, billingCycle, firmPricing)[0]
+                    return (
+                      <p className="text-gg-gray-400 text-xs" data-testid="firm-minimum-note">
+                        Firm plans are billed for at least {firmPricing.minUsers} users: {l.quantity} × {money(l.unitPrice, { cents: true })}/{cycleUnit(billingCycle)} = {money(l.amount, { cents: true })}/{cycleUnit(billingCycle)}. Your next user costs nothing extra.
+                      </p>
+                    )
+                  })()}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
                     <span className="text-white font-semibold">{trialEligible === false ? 'Total charged today' : `Total after ${PLANS.firm.trialDays} days free`}</span>
                     <div className="text-right">
