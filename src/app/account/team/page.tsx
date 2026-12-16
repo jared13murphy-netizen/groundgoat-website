@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, 
 import { money } from '@/lib/planSwitch'
 import {
   readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, longDate, type FirmBill,
-  inviteStatus, memberStatusChip, inviteResultMessage,
+  inviteStatus, memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -452,10 +452,17 @@ export default function TeamPage() {
                   <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
                 </div>
               ))}
-              <div className="flex justify-between gap-4 pt-2 border-t border-gg-gray-700">
-                <span className="text-white font-semibold">Total</span>
-                <span className="text-white font-semibold">{money(billView.total)}/{cycleShort(billView.cycle)}</span>
-              </div>
+              {billSummaryRows(billView).map((row, i) => (
+                <div
+                  key={row.kind}
+                  className={`flex justify-between gap-4 ${i === 0 ? 'pt-2 border-t border-gg-gray-700' : ''}`}
+                >
+                  <span className={row.kind === 'total' ? 'text-white font-semibold' : 'text-gg-gray-400'}>{row.label}</span>
+                  <span className={row.kind === 'total' ? 'text-white font-semibold' : row.kind === 'discount' ? 'text-green-400' : 'text-white'}>
+                    {row.amount}/{cycleShort(billView.cycle)}
+                  </span>
+                </div>
+              ))}
             </div>
             {billView.nextBillDate && (
               <p className="text-gg-gray-400 text-sm mt-3">
