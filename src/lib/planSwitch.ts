@@ -44,9 +44,13 @@ export interface FirmLegacy {
 
 export type FirmPricing = FirmPerUser | FirmLegacy
 
+export type PlanLabelMap = Partial<Record<'basic_state' | 'premium_state', string>>
+
 export interface PlanSwitch {
   nationwide: boolean
   firm: FirmPricing
+  /** The server's plan names (GET /api/pricing plans[tier].label); {} when not sent. */
+  planLabels: PlanLabelMap
 }
 
 /** The public switch as it came from the server (firm null = the server sent
@@ -54,6 +58,18 @@ export interface PlanSwitch {
 export interface ParsedPricing {
   nationwide: boolean
   firm: FirmPricing | null
+  planLabels?: PlanLabelMap
+}
+
+/** plans[tier].label from GET /api/pricing (only non-empty strings). */
+export function readPlanLabels(plans: unknown): PlanLabelMap {
+  const out: PlanLabelMap = {}
+  if (!plans || typeof plans !== 'object') return out
+  for (const tier of ['basic_state', 'premium_state'] as const) {
+    const l = (plans as Record<string, any>)[tier]?.label
+    if (typeof l === 'string' && l.trim()) out[tier] = l.trim()
+  }
+  return out
 }
 
 export const PRICING_CACHE_KEY = 'gg_pricing_switch_v2' // v2: firm minUsers (12/16)
@@ -94,13 +110,13 @@ export function parsePricing(body: unknown): ParsedPricing | null {
       }
     }
   }
-  return { nationwide, firm }
+  return { nationwide, firm, planLabels: readPlanLabels(b.plans) }
 }
 
 /** The switch with the firm block filled in (the server's, else the
  *  website's own list price for today's plan). */
 export function resolveSwitch(parsed: ParsedPricing | null, legacyFirm: FirmLegacy): PlanSwitch {
-  return { nationwide: parsed?.nationwide === true, firm: parsed?.firm || legacyFirm }
+  return { nationwide: parsed?.nationwide === true, firm: parsed?.firm || legacyFirm, planLabels: parsed?.planLabels || {} }
 }
 
 // ── Firm price math (per-user) ────────────────────────────────────────────
