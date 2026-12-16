@@ -116,6 +116,15 @@ input:focus, textarea:focus, select:focus {
   @apply border-gg-pink text-gg-pink;
 }
 
+/* Solid second button (owner: solid fills only, no outlines). */
+.btn-solid-secondary {
+  @apply bg-gg-gray-700 text-white font-semibold py-3 px-8 rounded-full transition-all duration-300;
+}
+
+.btn-solid-secondary:hover {
+  @apply bg-gg-gray-600;
+}
+
 /* Card styles */
 .card {
   @apply bg-gg-gray-800 rounded-2xl p-6 border border-gg-gray-700 transition-all duration-300;

@@ -9,17 +9,17 @@ import { billDate } from './billDate.ts'
 // (1) add-user quote: firm_pricing.add_user_quote_blocking
 const percent = readAddUserQuote({ quote_ts: 1797400000, free_seat: false, charge_now: 12.5, per_user_price: 30,
   per_user_price_after_discount: 24, discount: '20% off', discount_kind: 'percent', bill_discount: null, cycle: 'monthly' })!
-assert.equal(quoteUserPrice(percent), '$24/mo after your 20% off discount ($30/mo list price)')
+assert.equal(quoteUserPrice(percent), '$24.00/mo after your 20% off discount ($30.00/mo list price)')
 const amount = readAddUserQuote({ quote_ts: 1797400000, free_seat: false, charge_now: 15, per_user_price: 30,
-  per_user_price_after_discount: 30, discount: '$50 off', discount_kind: 'amount', bill_discount: '$50 off each bill', cycle: 'monthly' })!
-assert.equal(quoteUserPrice(amount), '$30/mo ($50 off each bill)', 'amount-off: list price + the per-bill coupon')
+  per_user_price_after_discount: 30, discount: '$50.00 off', discount_kind: 'amount', bill_discount: '$50.00 off each bill', cycle: 'monthly' })!
+assert.equal(quoteUserPrice(amount), '$30.00/mo ($50.00 off each bill)', 'amount-off: list price + the per-bill coupon')
 assert.ok(!quoteText(amount, {}).detail.includes('$-') && !quoteText(amount, {}).detail.includes('$-20'))
-assert.equal(quoteText(amount, {}).headline, 'Charged today: $15', "the server's charge only")
+assert.equal(quoteText(amount, {}).headline, 'Charged today: $15.00', "the server's charge only")
 // older server: no discount_kind -> as before
 const older = readAddUserQuote({ quote_ts: 1, free_seat: false, charge_now: 1, per_user_price: 30,
   per_user_price_after_discount: 24, discount: '20% off', cycle: 'monthly' })!
 assert.equal(older.discountKind, null)
-assert.equal(quoteUserPrice(older), '$24/mo after your 20% off discount ($30/mo list price)')
+assert.equal(quoteUserPrice(older), '$24.00/mo after your 20% off discount ($30.00/mo list price)')
 
 // (2) Team pricing block: firm_pricing.bill_figures
 const pricing = {
@@ -40,12 +40,12 @@ const bill = readFirmBill(pricing)!
 assert.equal(billAddsUp(bill), true)
 const rows = billSummaryRows(bill)
 assert.deepEqual(rows.map(r => [r.kind, r.amount]), [
-  ['subtotal', '$1,800'], ['discount', '−$180'], ['total', '$1,620'], ['adjustment', '−$24.50'], ['next', '$1,595.50'],
+  ['subtotal', '$1,800.00'], ['discount', '−$180.00'], ['total', '$1,620.00'], ['adjustment', '−$24.50'], ['next', '$1,595.50'],
 ], 'total + adjustment = the next bill shown')
 assert.equal(Math.round((bill.total! + bill.balanceAdjustment!) * 100), Math.round(bill.nextBillAmount! * 100))
 assert.equal(bill.reducedBill!.total, 1296)
 assert.equal(billAddsUp(bill.reducedBill!), true)
-assert.deepEqual(billSummaryRows(bill.reducedBill!).map(r => r.amount), ['$1,440', '−$144', '$1,296'])
+assert.deepEqual(billSummaryRows(bill.reducedBill!).map(r => r.amount), ['$1,440.00', '−$144.00', '$1,296.00'])
 assert.equal(nextBillText(bill, billDate), 'Next bill $1,595.50 on March 1, 2027', 'later bill shown as its own block')
 // no adjustment: no extra rows
 assert.deepEqual(billSummaryRows(readFirmBill({ ...pricing, balance_adjustment: null })!).map(r => r.kind), ['subtotal', 'discount', 'total'])
@@ -61,7 +61,7 @@ delete old.reduced_bill; delete old.balance_adjustment
 const oldBill = readFirmBill(old)!
 assert.equal(oldBill.reducedBill, null)
 assert.equal(oldBill.balanceAdjustment, null)
-assert.equal(nextBillText(oldBill, billDate), 'Next bill $1,595.50 on March 1, 2027; $1,296 from March 1, 2028')
+assert.equal(nextBillText(oldBill, billDate), 'Next bill $1,595.50 on March 1, 2027; $1,296.00 from March 1, 2028')
 assert.equal(readBillBlock({ date: '2028-03-01', lines: [], total: null }), null)
 
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
@@ -73,6 +73,6 @@ assert.ok(team.includes("From {billDate(billView.reducedBill.date) || 'a later r
 const sub = readFileSync(new URL('../app/account/subscription/page.tsx', import.meta.url), 'utf8')
 assert.ok(sub.includes('const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)\n'))
 assert.ok(!/premiumAfterTotal = [^\n]*planTotal/.test(sub), 'no list-price fallback for the renewal amount')
-assert.ok(sub.includes('(list price ${formatPrice(upgradeListTotal)}/{unit})'), 'list price only beside it, labelled')
+assert.ok(sub.includes('(list price ${formatPrice(upgradeListTotal, { cents: true })}/{unit})'), 'list price only beside it, labelled')
 assert.ok(sub.includes("setSuccessMessage(data.message || 'Successfully upgraded to Premium.')"), "success: the server's billed message")
 console.log('PASS round three bill display')

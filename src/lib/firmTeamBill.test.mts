@@ -35,7 +35,7 @@ assert.equal(partial.nextBillAmount, null)
 // 2. Legacy firm full (3 of 3, switch OFF): today's seats flow, no promise.
 const legacyFull = readFirmBill(shell({ total: 2400, lines: [{ label: 'Base', quantity: 1, unit_price: 2400, amount: 2400 }], next_bill_date: '2027-03-01' }))
 assert.equal(usesInviteAndPay(legacyFull), false)
-// legacy with an open paid seat: the server fills it for $0
+// legacy with an open paid seat: the server fills it for $0.00
 const legacyOpen = readFirmBill(shell({ paid_seats: 4 }))
 assert.equal(usesInviteAndPay(legacyOpen), true)
 // the page-load add-user fields are no longer read (dialog asks the quote)
@@ -66,7 +66,7 @@ assert.equal(removedMessage('2027-01-10', billDate), 'Team member removed. Your 
 assert.equal(removedMessage(42, billDate), 'Team member removed successfully.')
 // DELETE response next_bill {amount, date} (firm_routes.remove_firm_member, round two 12/16)
 assert.equal(removedMessage('2027-01-10', billDate, { amount: 120, date: '2027-01-10' }),
-  'Team member removed. Your bill goes down on January 10, 2027, at your next renewal. Your next bill: $120 on January 10, 2027.')
+  'Team member removed. Your bill goes down on January 10, 2027, at your next renewal. Your next bill: $120.00 on January 10, 2027.')
 assert.equal(removedMessage(null, billDate, { amount: 287.98, date: null }), 'Team member removed successfully. Your next bill: $287.98.')
 assert.equal(removedMessage(null, billDate, null), 'Team member removed successfully.', 'next_bill null (Stripe unreadable): nothing promised')
 assert.equal(removedMessage(null, billDate, { amount: null, date: '2027-01-10' }), 'Team member removed successfully.')
@@ -75,26 +75,26 @@ assert.equal(removedMessage(null, billDate, { amount: null, date: '2027-01-10' }
 const lines4 = [{ label: 'Users 1–3', quantity: 3, unit_price: 40, amount: 120 }, { label: 'Additional users', quantity: 1, unit_price: 30, amount: 30 }]
 const discounted = readFirmBill(shell({ per_user: true, cycle: 'monthly', total: 120, subtotal: 150, discount: { label: 'Founding firm 20% off', amount: 30 }, lines: lines4 }))!
 assert.deepEqual(billSummaryRows(discounted), [
-  { label: 'Subtotal', amount: '$150', kind: 'subtotal' },
-  { label: 'Founding firm 20% off', amount: '−$30', kind: 'discount' },
-  { label: 'Total', amount: '$120', kind: 'total' },
+  { label: 'Subtotal', amount: '$150.00', kind: 'subtotal' },
+  { label: 'Founding firm 20% off', amount: '−$30.00', kind: 'discount' },
+  { label: 'Total', amount: '$120.00', kind: 'total' },
 ])
 const noDiscount = readFirmBill(shell({ per_user: true, total: 150, subtotal: 150, discount: null, lines: lines4 }))!
-assert.deepEqual(billSummaryRows(noDiscount), [{ label: 'Total', amount: '$150', kind: 'total' }])
+assert.deepEqual(billSummaryRows(noDiscount), [{ label: 'Total', amount: '$150.00', kind: 'total' }])
 // older server: no subtotal / discount fields -> exactly as before (Total only)
 const older = { ...shell({ total: 2400, lines: [{ label: 'Base', quantity: 1, unit_price: 2400, amount: 2400 }] }) } as Record<string, unknown>
 delete older.subtotal; delete older.discount
 const olderBill = readFirmBill(older)!
 assert.equal(olderBill.subtotal, null)
 assert.equal(olderBill.discount, null)
-assert.deepEqual(billSummaryRows(olderBill), [{ label: 'Total', amount: '$2,400', kind: 'total' }])
+assert.deepEqual(billSummaryRows(olderBill), [{ label: 'Total', amount: '$2,400.00', kind: 'total' }])
 // partial / bad discount fields never throw
 assert.equal(readFirmBill(shell({ total: 100, discount: { label: null, amount: null } }))!.discount, null)
 assert.equal(readFirmBill(shell({ total: 100, discount: { amount: 0 } }))!.discount, null)
 assert.equal(readFirmBill(shell({ total: 100, discount: 'x' }))!.discount, null)
 const noLabel = readFirmBill(shell({ total: 90, subtotal: null, discount: { amount: -10 } }))!
-assert.deepEqual(billSummaryRows(noLabel).map(r => r.amount), ['$100', '−$10', '$90'], 'subtotal from net total + discount when missing')
-assert.deepEqual(billSummaryRows(readFirmBill(shell({ total: null, discount: { label: 'X', amount: 5 } }))!).map(r => r.amount), ['—', '−$5', '—'])
+assert.deepEqual(billSummaryRows(noLabel).map(r => r.amount), ['$100.00', '−$10.00', '$90.00'], 'subtotal from net total + discount when missing')
+assert.deepEqual(billSummaryRows(readFirmBill(shell({ total: null, discount: { label: 'X', amount: 5 } }))!).map(r => r.amount), ['—', '−$5.00', '—'])
 
 // Wiring on the page.
 const page = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')

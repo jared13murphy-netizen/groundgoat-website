@@ -151,7 +151,8 @@ export function billSummaryRows(bill: Pick<FirmBill, 'discount' | 'subtotal' | '
 
 export function moneyOrDash(n: number | null | undefined): string {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
-  return `$${Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  // Bills always show cents (same as money(n, { cents: true }); libs stay import-free).
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 /** Date formatter (pages pass lib/billDate's billDate, the site's one date

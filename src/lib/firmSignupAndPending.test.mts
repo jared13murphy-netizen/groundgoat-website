@@ -28,7 +28,7 @@ assert.ok(signup.includes('const firmUsers = firmPaidUsers(teamMembers.length, a
 assert.ok(signup.includes('...(firmPerUser ? { paid_users: firmUsers } : {})'), 'paid_users only with per-user pricing')
 assert.ok(signup.includes('additional_seats: additionalSeats,'), 'legacy field still sent')
 assert.ok(signup.includes('firmLines(firmUsers, billingCycle, firmPricing)'), 'summary prices paid_users')
-assert.ok(signup.includes('if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing))'))
+assert.ok(signup.includes('if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing), { cents: true })'))
 
 // ── After an invite: shapes exactly as backend firm_routes returns them ──
 const now = new Date('2026-12-15T12:00:00Z')
@@ -39,11 +39,11 @@ assert.equal(memberStatusChip({}, now), null)
 
 // Bank debit still processing: added at once, invite_status "added".
 const processing = inviteResultMessage('Ann', { id: 'u1', invite_status: 'added', charged_now: 120.0, payment_processing: true, paid_seats: 5 })
-assert.equal(processing, 'Added Ann. Your bank payment of $120 is processing.')
+assert.equal(processing, 'Added Ann. Your bank payment of $120.00 is processing.')
 assert.ok(!/was charged/i.test(processing), 'never "was charged" while a debit is processing')
 assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 0, payment_processing: true }), 'Added Ann. Your bank payment is processing.')
 // Card / trial / open seat: as before.
-assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 12, payment_processing: false }), 'Added Ann. $12 was charged to your card today.')
+assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 12, payment_processing: false }), 'Added Ann. $12.00 was charged to your card today.')
 assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 0.0, payment_processing: false }), 'Added Ann. Nothing was charged today.')
 assert.equal(inviteResultMessage('Ann', { charged_now: 17.5 }), 'Added Ann. $17.50 was charged to your card today.', 'older server: no payment_processing')
 assert.equal(inviteResultMessage('Ann', {}), 'Successfully added Ann to your team!')

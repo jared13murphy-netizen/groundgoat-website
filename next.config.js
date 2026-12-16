@@ -90,6 +90,10 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Plan pages moved to neutral URLs (12/16): the plans are not per state
+      // once nationwide is on. Old URLs (ads, bookmarks) keep working.
+      { source: '/premium-state', destination: '/premium', permanent: true },
+      { source: '/basic-state', destination: '/basic', permanent: true },
       { source: '/listings', destination: '/access', permanent: false },
       { source: '/listings/report', destination: '/access', permanent: false },
       // Comp links carried the subject tract as ?tractId= -> comp mode on the map.

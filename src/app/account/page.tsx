@@ -515,7 +515,7 @@ const handleResendVerification = async () => {
               description={
                 user?.account_type === 'firm_admin'
                   ? 'Manage your firm plan, billing, and payment method'
-                  : nationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'
+                  : newPlanNationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'
               }
               href="/account/subscription"
             />

@@ -14,7 +14,7 @@
 // first-state price; with firm per-user pricing ON, firm prices come from
 // GET /api/pricing.
 
-import type { FirmLegacy } from '@/lib/planSwitch'
+import { money, type FirmLegacy } from '@/lib/planSwitch'
 
 export type BillingCycle = 'monthly' | 'annual'
 
@@ -132,8 +132,8 @@ export function cycleUnit(cycle: BillingCycle): string {
   return cycle === 'monthly' ? 'mo' : 'yr'
 }
 
-// Format a number as a price string, trimming the cents when whole.
-export function formatPrice(amount: number | null | undefined): string {
-  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—'
-  return Number.isInteger(amount) ? amount.toLocaleString('en-US') : amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// money() without the "$" (callers put it in front). Price cards trim whole
+// cents; bills, charges and quotes pass { cents: true }.
+export function formatPrice(amount: number | null | undefined, opts?: { cents?: boolean }): string {
+  return money(amount, opts).replace(/^\$/, '')
 }

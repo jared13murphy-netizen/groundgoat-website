@@ -810,13 +810,13 @@ export default function SubscriptionPage() {
   const upgradeUnits = previewStates ?? (planSwitch.nationwide ? 1 : Math.max(activeSubscriptions.length, 1))
   const basicNowTotal = calculateTotalMonthly()
   const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)
-  // The list price beside it, labelled, only when a coupon makes it differ.
+    ?? planTotal('premium_state', cycle, upgradeUnits)
+  // The list price beside it, labelled, only when a coupon makes it differ
+  // from the price billed (never "(list price $X)" next to the same $X).
   const upgradeListTotal = (() => {
     const l = previewNum(upgradePreview?.list_renewal_total)
-    const r = previewNum(upgradePreview?.renewal_total)
-    return l != null && r != null && Math.abs(l - r) > 0.004 ? l : null
+    return l != null && Math.abs(l - premiumAfterTotal) > 0.004 ? l : null
   })()
-    ?? planTotal('premium_state', cycle, upgradeUnits)
   // The upgrade keeps the plan's own renewal date, so show the SAME day the
   // Plan Overview shows (that row's period end through the one date helper).
   // The preview's "renews_on" text is a UTC day and could read one day later.
@@ -841,7 +841,7 @@ export default function SubscriptionPage() {
           </Link>
           <div>
             <h1 className="font-display text-3xl font-bold text-white">Subscription</h1>
-            <p className="text-gg-gray-400">{nationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'}</p>
+            <p className="text-gg-gray-400">{sellNationwide || isFirmMember() || user?.account_type === 'firm_admin' ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'}</p>
           </div>
         </div>
 
@@ -1225,8 +1225,8 @@ export default function SubscriptionPage() {
                   <h3 className="font-medium text-white">Upgrade to Premium</h3>
                   <p className="text-sm text-gg-gray-400">
                     {premiumByCard
-                      ? <>Get premium features for ${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}{sellNationwide ? ' for every U.S. state' : ''}</>
-                      : <>Get premium features for ${formatPrice(premiumAfterTotal)}/{unit}{upgradeStatesNote} (you pay ${formatPrice(basicNowTotal)}/{unit} now)</>}
+                      ? <>Get premium features for ${formatPrice(premiumNewTotal, { cents: true })}/{cycleUnit(premiumCycle)}{sellNationwide ? ' for every U.S. state' : ''}</>
+                      : <>Get premium features for ${formatPrice(premiumAfterTotal, { cents: true })}/{unit}{upgradeStatesNote} (you pay ${formatPrice(basicNowTotal, { cents: true })}/{unit} now)</>}
                   </p>
                 </div>
               </div>
@@ -1347,7 +1347,7 @@ export default function SubscriptionPage() {
                           <p className="text-gg-gray-400 text-sm">Full state coverage</p>
                         </div>
                         <p className="text-white font-semibold">
-                          {addByNewPlan ? `$${formatPrice(newPlanTotal)}/${unit} for ${newPlanCount} states` : `$${perStatePrice.toFixed(2)}/${unit}`}
+                          {addByNewPlan ? `$${formatPrice(newPlanTotal, { cents: true })}/${unit} for ${newPlanCount} states` : `$${perStatePrice.toFixed(2)}/${unit}`}
                         </p>
                       </div>
                     </div>
@@ -1439,7 +1439,7 @@ export default function SubscriptionPage() {
                     </div>
                     <div className="flex justify-between pt-2 border-t border-gg-gray-700">
                       <span className="text-white font-semibold">New plan</span>
-                      <span className="text-white font-semibold">${formatPrice(newPlanTotal)}/{unit}</span>
+                      <span className="text-white font-semibold">${formatPrice(newPlanTotal, { cents: true })}/{unit}</span>
                     </div>
                   </div>
                   <p className="text-gg-gray-500 text-xs mb-4">
@@ -1589,15 +1589,15 @@ export default function SubscriptionPage() {
                 <h3 className="text-xl font-semibold text-white">Upgrade to Premium</h3>
               </div>
               <p className="text-gg-gray-400 mb-4">
-                Your plan will switch from Basic (${formatPrice(basicNowTotal)}/{unit}) to Premium (${formatPrice(premiumAfterTotal)}/{unit}){upgradeStatesNote}.
+                Your plan will switch from Basic (${formatPrice(basicNowTotal, { cents: true })}/{unit}) to Premium (${formatPrice(premiumAfterTotal, { cents: true })}/{unit}){upgradeStatesNote}.
               </p>
               {trialingSub ? (
                 <div className="mb-6 rounded-lg border-2 border-gg-pink/50 bg-gg-pink/10 p-3">
                   <p className="text-white font-semibold text-sm">You&apos;re in your 30 days free — upgrading keeps them.</p>
                   <p className="text-gg-gray-300 text-sm mt-1">
-                    <span className="text-white font-medium">$0 charged today.</span> Your free days continue until{' '}
+                    <span className="text-white font-medium">$0.00 charged today.</span> Your free days continue until{' '}
                     <span className="text-white font-medium">{formatDate(trialingSub.trial_end)}</span>. Only then will you be billed for
-                    Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal)}/{unit}</span>
+                    Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal, { cents: true })}/{unit}</span>
                     {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
                 </div>
@@ -1605,12 +1605,12 @@ export default function SubscriptionPage() {
                 <p className="text-gg-gray-500 text-sm mb-6">
                   {upgradePreview && previewNum(upgradePreview.charged_today) != null ? (
                     <>
-                      <span className="text-white font-medium">${formatPrice(upgradePreview.charged_today)} charged today</span>
+                      <span className="text-white font-medium">${formatPrice(upgradePreview.charged_today, { cents: true })} charged today</span>
                       {previewNum(upgradePreview.premium_until_renewal) != null && previewNum(upgradePreview.credit_for_unused) != null && (
-                        <>{' '}(Premium through {renewsOn}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
+                        <>{' '}(Premium through {renewsOn}: ${formatPrice(upgradePreview.premium_until_renewal, { cents: true })}, less ${formatPrice(upgradePreview.credit_for_unused, { cents: true })} credit for the unused part of your current plan).</>
                       )}
-                      {' '}Your plan keeps its original date{renewsOn ? <> and renews on <span className="text-white font-medium">{renewsOn}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}
-                      {upgradeListTotal != null && <> (list price ${formatPrice(upgradeListTotal)}/{unit})</>}.
+                      {' '}Your plan keeps its original date{renewsOn ? <> and renews on <span className="text-white font-medium">{renewsOn}</span></> : null} at ${formatPrice(premiumAfterTotal, { cents: true })}/{unit}
+                      {upgradeListTotal != null && <> (list price ${formatPrice(upgradeListTotal, { cents: true })}/{unit})</>}.
                     </>
                   ) : (
                     <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>
@@ -1626,7 +1626,7 @@ export default function SubscriptionPage() {
                 <p className="text-gg-pink text-sm mb-4" data-testid="upgrade-quote-notice">{upgradeNotice}</p>
               )}
               <div className="flex gap-3">
-                <button onClick={() => { setShowUpgradeConfirm(false); setError(''); setUpgradeNotice('') }} className="btn-secondary flex-1" disabled={upgrading}>
+                <button onClick={() => { setShowUpgradeConfirm(false); setError(''); setUpgradeNotice('') }} className="btn-solid-secondary flex-1" disabled={upgrading}>
                   Cancel
                 </button>
                 <button
@@ -1659,12 +1659,12 @@ export default function SubscriptionPage() {
               {sellNationwide ? (
                 <p className="text-gg-gray-400 mb-3">
                   Premium for every U.S. state:{' '}
-                  <span className="text-white font-medium">${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}</span>, paid by card.
+                  <span className="text-white font-medium">${formatPrice(premiumNewTotal, { cents: true })}/{cycleUnit(premiumCycle)}</span>, paid by card.
                 </p>
               ) : premiumStates.length > 0 ? (
                 <p className="text-gg-gray-400 mb-3">
                   Premium for {premiumStates.map(getStateName).join(', ')}:{' '}
-                  <span className="text-white font-medium">${formatPrice(premiumNewTotal)}/{cycleUnit(premiumCycle)}</span>, paid by card.
+                  <span className="text-white font-medium">${formatPrice(premiumNewTotal, { cents: true })}/{cycleUnit(premiumCycle)}</span>, paid by card.
                 </p>
               ) : (
                 <p className="text-gg-gray-400 mb-3">Choose the states for your Premium plan.</p>
