@@ -7,6 +7,7 @@ import Image from 'next/image'
 import { Eye, EyeOff, ArrowRight, CheckCircle } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { isAllowedForExplore } from '@/lib/stateAccess'
+import { safeRedirect } from '@/lib/safeRedirect'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -17,7 +18,8 @@ function SignInContent() {
   // Map users return to the map deep link they came from (e.g. an old
   // /listings/<id> link -> /access?listing=<id>). Only /access paths are
   // honored; everyone else keeps their normal landing page.
-  const redirectParam = searchParams.get('redirect') || ''
+  // Same-site paths only (lib/safeRedirect), then /access paths below.
+  const redirectParam = safeRedirect(searchParams.get('redirect'), '')
   const mapDest = /^\/access(\?|$)/.test(redirectParam) ? redirectParam : '/access'
   
   const [showPassword, setShowPassword] = useState(false)

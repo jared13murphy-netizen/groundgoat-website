@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { safeRedirect } from '@/lib/safeRedirect'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -14,7 +15,9 @@ function MagicLinkContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const token = searchParams.get('token')
-  const redirect = searchParams.get('redirect') || '/account/areas'
+  // Same-site paths only (lib/safeRedirect): ?redirect=//evil.example once
+  // sent a signed-in user off-site.
+  const redirect = safeRedirect(searchParams.get('redirect'), '/account/areas')
 
   const [status, setStatus] = useState<'loading' | 'error'>('loading')
   const [error, setError] = useState('')
