@@ -24,11 +24,8 @@ export interface FirmBill {
   legacyPricing: boolean
   newPriceFrom: string | null
   newPriceTotal: number | null
-  /** Adding one user now fills a seat already paid for. */
-  addUserFreeSeat: boolean
-  /** What the invite charges today; null = the invite cannot buy a seat
-   *  (switch OFF / Stripe unreachable): use today's "Add users" flow. */
-  addUserChargeNow: number | null
+  // add_user_free_seat / add_user_charge_now are no longer read: the
+  // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -67,8 +64,6 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     legacyPricing: p.legacy_pricing === true,
     newPriceFrom: str(p.new_price_from),
     newPriceTotal: num(p.new_price_total),
-    addUserFreeSeat: p.add_user_free_seat === true,
-    addUserChargeNow: num(p.add_user_charge_now),
   }
 }
 
@@ -80,7 +75,9 @@ export function showsBill(bill: FirmBill | null): bill is FirmBill & { total: nu
 /** Invite-and-pay (the invite adds the seat) only when the server says the
  *  invite can: a free open seat, or a quoted charge. Else today's flow. */
 export function usesInviteAndPay(bill: FirmBill | null): boolean {
-  return !!bill && (bill.addUserFreeSeat || bill.addUserChargeNow != null)
+  // Per-user firms buy the seat with the invite; an old-plan firm invites
+  // straight in only into a seat it already pays for (else "Add users").
+  return !!bill && (bill.perUser || bill.users < bill.paidSeats)
 }
 
 export interface BillRow { label: string; amount: string; kind: 'subtotal' | 'discount' | 'total' }
@@ -108,46 +105,6 @@ export function moneyOrDash(n: number | null | undefined): string {
 export type DateFmt = (d: unknown) => string | null
 
 
-export interface InviteCharge { pays: boolean; headline: string; detail: string }
-
-/** What adding one user does, said before the button is pressed. Server
- *  figures only; null when the invite-and-pay flow does not apply. */
-export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: number | null; seatPriceLabel: string; trialEnd: string | null; now?: Date; formatDate: DateFmt }): InviteCharge | null {
-  if (!bill || !usesInviteAndPay(bill)) return null
-  if (bill.addUserFreeSeat) {
-    return { pays: false, headline: 'No charge', detail: 'You already pay for an open seat, so adding this user costs nothing.' }
-  }
-  const charge = bill.addUserChargeNow as number
-  const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
-  const list = opts.seatPrice != null ? `${moneyOrDash(opts.seatPrice)}/${unit}` : opts.seatPriceLabel
-  // A discounted firm: the server sends the list seat price only (no net
-  // per-user figure), so the list price is named as such and the discount
-  // by its own label; nothing is worked out here. Today's charge is
-  // Stripe's own preview, discount included.
-  const price = bill.discount && bill.discount.label
-    ? `${list} list price, less your ${bill.discount.label} discount`
-    : list
-  // No "new total" here: the server's total is net of any discount, so
-  // adding the list seat price to it would be wrong. Only the exact charge
-  // and the server's own figures are shown.
-  const now = opts.now ?? new Date()
-  // During the free days the next bill is the trial end: one day for both.
-  const trialDate = opts.trialEnd && new Date(opts.trialEnd) > now ? (opts.formatDate(bill.nextBillDate) || opts.formatDate(opts.trialEnd)) : null
-  if (charge <= 0) {
-    return {
-      pays: false,
-      headline: 'Nothing is charged today',
-      detail: `This adds one user at ${price}.${trialDate ? ` Your 30 days free run until ${trialDate}.` : ''}`,
-    }
-  }
-  const nextDate = opts.formatDate(bill.nextBillDate)
-  return {
-    pays: true,
-    headline: `Charged today: ${moneyOrDash(charge)}`,
-    detail: `This adds one user at ${price}. Today's charge covers the days left${nextDate ? ` until ${nextDate}` : ' in this billing period'}.`,
-  }
-}
-
 /** One bill line: "Users 1–3: 3 × $40/mo". A colon, never a second pair
  *  of brackets (the server's legacy label is "Base plan (up to 3 users)"). */
 export function billLineText(line: { label: string; quantity: number; unitPrice: number | null }, cycleUnit: string): string {
@@ -174,9 +131,16 @@ export function removalNote(bill: FirmBill | null, formatDate: DateFmt): string 
 }
 
 /** The message after a removal, from the server's DELETE answer. */
-export function removedMessage(billDropsOn: unknown, formatDate: DateFmt): string {
+export function removedMessage(billDropsOn: unknown, formatDate: DateFmt, nextBill?: unknown): string {
   const d = typeof billDropsOn === 'string' ? formatDate(billDropsOn) : null
-  return d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully'
+  const base = d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully.'
+  // The removal response's next_bill {amount, date} (round two 12/16): the
+  // server's own figure for the next bill after this removal.
+  const nb = nextBill && typeof nextBill === 'object' ? nextBill as Record<string, unknown> : null
+  const amt = nb ? num(nb.amount) : null
+  const when = nb && typeof nb.date === 'string' ? formatDate(nb.date) : null
+  if (amt == null) return base
+  return `${base} Your next bill: ${moneyOrDash(amt)}${when ? ` on ${when}` : ''}.`
 }
 
 // ── After an invite (POST /api/firms/team/invite) ────────────────────────

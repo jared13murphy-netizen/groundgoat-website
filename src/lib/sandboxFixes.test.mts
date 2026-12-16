@@ -1,7 +1,7 @@
 // Sandbox browser-test fixes: D9 /upgrade, D10 success banner, D12 firm
 // rates wording. Run: node src/lib/sandboxFixes.test.mts
 import assert from 'node:assert/strict'
-import { billLineText, readFirmBill, inviteChargeText } from './firmTeamBill.ts'
+import { billLineText } from './firmTeamBill.ts'
 import { readFileSync } from 'node:fs'
 import { firmRates, firmLines, firmRateHint, type FirmPerUser } from './planSwitch.ts'
 
@@ -39,11 +39,7 @@ const home = readFileSync(new URL('../components/HomePage.tsx', import.meta.url)
 assert.ok(home.includes("alt={nationwide ? 'Ground Goat Explore Map — every U.S. state covered' : 'Ground Goat Explore Map'}"))
 const terms = readFileSync(new URL('../app/terms/page.tsx', import.meta.url), 'utf8')
 assert.ok(!terms.includes('Every subscription begins with a 30-day free trial') && terms.includes('if you have already used a free trial, you are charged when you subscribe'))
-// Discounted firm: list price named as list price + the server's discount label; no figure made up.
-const discBill = readFirmBill({ per_user: true, cycle: 'monthly', users: 4, paid_seats: 4, lines: [], subtotal: 160, discount: { label: '20% off', amount: 32 }, total: 128, add_user_free_seat: false, add_user_charge_now: 12.5 })!
-const dc = inviteChargeText(discBill, { seatPrice: 30, seatPriceLabel: '$30/mo', trialEnd: null, formatDate: () => null })!
-assert.equal(dc.headline, 'Charged today: $12.50')
-assert.ok(dc.detail.includes('$30/mo list price, less your 20% off discount'))
+// Discounted add-user price: now the server's quote (addUserQuote.test.mts).
 
 const upgrade = read('../app/upgrade/page.tsx')
 assert.ok(upgrade.includes('/account/subscription?add=${encodeURIComponent(full)}') && upgrade.includes("'/account/subscription?addState=1'"), 'D9: lands with the every-state message')

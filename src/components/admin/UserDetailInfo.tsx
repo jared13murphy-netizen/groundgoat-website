@@ -11,6 +11,7 @@ import { planRowNote } from '@/lib/userPlanNote'
 import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 import { billDate } from '@/lib/billDate'
+import { rowPrice } from '@/lib/billedPrice'
 
 export interface FirmMember {
   id: string
@@ -91,7 +92,10 @@ export interface UserDetails {
       county: string | null
       status: string | null
       billing_cycle: string | null
+      /** What the row bills after its coupon (round two 12/16). */
       price: number | null
+      /** Before any coupon. */
+      list_price?: number | null
       paid_through: string
       promo_code: string | null
       renews_or_ends: string | null
@@ -275,7 +279,12 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
                     </td>
                     <td className="py-2 pr-4 whitespace-nowrap">{status(s.status)}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.billing_cycle === 'annual' ? 'Annual' : s.billing_cycle === 'monthly' ? 'Monthly' : '—'}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{money(s.price)}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {money(rowPrice(s, 'price').pays)}
+                      {rowPrice(s, 'price').list != null && (
+                        <div className="text-xs text-gg-gray-500">list price {money(rowPrice(s, 'price').list)}</div>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.paid_through}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.promo_code || '—'}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{day(s.started)}</td>

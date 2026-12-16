@@ -1,18 +1,19 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, billLineText, removalNote, removedMessage, type FirmBill,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, removalNote, removedMessage, type FirmBill,
   memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
+import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteRejected, type AddUserQuote } from '@/lib/addUserQuote'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -56,6 +57,38 @@ export default function TeamPage() {
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [paymentProblem, setPaymentProblem] = useState(false)
+  // Add-user price: asked of the server when the dialog opens (never on page
+  // load); its quote_ts goes back with the invite (lib/addUserQuote).
+  const [quote, setQuote] = useState<{ q: AddUserQuote; at: number } | null>(null)
+  const [quoteLoading, setQuoteLoading] = useState(false)
+  const [quoteError, setQuoteError] = useState('')
+  const [quoteNotice, setQuoteNotice] = useState('')
+  const loadQuote = useCallback(async (): Promise<AddUserQuote | null> => {
+    setQuoteLoading(true)
+    setQuoteError('')
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/firms/add-user-quote`)
+      const body = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(body && typeof body.detail === 'string' ? body.detail : 'The price could not be read just now. Please try again.')
+      const q = readAddUserQuote(body)
+      if (!q) throw new Error('The price could not be read just now. Please try again.')
+      setQuote({ q, at: Date.now() })
+      return q
+    } catch (err: any) {
+      setQuote(null)
+      setQuoteError(err?.message || 'The price could not be read just now. Please try again.')
+      return null
+    } finally {
+      setQuoteLoading(false)
+    }
+  }, [])
+  // Quote when the add-user dialog opens (never on page load); forget it
+  // when the dialog closes. Same invite-and-pay rule as the page below.
+  const quoteWanted = showInviteModal && usesInviteAndPay(bill)
+  useEffect(() => {
+    if (quoteWanted) { void loadQuote() }
+    if (!showInviteModal) { setQuote(null); setQuoteError(''); setQuoteNotice('') }
+  }, [quoteWanted, showInviteModal, loadQuote])
   const [showSeatsModal, setShowSeatsModal] = useState(false)
   const [seatsToAdd, setSeatsToAdd] = useState(1)
   const [upgradingSeats, setUpgradingSeats] = useState(false)
@@ -137,6 +170,22 @@ export default function TeamPage() {
       setInviting(false)
       return
     }
+    // An old quote is asked again and shown before anything is charged.
+    // The admin only ever confirms a figure that is on screen and fresh.
+    const q = quote?.q ?? null
+    if (inviteAndPay && (!quote || quoteIsStale(quote.at, Date.now()))) {
+      const before = quote?.q.chargeNow ?? null
+      const fresh = await loadQuote()
+      setQuoteNotice(fresh
+        ? (fresh.chargeNow !== before
+          ? 'The price was updated. Check it, then press the button again.'
+          : 'The price was checked again. Press the button again to add.')
+        : '')
+      setInviting(false)
+      return
+    }
+    if (inviteAndPay && (!q || !quoteText(q, {}).canAdd)) { setInviting(false); return }
+    setQuoteNotice('')
     try {
       // Create the user account as firm_user
       const response = await fetch(`${API_URL}/api/firms/invite`, {
@@ -150,11 +199,17 @@ export default function TeamPage() {
           first_name: inviteForm.firstName,
           last_name: inviteForm.lastName,
           phone: inviteForm.phone.trim(),
+          ...(inviteAndPay ? quoteInviteField(q) : {}),
         })
       })
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
+        if (quoteRejected(response.status, data)) {
+          await loadQuote()
+          setQuoteNotice('The price changed. Check the new figure, then press the button again.')
+          return
+        }
         // 402: the card was declined; the server added no one (CONTRACT §7).
         if (response.status === 402) {
           throw new Error(typeof data.detail === 'string' && data.detail
@@ -289,7 +344,7 @@ export default function TeamPage() {
       }
 
       const removed = await response.json().catch(() => ({}))
-      setSuccess(removedMessage(removed?.bill_drops_on, billDate))
+      setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill))
       fetchTeamMembers(token)
     } catch (err: any) {
       setError(err.message || 'Failed to remove team member')
@@ -360,7 +415,10 @@ export default function TeamPage() {
   // can add the user (free open seat or a quoted charge). Else today's flow.
   const billView = showsBill(bill) ? bill : null
   const inviteAndPay = usesInviteAndPay(bill)
-  const inviteCharge = inviteChargeText(bill, { seatPrice, seatPriceLabel, trialEnd, formatDate: billDate })
+  const trialRunningNow = !!trialEnd && new Date(trialEnd) > new Date()
+  const inviteCharge = inviteAndPay && quote
+    ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow })
+    : null
   const removeNote = removalNote(bill, billDate)
 
   // Today's "+ Add users" (seats bought before inviting), used whenever the
@@ -788,10 +846,22 @@ export default function TeamPage() {
               <p className="text-gg-gray-400 text-sm mb-6">
                 Create an account for a new team member. They&apos;ll see everything your firm sees.
               </p>
-              {inviteCharge && (
+              {inviteAndPay && quoteLoading && (
+                <div className="mb-6 rounded-lg bg-gg-gray-800 p-3 text-sm flex items-center gap-2 text-gg-gray-300" data-testid="invite-charge-loading">
+                  <Loader2 size={14} className="animate-spin" /> Checking the price…
+                </div>
+              )}
+              {inviteAndPay && !quoteLoading && quoteError && (
+                <div className="mb-6 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm flex items-center justify-between gap-3">
+                  <p className="text-red-300">{quoteError}</p>
+                  <button type="button" onClick={() => void loadQuote()} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">Try again</button>
+                </div>
+              )}
+              {inviteCharge && !quoteLoading && (
                 <div className="mb-6 rounded-lg bg-gg-gray-800 p-3 text-sm" data-testid="invite-charge">
                   <p className="text-white font-semibold">{inviteCharge.headline}</p>
                   <p className="text-gg-gray-300 mt-1">{inviteCharge.detail}</p>
+                  {quoteNotice && <p className="text-gg-pink mt-2">{quoteNotice}</p>}
                 </div>
               )}
 
@@ -866,7 +936,7 @@ export default function TeamPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={inviting}
+                    disabled={inviting || (inviteAndPay && (quoteLoading || !inviteCharge?.canAdd))}
                     className="btn-primary flex-1 flex items-center justify-center gap-2"
                   >
                     {inviting ? (

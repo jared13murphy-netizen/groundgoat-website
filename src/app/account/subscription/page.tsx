@@ -16,6 +16,7 @@ import { isNationwidePlan } from '@/lib/stateAccess'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
 import { billDate } from '@/lib/billDate'
+import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -27,6 +28,9 @@ interface Subscription {
   status: string
   is_primary: boolean
   monthly_price: number
+  /** What the row bills after its coupon (round two 12/16); list_price = before. */
+  billed_price?: number | null
+  list_price?: number | null
   billing_cycle: string
   current_period_end: string | null
   cancelled_at: string | null
@@ -587,12 +591,11 @@ export default function SubscriptionPage() {
 
   const getStateName = (abbr: string) => ABBR_TO_STATE[abbr] || abbr
 
-  const calculateTotalMonthly = () => {
-    if (!subscriptionData?.areas) return 0
-    return subscriptionData.areas
-      .filter(sub => sub.status === 'active' || sub.status === 'trialing' || sub.status === 'past_due')
-      .reduce((total, sub) => total + (sub.monthly_price || 0), 0)
-  }
+  // What the live rows bill (billed_price when the server sends it, else
+  // monthly_price), plus the list total when a coupon makes it differ.
+  const liveRowTotals = () => rowsTotals((subscriptionData?.areas || [])
+    .filter(sub => sub.status === 'active' || sub.status === 'trialing' || sub.status === 'past_due'))
+  const calculateTotalMonthly = (): number => liveRowTotals().pays ?? 0
 
   // Arriving from the app's "Upgrade to Premium" button
   // (/account/subscription?upgrade=premium): open the confirmation as soon as
@@ -1005,6 +1008,9 @@ export default function SubscriptionPage() {
               <div>
                 <p className="text-gg-gray-400 text-sm">{currentBillingCycle === 'annual' ? 'Annual Total' : 'Monthly Total'}</p>
                 <p className="text-3xl font-bold text-white">${calculateTotalMonthly().toFixed(2)}</p>
+                {liveRowTotals().list != null && (
+                  <p className="text-xs text-gg-gray-500">List price ${(liveRowTotals().list as number).toFixed(2)}</p>
+                )}
               </div>
               <div className="text-right">
                 <p className="text-gg-gray-400 text-sm">
@@ -1096,7 +1102,16 @@ export default function SubscriptionPage() {
                           {getStatusBadge(sub.status)}
                         </div>
                         <p className="text-sm text-gg-gray-500">
-                          ${nationwide ? calculateTotalMonthly().toFixed(2) : (sub.monthly_price?.toFixed(2) || '0.00')}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                          {(() => {
+                            const p = nationwide ? liveRowTotals() : rowPrice(sub)
+                            const unit = sub.billing_cycle === 'annual' ? 'yr' : 'mo'
+                            return (
+                              <>
+                                ${(p.pays ?? 0).toFixed(2)}/{unit}
+                                {p.list != null && <span className="text-gg-gray-600"> · list price ${p.list.toFixed(2)}/{unit}</span>}
+                              </>
+                            )
+                          })()}
                         </p>
                       </div>
                     </div>
