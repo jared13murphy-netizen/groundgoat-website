@@ -17,6 +17,7 @@ import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
 import { billDate } from '@/lib/billDate'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
+import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -146,7 +147,11 @@ export default function SubscriptionPage() {
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   // Owner 10/1: an upgrade keeps the original subscription date. The server
   // prices today's charge (premium to the next anniversary minus unused credit).
-  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; renews_on_iso?: string; annual_total: number; renewal_total?: number; states?: number } | null>(null)
+  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; renews_on_iso?: string; annual_total: number; renewal_total?: number; list_renewal_total?: number; quote_ts?: number | null; states?: number } | null>(null)
+  // When the preview arrived (device clock): an old one is asked again
+  // before the upgrade is confirmed (lib/quoteChanged).
+  const [upgradePreviewAt, setUpgradePreviewAt] = useState(0)
+  const [upgradeNotice, setUpgradeNotice] = useState('')
   // One source for the Premium price on this page (Upgrade box AND the
   // confirmation): the server's preview, which prices exactly what the
   // upgrade bills (one unit once the nationwide switch is on, else every
@@ -160,7 +165,7 @@ export default function SubscriptionPage() {
     let cancelled = false
     fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-preview?target_type=premium_state`)
       .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (!cancelled) setUpgradePreview(d && typeof d === 'object' ? d : null) })
+      .then(d => { if (!cancelled) { setUpgradePreview(d && typeof d === 'object' ? d : null); setUpgradePreviewAt(Date.now()) } })
       .catch(() => { if (!cancelled) setUpgradePreview(null) })
     return () => { cancelled = true }
   }, [previewWanted, showUpgradeConfirm])
@@ -458,6 +463,20 @@ export default function SubscriptionPage() {
     }
   }
 
+  const refreshUpgradePreview = async () => {
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-preview?target_type=premium_state`)
+      const d = r.ok ? await r.json() : null
+      const v = d && typeof d === 'object' ? d : null
+      setUpgradePreview(v)
+      setUpgradePreviewAt(Date.now())
+      return v
+    } catch {
+      setUpgradePreview(null)
+      return null
+    }
+  }
+
   const handleUpgradePlan = async () => {
     const token = localStorage.getItem('auth_token')
     if (!token) { router.push('/signin'); return }
@@ -465,15 +484,39 @@ export default function SubscriptionPage() {
     setUpgrading(true)
     setError('')
 
+    // The person only ever confirms a charge that is on screen and fresh:
+    // a missing or old preview is asked again and shown first.
+    if (!trialingSub && (!upgradePreview || quoteIsStale(upgradePreviewAt, Date.now()))) {
+      const before = previewNum(upgradePreview?.charged_today)
+      const fresh = await refreshUpgradePreview()
+      setUpgradeNotice(fresh
+        ? (previewNum(fresh.charged_today) !== before
+          ? 'The price was updated. Check it, then press Confirm Upgrade again.'
+          : 'The price was checked again. Press Confirm Upgrade again to upgrade.')
+        : '')
+      setUpgrading(false)
+      return
+    }
+    setUpgradeNotice('')
+
     try {
       const response = await fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_type: 'premium_state' })
+        // quote_ts: charged for the preview's second, so the charge equals
+        // the figure shown (backend sixth review 12/16).
+        body: JSON.stringify({ target_type: 'premium_state', ...quoteTsField(upgradePreview) })
       }, PAYMENT_TIMEOUT_MS)
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
+        const changed = readQuoteChanged(response.status, data)
+        if (changed) {
+          // Nothing was charged: show the fresh figure, confirm again.
+          if (changed.fresh) { setUpgradePreview(changed.fresh as any); setUpgradePreviewAt(Date.now()) } else { await refreshUpgradePreview() }
+          setUpgradeNotice(changed.detail)
+          return
+        }
         throw new Error(parseApiError(data, 'Failed to upgrade plan'))
       }
 
@@ -767,6 +810,12 @@ export default function SubscriptionPage() {
   const upgradeUnits = previewStates ?? (planSwitch.nationwide ? 1 : Math.max(activeSubscriptions.length, 1))
   const basicNowTotal = calculateTotalMonthly()
   const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)
+  // The list price beside it, labelled, only when a coupon makes it differ.
+  const upgradeListTotal = (() => {
+    const l = previewNum(upgradePreview?.list_renewal_total)
+    const r = previewNum(upgradePreview?.renewal_total)
+    return l != null && r != null && Math.abs(l - r) > 0.004 ? l : null
+  })()
     ?? planTotal('premium_state', cycle, upgradeUnits)
   // The upgrade keeps the plan's own renewal date, so show the SAME day the
   // Plan Overview shows (that row's period end through the one date helper).
@@ -1560,7 +1609,8 @@ export default function SubscriptionPage() {
                       {previewNum(upgradePreview.premium_until_renewal) != null && previewNum(upgradePreview.credit_for_unused) != null && (
                         <>{' '}(Premium through {renewsOn}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
                       )}
-                      {' '}Your plan keeps its original date{renewsOn ? <> and renews on <span className="text-white font-medium">{renewsOn}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}.
+                      {' '}Your plan keeps its original date{renewsOn ? <> and renews on <span className="text-white font-medium">{renewsOn}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}
+                      {upgradeListTotal != null && <> (list price ${formatPrice(upgradeListTotal)}/{unit})</>}.
                     </>
                   ) : (
                     <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>
@@ -1572,8 +1622,11 @@ export default function SubscriptionPage() {
               {error && (
                 <p className="text-red-400 text-sm mb-4">{error}</p>
               )}
+              {upgradeNotice && (
+                <p className="text-gg-pink text-sm mb-4" data-testid="upgrade-quote-notice">{upgradeNotice}</p>
+              )}
               <div className="flex gap-3">
-                <button onClick={() => { setShowUpgradeConfirm(false); setError('') }} className="btn-secondary flex-1" disabled={upgrading}>
+                <button onClick={() => { setShowUpgradeConfirm(false); setError(''); setUpgradeNotice('') }} className="btn-secondary flex-1" disabled={upgrading}>
                   Cancel
                 </button>
                 <button

@@ -7,13 +7,14 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, billLineText, removalNote, removedMessage, type FirmBill,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, removalNote, removedMessage, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
   memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
-import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteRejected, type AddUserQuote } from '@/lib/addUserQuote'
+import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
+import { readQuoteChanged } from '@/lib/quoteChanged'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -57,6 +58,21 @@ export default function TeamPage() {
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [paymentProblem, setPaymentProblem] = useState(false)
+  // A failed seat payment that took a user back (Team seat_payment_notices).
+  const [seatNotices, setSeatNotices] = useState<SeatPaymentNotice[]>([])
+  const [dismissingId, setDismissingId] = useState<string | null>(null)
+  const dismissSeatNotice = async (id: string) => {
+    setDismissingId(id)
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/firms/seat-payment-notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' })
+      if (res.ok || res.status === 404) setSeatNotices((prev) => prev.filter((n) => n.id !== id))
+      else setError('Could not dismiss the notice. Please try again.')
+    } catch {
+      setError('Could not dismiss the notice. Please try again.')
+    } finally {
+      setDismissingId(null)
+    }
+  }
   // Add-user price: asked of the server when the dialog opens (never on page
   // load); its quote_ts goes back with the invite (lib/addUserQuote).
   const [quote, setQuote] = useState<{ q: AddUserQuote; at: number } | null>(null)
@@ -141,6 +157,7 @@ export default function TeamPage() {
         setBill(readFirmBill(data.pricing))
         setTrialEnd(data.trial_end || null)
         setPaymentProblem(firmPaymentProblem(data?.subscription_status, data?.payment_failed))
+        setSeatNotices(readSeatNotices(data?.seat_payment_notices))
       } else if (response.status === 404) {
         // Endpoint doesn't exist yet - show empty state
         setTeamMembers([])
@@ -205,9 +222,13 @@ export default function TeamPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        if (quoteRejected(response.status, data)) {
-          await loadQuote()
-          setQuoteNotice('The price changed. Check the new figure, then press the button again.')
+        // 409 quote_changed: the fresh quote comes in the body; it is shown
+        // and the admin must confirm again (nothing was charged).
+        const changed = readQuoteChanged(response.status, data)
+        if (changed) {
+          const fresh = quoteFromRejection(data)
+          if (fresh) setQuote({ q: fresh, at: Date.now() }); else await loadQuote()
+          setQuoteNotice(changed.detail)
           return
         }
         // 402: the card was declined; the server added no one (CONTRACT §7).
@@ -474,6 +495,19 @@ export default function TeamPage() {
         </div>
 
         {paymentProblem && <FirmPaymentBanner isAdmin />}
+        {seatNotices.map((n) => (
+          <div key={n.id} className="mb-6 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3" data-testid="seat-payment-notice">
+            <p className="text-sm text-red-300 flex-1 min-w-[12rem]">{n.message}</p>
+            <button
+              type="button"
+              onClick={() => void dismissSeatNotice(n.id)}
+              disabled={dismissingId === n.id}
+              className="bg-gg-gray-700 hover:bg-gg-gray-600 text-white font-semibold py-2 px-4 rounded-lg text-sm disabled:opacity-50"
+            >
+              Dismiss
+            </button>
+          </div>
+        ))}
 
         {/* Success/Error Messages */}
         {success && (
@@ -527,10 +561,9 @@ export default function TeamPage() {
                 </div>
               ))}
             </div>
-            {billView.nextBillDate && (
-              <p className="text-gg-gray-400 text-sm mt-3">
-                Next bill: <span className="text-white">{billDate(billView.nextBillDate)}</span>
-                {billView.nextBillAmount != null && <> · <span className="text-white">{money(billView.nextBillAmount)}</span></>}
+            {nextBillText(billView, billDate) && (
+              <p className="text-gg-gray-400 text-sm mt-3" data-testid="next-bill">
+                <span className="text-white">{nextBillText(billView, billDate)}</span>
               </p>
             )}
             {billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (

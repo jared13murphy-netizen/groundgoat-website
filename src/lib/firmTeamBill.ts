@@ -24,6 +24,10 @@ export interface FirmBill {
   legacyPricing: boolean
   newPriceFrom: string | null
   newPriceTotal: number | null
+  /** The lower bill after a removal starts one renewal later when the
+   *  renewal recount already ran (sixth review 12/16). */
+  reducedBillAmount: number | null
+  reducedBillDate: string | null
   // add_user_free_seat / add_user_charge_now are no longer read: the
   // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
@@ -64,6 +68,8 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     legacyPricing: p.legacy_pricing === true,
     newPriceFrom: str(p.new_price_from),
     newPriceTotal: num(p.new_price_total),
+    reducedBillAmount: num(p.reduced_bill_amount),
+    reducedBillDate: str(p.reduced_bill_date),
   }
 }
 
@@ -140,7 +146,35 @@ export function removedMessage(billDropsOn: unknown, formatDate: DateFmt, nextBi
   const amt = nb ? num(nb.amount) : null
   const when = nb && typeof nb.date === 'string' ? formatDate(nb.date) : null
   if (amt == null) return base
-  return `${base} Your next bill: ${moneyOrDash(amt)}${when ? ` on ${when}` : ''}.`
+  const lower = nb ? num(nb.lower_amount) : null
+  const lowerFrom = nb && typeof nb.lower_from === 'string' ? formatDate(nb.lower_from) : null
+  const tail = lower != null && lowerFrom ? `; ${moneyOrDash(lower)} from ${lowerFrom}` : ''
+  return `${base} Your next bill: ${moneyOrDash(amt)}${when ? ` on ${when}` : ''}${tail}.`
+}
+
+/** "Next bill $X on D1; $Y from D2" (the second part only when the server
+ *  says the lower amount starts at a later renewal). */
+export function nextBillText(bill: FirmBill | null, formatDate: DateFmt): string | null {
+  if (!bill) return null
+  const d1 = formatDate(bill.nextBillDate)
+  if (!d1) return null
+  const first = bill.nextBillAmount != null ? `Next bill ${moneyOrDash(bill.nextBillAmount)} on ${d1}` : `Next bill on ${d1}`
+  const d2 = formatDate(bill.reducedBillDate)
+  return bill.reducedBillAmount != null && d2 ? `${first}; ${moneyOrDash(bill.reducedBillAmount)} from ${d2}` : first
+}
+
+export interface SeatPaymentNotice { id: string; message: string; at: string | null }
+
+/** GET /api/firms/team `seat_payment_notices` (newest first), null-safe. */
+export function readSeatNotices(raw: unknown): SeatPaymentNotice[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((n) => {
+    if (!n || typeof n !== 'object') return []
+    const o = n as Record<string, unknown>
+    const id = str(o.id)
+    const message = str(o.message)
+    return id && message ? [{ id, message, at: str(o.at) }] : []
+  })
 }
 
 // ── After an invite (POST /api/firms/team/invite) ────────────────────────

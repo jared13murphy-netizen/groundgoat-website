@@ -37,7 +37,7 @@ interface Subscription {
   state: string
   status: string
   monthly_price: number | null
-  /** Not sent by /api/admin/users today; shown first if it ever is. */
+  /** What the row bills after its coupon (shown first); monthly_price = list. */
   billed_price?: number | null
   list_price?: number | null
   billing_cycle: string

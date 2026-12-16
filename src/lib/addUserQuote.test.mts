@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  readAddUserQuote, quoteText, quoteUserPrice, quoteIsStale, quoteInviteField, quoteRejected, QUOTE_REFRESH_MS,
+  readAddUserQuote, quoteText, quoteUserPrice, quoteIsStale, quoteInviteField, quoteFromRejection, QUOTE_REFRESH_MS,
 } from './addUserQuote.ts'
 import { rowPrice, rowsTotals } from './billedPrice.ts'
 import { firmPaymentProblem, firmPaymentProblemFromMe } from './firmPayment.ts'
@@ -51,14 +51,13 @@ assert.deepEqual(quoteInviteField(paid), { quote_ts: 1797400000 })
 assert.equal(quoteIsStale(0, QUOTE_REFRESH_MS - 1), false)
 assert.equal(quoteIsStale(0, QUOTE_REFRESH_MS), true)
 assert.equal(quoteIsStale(1000, 0), true)
-assert.equal(quoteRejected(409, { detail: 'The quote expired' }), true)
-assert.equal(quoteRejected(409, { code: 'all_states' }), false)
-assert.equal(quoteRejected(402, { detail: 'quote' }), false)
+assert.equal(quoteFromRejection({ code: 'quote_changed', detail: 'x', quote: null }), null)
+assert.equal(quoteFromRejection({ code: 'quote_changed', detail: 'x', quote: { quote_ts: 9, free_seat: false, charge_now: 1.5, cycle: 'monthly' } })!.chargeNow, 1.5)
 
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(team.includes('`${API_URL}/api/firms/add-user-quote`'))
 assert.ok(team.includes('...(inviteAndPay ? quoteInviteField(q) : {}),'))
-assert.ok(team.includes('quoteIsStale(quote.at, Date.now())') && team.includes('quoteRejected(response.status, data)'))
+assert.ok(team.includes('quoteIsStale(quote.at, Date.now())') && team.includes('readQuoteChanged(response.status, data)'))
 assert.ok(!/add_user_charge_now|add_user_free_seat|addUserChargeNow|addUserFreeSeat|inviteChargeText/.test(team), 'page-load preview fields unused')
 assert.ok(team.includes('const quoteWanted = showInviteModal && usesInviteAndPay(bill)'), 'quoted when the dialog opens')
 // hooks stay above the page's early returns

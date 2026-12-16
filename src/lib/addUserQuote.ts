@@ -50,13 +50,11 @@ export function quoteInviteField(q: AddUserQuote | null): { quote_ts?: number } 
   return q && q.quoteTs != null ? { quote_ts: q.quoteTs } : {}
 }
 
-/** Did the invite answer say the quote no longer holds? (The backend does
- *  not send this today; a 409 naming the quote is treated as such.) */
-export function quoteRejected(status: number, body: unknown): boolean {
-  if (status !== 409 || !body || typeof body !== 'object') return false
-  const b = body as Record<string, unknown>
-  const text = `${typeof b.code === 'string' ? b.code : ''} ${typeof b.detail === 'string' ? b.detail : ''}`.toLowerCase()
-  return text.includes('quote')
+/** The invite's 409 {code: "quote_changed", detail, quote} answer: the
+ *  fresh quote from the body (null when the server could not read one). */
+export function quoteFromRejection(body: unknown): AddUserQuote | null {
+  if (!body || typeof body !== 'object') return null
+  return readAddUserQuote((body as Record<string, unknown>).quote)
 }
 
 const money = (n: number): string =>
