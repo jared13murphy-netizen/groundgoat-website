@@ -43,6 +43,9 @@ export interface FirmBill {
    *  it (server price_change): `lines`/`total` above stay what it pays
    *  today; this is the bill from `date`. null = no change coming. */
   priceChange: (BillBlock & { todayTotal: number | null }) | null
+  /** What ONE more user costs now and after the price change (server
+   *  price_change add_user_price_*); null outside the window. */
+  addUserOffer: AddUserOffer | null
   // add_user_free_seat / add_user_charge_now are no longer read: the
   // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
@@ -101,6 +104,33 @@ export function readPriceChange(raw: unknown): (BillBlock & { todayTotal: number
   }
 }
 
+/** One more user in the price-change window (owner 12/16): the server's
+ *  figures and labels (with cents), now and after `date`. */
+export interface AddUserOffer { date: string | null; now: number; nowLabel: string; after: number; afterLabel: string }
+
+/** Reads add_user_price_now/_after (+ _label) and `on` from a Team
+ *  pricing.price_change or the add-user quote's price_change. */
+export function readAddUserOffer(raw: unknown): AddUserOffer | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  const now = num(p.add_user_price_now), after = num(p.add_user_price_after)
+  const nowLabel = str(p.add_user_price_now_label), afterLabel = str(p.add_user_price_after_label)
+  if (now == null || after == null || !nowLabel || !afterLabel) return null
+  return { date: str(p.on), now, nowLabel, after, afterLabel }
+}
+
+/** "$9.99/mo until January 10, 2027, then $30.00/mo"; one price when it
+ *  does not change; "No extra charge" for $0.00. Words only, no math. */
+export function addUserOfferText(o: AddUserOffer | null, formatDate: DateFmt): string | null {
+  if (!o) return null
+  const free = (n: number) => cents(n) === 0
+  if (cents(o.now) === cents(o.after)) return free(o.now) ? 'No extra charge' : o.nowLabel
+  const d = formatDate(o.date)
+  const first = free(o.now) ? 'No extra charge' : o.nowLabel
+  const then = free(o.after) ? 'no extra charge' : o.afterLabel
+  return d ? `${first} until ${d}, then ${then}` : `${first} now, then ${then} from your next renewal`
+}
+
 /** Do the lines add up to the total shown (lines − discount = total, and
  *  the subtotal when sent)? The page shows lines only when they do. */
 export function billAddsUp(b: { lines: FirmBillLine[]; subtotal: number | null; discount: { amount: number } | null; total: number | null }): boolean {
@@ -136,6 +166,7 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     balanceAdjustment: (() => { const a = num(p.balance_adjustment); return a && cents(a) !== 0 ? a : null })(),
     reducedBill: readBillBlock(p.reduced_bill),
     priceChange: readPriceChange(p.price_change),
+    addUserOffer: readAddUserOffer(p.price_change),
     reducedBillAmount: num(p.reduced_bill_amount),
     reducedBillDate: str(p.reduced_bill_date),
   }

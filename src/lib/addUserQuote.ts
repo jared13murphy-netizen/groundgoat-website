@@ -20,6 +20,9 @@ export interface AddUserQuote {
   discountKind: 'percent' | 'amount' | null
   billDiscount: string | null
   cycle: 'monthly' | 'annual'
+  /** The quote's price_change {on, add_user_price_now/_after + labels};
+   *  read with firmTeamBill.readAddUserOffer. null = none. */
+  priceChange: unknown
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -40,6 +43,7 @@ export function readAddUserQuote(raw: unknown): AddUserQuote | null {
     discountKind: q.discount_kind === 'percent' || q.discount_kind === 'amount' ? q.discount_kind : null,
     billDiscount: typeof q.bill_discount === 'string' && q.bill_discount.trim() ? q.bill_discount : null,
     cycle: q.cycle === 'monthly' ? 'monthly' : 'annual',
+    priceChange: q.price_change ?? null,
   }
 }
 

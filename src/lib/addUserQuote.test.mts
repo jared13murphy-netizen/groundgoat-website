@@ -59,7 +59,7 @@ assert.ok(team.includes('`${API_URL}/api/firms/add-user-quote`'))
 assert.ok(team.includes('...(inviteAndPay ? quoteInviteField(q) : {}),'))
 assert.ok(team.includes('quoteIsStale(quote.at, Date.now())') && team.includes('readQuoteChanged(response.status, data)'))
 assert.ok(!/add_user_charge_now|add_user_free_seat|addUserChargeNow|addUserFreeSeat|inviteChargeText/.test(team), 'page-load preview fields unused')
-assert.ok(team.includes('const quoteWanted = showInviteModal && usesInviteAndPay(bill)'), 'quoted when the dialog opens')
+assert.ok(team.includes('const quoteWanted = showInviteModal && (usesInviteAndPay(bill) || !!bill?.addUserOffer)'), 'quoted when the dialog opens')
 // hooks stay above the page's early returns
 assert.ok(team.indexOf('const quoteWanted') < team.indexOf("if (user?.account_type !== 'firm_admin') {"))
 
