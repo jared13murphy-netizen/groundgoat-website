@@ -26,7 +26,12 @@ for (const n of [1, 2, 3, 4, 5]) {
 const one = readFirmBill(teamPayload(1))!
 assert.equal(teamCountText(one), '1 user · 2-user minimum')
 assert.deepEqual(one.lines.map((l) => billLineText(l, 'mo')), ['2-user minimum: 2 × $40.00/mo'])
-assert.equal(teamCountText(readFirmBill(teamPayload(3))!), '3 users · 3 paid')
+assert.equal(teamCountText(readFirmBill(teamPayload(3))!), '3 users')
+// A firm made before the change: server still sends paid_seats 5 for 2 users.
+assert.equal(teamCountText(readFirmBill({ ...teamPayload(2), paid_seats: 5 })!), '2 users')
+assert.equal(teamCountText(readFirmBill({ ...teamPayload(1), paid_seats: 5 })!), '1 user · 2-user minimum')
+// The old plan keeps its paid count.
+assert.equal(teamCountText(readFirmBill({ per_user: false, cycle: 'annual', users: 2, paid_seats: 5, lines: [], total: 2400 })!), '2 users · 5 paid')
 
 // Adding the 2nd user to a 1-user firm: $0.00 more (server free_seat or minimum_applied).
 for (const q of [{ free_seat: true, charge_now: 0, cycle: 'monthly' }, { minimum_applied: true, charge_now: 0, per_user_price: 40, cycle: 'monthly' }]) {
