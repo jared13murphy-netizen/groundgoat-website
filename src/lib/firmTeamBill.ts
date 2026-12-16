@@ -15,6 +15,8 @@ export interface FirmBill {
   billedUsers: number | null
   /** The server billed the minimum, not the users on the team. */
   minimumApplied: boolean
+  /** Fewest users a per-user firm is billed for (server minimum_users, 2); null = old plan / older server. */
+  minUsers: number | null
   lines: FirmBillLine[]
   /** Before any discount; null on older servers (no Subtotal row then). */
   subtotal: number | null
@@ -104,6 +106,7 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     paidSeats: num(p.paid_seats) ?? 0,
     billedUsers: num(p.billed_users),
     minimumApplied: p.minimum_applied === true,
+    minUsers: p.per_user === true ? (num(p.minimum_users) ?? num(p.min_users)) : null,
     lines,
     subtotal: num(p.subtotal),
     discount: readDiscount(p.discount),
@@ -191,25 +194,53 @@ export function removalLowersBill(bill: FirmBill | null): boolean {
   return bill.perUser || movesNow || bill.users > 3
 }
 
+/** Removing one user leaves the team at or under the 2-user minimum, so the
+ *  bill does not change (counts from the server; no money worked out here). */
+export function removalKeepsMinimum(bill: FirmBill | null): bill is FirmBill & { minUsers: number } {
+  return !!bill && bill.perUser && bill.minUsers != null && bill.users - 1 < bill.minUsers
+}
+
+export interface RemovalContext { trialing?: boolean }
+
 /** The note in the Remove pop-up; null = say nothing about the bill. */
-export function removalNote(bill: FirmBill | null, formatDate: DateFmt): string | null {
+export function removalNote(bill: FirmBill | null, formatDate: DateFmt, ctx: RemovalContext = {}): string | null {
   if (!bill) return null
-  if (!removalLowersBill(bill)) return 'Your bill stays the same: your plan already includes up to 3 users.'
   const date = formatDate(bill.nextBillDate)
+  const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
+  // In the 30 days free nothing has been paid, so nothing can be refunded.
+  const trial = ctx.trialing
+    ? `Nothing has been charged yet: you are in your 30 days free.${date ? ` Your first bill is on ${date}.` : ''}`
+    : null
+  if (removalKeepsMinimum(bill)) {
+    const stays = `Your bill stays at the ${bill.minUsers}-user minimum${bill.total != null ? `: ${moneyOrDash(bill.total)}/${unit}` : ''}.`
+    return trial ? `${stays} ${trial}` : stays
+  }
+  if (!removalLowersBill(bill)) return 'Your bill stays the same: your plan already includes up to 3 users.'
+  if (trial) return date ? `${trial.replace(/\.$/, '')}, and it will only include the users left.` : `${trial} Your first bill will only include the users left.`
   return date
     ? `Your bill goes down at your next renewal on ${date}. Nothing is refunded for the time already paid.`
     : 'Your bill goes down at your next renewal. Nothing is refunded for the time already paid.'
 }
 
 /** The message after a removal, from the server's DELETE answer. */
-export function removedMessage(billDropsOn: unknown, formatDate: DateFmt, nextBill?: unknown): string {
+export function removedMessage(billDropsOn: unknown, formatDate: DateFmt, nextBill?: unknown,
+  ctx: { trialing?: boolean; keptMinimum?: number | null } = {}): string {
   const d = typeof billDropsOn === 'string' ? formatDate(billDropsOn) : null
-  const base = d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully.'
   // The removal response's next_bill {amount, date} (round two 12/16): the
   // server's own figure for the next bill after this removal.
   const nb = nextBill && typeof nextBill === 'object' ? nextBill as Record<string, unknown> : null
   const amt = nb ? num(nb.amount) : null
   const when = nb && typeof nb.date === 'string' ? formatDate(nb.date) : null
+  const billOn = amt != null ? ` ${moneyOrDash(amt)}${when ? ` on ${when}` : ''}` : ''
+  if (ctx.keptMinimum) {
+    // At or under the 2-user minimum the bill does not go down.
+    const first = ctx.trialing ? ' Nothing has been charged yet.' : ''
+    return `Team member removed. Your bill stays at the ${ctx.keptMinimum}-user minimum.${first}${billOn ? ` ${ctx.trialing ? 'Your first bill' : 'Your next bill'}:${billOn}.` : ''}`
+  }
+  if (ctx.trialing) {
+    return `Team member removed. Nothing has been charged yet.${billOn ? ` Your first bill:${billOn}.` : ''}`
+  }
+  const base = d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully.'
   if (amt == null) return base
   const lower = nb ? num(nb.lower_amount) : null
   const lowerFrom = nb && typeof nb.lower_from === 'string' ? formatDate(nb.lower_from) : null

@@ -1875,7 +1875,7 @@ function SignUpContent() {
                     <h3 className="font-display text-xl font-semibold text-white">Add Team Members</h3>
                     <p className="text-gg-gray-400 text-sm">
                       {firmPricing.perUser
-                        ? 'You pay for each user, and you can add as many as you need.'
+                        ? `You pay for each user (at least ${firmPricing.minUsers}), and you can add as many as you need.`
                         : 'Your plan includes 3 users (1 admin + 2 team members)'}
                     </p>
                   </div>

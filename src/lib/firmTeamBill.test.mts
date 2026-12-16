@@ -103,6 +103,6 @@ assert.ok(page.includes('billSummaryRows(billView)'), 'Subtotal / Discount / Tot
 assert.ok(page.includes('{billView ? ('), 'bill view only with a real total')
 assert.ok(page.includes('if (!inviteAndPay && teamMembers.length + 1 >= maxSeats)'), 'legacy seats flow kept')
 assert.ok(page.includes('const legacyAddUsers = inviteAndPay ? null'), '+ Add users kept whenever the invite cannot buy')
-assert.ok(page.includes('removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill)'))
+assert.ok(page.includes('removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing'))
 assert.ok(!/\bbill\.(total|lines|next_bill|paid_seats)/.test(page), 'no raw server fields on the page')
 console.log('PASS firm team bill')

@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
+  readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, removalKeepsMinimum, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
   memberStatusChip, inviteResultMessage, billSummaryRows, teamCountText } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
@@ -54,6 +54,8 @@ export default function TeamPage() {
   const [maxTotalUsers, setMaxTotalUsers] = useState<number | null>(10)
   // Price of the next user added, per cycle (server).
   const [seatPrice, setSeatPrice] = useState<number | null>(null)
+  // The firm is in its 30 days free (Team API subscription_status).
+  const [trialing, setTrialing] = useState(false)
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [paymentProblem, setPaymentProblem] = useState(false)
@@ -156,6 +158,7 @@ export default function TeamPage() {
         setBill(readFirmBill(data.pricing))
         setTrialEnd(data.trial_end || null)
         setPaymentProblem(firmPaymentProblem(data?.subscription_status, data?.payment_failed))
+        setTrialing(data?.subscription_status === 'trialing')
         setSeatNotices(readSeatNotices(data?.seat_payment_notices))
       } else if (response.status === 404) {
         // Endpoint doesn't exist yet - show empty state
@@ -364,7 +367,7 @@ export default function TeamPage() {
       }
 
       const removed = await response.json().catch(() => ({}))
-      setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill))
+      setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing, keptMinimum: removalKeepsMinimum(bill) ? bill.minUsers : null }))
       fetchTeamMembers(token)
     } catch (err: any) {
       setError(err.message || 'Failed to remove team member')
@@ -439,7 +442,7 @@ export default function TeamPage() {
   const inviteCharge = inviteAndPay && quote
     ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow })
     : null
-  const removeNote = removalNote(bill, billDate)
+  const removeNote = removalNote(bill, billDate, { trialing })
 
   // Today's "+ Add users" (seats bought before inviting), used whenever the
   // invite cannot add the seat itself. No "contact us" (owner 12/1 ruling
@@ -725,6 +728,8 @@ export default function TeamPage() {
                   <button
                     onClick={() => setMemberPendingRemoval(member)}
                     disabled={removingId === member.id}
+                    title={`Remove ${member.first_name} ${member.last_name}`}
+                    aria-label={`Remove ${member.first_name} ${member.last_name}`}
                     className="text-gg-gray-500 hover:text-red-400 transition-colors p-2"
                   >
                     {removingId === member.id ? (
@@ -835,7 +840,7 @@ export default function TeamPage() {
                 <button
                   onClick={() => setMemberPendingRemoval(null)}
                   disabled={removingId === memberPendingRemoval.id}
-                  className="flex-1 btn-secondary"
+                  className="flex-1 btn-solid-secondary"
                 >
                   Cancel
                 </button>

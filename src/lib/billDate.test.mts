@@ -23,7 +23,7 @@ const sites: [string, string][] = [
   ['../app/account/subscription/page.tsx', 'billDate(renewRow?.current_period_end)'],
   ['../app/account/team/page.tsx', 'nextBillText(billView, billDate)'],
   ['../app/account/team/page.tsx', "billDate(bill?.nextBillDate, 'monthDay') || billDate(trialEnd, 'monthDay')"],
-  ['../app/account/team/page.tsx', 'removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill)'],
+  ['../app/account/team/page.tsx', 'removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing'],
   ['../app/account/team/page.tsx', "nextBillDate: billDate(bill?.nextBillDate, 'long')"],
   ['../app/account/profile/page.tsx', 'billDate(iso)'],
   ['../app/upgrade/page.tsx', 'billDate((activeSub as any).trial_end)'],
