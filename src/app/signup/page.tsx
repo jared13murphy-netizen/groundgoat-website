@@ -503,7 +503,10 @@ function SignUpContent() {
 
   // Trial wording follows the server (lib/trialCopy): used the trial -> the
   // card is charged today, with the amount; unknown -> today's wording.
-  const trialEligible = readTrialEligible(meForTrial, selectedPlan === 'firm')
+  // Firm: a sign-up checkout is always a new firm, which the server always
+  // gives the trial (plan_pricing.trial_eligible(None)), so firm sign-up
+  // keeps the trial wording; a firm's own trial_eligible is on the Team API.
+  const trialEligible = selectedPlan === 'firm' ? null : readTrialEligible(meForTrial)
   const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
 
   const getStepLabel = (stepNum: number) => {

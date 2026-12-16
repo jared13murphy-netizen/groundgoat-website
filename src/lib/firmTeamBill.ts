@@ -190,10 +190,55 @@ export function inviteResultMessage(firstName: string, body: unknown): string {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const charged = typeof b.charged_now === 'number' && Number.isFinite(b.charged_now) ? b.charged_now : null
   if (inviteStatus(b.invite_status) === 'pending_payment') {
-    return `${firstName} will be added when your bank payment${charged != null && charged > 0 ? ` of ${moneyOrDash(charged)}` : ''} clears. This can take a few business days.`
+    // The bank payment being processed for this invite (charged_now is 0
+    // while it clears). 0 / missing with a pending_invite_id = the same
+    // person invited again: the waiting invite is the answer, no new charge.
+    const pending = typeof b.charge_pending === 'number' && Number.isFinite(b.charge_pending) ? b.charge_pending : null
+    if (pending === 0 || (pending == null && b.pending_invite_id && !(charged && charged > 0))) {
+      return `${firstName} is already waiting for payment to clear and will be added when it does. Nothing more was charged.`
+    }
+    const amount = pending != null && pending > 0 ? pending : charged != null && charged > 0 ? charged : null
+    return `${firstName} will be added when your bank payment${amount != null ? ` of ${moneyOrDash(amount)}` : ''} clears. This can take a few business days.`
   }
   if (charged == null) return `Successfully added ${firstName} to your team!`
   return charged > 0
     ? `Added ${firstName}. ${moneyOrDash(charged)} was charged to your card today.`
     : `Added ${firstName}. Nothing was charged today.`
+}
+
+// ── Pending and failed invites (GET /api/firms/team) ──────────────────────
+export interface InviteRow { id: string; email: string; name: string; message: string | null; date: string | null }
+
+function inviteRows(list: unknown, dateKey: string, withMessage: boolean): InviteRow[] {
+  if (!Array.isArray(list)) return []
+  return list.flatMap((r, i) => {
+    if (!r || typeof r !== 'object') return []
+    const o = r as Record<string, unknown>
+    const email = str(o.email)
+    if (!email) return []
+    const name = [str(o.first_name), str(o.last_name)].filter(Boolean).join(' ')
+    return [{
+      id: str(o.id) || `${email}-${i}`,
+      email,
+      name,
+      message: withMessage ? str(o.message) : null,
+      date: str(o[dateKey]),
+    }]
+  })
+}
+
+/** Invites waiting for their bank payment (server `pending_invites`,
+ *  including ones it is still completing). Older servers: []. */
+export function readPendingInvites(team: unknown): InviteRow[] {
+  return team && typeof team === 'object' ? inviteRows((team as Record<string, unknown>).pending_invites, 'created_at', false) : []
+}
+
+/** Paid for but could not be added (server `failed_invites`). Older: []. */
+export function readFailedInvites(team: unknown): InviteRow[] {
+  return team && typeof team === 'object' ? inviteRows((team as Record<string, unknown>).failed_invites, 'resolved_at', true) : []
+}
+
+/** "Could not add name@x — <server message>" (plain, one line). */
+export function failedInviteLine(row: InviteRow): string {
+  return row.message ? `Could not add ${row.email} — ${row.message}` : `Could not add ${row.email}.`
 }

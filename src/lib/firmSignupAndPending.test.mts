@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { firmPaidUsers, firmTotal, firmLines, type FirmPerUser } from './planSwitch.ts'
-import { inviteStatus, memberStatusChip, inviteResultMessage } from './firmTeamBill.ts'
+import { inviteStatus, memberStatusChip, inviteResultMessage, readPendingInvites, readFailedInvites, failedInviteLine } from './firmTeamBill.ts'
 
 // ── paid_users = admin + team members + extra seats ──────────────────────
 assert.equal(firmPaidUsers(0, 0), 1, 'the admin alone')
@@ -51,7 +51,40 @@ assert.equal(inviteResultMessage('Ann', { charged_now: 12 }), 'Added Ann. $12 wa
 assert.equal(inviteResultMessage('Ann', {}), 'Successfully added Ann to your team!')
 assert.equal(inviteResultMessage('Ann', null), 'Successfully added Ann to your team!')
 
+// Shapes exactly as backend firm_routes.invite_firm_member returns them.
+const firstPending = inviteResultMessage('Ann', { id: null, pending_invite_id: 'p1', invite_status: 'pending_payment', charged_now: 0.0, charge_pending: 120.0 })
+assert.ok(firstPending.startsWith('Ann will be added when your bank payment of $120 clears'))
+const reInvite = inviteResultMessage('Ann', { id: null, pending_invite_id: 'p1', invite_status: 'pending_payment', charged_now: 0.0, charge_pending: 0.0, message: 'Ann is already invited...' })
+assert.ok(reInvite.includes('already waiting for payment to clear'), 're-invite of a pending email')
+assert.ok(/Nothing more was charged/.test(reInvite) && !/\$\d/.test(reInvite), 'no charge figure on a re-invite')
+assert.ok(inviteResultMessage('Ann', { invite_status: 'pending_payment', pending_invite_id: 'p1' }).includes('already waiting'), 'no amounts at all + existing invite id')
+
+// GET /api/firms/team pending_invites / failed_invites (backend field names).
+const teamBody = {
+  members: [],
+  pending_invites: [
+    { id: 'a', email: 'bo@x.com', first_name: 'Bo', last_name: 'Lee', invite_status: 'pending_payment', created_at: '2026-12-15T10:00:00Z' },
+    { id: 'b', email: null }, 'junk', null,
+  ],
+  failed_invites: [
+    { id: 'f', email: 'cy@x.com', first_name: null, last_name: null, invite_status: 'failed',
+      message: 'cy@x.com could not be added: that email now belongs to another Ground Goat account.', resolved_at: '2026-12-15T11:00:00Z' },
+    { id: 'g', email: 'dee@x.com', message: null },
+  ],
+}
+assert.deepEqual(readPendingInvites(teamBody), [{ id: 'a', email: 'bo@x.com', name: 'Bo Lee', message: null, date: '2026-12-15T10:00:00Z' }])
+const failed = readFailedInvites(teamBody)
+assert.equal(failed.length, 2)
+assert.equal(failedInviteLine(failed[0]), 'Could not add cy@x.com — cy@x.com could not be added: that email now belongs to another Ground Goat account.')
+assert.equal(failedInviteLine(failed[1]), 'Could not add dee@x.com.')
+for (const older of [{}, { members: [] }, null, undefined, { pending_invites: null, failed_invites: 'x' }]) {
+  assert.deepEqual(readPendingInvites(older), [], 'older server: nothing')
+  assert.deepEqual(readFailedInvites(older), [])
+}
+
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
+assert.ok(team.includes('setPendingInvites(readPendingInvites(data))') && team.includes('setFailedInvites(readFailedInvites(data))'))
+assert.ok(team.includes('{failedInviteLine(f)}') && team.indexOf('pending-invite') < team.indexOf('failed-invites'), 'failed list under the pending rows')
 assert.ok(team.includes('inviteResultMessage(inviteForm.firstName, added)'))
 assert.ok(team.includes('memberStatusChip(member)'))
 assert.ok(team.includes("inviteStatus(member.invite_status) !== 'pending_payment'"), 'no resend while pending')

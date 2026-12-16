@@ -1,21 +1,19 @@
 // Free-trial wording on the pages a signed-in person pays from (sign-up
-// plan/confirm/payment steps, firm sign-up). The server says whether this
-// person still gets the 30 days free: /api/auth/me `trial_eligible` (and the
-// firm object's). false -> the card is charged today: say so plainly, with
+// plan and confirm steps). The server says whether this person still gets
+// the 30 days free: /api/auth/me `trial_eligible`. (A firm sign-up is always
+// a new firm, which the server always gives the trial, so it keeps the
+// trial wording; a firm's own trial_eligible is on GET /api/firms/team.)
+// false -> the card is charged today: say so plainly, with
 // the amount. Missing (older server / not signed in) -> today's wording.
 // Import-free so node can run its test directly.
 
 export type TrialEligible = boolean | null
 
-/** /me (or its firm object) -> true / false / null (unknown). */
-export function readTrialEligible(me: unknown, firmPlan = false): TrialEligible {
+/** /api/auth/me `trial_eligible` -> true / false / null (unknown). */
+export function readTrialEligible(me: unknown): TrialEligible {
   if (!me || typeof me !== 'object') return null
-  const m = me as Record<string, unknown>
-  if (firmPlan && m.firm && typeof m.firm === 'object') {
-    const f = (m.firm as Record<string, unknown>).trial_eligible
-    if (typeof f === 'boolean') return f
-  }
-  return typeof m.trial_eligible === 'boolean' ? m.trial_eligible : null
+  const v = (me as Record<string, unknown>).trial_eligible
+  return typeof v === 'boolean' ? v : null
 }
 
 export interface TrialCopy {
