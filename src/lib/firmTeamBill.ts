@@ -39,6 +39,10 @@ export interface FirmBill {
   balanceAdjustment: number | null
   /** The lower bill from a later renewal, with its own lines and total. */
   reducedBill: BillBlock | null
+  /** An old-plan firm told of its new price, before the renewal that moves
+   *  it (server price_change): `lines`/`total` above stay what it pays
+   *  today; this is the bill from `date`. null = no change coming. */
+  priceChange: (BillBlock & { todayTotal: number | null }) | null
   // add_user_free_seat / add_user_charge_now are no longer read: the
   // add-user dialog asks GET /api/firms/add-user-quote (lib/addUserQuote).
 }
@@ -84,6 +88,19 @@ export function readBillBlock(raw: unknown): BillBlock | null {
 
 const cents = (n: number) => Math.round(n * 100)
 
+/** The server's price_change {on, today_total, new_total, new_lines,
+ *  new_subtotal, new_discount} as a dated bill block; null when absent. */
+export function readPriceChange(raw: unknown): (BillBlock & { todayTotal: number | null }) | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  const total = num(p.new_total)
+  if (total == null) return null
+  return {
+    date: str(p.on), lines: readLines(p.new_lines), subtotal: num(p.new_subtotal),
+    discount: readDiscount(p.new_discount), total, todayTotal: num(p.today_total),
+  }
+}
+
 /** Do the lines add up to the total shown (lines − discount = total, and
  *  the subtotal when sent)? The page shows lines only when they do. */
 export function billAddsUp(b: { lines: FirmBillLine[]; subtotal: number | null; discount: { amount: number } | null; total: number | null }): boolean {
@@ -118,6 +135,7 @@ export function readFirmBill(raw: unknown): FirmBill | null {
     newPriceTotal: num(p.new_price_total),
     balanceAdjustment: (() => { const a = num(p.balance_adjustment); return a && cents(a) !== 0 ? a : null })(),
     reducedBill: readBillBlock(p.reduced_bill),
+    priceChange: readPriceChange(p.price_change),
     reducedBillAmount: num(p.reduced_bill_amount),
     reducedBillDate: str(p.reduced_bill_date),
   }

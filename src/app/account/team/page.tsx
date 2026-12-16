@@ -585,12 +585,35 @@ export default function TeamPage() {
                 ))}
               </div>
             )}
+            {billView.priceChange && (
+              // An old-plan firm's new price (owner 12/16): today's bill stays
+              // above; the new one, from its date, as its own block.
+              <div className="mt-4 pt-3 border-t border-gg-gray-700 space-y-1.5 text-sm" data-testid="price-change">
+                <p className="text-white font-semibold">
+                  From {billDate(billView.priceChange.date) || 'your next renewal'}: {money(billView.priceChange.total, { cents: true })}/{cycleShort(billView.cycle)}
+                </p>
+                {billAddsUp(billView.priceChange) && billView.priceChange.lines.map((line) => (
+                  <div key={line.label} className="flex justify-between gap-4">
+                    <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
+                    <span className="text-white">{money(line.amount, { cents: true })}/{cycleShort(billView.cycle)}</span>
+                  </div>
+                ))}
+                {billAddsUp(billView.priceChange) && billView.priceChange.discount && billSummaryRows(billView.priceChange).map((row) => (
+                  <div key={row.kind} className="flex justify-between gap-4">
+                    <span className={row.kind === 'total' ? 'text-white font-semibold' : 'text-gg-gray-400'}>{row.label}</span>
+                    <span className={row.kind === 'total' ? 'text-white font-semibold' : row.kind === 'discount' ? 'text-green-400' : 'text-white'}>
+                      {row.amount}/{cycleShort(billView.cycle)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             {nextBillText(billView, billDate) && (
               <p className="text-gg-gray-400 text-sm mt-3" data-testid="next-bill">
                 <span className="text-white">{nextBillText(billView, billDate)}</span>
               </p>
             )}
-            {billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (
+            {!billView.priceChange && billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (
               <p className="text-gg-gray-400 text-sm mt-1">
                 From <span className="text-white">{billDate(billView.newPriceFrom)}</span> your plan is priced per user:{' '}
                 <span className="text-white">{money(billView.newPriceTotal, { cents: true })}/{cycleShort(billView.cycle)}</span> for your current users.
