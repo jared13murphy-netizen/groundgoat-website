@@ -166,31 +166,26 @@ export function removedMessage(billDropsOn: unknown, formatDate: DateFmt): strin
   return d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully'
 }
 
-// ── Invite status (server: "added" | "pending_payment"; missing = added) ──
-// pending_payment: a bank debit is still processing; the user is not added
-// until it clears.
-export type InviteStatus = 'added' | 'pending_payment'
-export function inviteStatus(v: unknown): InviteStatus {
-  return v === 'pending_payment' ? 'pending_payment' : 'added'
-}
-
-/** The chip on a member's row; null = no chip. */
+// ── After an invite (POST /api/firms/team/invite) ────────────────────────
+/** The member chip: never signed in -> invitation state; else none. */
 export function memberStatusChip(
-  m: { invite_status?: unknown; has_signed_in?: boolean; invite_expires_at?: string | null },
+  m: { has_signed_in?: boolean; invite_expires_at?: string | null },
   now: Date = new Date(),
 ): string | null {
-  if (inviteStatus(m.invite_status) === 'pending_payment') return 'Waiting for payment to clear'
   if (m.has_signed_in !== false) return null
   return m.invite_expires_at && new Date(m.invite_expires_at) < now ? 'Invitation expired' : 'Has not signed up yet'
 }
 
-/** What to say after the invite answered OK. Never "nothing was charged"
- *  while a bank payment is still processing. */
+/** What to say after the invite answered OK. The person is always added at
+ *  once; a bank debit still on its way (`payment_processing`) is
+ *  "processing", never "was charged". */
 export function inviteResultMessage(firstName: string, body: unknown): string {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const charged = typeof b.charged_now === 'number' && Number.isFinite(b.charged_now) ? b.charged_now : null
-  if (inviteStatus(b.invite_status) === 'pending_payment') {
-    return `${firstName} will be added when your bank payment${charged != null && charged > 0 ? ` of ${moneyOrDash(charged)}` : ''} clears. This can take a few business days.`
+  if (b.payment_processing === true) {
+    return charged != null && charged > 0
+      ? `Added ${firstName}. Your bank payment of ${moneyOrDash(charged)} is processing.`
+      : `Added ${firstName}. Your bank payment is processing.`
   }
   if (charged == null) return `Successfully added ${firstName} to your team!`
   return charged > 0

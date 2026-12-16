@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, 
 import { money } from '@/lib/planSwitch'
 import {
   readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, type FirmBill,
-  inviteStatus, memberStatusChip, inviteResultMessage, billSummaryRows,
+  memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 
@@ -28,8 +28,6 @@ interface TeamMember {
   // eight days before anyone noticed.
   has_signed_in?: boolean
   invite_expires_at?: string | null
-  // "pending_payment": bank debit still processing, not added until it clears.
-  invite_status?: string
 }
 
 const cycleShort = (c: string | undefined) => (c === 'monthly' ? 'mo' : 'yr')
@@ -575,9 +573,7 @@ export default function TeamPage() {
                       need Forgot Password instead. Labelled rather than an
                       icon alone, because it is the one control on this row
                       whose effect is invisible from the page. */}
-                  {/* No resend while a bank payment is pending: the user is
-                      not added (or invited) until it clears. */}
-                  {member.has_signed_in === false && inviteStatus(member.invite_status) !== 'pending_payment' && (
+                  {member.has_signed_in === false && (
                     <button
                       onClick={() => handleResendInvite(member)}
                       disabled={resendingId === member.id}

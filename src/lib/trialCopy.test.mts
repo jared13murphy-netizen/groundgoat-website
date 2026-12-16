@@ -8,9 +8,6 @@ assert.equal(readTrialEligible({ trial_eligible: true }), true)
 assert.equal(readTrialEligible({}), null, 'older server')
 assert.equal(readTrialEligible(null), null)
 assert.equal(readTrialEligible({ trial_eligible: 'false' }), null)
-assert.equal(readTrialEligible({ trial_eligible: true, firm: { trial_eligible: false } }, true), false, 'firm object wins for a firm plan')
-assert.equal(readTrialEligible({ trial_eligible: true, firm: { trial_eligible: false } }, false), true)
-assert.equal(readTrialEligible({ trial_eligible: false, firm: {} }, true), false)
 
 // Unknown / eligible: exactly today's wording.
 for (const e of [null, true] as const) {
@@ -30,5 +27,6 @@ for (const v of Object.values(used)) assert.ok(!/free(?! trial)/i.test(String(v)
 const signup = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')
 assert.ok(!signup.includes('Start My 30 Days Free'), 'button follows trial_eligible')
 assert.ok(!signup.includes('After 30 days free') && !signup.includes('Total after 30 days free'))
-assert.ok(signup.includes('readTrialEligible('))
+assert.ok(signup.includes("const trialEligible = selectedPlan === 'firm' ? null : readTrialEligible(meForTrial)"),
+  'firm sign-up = new firm = always the trial (backend trial_eligible(None)); Basic/Premium follow /me')
 console.log('PASS trial copy')

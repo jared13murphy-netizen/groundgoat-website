@@ -1,9 +1,9 @@
-// paid_users at firm sign-up + the pending-payment member row.
+// paid_users at firm sign-up + what the Team page says after an invite.
 // Run: node src/lib/firmSignupAndPending.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { firmPaidUsers, firmTotal, firmLines, type FirmPerUser } from './planSwitch.ts'
-import { inviteStatus, memberStatusChip, inviteResultMessage } from './firmTeamBill.ts'
+import { memberStatusChip, inviteResultMessage } from './firmTeamBill.ts'
 
 // ── paid_users = admin + team members + extra seats ──────────────────────
 assert.equal(firmPaidUsers(0, 0), 1, 'the admin alone')
@@ -30,29 +30,30 @@ assert.ok(signup.includes('additional_seats: additionalSeats,'), 'legacy field s
 assert.ok(signup.includes('firmLines(firmUsers, billingCycle, firmPricing)'), 'summary prices paid_users')
 assert.ok(signup.includes('if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing))'))
 
-// ── invite_status ────────────────────────────────────────────────────────
-assert.equal(inviteStatus(undefined), 'added', 'older server')
-assert.equal(inviteStatus('added'), 'added')
-assert.equal(inviteStatus('pending_payment'), 'pending_payment')
-assert.equal(inviteStatus('weird'), 'added')
+// ── After an invite: shapes exactly as backend firm_routes returns them ──
 const now = new Date('2026-12-15T12:00:00Z')
-assert.equal(memberStatusChip({ invite_status: 'pending_payment', has_signed_in: false }, now), 'Waiting for payment to clear')
 assert.equal(memberStatusChip({ has_signed_in: false, invite_expires_at: '2026-12-20T00:00:00Z' }, now), 'Has not signed up yet')
 assert.equal(memberStatusChip({ has_signed_in: false, invite_expires_at: '2026-12-01T00:00:00Z' }, now), 'Invitation expired')
 assert.equal(memberStatusChip({ has_signed_in: true }, now), null)
 assert.equal(memberStatusChip({}, now), null)
 
-const pending = inviteResultMessage('Ann', { invite_status: 'pending_payment', charged_now: 0 })
-assert.ok(pending.startsWith('Ann will be added when your bank payment clears'))
-assert.ok(!/nothing was charged/i.test(pending), 'never "nothing was charged" while a debit is pending')
-assert.ok(inviteResultMessage('Ann', { invite_status: 'pending_payment', charged_now: 17.5 }).includes('$17.50'))
-assert.equal(inviteResultMessage('Ann', { charged_now: 0 }), 'Added Ann. Nothing was charged today.')
-assert.equal(inviteResultMessage('Ann', { charged_now: 12 }), 'Added Ann. $12 was charged to your card today.')
+// Bank debit still processing: added at once, invite_status "added".
+const processing = inviteResultMessage('Ann', { id: 'u1', invite_status: 'added', charged_now: 120.0, payment_processing: true, paid_seats: 5 })
+assert.equal(processing, 'Added Ann. Your bank payment of $120 is processing.')
+assert.ok(!/was charged/i.test(processing), 'never "was charged" while a debit is processing')
+assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 0, payment_processing: true }), 'Added Ann. Your bank payment is processing.')
+// Card / trial / open seat: as before.
+assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 12, payment_processing: false }), 'Added Ann. $12 was charged to your card today.')
+assert.equal(inviteResultMessage('Ann', { invite_status: 'added', charged_now: 0.0, payment_processing: false }), 'Added Ann. Nothing was charged today.')
+assert.equal(inviteResultMessage('Ann', { charged_now: 17.5 }), 'Added Ann. $17.50 was charged to your card today.', 'older server: no payment_processing')
 assert.equal(inviteResultMessage('Ann', {}), 'Successfully added Ann to your team!')
 assert.equal(inviteResultMessage('Ann', null), 'Successfully added Ann to your team!')
 
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(team.includes('inviteResultMessage(inviteForm.firstName, added)'))
 assert.ok(team.includes('memberStatusChip(member)'))
-assert.ok(team.includes("inviteStatus(member.invite_status) !== 'pending_payment'"), 'no resend while pending')
-console.log('PASS firm sign-up paid_users + pending row')
+// upgrade-seats: the server's own message (it says "processing" for a bank debit).
+assert.ok(team.includes("setSuccess(data.message || `Added ${seats} seat(s)!`)"))
+// The server always sends pending_invites / failed_invites as []: nothing rendered for them.
+assert.ok(!team.includes('pending_invites') && !team.includes('failed_invites') && !team.includes('pending_payment'))
+console.log('PASS firm sign-up paid_users + invite results')
