@@ -7,6 +7,7 @@ import Image from 'next/image'
 import { Eye, EyeOff, ArrowRight, CheckCircle } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
+import { safeRedirect } from '@/lib/safeRedirect'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -19,7 +20,8 @@ function SignInContent() {
   // honored for the map; everyone else keeps their normal landing page.
   // /tutorials (the 48-hour email, CONTRACT §8) is honored for EVERY
   // signed-in person, before the role branches below.
-  const redirectParam = searchParams.get('redirect') || ''
+  // Same-site paths only (lib/safeRedirect); /access and /tutorials below.
+  const redirectParam = safeRedirect(searchParams.get('redirect'), '')
   const mapDest = /^\/access(\?|$)/.test(redirectParam) ? redirectParam : '/access'
   const tutorialsDest = tutorialsRedirect(redirectParam)
   
