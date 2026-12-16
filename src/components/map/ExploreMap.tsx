@@ -138,6 +138,7 @@ import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDot
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
+import { countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, type ViewBounds } from '@/lib/countyCountsView'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -2498,6 +2499,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const [stateCounts, setStateCounts] = useState<
     Array<{ state: string; count: number }>
   >([])
+  // Read by the county-count view loader (declared before hasActiveFilters).
+  const hasActiveFiltersRef = useRef(false)
   const [countyCounts, setCountyCounts] = useState<
     Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number }>
   >([])
@@ -4412,22 +4415,86 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // DURABLE_DOT_MIN_ZOOM) and this endpoint is the one the owner's 2026-08-04
   // report was actually about (4-county IL filter, z6-8, no loading feedback
   // while it ran).
+  //
+  // By view (backend c89ccaf, lib/countyCountsView): every request carries
+  // the current view's bounds (padded), switch on or off; a pan/zoom asks
+  // again (500 ms debounce, the older request aborted) only when circles
+  // show at this zoom and the view is not inside an area already answered.
+  // Answers MERGE into the circles on screen, so nothing blinks out while a
+  // new view loads; a filter change still clears first (never stale). An
+  // answer with no `scope` (older server, whole set) or scope "all" ends
+  // the asking for this filter set — exactly today's behaviour. scope
+  // "states" is asked once more ~3 s later.
   useEffect(() => {
-    let cancel = false
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    let disposed = false
+    let ac: AbortController | null = null
+    let debounce: ReturnType<typeof setTimeout> | null = null
+    let reaskTimer: ReturnType<typeof setTimeout> | null = null
+    let reasked = false
+    let complete = false
+    const answered: ViewBounds[] = []
     setCountyCounts([])
-    countCountsInflightRef.current += 1
-    setCountCountsLoading(true)
-    const stateScope = appliedFilters.stateFilter ? `state=${appliedFilters.stateFilter}&` : ''
-    fetchWithAuth(`${API_URL}/api/map/county-tract-counts?${stateScope}${filterParamString}`)
-      .then(r => r.ok ? r.json() : { counties: [] })
-      .then(d => { if (!cancel) setCountyCounts(d.counties || []) })
-      .catch(() => { if (!cancel) setCountyCounts([]) })
-      .finally(() => {
-        countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
-        if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
-      })
-    return () => { cancel = true }
-  }, [filterParamString, appliedFilters.stateFilter])
+
+    const viewNow = (): ViewBounds | null => {
+      try {
+        const b = map.getBounds()
+        return { min_lat: b.getSouth(), max_lat: b.getNorth(), min_lng: b.getWest(), max_lng: b.getEast() }
+      } catch { return null }
+    }
+
+    const ask = (first: boolean) => {
+      if (disposed) return
+      const view = viewNow()
+      if (!first) {
+        if (complete) return
+        if (!circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN)) return
+        if (view && boundsCovered(view, answered)) return
+      }
+      const asked = view ? padBounds(view) : null
+      ac?.abort()
+      const mine = new AbortController()
+      ac = mine
+      countCountsInflightRef.current += 1
+      setCountCountsLoading(true)
+      fetchWithAuth(countyCountsUrl(API_URL, {
+        stateFilter: appliedFilters.stateFilter, filterParamString, bounds: asked,
+      }), { signal: mine.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (disposed || mine.signal.aborted || !d) return
+          setCountyCounts(prev => mergeCountyCounts(prev, d.counties))
+          const next = afterAnswer(answerScope(d), reasked)
+          if (next.remember && asked) answered.push(asked)
+          if (next.complete) complete = true
+          if (next.reask) {
+            reasked = true
+            reaskTimer = setTimeout(() => ask(true), REASK_MS)
+          }
+        })
+        .catch(() => {/* aborted, or failed: circles stay as they are (cleared on a filter change) */})
+        .finally(() => {
+          countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
+          if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
+        })
+    }
+
+    ask(true)
+    const onMoveEnd = () => {
+      if (debounce) clearTimeout(debounce)
+      debounce = setTimeout(() => ask(false), 500)
+    }
+    map.on('moveend', onMoveEnd)
+    return () => {
+      disposed = true
+      ac?.abort()
+      if (debounce) clearTimeout(debounce)
+      if (reaskTimer) clearTimeout(reaskTimer)
+      map.off('moveend', onMoveEnd)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterParamString, appliedFilters.stateFilter, mapLoaded])
 
   // Admin parcel-overlay state. Lights up the map with every parcel
   // (boundary + owner + acres). Visible only to groundgoat_admin users.
@@ -5606,6 +5673,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     appliedFilters.companyName !== '' || appliedFilters.buyer !== '' || appliedFilters.seller !== '' ||
     appliedFilters.hasHouse !== null || appliedFilters.hasBuildings !== null ||
     appliedFilters.hasPolygon !== null || appliedFilters.keyword !== ''
+  hasActiveFiltersRef.current = hasActiveFilters
 
   const activeFilterCount = useMemo(
     () => countActiveFilters(appliedFilters, DEFAULT_DATE_RANGE),
