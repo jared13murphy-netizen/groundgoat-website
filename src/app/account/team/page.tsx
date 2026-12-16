@@ -8,8 +8,7 @@ import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, 
 import { money } from '@/lib/planSwitch'
 import {
   readFirmBill, showsBill, usesInviteAndPay, billLineText, billAddsUp, removalNote, removedMessage, nextBillText, readSeatNotices, type FirmBill, type SeatPaymentNotice,
-  memberStatusChip, inviteResultMessage, billSummaryRows,
-} from '@/lib/firmTeamBill'
+  memberStatusChip, inviteResultMessage, billSummaryRows, teamCountText } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
@@ -536,7 +535,7 @@ export default function TeamPage() {
                 <div>
                   <h3 className="font-semibold text-white">Management Firm Plan</h3>
                   <p className="text-gg-gray-400 text-sm">
-                    {billView.users} {billView.users === 1 ? 'user' : 'users'} · {billView.paidSeats} paid · billed {billView.cycle === 'monthly' ? 'monthly' : 'annually'}
+                    {teamCountText(billView)} · billed {billView.cycle === 'monthly' ? 'monthly' : 'annually'}
                   </p>
                 </div>
               </div>

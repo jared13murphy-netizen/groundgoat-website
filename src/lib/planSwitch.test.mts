@@ -61,20 +61,22 @@ assert.equal(noCap?.firm && !noCap.firm.perUser && noCap.firm.maxUsers, null)
 
 // ── Firm price math (same rule as firm_pricing.firm_line_items) ──────────
 // sizes from the test matrix (§11 row 9): 1, 3, 4, 10, 25 × both cycles
-const expect: Record<number, [number, number]> = { 1: [40, 480], 3: [120, 1440], 4: [150, 1800], 10: [330, 3960], 25: [780, 9360] }
+const expect: Record<number, [number, number]> = { 1: [80, 960], 3: [120, 1440], 4: [150, 1800], 10: [330, 3960], 25: [780, 9360] }
 for (const [n, [m, a]] of Object.entries(expect)) {
   assert.equal(firmTotal(Number(n), 'monthly', perUser), m, `${n} users monthly`)
   assert.equal(firmTotal(Number(n), 'annual', perUser), a, `${n} users annual`)
   const lines = firmLines(Number(n), 'monthly', perUser)
   assert.equal(lines.reduce((s, l) => s + l.amount, 0), m, 'total = sum of lines')
-  assert.equal(lines.reduce((s, l) => s + l.quantity, 0), Number(n), 'every user on a line')
+  assert.equal(lines.reduce((s, l) => s + l.quantity, 0), Math.max(Number(n), 2), 'every billed user on a line (2-user minimum)')
 }
-assert.deepEqual(firmLines(1, 'monthly', perUser), [{ label: 'User 1', quantity: 1, unitPrice: 40, amount: 40 }])
+assert.deepEqual(firmLines(1, 'monthly', perUser), [{ label: '2-user minimum', quantity: 2, unitPrice: 40, amount: 80 }])
+assert.equal(perUser.minUsers, 2, 'default minimum when the server sends none')
 assert.deepEqual(firmLines(5, 'monthly', perUser), [
   { label: 'Users 1–3', quantity: 3, unitPrice: 40, amount: 120 },
   { label: 'Additional users', quantity: 2, unitPrice: 30, amount: 60 },
 ])
-assert.equal(firmLines(0, 'monthly', perUser)[0].quantity, 1, 'never fewer than the admin')
+assert.equal(firmLines(0, 'monthly', perUser)[0].quantity, 2, 'never fewer than the minimum')
+assert.equal(firmNextUserPrice(1, 'monthly', perUser), 0, 'the 2nd user is covered by the minimum')
 assert.equal(firmNextUserPrice(2, 'monthly', perUser), 40, 'the third user is still a first-3 user')
 assert.equal(firmNextUserPrice(3, 'monthly', perUser), 30)
 assert.equal(firmNextUserPrice(3, 'annual', perUser), 360)
@@ -85,7 +87,7 @@ assert.equal(firmTotal(5, 'annual', LEGACY), 2639.76)
 // ── What the pricing cards say ───────────────────────────────────────────
 assert.deepEqual(firmPriceDisplay(perUser, 'monthly'), {
   amount: '$40', unit: 'month per user',
-  note: 'first 3 users · $30/mo for each user after that · no limit', billed: 'Billed monthly',
+  note: '2-user minimum · $30/mo for each user after the first 3 · no limit', billed: 'Billed monthly',
 })
 assert.equal(firmPriceDisplay(perUser, 'annual').amount, '$480')
 assert.equal(firmPriceDisplay(perUser, 'annual').billed, 'Billed annually')

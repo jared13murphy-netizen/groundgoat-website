@@ -12,21 +12,21 @@ assert.equal(firmPaidUsers(2, 3), 6)
 assert.equal(firmPaidUsers(24, 0), 25, 'no cap')
 assert.equal(firmPaidUsers(-1, NaN), 1, 'never below the admin')
 assert.equal(firmPaidUsers(1.7, 0), 2)
-const firm: FirmPerUser = { perUser: true, firstUsers: 3, trialDays: 30, monthly: { first: 40, additional: 30 }, annual: { first: 480, additional: 360 } }
+const firm: FirmPerUser = { perUser: true, firstUsers: 3, minUsers: 2, trialDays: 30, monthly: { first: 40, additional: 30 }, annual: { first: 480, additional: 360 } }
 for (const [team, extra] of [[0, 0], [2, 0], [2, 2], [5, 4]]) {
   const n = firmPaidUsers(team, extra)
   for (const cycle of ['monthly', 'annual'] as const) {
     const lines = firmLines(n, cycle, firm)
-    assert.equal(lines.reduce((s, l) => s + l.quantity, 0), n, 'summary lists exactly paid_users')
+    assert.equal(lines.reduce((s, l) => s + l.quantity, 0), Math.max(n, 2), 'summary lists paid_users (2-user minimum)')
     assert.equal(lines.reduce((s, l) => s + l.amount, 0), firmTotal(n, cycle, firm), 'summary total = price for paid_users')
   }
 }
 assert.equal(firmTotal(firmPaidUsers(2, 2), 'annual', firm), 3 * 480 + 2 * 360)
 
 const signup = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')
-assert.ok(signup.includes('const firmUsers = firmPaidUsers(teamMembers.length, additionalSeats)'))
+assert.ok(signup.includes('const firmUsers = firmPaidUsers(teamMembers.length, firmPerUser ? 0 : additionalSeats)'))
 assert.ok(signup.includes('...(firmPerUser ? { paid_users: firmUsers } : {})'), 'paid_users only with per-user pricing')
-assert.ok(signup.includes('additional_seats: additionalSeats,'), 'legacy field still sent')
+assert.ok(signup.includes('additional_seats: firmPerUser ? 0 : additionalSeats,'), 'legacy field still sent (0 per user)')
 assert.ok(signup.includes('firmLines(firmUsers, billingCycle, firmPricing)'), 'summary prices paid_users')
 assert.ok(signup.includes('if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing), { cents: true })'))
 

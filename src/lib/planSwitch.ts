@@ -23,6 +23,9 @@ export type Cycle = 'monthly' | 'annual'
 export interface FirmPerUser {
   perUser: true
   firstUsers: number
+  /** Owner 12/16: a firm is billed for at least this many users (2), even
+   *  with only the admin. */
+  minUsers: number
   trialDays: number
   monthly: { first: number; additional: number }
   annual: { first: number; additional: number }
@@ -53,7 +56,7 @@ export interface ParsedPricing {
   firm: FirmPricing | null
 }
 
-export const PRICING_CACHE_KEY = 'gg_pricing_switch_v1'
+export const PRICING_CACHE_KEY = 'gg_pricing_switch_v2' // v2: firm minUsers (12/16)
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -72,6 +75,7 @@ export function parsePricing(body: unknown): ParsedPricing | null {
       firm = {
         perUser: true,
         firstUsers: num(f.first_users) ?? 3,
+        minUsers: num(f.min_users) ?? num(f.minimum_users) ?? num(f.min_billed_users) ?? 2,
         trialDays: num(f.trial_days) ?? 30,
         monthly: { first: m1, additional: m2 },
         annual: { first: a1, additional: a2 },
@@ -108,12 +112,15 @@ const cents = (n: number) => Math.round(n * 100) / 100
 export interface FirmLine { label: string; quantity: number; unitPrice: number; amount: number }
 
 export function firmLines(users: number, cycle: Cycle, firm: FirmPerUser): FirmLine[] {
-  const n = Math.max(1, Math.floor(users))
+  const entered = Math.max(1, Math.floor(Number.isFinite(users) ? users : 1))
+  const min = Math.max(1, Math.floor(firm.minUsers || 1))
+  const n = Math.max(entered, min)
   const p = firm[cycle]
   const first = Math.min(n, firm.firstUsers)
   const rest = Math.max(0, n - firm.firstUsers)
   const lines: FirmLine[] = [{
-    label: first === 1 ? 'User 1' : `Users 1–${first}`,
+    // Fewer users than the minimum: the line says so in plain words.
+    label: entered < min ? `${min}-user minimum` : first === 1 ? 'User 1' : `Users 1–${first}`,
     quantity: first, unitPrice: p.first, amount: cents(first * p.first),
   }]
   if (rest > 0) lines.push({ label: 'Additional users', quantity: rest, unitPrice: p.additional, amount: cents(rest * p.additional) })
@@ -126,22 +133,9 @@ export function firmTotal(users: number, cycle: Cycle, firm: FirmPricing): numbe
   return cents(firm.annualBase + extra * firm.annualPerAdditionalUser)
 }
 
-/** Price of ONLY the extra users bought now to fill later (sign-up Team
- *  step), after `namedUsers` (admin + team members added): "None" at 0, else
- *  "2 × $40.00/mo + 1 × $30.00/mo". The Order Summary prices every user. */
-export function firmExtraUsersHint(namedUsers: number, extra: number, cycle: Cycle, firm: FirmPerUser): string {
-  const n = Number.isFinite(extra) && extra > 0 ? Math.floor(extra) : 0
-  if (n === 0) return 'None'
-  const p = firm[cycle]
-  const atFirst = Math.max(0, Math.min(n, firm.firstUsers - Math.max(0, Math.floor(namedUsers))))
-  const parts: string[] = []
-  if (atFirst > 0) parts.push(`${atFirst} × ${money(p.first, { cents: true })}/${cycleShort(cycle)}`)
-  if (n - atFirst > 0) parts.push(`${n - atFirst} × ${money(p.additional, { cents: true })}/${cycleShort(cycle)}`)
-  return parts.join(' + ')
-}
-
 /** What one more user costs, per cycle, once the firm has `users` users. */
 export function firmNextUserPrice(users: number, cycle: Cycle, firm: FirmPerUser): number {
+  if (users < (firm.minUsers || 1)) return 0 // already billed by the minimum
   return users < firm.firstUsers ? firm[cycle].first : firm[cycle].additional
 }
 
@@ -167,7 +161,7 @@ export function firmPriceDisplay(firm: FirmPricing, cycle: Cycle): { amount: str
     return {
       amount: money(p.first),
       unit: `${cycleWord(cycle)} per user`,
-      note: `first ${firm.firstUsers} users · ${money(p.additional)}/${cycleShort(cycle)} for each user after that · no limit`,
+      note: `${firm.minUsers}-user minimum · ${money(p.additional)}/${cycleShort(cycle)} for each user after the first ${firm.firstUsers} · no limit`,
       billed: cycle === 'monthly' ? 'Billed monthly' : 'Billed annually',
     }
   }
@@ -190,12 +184,11 @@ export function firmRateHint(users: number, cycle: Cycle, firm: FirmPerUser): st
     .join(' + ')
 }
 
-/** Both per-user rates in one phrase, so no button or headline implies the
- *  first-user price for every user: "$40/month per user for the first 3,
- *  $30 for each one after". */
+/** The firm price in one line (owner 12/16): "$40/month per user · 2-user
+ *  minimum · $30/mo for each user after the first 3 · no limit". */
 export function firmRates(firm: FirmPerUser, cycle: Cycle): string {
   const p = firm[cycle]
-  return `${money(p.first)}/${cycleWord(cycle)} per user for the first ${firm.firstUsers}, ${money(p.additional)} for each one after`
+  return `${money(p.first)}/${cycleWord(cycle)} per user · ${firm.minUsers}-user minimum · ${money(p.additional)}/${cycleShort(cycle)} for each user after the first ${firm.firstUsers} · no limit`
 }
 
 // ── Coverage wording (tied to the switch, CONTRACT I5) ────────────────────

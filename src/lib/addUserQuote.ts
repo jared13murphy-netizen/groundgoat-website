@@ -27,11 +27,12 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 export function readAddUserQuote(raw: unknown): AddUserQuote | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const q = raw as Record<string, unknown>
-  if (!('charge_now' in q) && !('free_seat' in q)) return null
+  if (!('charge_now' in q) && !('free_seat' in q) && !('minimum_applied' in q)) return null
   const ts = num(q.quote_ts)
   return {
     quoteTs: ts != null ? Math.trunc(ts) : null,
-    freeSeat: q.free_seat === true,
+    // minimum_applied: the team is under the 2-user minimum, so the next user is already paid for.
+    freeSeat: q.free_seat === true || q.minimum_applied === true,
     chargeNow: num(q.charge_now),
     perUserPrice: num(q.per_user_price),
     perUserPriceAfterDiscount: num(q.per_user_price_after_discount),
@@ -88,7 +89,8 @@ export interface QuoteText { pays: boolean; canAdd: boolean; headline: string; d
 
 export function quoteText(q: AddUserQuote, opts: { nextBillDate?: string | null; trialRunning?: boolean }): QuoteText {
   if (q.freeSeat) {
-    return { pays: false, canAdd: true, headline: 'No charge', detail: 'You already pay for a user nobody has taken yet, so adding this user costs nothing.' }
+    // Includes the 2nd user of a 1-user firm: the 2-user minimum already pays for them.
+    return { pays: false, canAdd: true, headline: '$0.00 more', detail: 'Your plan already pays for this user, so adding them costs nothing. Your bill stays the same.' }
   }
   if (q.chargeNow == null) {
     return { pays: false, canAdd: false, headline: 'Users cannot be added right now', detail: 'Your firm’s subscription is not active. Update your payment method in Manage Billing, then try again.' }
