@@ -23,7 +23,7 @@ function readCache(): ParsedPricing | null {
 
 function parsePricingCache(v: any): ParsedPricing | null {
   if (!v || typeof v !== 'object' || typeof v.nationwide !== 'boolean') return null
-  return { nationwide: v.nationwide, firm: v.firm && typeof v.firm === 'object' ? v.firm : null }
+  return { nationwide: v.nationwide, firm: v.firm && typeof v.firm === 'object' ? v.firm : null, planLabels: v.planLabels && typeof v.planLabels === 'object' ? v.planLabels : {} }
 }
 
 /** One GET /api/pricing per minute per tab, shared by every caller. */

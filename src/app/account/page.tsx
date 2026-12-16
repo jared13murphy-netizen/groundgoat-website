@@ -11,6 +11,7 @@ import { isRestrictedIndividual, isNationwidePlan, getAllowedStates, formatState
 import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { profileBadge } from '@/lib/profileBadge'
 import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 
@@ -205,16 +206,6 @@ const handleResendVerification = async () => {
       setDeleteError(err.message)
     } finally {
       setDeleting(false)
-    }
-  }
-
-  const getAccountTypeLabel = (type: string) => {
-    switch (type) {
-      case 'groundgoat_admin': return 'Admin'
-      case 'groundgoat_sales': return 'Sales'
-      case 'firm_admin': return 'Management Firm Admin'
-      case 'firm_user': return 'Management Firm User'
-      default: return 'Individual'
     }
   }
 
@@ -470,7 +461,7 @@ const handleResendVerification = async () => {
               </h2>
               <p className="text-gg-gray-400">{user?.email}</p>
               <span className="inline-block mt-1 bg-gg-pink/20 text-gg-pink text-xs font-medium px-2 py-1 rounded-full">
-                {getAccountTypeLabel(user?.account_type)}
+                {profileBadge(user, subscriptionData ? (subscriptionData.areas || []) : null, planSwitch.planLabels)}
               </span>
             </div>
           </div>
