@@ -18,7 +18,7 @@ assert.ok(landing.includes('firmRates(planSwitch.firm, cycle)'), '/management-fi
 assert.ok(!landing.includes("a ${cycleUnit(cycle) === 'mo' ? 'month' : 'year'} per user"), 'no "$40 a month per user" alone')
 const signup = read('../app/signup/page.tsx')
 assert.ok(signup.includes('{line.quantity} × {money(line.unitPrice, { cents: true })}/{cycleUnit(billingCycle)}'), 'qty × unit price on every line')
-assert.ok(signup.includes('firmRateHint(firmUsers, billingCycle, firmPricing)'), 'hint fits the user count')
+assert.ok(signup.includes('firmExtraUsersHint(1 + teamMembers.length, additionalSeats, billingCycle, firmPricing)'), 'Team step prices only the extra users')
 assert.ok(!signup.includes('Each user after the first'), 'no after-3 rate shown for 1-3 users')
 // Round 2 item 4: 1-3 users -> only the first-user rate; 4+ -> both.
 assert.equal(firmRateHint(1, 'monthly', firm), '1 × $40.00/mo (user 1)')

@@ -126,6 +126,20 @@ export function firmTotal(users: number, cycle: Cycle, firm: FirmPricing): numbe
   return cents(firm.annualBase + extra * firm.annualPerAdditionalUser)
 }
 
+/** Price of ONLY the extra users bought now to fill later (sign-up Team
+ *  step), after `namedUsers` (admin + team members added): "None" at 0, else
+ *  "2 × $40.00/mo + 1 × $30.00/mo". The Order Summary prices every user. */
+export function firmExtraUsersHint(namedUsers: number, extra: number, cycle: Cycle, firm: FirmPerUser): string {
+  const n = Number.isFinite(extra) && extra > 0 ? Math.floor(extra) : 0
+  if (n === 0) return 'None'
+  const p = firm[cycle]
+  const atFirst = Math.max(0, Math.min(n, firm.firstUsers - Math.max(0, Math.floor(namedUsers))))
+  const parts: string[] = []
+  if (atFirst > 0) parts.push(`${atFirst} × ${money(p.first, { cents: true })}/${cycleShort(cycle)}`)
+  if (n - atFirst > 0) parts.push(`${n - atFirst} × ${money(p.additional, { cents: true })}/${cycleShort(cycle)}`)
+  return parts.join(' + ')
+}
+
 /** What one more user costs, per cycle, once the firm has `users` users. */
 export function firmNextUserPrice(users: number, cycle: Cycle, firm: FirmPerUser): number {
   return users < firm.firstUsers ? firm[cycle].first : firm[cycle].additional

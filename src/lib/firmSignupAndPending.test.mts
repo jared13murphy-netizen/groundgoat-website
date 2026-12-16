@@ -53,7 +53,7 @@ const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.ur
 assert.ok(team.includes('inviteResultMessage(inviteForm.firstName, added)'))
 assert.ok(team.includes('memberStatusChip(member)'))
 // upgrade-seats: the server's own message (it says "processing" for a bank debit).
-assert.ok(team.includes("setSuccess(data.message || `Added ${seats} seat(s)!`)"))
+assert.ok(team.includes("setSuccess(data.message || `Added ${seats} user${seats === 1 ? '' : 's'}.`)"))
 // The server always sends pending_invites / failed_invites as []: nothing rendered for them.
 assert.ok(!team.includes('pending_invites') && !team.includes('failed_invites') && !team.includes('pending_payment'))
 console.log('PASS firm sign-up paid_users + invite results')

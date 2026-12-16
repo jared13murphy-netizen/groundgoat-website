@@ -88,7 +88,7 @@ export interface QuoteText { pays: boolean; canAdd: boolean; headline: string; d
 
 export function quoteText(q: AddUserQuote, opts: { nextBillDate?: string | null; trialRunning?: boolean }): QuoteText {
   if (q.freeSeat) {
-    return { pays: false, canAdd: true, headline: 'No charge', detail: 'You already pay for an open seat, so adding this user costs nothing.' }
+    return { pays: false, canAdd: true, headline: 'No charge', detail: 'You already pay for a user nobody has taken yet, so adding this user costs nothing.' }
   }
   if (q.chargeNow == null) {
     return { pays: false, canAdd: false, headline: 'Users cannot be added right now', detail: 'Your firm’s subscription is not active. Update your payment method in Manage Billing, then try again.' }
