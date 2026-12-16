@@ -3,11 +3,12 @@ import { PRICING, formatPrice } from '@/config/pricing'
 import { getPlanSwitch } from '@/lib/planSwitchServer'
 import { money } from '@/lib/planSwitch'
 
-// Section 8 (prices) follows the server's plan switches (CONTRACT §1, W2):
-// regenerated in the background at most every 60 seconds, so the terms match
-// what is sold within a minute of a switch flipping. (A literal: Next reads
-// it at build.)
-export const revalidate = 60
+// Follows the server's plan switches (CONTRACT §1, W2). Rendered on every
+// request (not ISR: a regenerated page only refreshed AFTER a visit, so the
+// first visitor after a flip saw old copy for minutes). The switch itself is
+// read at most once a minute (lib/planSwitchServer), so copy is never more
+// than 60 s behind a flip.
+export const dynamic = 'force-dynamic'
 
 export default async function TermsPage() {
   const sw = await getPlanSwitch()

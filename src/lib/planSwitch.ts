@@ -163,6 +163,14 @@ export function firmPriceDisplay(firm: FirmPricing, cycle: Cycle): { amount: str
   }
 }
 
+/** Both per-user rates in one phrase, so no button or headline implies the
+ *  first-user price for every user: "$40/month per user for the first 3,
+ *  $30 for each one after". */
+export function firmRates(firm: FirmPerUser, cycle: Cycle): string {
+  const p = firm[cycle]
+  return `${money(p.first)}/${cycleWord(cycle)} per user for the first ${firm.firstUsers}, ${money(p.additional)} for each one after`
+}
+
 // ── Coverage wording (tied to the switch, CONTRACT I5) ────────────────────
 
 /** Display names never change with the switch (CONTRACT I5). */

@@ -7,9 +7,10 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, longDate, type FirmBill,
+  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, type FirmBill,
   inviteStatus, memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -286,7 +287,7 @@ export default function TeamPage() {
       }
 
       const removed = await response.json().catch(() => ({}))
-      setSuccess(removedMessage(removed?.bill_drops_on))
+      setSuccess(removedMessage(removed?.bill_drops_on, billDate))
       fetchTeamMembers(token)
     } catch (err: any) {
       setError(err.message || 'Failed to remove team member')
@@ -357,8 +358,8 @@ export default function TeamPage() {
   // can add the user (free open seat or a quoted charge). Else today's flow.
   const billView = showsBill(bill) ? bill : null
   const inviteAndPay = usesInviteAndPay(bill)
-  const inviteCharge = inviteChargeText(bill, { seatPrice, seatPriceLabel, trialEnd })
-  const removeNote = removalNote(bill)
+  const inviteCharge = inviteChargeText(bill, { seatPrice, seatPriceLabel, trialEnd, formatDate: billDate })
+  const removeNote = removalNote(bill, billDate)
 
   // Today's "+ Add users" (seats bought before inviting), used whenever the
   // invite cannot add the seat itself. No "contact us" (owner 12/1 ruling
@@ -448,7 +449,7 @@ export default function TeamPage() {
             <div className="space-y-1.5 text-sm">
               {billView.lines.map((line) => (
                 <div key={line.label} className="flex justify-between gap-4">
-                  <span className="text-gg-gray-400">{line.label}{line.quantity > 1 ? ` (${line.quantity} × ${money(line.unitPrice)})` : ''}</span>
+                  <span className="text-gg-gray-400">{line.label} ({line.quantity} × {money(line.unitPrice)}/{cycleShort(billView.cycle)})</span>
                   <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
                 </div>
               ))}
@@ -466,13 +467,13 @@ export default function TeamPage() {
             </div>
             {billView.nextBillDate && (
               <p className="text-gg-gray-400 text-sm mt-3">
-                Next bill: <span className="text-white">{longDate(billView.nextBillDate)}</span>
+                Next bill: <span className="text-white">{billDate(billView.nextBillDate)}</span>
                 {billView.nextBillAmount != null && <> · <span className="text-white">{money(billView.nextBillAmount)}</span></>}
               </p>
             )}
             {billView.legacyPricing && billView.newPriceFrom && billView.newPriceTotal != null && (
               <p className="text-gg-gray-400 text-sm mt-1">
-                From <span className="text-white">{longDate(billView.newPriceFrom)}</span> your plan is priced per user:{' '}
+                From <span className="text-white">{billDate(billView.newPriceFrom)}</span> your plan is priced per user:{' '}
                 <span className="text-white">{money(billView.newPriceTotal)}/{cycleShort(billView.cycle)}</span> for your current users.
               </p>
             )}
@@ -745,7 +746,10 @@ export default function TeamPage() {
         {showSeatsModal && (() => {
           const remaining = maxTotalUsers == null ? 50 : Math.max(0, maxTotalUsers - maxSeats)
           const n = Math.min(seatsToAdd, remaining)
-          const trialDate = trialEnd && !Number.isNaN(new Date(trialEnd).getTime()) ? new Date(trialEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null
+          // During the free days the next bill IS the trial end: show the server's
+          // one day for both, so this pop-up and the bill card always agree.
+          const trialRunning = !!trialEnd && new Date(trialEnd) > new Date()
+          const trialDate = trialRunning ? (billDate(bill?.nextBillDate, 'monthDay') || billDate(trialEnd, 'monthDay')) : null
           return (
             <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
               <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">

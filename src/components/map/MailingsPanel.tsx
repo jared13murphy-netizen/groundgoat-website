@@ -440,9 +440,9 @@ export default function MailingsPanel({
         body: JSON.stringify({ lat: center.lat, lng: center.lng, radius_miles: milesNum, min_acres: acresNum, exclude_gov: skipGov }),
       })
       if (r.status === 403) {
-        // Mailings is for Premium State and Management Firm plans (owner 12/10).
+        // Mailings is for Premium and Management Firm plans (owner 12/10).
         const j = await r.json().catch(() => null)
-        setErr(typeof j?.detail === 'string' ? j.detail : 'Mailings is part of the Premium State and Management Firm plans.')
+        setErr(typeof j?.detail === 'string' ? j.detail : 'Mailings is part of the Premium and Management Firm plans.')
         openReportUpgrade()
         return
       }

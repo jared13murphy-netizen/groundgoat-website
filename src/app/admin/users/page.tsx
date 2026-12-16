@@ -7,6 +7,7 @@ import FirmLogo from '@/components/admin/FirmLogo'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -607,13 +608,8 @@ export default function AdminUsersPage() {
     return <span className="text-gray-600">–</span>
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    })
-  }
+  // Renewal / sign-up days: the site's one date helper (US Central).
+  const formatDate = (dateString: string) => billDate(dateString, 'short') || '—'
 
   // "3d ago" reads faster than a date when scanning for who's gone quiet.
   const timeAgo = (iso: string | null | undefined) => {

@@ -10,6 +10,7 @@ import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/pay
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -104,16 +105,22 @@ function SignUpContent() {
   // Only when neither the form nor the profile has one.
   const [pickedHomeState, setPickedHomeState] = useState('')
   const [showHomePick, setShowHomePick] = useState(false)
+  // Signed in: /me, for the home state above and whether this person still
+  // gets the free trial (`trial_eligible`; missing on older servers).
+  const [meForTrial, setMeForTrial] = useState<unknown>(null)
   useEffect(() => {
-    if (step < 2 || formData.email.trim()) return
+    if (step < 2 || meForTrial) return
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
     if (!token) return
     let live = true
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => (r.ok ? r.json() : null))
       .then(me => {
+        if (!live || !me) return
+        setMeForTrial(me)
+        if (formData.email.trim()) return
         const hs = typeof me?.home_state === 'string' ? me.home_state.trim() : ''
-        if (live && /^[A-Za-z]{2}$/.test(hs)) setProfileHomeState(hs.toUpperCase())
+        if (/^[A-Za-z]{2}$/.test(hs)) setProfileHomeState(hs.toUpperCase())
       })
       .catch(() => {})
     return () => { live = false }
@@ -493,6 +500,11 @@ function SignUpContent() {
     }
     return 4
   }
+
+  // Trial wording follows the server (lib/trialCopy): used the trial -> the
+  // card is charged today, with the amount; unknown -> today's wording.
+  const trialEligible = readTrialEligible(meForTrial, selectedPlan === 'firm')
+  const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
 
   const getStepLabel = (stepNum: number) => {
     if (selectedPlan === 'firm') {
@@ -1322,7 +1334,7 @@ function SignUpContent() {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <h3 className="font-display text-xl font-semibold text-white">{p.name}</h3>
-                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{p.trialLabel}</span>
+                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tc.badge : p.trialLabel}</span>
                         </div>
                         <p className="text-gg-gray-400 text-sm">{p.description}</p>
                       </div>
@@ -1364,7 +1376,7 @@ function SignUpContent() {
                         )}
                       </div>
                     </div>
-                    <p className="text-gg-pink text-sm mt-2">Start with a {p.trialDays}-day free trial</p>
+                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tc.cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
                     <ul className="mt-3 space-y-2">
                       {planFeatures(key as keyof typeof PLANS, nationwide, firmPerUser).slice(0, 2).map((feature, i) => (
                         <li key={i} className="flex items-center gap-2 text-sm text-gg-gray-300">
@@ -1669,7 +1681,7 @@ function SignUpContent() {
                   </div>
                 )}
                 <div className="mt-6 pt-6 border-t border-gg-gray-700 flex justify-between items-center">
-                  <span className="text-gg-gray-400">After 30 days free</span>
+                  <span className="text-gg-gray-400">{tc.priceLabel}</span>
                   <div className="text-right">
                     <span className="text-2xl font-bold text-white">${calculatePrice()}</span>
                     <span className="text-gg-gray-400 text-sm">/{billingCycle === 'monthly' ? 'month' : 'year'}</span>
@@ -1813,6 +1825,9 @@ function SignUpContent() {
                 )}
               </div>
 
+              {tc.chargeNotice && (
+                <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
+              )}
               {error && (
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
@@ -1830,7 +1845,7 @@ function SignUpContent() {
                   disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Start My 30 Days Free
+                  {tc.button}
                   <ArrowRight size={20} />
                 </button>
               </div>
@@ -2019,12 +2034,18 @@ function SignUpContent() {
                 <div className="space-y-2 text-sm">
                   {firmLines(firmUsers, billingCycle, firmPricing).map(line => (
                     <div key={line.label} className="flex justify-between">
-                      <span className="text-gg-gray-400">{line.label}: {line.quantity} × {money(line.unitPrice)}</span>
+                      <span className="text-gg-gray-400">{line.label}: {line.quantity} × {money(line.unitPrice)}/{cycleUnit(billingCycle)}</span>
                       <span className="text-white">{money(line.amount)}/{cycleUnit(billingCycle)}</span>
                     </div>
                   ))}
+                  {firmUsers <= firmPricing.firstUsers && (
+                    // Explanatory only: nobody past the first users is billed.
+                    <p className="text-gg-gray-500 text-xs">
+                      Each user after the first {firmPricing.firstUsers} is {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)}.
+                    </p>
+                  )}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
-                    <span className="text-white font-semibold">Total after 30 days free</span>
+                    <span className="text-white font-semibold">{trialEligible === false ? 'Total charged today' : `Total after ${PLANS.firm.trialDays} days free`}</span>
                     <div className="text-right">
                       <span className="text-2xl font-bold text-white">${calculatePrice()}</span>
                       <span className="text-gg-gray-400 text-sm">/{billingCycle === 'monthly' ? 'month' : 'year'}</span>
@@ -2054,6 +2075,9 @@ function SignUpContent() {
                 )}
               </div>
 
+              {tc.chargeNotice && (
+                <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
+              )}
               {error && (
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
@@ -2071,7 +2095,7 @@ function SignUpContent() {
                   disabled={!planSwitch.ready}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Start My 30 Days Free
+                  {tc.button}
                   <ArrowRight size={20} />
                 </button>
               </div>

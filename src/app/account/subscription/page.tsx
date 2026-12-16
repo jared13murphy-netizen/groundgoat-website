@@ -15,6 +15,7 @@ import {
 import { isNationwidePlan } from '@/lib/stateAccess'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -141,7 +142,7 @@ export default function SubscriptionPage() {
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   // Owner 10/1: an upgrade keeps the original subscription date. The server
   // prices today's charge (premium to the next anniversary minus unused credit).
-  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; annual_total: number; renewal_total?: number; states?: number } | null>(null)
+  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; renews_on_iso?: string; annual_total: number; renewal_total?: number; states?: number } | null>(null)
   // One source for the Premium price on this page (Upgrade box AND the
   // confirmation): the server's preview, which prices exactly what the
   // upgrade bills (one unit once the nationwide switch is on, else every
@@ -570,12 +571,9 @@ export default function SubscriptionPage() {
     }
   }
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return 'N/A'
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'long', day: 'numeric', year: 'numeric'
-    })
-  }
+  // The site's one date helper (lib/billDate): server date-only values as
+  // is, timestamps as the US Central day.
+  const formatDate = (dateString: string | null) => billDate(dateString) || 'N/A'
 
   const getPlanLabel = (type: string) => {
     switch (type) {
@@ -767,6 +765,11 @@ export default function SubscriptionPage() {
   const basicNowTotal = calculateTotalMonthly()
   const premiumAfterTotal = previewNum(upgradePreview?.renewal_total) ?? previewNum(upgradePreview?.annual_total)
     ?? planTotal('premium_state', cycle, upgradeUnits)
+  // The upgrade keeps the plan's own renewal date, so show the SAME day the
+  // Plan Overview shows (that row's period end through the one date helper).
+  // The preview's "renews_on" text is a UTC day and could read one day later.
+  const renewRow = activeSubscriptions[0]
+  const renewsOn = billDate(renewRow?.current_period_end) || billDate(upgradePreview?.renews_on_iso) || upgradePreview?.renews_on || null
   const upgradeStatesNote = upgradeUnits > 1 ? ` for all ${upgradeUnits} states` : ''
   const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : Math.max(premiumStates.length, 1))
   // The plan row whose status and dates stand for the whole plan.
@@ -1540,9 +1543,9 @@ export default function SubscriptionPage() {
                     <>
                       <span className="text-white font-medium">${formatPrice(upgradePreview.charged_today)} charged today</span>
                       {previewNum(upgradePreview.premium_until_renewal) != null && previewNum(upgradePreview.credit_for_unused) != null && (
-                        <>{' '}(Premium through {upgradePreview.renews_on}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
+                        <>{' '}(Premium through {renewsOn}: ${formatPrice(upgradePreview.premium_until_renewal)}, less ${formatPrice(upgradePreview.credit_for_unused)} credit for the unused part of your current plan).</>
                       )}
-                      {' '}Your plan keeps its original date{upgradePreview.renews_on ? <> and renews on <span className="text-white font-medium">{upgradePreview.renews_on}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}.
+                      {' '}Your plan keeps its original date{renewsOn ? <> and renews on <span className="text-white font-medium">{renewsOn}</span></> : null} at ${formatPrice(premiumAfterTotal)}/{unit}.
                     </>
                   ) : (
                     <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>

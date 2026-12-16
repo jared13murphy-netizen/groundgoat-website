@@ -10,6 +10,7 @@ import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircl
 import { isRestrictedIndividual, isNationwidePlan, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -50,6 +51,10 @@ function AccountContent() {
   // Nationwide plans (server switch ON, CONTRACT §2.2/§2.4): the plan already
   // covers every state, so there is no state to add anywhere.
   const nationwide = isNationwidePlan(user) || subscriptionData?.nationwide === true
+  // A plan bought just now with the server's switch ON covers every state,
+  // even before /me catches up (success banner only).
+  const planSwitch = usePlanSwitch()
+  const newPlanNationwide = nationwide || (planSwitch.ready && planSwitch.nationwide)
   const canAddState = !nationwide && activeStateAreas.length > 0 && activeStateAreas.length < 5
   const hasWebMap = isRestrictedIndividual(user)
   const webMapStates = !hasWebMap ? '' : nationwide ? 'every U.S. state' : formatStateList(getAllowedStates(user) || [])
@@ -242,7 +247,15 @@ const handleResendVerification = async () => {
             <CheckCircle className="text-green-500 flex-shrink-0" size={24} />
             <div>
               <p className="text-green-400 font-medium">Subscription activated!</p>
-              <p className="text-green-400/70 text-sm">You now have access to your selected areas.</p>
+              <p className="text-green-400/70 text-sm">
+                {!newPlanNationwide
+                  ? 'You now have access to your selected areas.'
+                  : onBasic
+                    ? 'Your Basic plan covers every U.S. state in the Ground Goat app.'
+                    : user?.account_type === 'individual'
+                      ? 'Your Premium plan covers every U.S. state.'
+                      : 'Your plan covers every U.S. state.'}
+              </p>
             </div>
           </div>
         )}

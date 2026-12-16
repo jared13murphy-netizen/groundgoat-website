@@ -9,7 +9,7 @@ import {
 import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, planFeatures, type BillingCycle } from '@/config/pricing'
 import { planLandingContent, type PlanHighlight } from '@/config/planLanding'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmPriceDisplay, statePlanPriceNote, type PlanSwitch } from '@/lib/planSwitch'
+import { firmPriceDisplay, firmRates, statePlanPriceNote, type PlanSwitch } from '@/lib/planSwitch'
 import { CorporatePlansLink } from '@/components/CorporateContact'
 import { PromoVideoSection } from '@/components/PromoVideo'
 import type { PlanKey } from '@/config/pricing'
@@ -118,7 +118,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
       }
   // The short price after "30 Days Free, then".
   const thenLine = isFirm
-    ? (firmPerUser ? `${price.amount} a ${cycleUnit(cycle) === 'mo' ? 'month' : 'year'} per user` : `${price.amount} a year with ${PRICING.firm.includedUsers} team members`)
+    ? (planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount} a year with ${PRICING.firm.includedUsers} team members`)
     : nationwide ? `${price.amount} a ${price.unit} for every U.S. state` : `${price.amount} a ${price.unit} for your first state`
   const billedLine = isFirm && !firmPerUser ? 'Billed annually' : cycle === 'annual' ? 'Billed annually' : 'Billed monthly'
 
@@ -267,7 +267,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
           <h2 className="font-display text-3xl md:text-5xl font-bold text-white mb-4">
             Start with <span className="text-gradient">{FREE_LABEL}</span>
           </h2>
-          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {price.amount}/{price.unit} after that · Cancel anytime</p>
+          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`} after that · Cancel anytime</p>
           <CTA big />
         </div>
       </section>
@@ -278,7 +278,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 md:py-4 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-between md:justify-center gap-4 md:gap-7">
           <span className="text-black text-sm md:text-lg font-semibold leading-snug">
             {c.eyebrow}<span className="hidden md:inline"> · </span><br className="md:hidden" />
-            {FREE_LABEL.toLowerCase()}<span className="hidden md:inline">, then {price.amount}/{price.unit}</span>
+            {FREE_LABEL.toLowerCase()}<span className="hidden md:inline">, then {isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`}</span>
           </span>
           <Link href={href} className="h-12 md:h-[52px] px-5 md:px-7 rounded-xl bg-black text-white text-base md:text-[17px] font-bold inline-flex items-center hover:bg-gg-gray-800 transition-colors">
             Start Subscription
