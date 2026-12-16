@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, firmRateHint, money, statePlanPriceNote } from '@/lib/planSwitch'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -17,6 +17,7 @@ import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp, adClickForSignup } from '@/lib/googleTags'
 import { firstTouchForSignup } from '@/lib/firstTouch'
 import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
+import { signupPlanParam, signupStartStep } from '@/lib/planParam'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -80,8 +81,11 @@ interface ReferrerInfo {
 function SignUpContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const initialPlan = searchParams.get('plan') as keyof typeof PLANS || 'basic_state'
-  const initialStep = searchParams.get('step') ? parseInt(searchParams.get('step')!) : 1
+  // ?plan= accepts basic / premium / firm / management_firm too; anything
+  // unknown falls back to the plan picker (lib/planParam), never a crash.
+  const urlPlan = signupPlanParam(searchParams.get('plan'))
+  const initialPlan: keyof typeof PLANS = urlPlan || 'basic_state'
+  const initialStep = signupStartStep(searchParams.get('step'), urlPlan, searchParams.get('plan'))
   const cancelled = searchParams.get('cancelled') === 'true'
   // Capture referral code from URL, persist in localStorage so it survives page navigation
   const urlRef = searchParams.get('ref')
@@ -1333,9 +1337,11 @@ function SignUpContent() {
                         : 'border border-gg-gray-700 hover:border-gg-gray-500'
                     }`}
                   >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
+                    {/* Wraps at 320-375 px: price drops under the name
+                        instead of pushing the page sideways. */}
+                    <div className="flex flex-wrap justify-between items-start gap-x-3 gap-y-2">
+                      <div className="min-w-0 flex-1 basis-40">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h3 className="font-display text-xl font-semibold text-white">{p.name}</h3>
                           <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tc.badge : p.trialLabel}</span>
                         </div>
@@ -1343,14 +1349,14 @@ function SignUpContent() {
                       </div>
                       {/* First-state price for the chosen cycle, and what each
                           additional state adds. Firm: annual base price. */}
-                      <div className="text-right">
+                      <div className="text-right min-w-0 max-w-full">
                         {key === 'firm' && firmPricing.perUser ? (
                           <>
                             <div>
                               <span className="text-2xl font-bold text-white">{money(firmPricing[billingCycle].first)}</span>
                               <span className="text-gg-gray-400 text-sm">/{cycleUnit(billingCycle)} per user</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 whitespace-nowrap">
+                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">
                               first {firmPricing.firstUsers} users &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} each after
                             </div>
                           </>
@@ -1360,7 +1366,7 @@ function SignUpContent() {
                               <span className="text-2xl font-bold text-white">${formatPrice((p as typeof PLANS.firm).basePrice)}</span>
                               <span className="text-gg-gray-400 text-sm">/year</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 whitespace-nowrap">billed annually</div>
+                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">billed annually</div>
                           </>
                         ) : (
                           <>
@@ -1370,7 +1376,7 @@ function SignUpContent() {
                               </span>
                               <span className="text-gg-gray-400 text-sm">/{cycleUnit(billingCycle)}</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 whitespace-nowrap">
+                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">
                               {nationwide
                                 ? statePlanPriceNote(true, billingCycle, 0, MAX_STATES)
                                 : <>first state &middot; +${formatPrice((p as typeof PLANS.basic_state)[billingCycle].additional)}/{cycleUnit(billingCycle)} each additional</>}
@@ -2002,7 +2008,7 @@ function SignUpContent() {
                     {firmPricing.perUser ? (
                       <div>
                         <p className="text-white font-medium">Users you&apos;ll add later</p>
-                        <p className="text-gg-gray-400 text-sm">Paid seats to fill later &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} each after the first {firmPricing.firstUsers} users</p>
+                        <p className="text-gg-gray-400 text-sm">Paid seats to fill later &middot; {firmRateHint(firmUsers, billingCycle, firmPricing)}</p>
                       </div>
                     ) : (
                     <div>
@@ -2041,12 +2047,6 @@ function SignUpContent() {
                       <span className="text-white">{money(line.amount)}/{cycleUnit(billingCycle)}</span>
                     </div>
                   ))}
-                  {firmUsers <= firmPricing.firstUsers && (
-                    // Explanatory only: nobody past the first users is billed.
-                    <p className="text-gg-gray-500 text-xs">
-                      Each user after the first {firmPricing.firstUsers} is {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)}.
-                    </p>
-                  )}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
                     <span className="text-white font-semibold">{trialEligible === false ? 'Total charged today' : `Total after ${PLANS.firm.trialDays} days free`}</span>
                     <div className="text-right">

@@ -267,7 +267,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
           <h2 className="font-display text-3xl md:text-5xl font-bold text-white mb-4">
             Start with <span className="text-gradient">{FREE_LABEL}</span>
           </h2>
-          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`} after that · Cancel anytime</p>
+          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {isFirm && planSwitch.firm.perUser ? `Then ${firmRates(planSwitch.firm, cycle)}` : `${price.amount}/${price.unit} after that`} · Cancel anytime</p>
           <CTA big />
         </div>
       </section>

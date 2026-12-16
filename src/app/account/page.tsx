@@ -11,6 +11,8 @@ import { isRestrictedIndividual, isNationwidePlan, getAllowedStates, formatState
 import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
+import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -451,6 +453,8 @@ const handleResendVerification = async () => {
           <h1 className="font-display text-4xl font-bold text-white mb-2">Account</h1>
           <p className="text-gg-gray-400">Manage your Ground Goat subscription and settings</p>
         </div>
+
+        {firmPaymentProblemFromMe(user) && <FirmPaymentBanner isAdmin={user?.account_type === 'firm_admin'} />}
 
         {/* Profile Card */}
         <div className="card mb-8">

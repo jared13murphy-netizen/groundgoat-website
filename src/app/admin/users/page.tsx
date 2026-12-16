@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
+import { rowPrice } from '@/lib/billedPrice'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -36,6 +37,9 @@ interface Subscription {
   state: string
   status: string
   monthly_price: number | null
+  /** What the row bills after its coupon (shown first); monthly_price = list. */
+  billed_price?: number | null
+  list_price?: number | null
   billing_cycle: string
   current_period_end: string | null
   payment_method: string | null
@@ -1078,11 +1082,12 @@ export default function AdminUsersPage() {
                                             }`}>
                                               {sub.status === 'trialing' ? 'trialing' : sub.status}
                                             </span>
-                                            {sub.monthly_price && (
+                                            {rowPrice(sub).pays ? (
                                               <span className="text-gg-gray-400 text-xs">
-                                                ${formatCurrency(sub.monthly_price)}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                                                ${formatCurrency(rowPrice(sub).pays as number)}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                                                {rowPrice(sub).list != null && <> · list ${formatCurrency(rowPrice(sub).list as number)}</>}
                                               </span>
-                                            )}
+                                            ) : null}
                                           </div>
                                         </div>
                                         <div className="flex items-center gap-3 mt-1 text-xs text-gg-gray-500">
