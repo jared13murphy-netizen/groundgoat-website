@@ -9,6 +9,7 @@ import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/pay
 import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -32,13 +33,20 @@ function UpgradePageContent() {
 
   // Nationwide plans (server switch ON, CONTRACT W1): there is no state to
   // unlock, so old links from the app (/upgrade?state=…) go to the
-  // Subscription page (signed in) or sign-up (signed out).
+  // Subscription page with the every-state message (signed in) or sign-up
+  // (signed out).
   const planSwitch = usePlanSwitch()
   useEffect(() => {
     if (!planSwitch.ready || !planSwitch.nationwide) return
     const token = localStorage.getItem('auth_token')
-    router.replace(token ? '/account/subscription' : '/signup')
-  }, [planSwitch.ready, planSwitch.nationwide, router])
+    if (!token) { router.replace('/signup'); return }
+    // Same landing as the app's ?add= links: the Subscription page says the
+    // plan already includes every U.S. state (never a silent redirect).
+    const raw = (searchParams.get('state') || '').trim()
+    const full = raw ? getStateFullName(raw) : ''
+    const valid = !!full && Object.prototype.hasOwnProperty.call(STATE_ABBREVIATIONS, full)
+    router.replace(valid ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1')
+  }, [planSwitch.ready, planSwitch.nationwide, router, searchParams])
 
   const [loading, setLoading] = useState(true)
   const [areasData, setAreasData] = useState<AreasResponse | null>(null)
@@ -314,7 +322,7 @@ function UpgradePageContent() {
             <p className="text-gg-gray-300 text-sm mt-1">
               Your free days run until{' '}
               <span className="text-white font-medium">
-                {new Date((activeSub as any).trial_end).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
+                {billDate((activeSub as any).trial_end)}
               </span>. You won&apos;t be charged until then.
             </p>
           </div>
