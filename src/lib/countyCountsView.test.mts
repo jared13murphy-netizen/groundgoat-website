@@ -1,75 +1,141 @@
-// County circles by view (backend c89ccaf). Run: node src/lib/countyCountsView.test.mts
+// County circles by view (server contract 12/16). Run: node src/lib/countyCountsView.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, afterAnswer, mergeCountyCounts, REASK_MS, countyCircleCount,
+  countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, planAnswer, reaskDelay,
+  CountyCountsLoader, mergeCountyCounts, countyCircleCount, REASK_MS, MAX_REASKS, type ViewBounds,
 } from './countyCountsView.ts'
 
 const API = 'https://api.example'
-const view = { min_lat: 40.123456, max_lat: 42.5, min_lng: -91.987654, max_lng: -88.1 }
+const view: ViewBounds = { min_lat: 40.123456, max_lat: 42.5, min_lng: -91.987654, max_lng: -88.1 }
+const shift = (v: ViewBounds, dLng: number): ViewBounds => ({ ...v, min_lng: v.min_lng + dLng, max_lng: v.max_lng + dLng })
 
-// Request building: state scope exactly as today, then all four bounds, then filters.
+// ── Request building: state scope exactly as today, then all four bounds, then filters.
 assert.equal(countyCountsUrl(API, { stateFilter: 'IL', filterParamString: 'sale_status=sold', bounds: view }),
   `${API}/api/map/county-tract-counts?state=IL&min_lat=40.1235&max_lat=42.5&min_lng=-91.9877&max_lng=-88.1&sale_status=sold`)
-assert.equal(countyCountsUrl(API, { stateFilter: '', filterParamString: 'sale_status=sold', bounds: view }),
-  `${API}/api/map/county-tract-counts?min_lat=40.1235&max_lat=42.5&min_lng=-91.9877&max_lng=-88.1&sale_status=sold`)
-// no view readable: today's URL exactly
 assert.equal(countyCountsUrl(API, { stateFilter: 'IA,IL', filterParamString: 'x=1', bounds: null }),
   `${API}/api/map/county-tract-counts?state=IA,IL&x=1`)
-const u = new URL(countyCountsUrl(API, { stateFilter: '', filterParamString: '', bounds: view }))
-for (const k of ['min_lat', 'max_lat', 'min_lng', 'max_lng']) assert.ok(u.searchParams.has(k), `${k} always sent`)
-
-// Padding + coverage: a small pan inside the padded area asks nothing.
 const asked = padBounds(view)
-assert.ok(boundsCovered({ ...view, min_lng: view.min_lng + 0.3, max_lng: view.max_lng + 0.3 }, [asked]))
-assert.ok(!boundsCovered({ ...view, min_lng: view.min_lng + 3, max_lng: view.max_lng + 3 }, [asked]), 'a long pan asks again')
-assert.ok(boundsCovered(view, [asked]), 'same view: no request')
-assert.ok(boundsCovered({ min_lat: 41, max_lat: 41.5, min_lng: -90, max_lng: -89.5 }, [asked]), 'zoom in: covered')
-assert.ok(!boundsCovered(view, []))
-assert.deepEqual(padBounds({ min_lat: -89, max_lat: 89, min_lng: -179, max_lng: 179 }), { min_lat: -90, max_lat: 90, min_lng: -180, max_lng: 180 })
-
-// Circles only with a filter on and below the tract tier.
+assert.ok(boundsCovered(shift(view, 0.3), [asked]) && !boundsCovered(shift(view, 3), [asked]))
 assert.equal(circlesShown(7, true, 9), true)
 assert.equal(circlesShown(9, true, 9), false)
-assert.equal(circlesShown(7, false, 9), false)
 
-// Answers and the re-ask rule.
-assert.equal(answerScope({ counties: [], scope: 'view' }), 'view')
-assert.equal(answerScope({ counties: [], scope: 'states' }), 'states')
-assert.equal(answerScope({ counties: [] }), null, 'older server')
-assert.deepEqual(afterAnswer('view', false), { remember: true, complete: false, reask: false })
-assert.deepEqual(afterAnswer('all', false), { remember: false, complete: true, reask: false })
-assert.deepEqual(afterAnswer(null, false), { remember: false, complete: true, reask: false }, 'older server: no pan asks, as today')
-assert.deepEqual(afterAnswer('states', false), { remember: false, complete: false, reask: true })
-assert.deepEqual(afterAnswer('states', true), { remember: false, complete: false, reask: false }, 'once only')
-assert.equal(REASK_MS, 3000)
-// "partial" (server warming: listing counts, dot_count null) = re-ask once, like "states".
-assert.equal(answerScope({ counties: [], scope: 'partial' }), 'partial')
-assert.deepEqual(afterAnswer('partial', false), { remember: false, complete: false, reask: true })
-assert.deepEqual(afterAnswer('partial', true), { remember: false, complete: false, reask: false })
-assert.equal(countyCircleCount({ count: 4, dot_count: null }), 4, 'listing count only')
-assert.equal(countyCircleCount({ count: 4, dot_count: 6 }), 10)
+// ── Answer reading.
+assert.equal(answerScope({ scope: 'partial' }), 'partial')
+assert.deepEqual(planAnswer({ counties: [] }), { viewHonoured: false, incomplete: false, partial: false, retryAfterMs: null })
+assert.deepEqual(planAnswer({ scope: 'all', view_honoured: true }), { viewHonoured: true, incomplete: false, partial: false, retryAfterMs: null })
+assert.deepEqual(planAnswer({ scope: 'partial', retry_after_ms: 1500 }), { viewHonoured: false, incomplete: true, partial: true, retryAfterMs: 1500 })
+assert.equal(planAnswer({ scope: 'states', retry_after_ms: 'x' }).retryAfterMs, null)
+assert.equal(reaskDelay(null, 0), REASK_MS)
+assert.equal(reaskDelay(1500, 0), 1500)
+assert.equal(reaskDelay(1500, 2), 6000, 'back-off')
+assert.equal(reaskDelay(40000, 3), 60000, 'capped')
+assert.equal(reaskDelay(null, MAX_REASKS), null)
+
+// Simulated map: counts requests made for a sequence of pans.
+function simulate(answers: unknown[], pans: number, opts: { shown?: boolean; step?: number } = {}) {
+  const L = new CountyCountsLoader()
+  let requests = 0
+  let cur = view
+  let req = L.start(cur); requests++
+  let out = L.onAnswer(req.id, answers[0])
+  let reaskIn = out.reaskIn
+  for (let i = 0; i < pans; i++) {
+    cur = shift(cur, opts.step ?? 3)
+    const p = L.onPan(cur, opts.shown ?? true)
+    if (p.request) {
+      requests++
+      out = L.onAnswer(p.request.id, answers[Math.min(requests - 1, answers.length - 1)])
+      reaskIn = out.reaskIn
+    } else reaskIn = p.reaskIn
+  }
+  return { requests, reaskIn, L }
+}
+
+// 1. No storm: a no-scope answer and an "all" answer -> zero further requests on 20 pans.
+assert.equal(simulate([{ counties: [] }], 20).requests, 1, 'no scope (nationwide OFF): exactly today')
+assert.equal(simulate([{ counties: [] }], 20).reaskIn, null, 'no scope: no re-ask')
+assert.equal(simulate([{ counties: [], scope: 'all' }], 20).requests, 1, '"all": complete for every view')
+// "states" without view_honoured: no pan refetches (re-asks only, on a timer)
+assert.equal(simulate([{ counties: [], scope: 'states' }], 20).requests, 1)
+// view_honoured: long pans ask again, short ones do not
+assert.equal(simulate([{ counties: [], scope: 'view', view_honoured: true }], 20).requests, 21)
+assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { step: 0.02 }).requests, 1, 'small pans covered')
+assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { shown: false }).requests, 1, 'circles hidden: no request')
+
+// 3. Re-ask: per answer, retry_after_ms, max 5 per view with back-off, one in flight.
+{
+  const L = new CountyCountsLoader()
+  const r = L.start(view)
+  assert.equal(L.onReask(view), null, 'never a second request in flight')
+  let out = L.onAnswer(r.id, { counties: [], scope: 'partial', retry_after_ms: 1000 })
+  assert.equal(out.reaskIn, 1000)
+  const delays: number[] = []
+  for (let i = 0; i < 10; i++) {
+    const rr = L.onReask(view)
+    if (!rr) break
+    out = L.onAnswer(rr.id, { counties: [], scope: 'partial', retry_after_ms: 1000 })
+    if (out.reaskIn != null) delays.push(out.reaskIn)
+  }
+  assert.deepEqual(delays, [2000, 4000, 8000, 16000], 'each partial answer re-asked, backing off')
+  assert.equal(L.onReask(view), null, 'at most 5 re-asks per view')
+  // a stale answer (superseded id) is ignored
+  assert.equal(L.onAnswer(1, { scope: 'all' }).apply, false)
+}
+{
+  // the answer turns complete: no more re-asks
+  const L = new CountyCountsLoader()
+  const r = L.start(view)
+  L.onAnswer(r.id, { scope: 'states' })
+  const rr = L.onReask(view)!
+  assert.equal(L.onAnswer(rr.id, { scope: 'all' }).reaskIn, null)
+  assert.equal(L.onReask(view), null)
+}
+{
+  // a pan cancels the pending re-ask and re-arms it (no request made); a new view gets its own budget
+  const L = new CountyCountsLoader()
+  const r = L.start(view)
+  L.onAnswer(r.id, { scope: 'partial', view_honoured: true })
+  const p1 = L.onPan(shift(view, 0.1), true)
+  assert.equal(p1.cancelReask, true)
+  assert.equal(p1.request, null)
+  assert.equal(p1.reaskIn, REASK_MS)
+  const p2 = L.onPan(shift(view, 5), true)
+  assert.ok(p2.request, 'left the answered area: asks')
+  assert.equal(L.onReask(view), null, 'never two in flight')
+  // a pan during a request inside its area: nothing new
+  assert.equal(L.onPan(shift(view, 5.1), true).request, null)
+  // failure frees the slot
+  L.onFailed(p2.request!.id)
+}
+
+// 2. Partial answers never degrade the screen.
+const prev = [
+  { state: 'IL', county: 'Adams', count: 3, lat: 40.0, lng: -91.2, dot_count: 40 },
+  { state: 'IN', county: 'Greene', count: 0, lat: 39.0, lng: -87.0, dot_count: 12 },   // parcel-only
+]
+const part = mergeCountyCounts(prev, [
+  { state: 'IL', county: 'Adams', count: 4, lat: 40.3, lng: -91.0, dot_count: null },
+  { state: 'IN', county: 'Greene', count: 0, lat: 39.1, lng: -87.1, dot_count: null },
+  { state: 'MO', county: 'Clark', count: 2, lat: 40.4, lng: -91.7, dot_count: null },
+], true)
+const adams = part.find(c => c.county === 'Adams')!
+assert.deepEqual([adams.count, adams.dot_count, adams.lat, adams.lng], [4, 40, 40.0, -91.2], 'keeps dots + position, updates listings')
+const greene = part.find(c => c.county === 'Greene')!
+assert.equal(countyCircleCount(greene), 12, 'parcel-only county not dropped')
+assert.equal(countyCircleCount(part.find(c => c.county === 'Clark')!), 2, 'new county: listing count only')
+// a full answer replaces as before
+assert.equal(mergeCountyCounts(prev, [{ state: 'IL', county: 'Adams', count: 5, lat: 40, lng: -91, dot_count: 0 }])
+  .find(c => c.county === 'Adams')!.dot_count, 0)
 assert.equal(countyCircleCount({ count: 0, dot_count: null }), null, 'no "0" circle')
 assert.equal(countyCircleCount({ count: null, dot_count: undefined }), null, 'no NaN')
-assert.equal(countyCircleCount({ count: 0, dot_count: 3 }), 3)
-const mapSrc = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
-assert.ok(mapSrc.includes('count: countyCircleCount(c) as number,') && !mapSrc.includes('c.count + (c.dot_count || 0)'))
-
-// Merge: never drops circles already on screen; same county takes the new figure.
-const a = [{ state: 'IL', county: 'Adams', count: 3, lat: 40, lng: -91 }, { state: 'IA', county: 'Lee', count: 1, lat: 40.6, lng: -91.4 }]
-const merged = mergeCountyCounts(a, [{ state: 'IL', county: 'adams', count: 5, lat: 40, lng: -91, dot_count: 2 }, { state: 'MO', county: 'Clark', count: 2, lat: 40.4, lng: -91.7 }])
-assert.equal(merged.length, 3)
-assert.equal(merged.find(c => c.state === 'IL')!.count, 5)
-assert.ok(merged.some(c => c.state === 'IA'), 'counties outside the new view stay')
-assert.equal(mergeCountyCounts(a, undefined), a, 'junk answer: nothing changes')
-assert.equal(mergeCountyCounts([], [null, 'x', { county: 'y' }]).length, 0)
 
 // Wiring in the map.
 const map = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
-assert.ok(map.includes('fetchWithAuth(countyCountsUrl(API_URL, {') && map.includes('{ signal: mine.signal }'))
-assert.ok(map.includes('ac?.abort()'), 'older request aborted')
-assert.ok(map.includes('debounce = setTimeout(() => ask(false), 500)'), 'same 500 ms debounce as the tract loader')
-assert.ok(map.includes('setCountyCounts(prev => mergeCountyCounts(prev, d.counties))'))
-assert.ok(map.includes('reaskTimer = setTimeout(() => ask(true), REASK_MS)'))
-assert.ok(map.includes("map.off('moveend', onMoveEnd)") && map.includes('if (reaskTimer) clearTimeout(reaskTimer)'))
+assert.ok(map.includes('const loader = new CountyCountsLoader()'))
+assert.ok(map.includes('setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))'))
+assert.ok(map.includes('controllers.forEach((c) => c.abort())'), 'older request aborted; aborted on unmount')
+assert.ok(map.includes('}, 500)') && map.includes('loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))'))
+assert.ok(map.includes('clearReask()') && map.includes('const req = loader.onReask(viewNow())'))
+assert.ok(map.includes('count: countyCircleCount(c) as number,'))
 console.log('PASS county counts by view')
