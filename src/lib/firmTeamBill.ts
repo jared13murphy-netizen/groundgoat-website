@@ -135,9 +135,11 @@ export function usesInviteAndPay(bill: FirmBill | null): boolean {
 
 /** The plan card's count line, from the server's numbers only:
  *  "1 user · 2-user minimum" / "1 user · 5 paid". */
-export function teamCountText(bill: Pick<FirmBill, 'users' | 'paidSeats' | 'billedUsers' | 'minimumApplied'>): string {
+export function teamCountText(bill: Pick<FirmBill, 'perUser' | 'users' | 'paidSeats' | 'billedUsers' | 'minimumApplied'>): string {
   const who = `${bill.users} ${bill.users === 1 ? 'user' : 'users'}`
   if (bill.minimumApplied && bill.billedUsers != null) return `${who} · ${bill.billedUsers}-user minimum`
+  // Per-user firms have no paid-but-unfilled users (owner 12/16): never "· N paid".
+  if (bill.perUser) return who
   return `${who} · ${bill.paidSeats} paid`
 }
 

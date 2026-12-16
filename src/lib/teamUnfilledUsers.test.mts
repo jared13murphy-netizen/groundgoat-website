@@ -26,7 +26,7 @@ assert.equal(nextBillText(bill, billDate), 'Next bill $180.00 on January 16, 202
 
 // The page prints those fields as they are (no sums, no counts of its own).
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
-assert.equal(teamCountText(bill), '1 user · 5 paid')
+assert.equal(teamCountText(bill), '1 user', 'per-user firm: never "· N paid"')
 assert.ok(team.includes('{teamCountText(billView)} · billed'))
 assert.ok(team.includes('{money(line.amount, { cents: true })}/{cycleShort(billView.cycle)}'))
 assert.ok(team.includes('billSummaryRows(billView).map') && team.includes('nextBillText(billView, billDate)'))
