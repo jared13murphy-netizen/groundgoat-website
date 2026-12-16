@@ -136,6 +136,7 @@ import { pinMinZoom, tileDotMinZoom, saleDotFade } from '@/lib/pinZooms'
 import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDotLabel'
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
+import { shouldFly } from '@/lib/focusTarget'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1695,6 +1696,9 @@ interface ExploreMapProps {
   focusReportRow?: { row: { id: string; tractId?: string | null; savedId?: string | null; llUuid?: string | null; latitude?: number | null; longitude?: number | null; polygonCoordinates?: any }; nonce: number } | null
   onFiltersApplied?: (filters: { stateFilter: string; countyFilters: string[] }) => void
   zoomToLocation?: { lat: number; lng: number; zoom: number } | null
+  /** Called once the map has flown to `zoomToLocation`, so the page can
+   *  clear it (no timer: a slow first map load must never drop it). */
+  onZoomToLocationDone?: () => void
   /** Fit the map to a polygon's bounds. Bumped via `nonce` so the same
       coords retrigger if the user clicks the same listing/tract twice.
       `coords` is a single ring OR a list of rings (multi-piece tract) —
@@ -1953,7 +1957,7 @@ function tractProjectIds(t: PortfolioTract): string[] {
   return t.projects?.length ? t.projects.map(p => p.id) : (t.project_id ? [t.project_id] : [])
 }
 
-export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
+export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, onZoomToLocationDone, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const stateMarkersRef = useRef<maplibregl.Marker[]>([])
@@ -5124,14 +5128,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // sets zoomToLocation before the map finishes loading, so without the
   // mapLoaded dependency the flyTo would be skipped and never retried. When
   // the map finishes loading this effect re-runs with the still-set target.
+  const lastFlownRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null)
   useEffect(() => {
-    if (zoomToLocation && mapRef.current && mapLoaded) {
-      mapRef.current.flyTo({
-        center: [zoomToLocation.lng, zoomToLocation.lat],
-        zoom: zoomToLocation.zoom,
-        duration: 1500,
-      })
-    }
+    if (!shouldFly(zoomToLocation, !!mapRef.current && mapLoaded, lastFlownRef.current)) return
+    const target = zoomToLocation!
+    lastFlownRef.current = target
+    mapRef.current!.flyTo({
+      center: [target.lng, target.lat],
+      zoom: target.zoom,
+      duration: 1500,
+    })
+    onZoomToLocationDone?.()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomToLocation, mapLoaded])
 
   // Fit map to polygon bounds (e.g. when the user picks a listing or
