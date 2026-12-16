@@ -40,9 +40,17 @@ assert.ok(page.includes('setSeatsToAdd(v => (remaining == null ? v + 1 : Math.mi
 assert.ok(page.includes('{capText && <span className="text-[11px] text-gg-gray-500">{capText}</span>}'))
 assert.ok(page.includes('data-testid="invite-cap">{dialogCapText}'))
 assert.ok(!/maxTotalUsers == null \? 50|Up to \{maxTotalUsers\}|up to \$\{maxTotalUsers\}/.test(page))
-// Marketing: the 10-user wording and the corporate link stay switch-OFF only
+// Marketing: the 10-user wording stays switch-OFF only; corporate pricing is gone (owner 12/16)
 const home = readFileSync(new URL('../components/HomePage.tsx', import.meta.url), 'utf8')
 assert.ok(home.includes("{firmPerUser ? firmPrice.note : '+$9.99/mo per user after 3 (up to 10)'}"))
-assert.ok(home.includes('{!firmPerUser && <CorporatePlansLink'))
-assert.ok(readFileSync(new URL('../components/PlanLanding.tsx', import.meta.url), 'utf8').includes('{isFirm && !firmPerUser && <CorporatePlansLink'))
+import { readdirSync, existsSync } from 'node:fs'
+assert.ok(!existsSync(new URL('../components/CorporateContact.tsx', import.meta.url)), 'corporate contact removed')
+{
+  const root = new URL('..', import.meta.url)
+  for (const rel of readdirSync(root, { recursive: true }) as string[]) {
+    if (!/\.(ts|tsx)$/.test(rel) || /\.test\./.test(rel)) continue
+    const src = readFileSync(new URL(rel, root), 'utf8')
+    assert.ok(!/CorporatePlansLink|CorporateContact|contact\/corporate|corporate plans?|more than 10 users/i.test(src), `corporate pricing left in ${rel}`)
+  }
+}
 console.log('PASS firm user cap from the server')

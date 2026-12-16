@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CorporatePlansLink } from '@/components/CorporateContact'
 import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmPriceDisplay, statePlanPriceNote, PLAN_LABELS, type PlanSwitch } from '@/lib/planSwitch'
@@ -693,7 +692,6 @@ export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSw
                 {firmPrice.billed} • Cancel anytime
               </p>
               {/* No user limit once per-user pricing is ON: nothing to ask us for. */}
-              {!firmPerUser && <CorporatePlansLink className="text-center mt-3" />}
             </div>
           </div>
         </div>
