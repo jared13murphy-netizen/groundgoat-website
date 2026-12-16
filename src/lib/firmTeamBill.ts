@@ -119,7 +119,14 @@ export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: numbe
   }
   const charge = bill.addUserChargeNow as number
   const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
-  const price = opts.seatPrice != null ? `${moneyOrDash(opts.seatPrice)}/${unit}` : opts.seatPriceLabel
+  const list = opts.seatPrice != null ? `${moneyOrDash(opts.seatPrice)}/${unit}` : opts.seatPriceLabel
+  // A discounted firm: the server sends the list seat price only (no net
+  // per-user figure), so the list price is named as such and the discount
+  // by its own label; nothing is worked out here. Today's charge is
+  // Stripe's own preview, discount included.
+  const price = bill.discount && bill.discount.label
+    ? `${list} list price, less your ${bill.discount.label} discount`
+    : list
   // No "new total" here: the server's total is net of any discount, so
   // adding the list seat price to it would be wrong. Only the exact charge
   // and the server's own figures are shown.
@@ -139,6 +146,12 @@ export function inviteChargeText(bill: FirmBill | null, opts: { seatPrice: numbe
     headline: `Charged today: ${moneyOrDash(charge)}`,
     detail: `This adds one user at ${price}. Today's charge covers the days left${nextDate ? ` until ${nextDate}` : ' in this billing period'}.`,
   }
+}
+
+/** One bill line: "Users 1–3: 3 × $40/mo". A colon, never a second pair
+ *  of brackets (the server's legacy label is "Base plan (up to 3 users)"). */
+export function billLineText(line: { label: string; quantity: number; unitPrice: number | null }, cycleUnit: string): string {
+  return `${line.label}: ${line.quantity} × ${moneyOrDash(line.unitPrice)}/${cycleUnit}`
 }
 
 /** Will removing a user lower the bill? Same rule as the server's remove

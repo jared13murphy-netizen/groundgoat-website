@@ -220,7 +220,7 @@ export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSw
         <div className="absolute inset-0">
           <Image
             src="/hero-explore-map.png"
-            alt="Ground Goat Explore Map — every U.S. state covered"
+            alt={nationwide ? 'Ground Goat Explore Map — every U.S. state covered' : 'Ground Goat Explore Map'}
             fill
             className="object-cover object-center"
             priority

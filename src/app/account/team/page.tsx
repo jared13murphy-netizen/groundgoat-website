@@ -7,10 +7,12 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, Crown, Shield, Pencil } from 'lucide-react'
 import { money } from '@/lib/planSwitch'
 import {
-  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, type FirmBill,
+  readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, billLineText, removalNote, removedMessage, type FirmBill,
   memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
+import { firmPaymentProblem } from '@/lib/firmPayment'
+import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -53,6 +55,7 @@ export default function TeamPage() {
   const [seatPrice, setSeatPrice] = useState<number | null>(null)
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
+  const [paymentProblem, setPaymentProblem] = useState(false)
   const [showSeatsModal, setShowSeatsModal] = useState(false)
   const [seatsToAdd, setSeatsToAdd] = useState(1)
   const [upgradingSeats, setUpgradingSeats] = useState(false)
@@ -104,6 +107,7 @@ export default function TeamPage() {
         setSeatPrice(typeof data.seat_price === 'number' ? data.seat_price : null)
         setBill(readFirmBill(data.pricing))
         setTrialEnd(data.trial_end || null)
+        setPaymentProblem(firmPaymentProblem(data?.subscription_status, data?.payment_failed))
       } else if (response.status === 404) {
         // Endpoint doesn't exist yet - show empty state
         setTeamMembers([])
@@ -411,6 +415,8 @@ export default function TeamPage() {
           </button>
         </div>
 
+        {paymentProblem && <FirmPaymentBanner isAdmin />}
+
         {/* Success/Error Messages */}
         {success && (
           <div className="card bg-green-500/10 border-green-500/30 mb-6 flex items-center gap-3">
@@ -447,7 +453,7 @@ export default function TeamPage() {
             <div className="space-y-1.5 text-sm">
               {billView.lines.map((line) => (
                 <div key={line.label} className="flex justify-between gap-4">
-                  <span className="text-gg-gray-400">{line.label} ({line.quantity} × {money(line.unitPrice)}/{cycleShort(billView.cycle)})</span>
+                  <span className="text-gg-gray-400">{billLineText(line, cycleShort(billView.cycle))}</span>
                   <span className="text-white">{money(line.amount)}/{cycleShort(billView.cycle)}</span>
                 </div>
               ))}

@@ -77,7 +77,7 @@ export default async function TermsPage() {
 
           <section>
             <h2 className="font-display text-2xl font-bold text-white mb-4">8. Subscription and Billing</h2>
-            <p>Some features require a paid subscription. Basic and Premium subscriptions are billed monthly or annually, as you choose when you subscribe; Management Firm subscriptions are billed {firm.perUser ? 'monthly or annually, as you choose when you subscribe' : 'annually'}. Every subscription begins with a 30-day free trial. By subscribing, you authorize Ground Goat to charge your payment method when the trial ends and at the start of each billing period (monthly or annual) thereafter. Subscriptions automatically renew at the then-current rate unless cancelled before the renewal date. You may cancel anytime; your access continues until the end of the current paid period. Refunds are not customary except where required by law.</p>
+            <p>Some features require a paid subscription. Basic and Premium subscriptions are billed monthly or annually, as you choose when you subscribe; Management Firm subscriptions are billed {firm.perUser ? 'monthly or annually, as you choose when you subscribe' : 'annually'}. A first subscription begins with a 30-day free trial; if you have already used a free trial, you are charged when you subscribe. By subscribing, you authorize Ground Goat to charge your payment method when any trial ends (or when you subscribe, if there is no trial) and at the start of each billing period (monthly or annual) thereafter. Subscriptions automatically renew at the then-current rate unless cancelled before the renewal date. You may cancel anytime; your access continues until the end of the current paid period. Refunds are not customary except where required by law.</p>
             <ul className="list-disc list-inside mt-4 space-y-2">
               {sw.nationwide ? (
                 <>
@@ -95,7 +95,7 @@ export default async function TermsPage() {
               ) : (
                 <li>Management Firm subscriptions at $2,400/year for up to 3 users, plus $9.99/month per additional user (billed annually) for users 4–10</li>
               )}
-              <li>All plans include a 30-day free trial</li>
+              <li>All plans include a 30-day free trial for first-time subscribers</li>
             </ul>
             <p className="mt-4">To cancel a subscription purchased through the Ground Goat website or Stripe billing portal, log in to your account at groundgoat.com and navigate to Settings &gt; Subscription, or contact us at info@groundgoat.com. Subscriptions purchased through the Apple App Store are managed by Apple; to cancel, visit your Apple ID subscription settings. Ground Goat has no ability to issue refunds for App Store purchases — those are governed by Apple's refund policy.</p>
           </section>
