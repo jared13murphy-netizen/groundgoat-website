@@ -12,6 +12,10 @@ import { Send, Search, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
+// Ask Goat often needs 15-25 s (several lookups, then the written answer).
+// fetchWithAuth gives up after 20 s by default, so questions came back
+// "aborted" (owner 12/15). Wait up to 3 minutes (the API load balancer allows 5).
+const ASK_TIMEOUT_MS = 180_000
 
 type Cell = string | number | null
 type AskTable = { title?: string; columns: string[]; rows: Cell[][] }
@@ -24,6 +28,8 @@ type Turn = {
   queries?: string[]
   ms?: number
   error?: string
+  status?: string   // what Ask Goat is looking up right now (streamed, owner 12/15)
+  live?: string     // the answer as it is being written
 }
 
 const CSS = `
@@ -138,12 +144,57 @@ export default function CcAskPanel() {
       if (id !== reqId.current) return // stale: a newer question was sent
       setBoth(threadRef.current.map(t => (t.id === id ? { ...t, pending: false, ...patch } : t)))
     }
+    const patch = (p: Partial<Turn>) => {
+      if (id !== reqId.current) return
+      setBoth(threadRef.current.map(t => (t.id === id ? { ...t, ...p } : t)))
+    }
     try {
-      const r = await fetchWithAuth(`${API_URL}/api/admin/command-center/ask`, {
+      const init = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: q, history }),
-      })
+      }
+      // Streamed (owner 12/15: faster): what it's looking up, then the answer
+      // as it's written. Falls back to the one-shot endpoint if the server
+      // doesn't have the stream yet.
+      const rs = await fetchWithAuth(`${API_URL}/api/admin/command-center/ask/stream`, init, ASK_TIMEOUT_MS)
+      if (rs.ok && rs.body) {
+        const reader = rs.body.getReader()
+        const dec = new TextDecoder()
+        let buf = ''
+        let live = ''
+        let ended = false
+        while (!ended) {
+          const { value, done } = await reader.read()
+          if (done) break
+          buf += dec.decode(value, { stream: true })
+          let cut
+          while ((cut = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, cut)
+            buf = buf.slice(cut + 2)
+            const line = chunk.split('\n').find(l => l.startsWith('data:'))
+            if (!line) continue
+            let ev: any
+            try { ev = JSON.parse(line.slice(5)) } catch { continue }
+            if (ev.type === 'status') patch({ status: ev.text })
+            else if (ev.type === 'text') { live += ev.text; patch({ live }) }
+            else if (ev.type === 'reset') { live = ''; patch({ live: '' }) }
+            else if (ev.type === 'error') { finish({ error: ev.error || 'Request failed' }); ended = true }
+            else if (ev.type === 'done') {
+              finish({ a: ev.answer || '', tables: ev.tables || [], queries: ev.queries || [], ms: ev.ms, live: undefined, status: undefined })
+              ended = true
+            }
+          }
+        }
+        if (!ended) finish({ error: 'The answer was cut off. Please ask again.' })
+        return
+      }
+      if (rs.status !== 404 && rs.status !== 405) {
+        const j = await rs.json().catch(() => ({} as any))
+        finish({ error: j.error || j.detail || `Request failed (${rs.status})` })
+        return
+      }
+      const r = await fetchWithAuth(`${API_URL}/api/admin/command-center/ask`, init, ASK_TIMEOUT_MS)
       const j = await r.json().catch(() => ({} as any))
       if (!r.ok || j.error) {
         finish({ error: j.error || j.detail || `Request failed (${r.status})` })
@@ -151,7 +202,9 @@ export default function CcAskPanel() {
       }
       finish({ a: j.answer || '', tables: j.tables || [], queries: j.queries || [], ms: j.ms })
     } catch (e: any) {
-      finish({ error: e?.message || 'Request failed' })
+      finish({ error: e?.name === 'AbortError'
+        ? 'No answer after 3 minutes. Please ask again.'
+        : (e?.message || 'Request failed') })
     }
   }, [])
 
@@ -272,7 +325,10 @@ export default function CcAskPanel() {
                   <div key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div className="cc-ask-q">{t.q}</div>
                     {t.pending ? (
-                      <div className="cc-ask-a" aria-live="polite">Thinking… {elapsed}s</div>
+                      <div className="cc-ask-a" aria-live="polite">
+                        {t.live ? <Formatted text={t.live} /> : null}
+                        <div style={{ opacity: .85, fontSize: 13 }}>{t.status || 'Thinking'}… {elapsed}s</div>
+                      </div>
                     ) : t.error ? (
                       <div className="cc-ask-a" style={{ background: 'rgba(0,0,0,.35)', borderRadius: 10, padding: '.6em .8em' }}>
                         Something went wrong: {t.error}
