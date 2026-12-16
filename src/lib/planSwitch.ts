@@ -163,6 +163,16 @@ export function firmPriceDisplay(firm: FirmPricing, cycle: Cycle): { amount: str
   }
 }
 
+/** The firm price for exactly `users` users, worded from the same lines
+ *  as the bill (firmLines): 1-3 users -> only the first-user rate; 4+ ->
+ *  both rates. Never mentions a rate nobody is billed at. */
+export function firmRateHint(users: number, cycle: Cycle, firm: FirmPerUser): string {
+  const unit = cycleShort(cycle)
+  return firmLines(users, cycle, firm)
+    .map((l) => `${l.quantity} × ${money(l.unitPrice)}/${unit} (${l.label.toLowerCase()})`)
+    .join(' + ')
+}
+
 /** Both per-user rates in one phrase, so no button or headline implies the
  *  first-user price for every user: "$40/month per user for the first 3,
  *  $30 for each one after". */

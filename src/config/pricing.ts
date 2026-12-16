@@ -103,7 +103,8 @@ export const LEGACY_FIRM: FirmLegacy = {
  *  the server's switches (lib/planSwitch): every state when nationwide plans
  *  are ON, no user limit when firm per-user pricing is ON. */
 export function planFeatures(plan: PlanKey, nationwide: boolean, firmPerUser: boolean): string[] {
-  return PRICING[plan].features.map((f: string) => {
+  const features: readonly string[] = PRICING[plan]?.features || []
+  return features.map((f: string) => {
     if (nationwide && f === 'Full state coverage (all counties)') return 'Every U.S. state, every county'
     if (firmPerUser && f === 'Up to 3 team members included') return 'As many team members as you need'
     return f
@@ -116,14 +117,15 @@ export type StatePlanKey = 'basic_state' | 'premium_state'
 
 // Whole price per cycle for this many states: first state + each additional.
 export function planTotal(plan: StatePlanKey, cycle: BillingCycle, states: number): number {
-  if (states < 1) return 0
-  const p = PRICING[plan][cycle]
+  // Guarded: never index the table with an unchecked value.
+  const p = PRICING[plan]?.[cycle]
+  if (!p || !(states >= 1)) return 0
   return Math.round((p.first + p.additional * (states - 1)) * 100) / 100
 }
 
 // Price of one more state on top of what the person already has.
 export function additionalStatePrice(plan: StatePlanKey, cycle: BillingCycle): number {
-  return PRICING[plan][cycle].additional
+  return PRICING[plan]?.[cycle]?.additional ?? 0
 }
 
 export function cycleUnit(cycle: BillingCycle): string {
