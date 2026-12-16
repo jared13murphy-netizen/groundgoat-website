@@ -8,8 +8,7 @@ import { ArrowLeft, Loader2, Users, UserPlus, Trash2, Mail, Check, AlertCircle, 
 import { money } from '@/lib/planSwitch'
 import {
   readFirmBill, showsBill, usesInviteAndPay, inviteChargeText, removalNote, removedMessage, type FirmBill,
-  inviteStatus, memberStatusChip, inviteResultMessage, billSummaryRows,
-  readPendingInvites, readFailedInvites, failedInviteLine, type InviteRow,
+  memberStatusChip, inviteResultMessage, billSummaryRows,
 } from '@/lib/firmTeamBill'
 import { billDate } from '@/lib/billDate'
 
@@ -29,8 +28,6 @@ interface TeamMember {
   // eight days before anyone noticed.
   has_signed_in?: boolean
   invite_expires_at?: string | null
-  // "pending_payment": bank debit still processing, not added until it clears.
-  invite_status?: string
 }
 
 const cycleShort = (c: string | undefined) => (c === 'monthly' ? 'mo' : 'yr')
@@ -55,10 +52,6 @@ export default function TeamPage() {
   // Price of the next user added, per cycle (server).
   const [seatPrice, setSeatPrice] = useState<number | null>(null)
   const [bill, setBill] = useState<FirmBill | null>(null)
-  // Invites waiting for a bank payment, and paid ones that could not be
-  // added (newer servers; [] otherwise).
-  const [pendingInvites, setPendingInvites] = useState<InviteRow[]>([])
-  const [failedInvites, setFailedInvites] = useState<InviteRow[]>([])
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [showSeatsModal, setShowSeatsModal] = useState(false)
   const [seatsToAdd, setSeatsToAdd] = useState(1)
@@ -110,8 +103,6 @@ export default function TeamPage() {
         else if (data.max_total_users) setMaxTotalUsers(data.max_total_users)
         setSeatPrice(typeof data.seat_price === 'number' ? data.seat_price : null)
         setBill(readFirmBill(data.pricing))
-        setPendingInvites(readPendingInvites(data))
-        setFailedInvites(readFailedInvites(data))
         setTrialEnd(data.trial_end || null)
       } else if (response.status === 404) {
         // Endpoint doesn't exist yet - show empty state
@@ -582,9 +573,7 @@ export default function TeamPage() {
                       need Forgot Password instead. Labelled rather than an
                       icon alone, because it is the one control on this row
                       whose effect is invisible from the page. */}
-                  {/* No resend while a bank payment is pending: the user is
-                      not added (or invited) until it clears. */}
-                  {member.has_signed_in === false && inviteStatus(member.invite_status) !== 'pending_payment' && (
+                  {member.has_signed_in === false && (
                     <button
                       onClick={() => handleResendInvite(member)}
                       disabled={resendingId === member.id}
@@ -631,28 +620,8 @@ export default function TeamPage() {
             </div>
           ))}
 
-          {/* Waiting for a bank payment: added automatically when it clears. */}
-          {pendingInvites.map((p) => (
-            <div key={`pending-${p.id}`} className="card" data-testid="pending-invite">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-medium text-white">{p.name || p.email}</h3>
-                <span className="text-xs bg-gg-gold/15 text-gg-gold px-2 py-0.5 rounded">Waiting for payment to clear</span>
-              </div>
-              {p.name && <p className="truncate text-sm text-gg-gray-400">{p.email}</p>}
-            </div>
-          ))}
-
-          {/* Paid for but could not be added: said plainly. */}
-          {failedInvites.length > 0 && (
-            <ul className="space-y-1 text-sm text-gg-gray-300" data-testid="failed-invites">
-              {failedInvites.map((f) => (
-                <li key={`failed-${f.id}`}>{failedInviteLine(f)}</li>
-              ))}
-            </ul>
-          )}
-
           {/* Empty State */}
-          {teamMembers.length === 0 && pendingInvites.length === 0 && (
+          {teamMembers.length === 0 && (
             <div className="card text-center py-12">
               <Users size={48} className="text-gg-gray-600 mx-auto mb-4" />
               <h3 className="font-display text-xl font-semibold text-white mb-2">No Team Members Yet</h3>

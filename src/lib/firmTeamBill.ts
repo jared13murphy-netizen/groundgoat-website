@@ -166,79 +166,29 @@ export function removedMessage(billDropsOn: unknown, formatDate: DateFmt): strin
   return d ? `Team member removed. Your bill goes down on ${d}, at your next renewal.` : 'Team member removed successfully'
 }
 
-// ── Invite status (server: "added" | "pending_payment"; missing = added) ──
-// pending_payment: a bank debit is still processing; the user is not added
-// until it clears.
-export type InviteStatus = 'added' | 'pending_payment'
-export function inviteStatus(v: unknown): InviteStatus {
-  return v === 'pending_payment' ? 'pending_payment' : 'added'
-}
-
-/** The chip on a member's row; null = no chip. */
+// ── After an invite (POST /api/firms/team/invite) ────────────────────────
+/** The member chip: never signed in -> invitation state; else none. */
 export function memberStatusChip(
-  m: { invite_status?: unknown; has_signed_in?: boolean; invite_expires_at?: string | null },
+  m: { has_signed_in?: boolean; invite_expires_at?: string | null },
   now: Date = new Date(),
 ): string | null {
-  if (inviteStatus(m.invite_status) === 'pending_payment') return 'Waiting for payment to clear'
   if (m.has_signed_in !== false) return null
   return m.invite_expires_at && new Date(m.invite_expires_at) < now ? 'Invitation expired' : 'Has not signed up yet'
 }
 
-/** What to say after the invite answered OK. Never "nothing was charged"
- *  while a bank payment is still processing. */
+/** What to say after the invite answered OK. The person is always added at
+ *  once; a bank debit still on its way (`payment_processing`) is
+ *  "processing", never "was charged". */
 export function inviteResultMessage(firstName: string, body: unknown): string {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const charged = typeof b.charged_now === 'number' && Number.isFinite(b.charged_now) ? b.charged_now : null
-  if (inviteStatus(b.invite_status) === 'pending_payment') {
-    // The bank payment being processed for this invite (charged_now is 0
-    // while it clears). 0 / missing with a pending_invite_id = the same
-    // person invited again: the waiting invite is the answer, no new charge.
-    const pending = typeof b.charge_pending === 'number' && Number.isFinite(b.charge_pending) ? b.charge_pending : null
-    if (pending === 0 || (pending == null && b.pending_invite_id && !(charged && charged > 0))) {
-      return `${firstName} is already waiting for payment to clear and will be added when it does. Nothing more was charged.`
-    }
-    const amount = pending != null && pending > 0 ? pending : charged != null && charged > 0 ? charged : null
-    return `${firstName} will be added when your bank payment${amount != null ? ` of ${moneyOrDash(amount)}` : ''} clears. This can take a few business days.`
+  if (b.payment_processing === true) {
+    return charged != null && charged > 0
+      ? `Added ${firstName}. Your bank payment of ${moneyOrDash(charged)} is processing.`
+      : `Added ${firstName}. Your bank payment is processing.`
   }
   if (charged == null) return `Successfully added ${firstName} to your team!`
   return charged > 0
     ? `Added ${firstName}. ${moneyOrDash(charged)} was charged to your card today.`
     : `Added ${firstName}. Nothing was charged today.`
-}
-
-// ── Pending and failed invites (GET /api/firms/team) ──────────────────────
-export interface InviteRow { id: string; email: string; name: string; message: string | null; date: string | null }
-
-function inviteRows(list: unknown, dateKey: string, withMessage: boolean): InviteRow[] {
-  if (!Array.isArray(list)) return []
-  return list.flatMap((r, i) => {
-    if (!r || typeof r !== 'object') return []
-    const o = r as Record<string, unknown>
-    const email = str(o.email)
-    if (!email) return []
-    const name = [str(o.first_name), str(o.last_name)].filter(Boolean).join(' ')
-    return [{
-      id: str(o.id) || `${email}-${i}`,
-      email,
-      name,
-      message: withMessage ? str(o.message) : null,
-      date: str(o[dateKey]),
-    }]
-  })
-}
-
-/** Invites waiting for their bank payment (server `pending_invites`,
- *  including ones it is still completing). Older servers: []. */
-export function readPendingInvites(team: unknown): InviteRow[] {
-  return team && typeof team === 'object' ? inviteRows((team as Record<string, unknown>).pending_invites, 'created_at', false) : []
-}
-
-/** Paid for but could not be added (server `failed_invites`). Older: []. */
-export function readFailedInvites(team: unknown): InviteRow[] {
-  return team && typeof team === 'object' ? inviteRows((team as Record<string, unknown>).failed_invites, 'resolved_at', true) : []
-}
-
-/** "Could not add name@x — <server message>" (plain, one line). */
-export function failedInviteLine(row: InviteRow): string {
-  return row.message ? `Could not add ${row.email} — ${row.message}` : `Could not add ${row.email}.`
 }
