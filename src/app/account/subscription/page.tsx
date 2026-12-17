@@ -16,6 +16,7 @@ import { isNationwidePlan } from '@/lib/stateAccess'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
 import { billDate } from '@/lib/billDate'
+import { freeTier, freeAccountLine } from '@/lib/freeAccount'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
 
@@ -53,6 +54,8 @@ interface SubscriptionData {
   /** The plan covers every U.S. state (server nationwide switch ON,
    *  CONTRACT §2.4). Missing on an older server = false. */
   nationwide?: boolean
+  /** Free account (owner 12/17): 'basic_state' | 'premium_state', else absent. */
+  free_account?: string | null
 }
 
 // The one self-serve way this account reaches Premium (owner 11/30: every
@@ -220,6 +223,13 @@ export default function SubscriptionPage() {
       }
       const data = await response.json()
       setSubscriptionData(data)
+      // Free account (owner 12/17): /me has its end date (null = none).
+      if (data?.free_account) {
+        try {
+          const me = await fetch(`${API_URL}/api/auth/me`, { headers: { 'Authorization': `Bearer ${token}` } })
+          if (me.ok) setUser(await me.json())
+        } catch { /* the page still reads plainly without the date */ }
+      }
       // How this person upgrades to Premium. Best effort: without it the
       // page behaves exactly as before.
       try {
@@ -729,6 +739,48 @@ export default function SubscriptionPage() {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-gg-pink" />
+      </div>
+    )
+  }
+
+  // Free account (owner 12/17): one plain line, nothing to buy, no price,
+  // renewal date or billing control. (A free Basic account may still get
+  // Premium: the server's route for it is the plan page.)
+  const free = freeTier(subscriptionData, user)
+  if (free) {
+    const ends = billDate(user?.free_account_expires_at)
+    return (
+      <div className="min-h-screen bg-gg-black pt-24 pb-12">
+        <div className="max-w-3xl mx-auto px-6">
+          <div className="flex items-center gap-4 mb-8">
+            <Link
+              href="/account"
+              className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
+            >
+              <ArrowLeft size={20} />
+            </Link>
+            <div>
+              <h1 className="font-display text-3xl font-bold text-white">Subscription</h1>
+              <p className="text-gg-gray-400">Your plan</p>
+            </div>
+          </div>
+          <div className="card mb-8" data-testid="free-account-plan">
+            <h2 className="font-semibold text-white text-lg">{freeAccountLine(free, ends)}</h2>
+            <p className="text-gg-gray-400 text-sm mt-2">
+              Ground Goat set this up for you. Nothing is billed and there is no card on file.
+            </p>
+            {free === 'basic_state' && (
+              <div className="mt-5">
+                <p className="text-gg-gray-400 text-sm mb-3">
+                  Want the full map on the website, Land Reports and comparable sales? Premium adds them.
+                </p>
+                <Link href="/signup?step=2&plan=premium_state" className="btn-primary inline-flex items-center gap-2 text-sm py-2.5 px-4">
+                  Get Premium
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     )
   }

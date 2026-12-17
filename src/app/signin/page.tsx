@@ -8,6 +8,7 @@ import { Eye, EyeOff, ArrowRight, CheckCircle } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
 import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
 import { safeRedirect } from '@/lib/safeRedirect'
+import { hasAnyPlan } from '@/lib/freeAccount'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -107,7 +108,8 @@ function SignInContent() {
           
           if (subsResponse.ok) {
             const subsData = await subsResponse.json()
-            const hasActiveSubscription = subsData.unlimited || (subsData.areas && subsData.areas.length > 0)
+            // A free account (owner 12/17) has no rows but is never sent to a plan page.
+            const hasActiveSubscription = hasAnyPlan(subsData, userData) || (subsData.areas && subsData.areas.length > 0)
             
             if (hasActiveSubscription) {
               router.push('/account')

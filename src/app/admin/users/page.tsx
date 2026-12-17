@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
+import { freeAccountMarker } from '@/lib/freeAccount'
+import FreeAccountControl from '@/components/admin/FreeAccountControl'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -86,6 +88,11 @@ interface User {
   access_override_firm_id?: string | null
   access_override_reason?: string | null
   access_override_expires_at?: string | null
+  // Free account (owner 12/17): Basic / Premium, every state, never billed.
+  free_account?: string | null
+  free_account_active?: boolean
+  free_account_reason?: string | null
+  free_account_expires_at?: string | null
   is_active: boolean
   is_verified: boolean
   created_at: string
@@ -593,6 +600,9 @@ export default function AdminUsersPage() {
     if (user.account_type === 'firm_user') {
       return <span className="text-gg-gray-400 text-xs">Firm (managed)</span>
     }
+    if (user.free_account_active && freeAccountMarker(user)) {
+      return <span className="text-white text-xs">{freeAccountMarker(user)}</span>
+    }
     return <span className="text-gg-gray-500 text-xs">–</span>
   }
 
@@ -894,6 +904,15 @@ export default function AdminUsersPage() {
                                   )}
                                 </div>
                               )}
+                              {freeAccountMarker(user) && (
+                                <p
+                                  className={`text-[10px] font-semibold ${user.free_account_active === false ? 'text-yellow-500' : 'text-green-400'}`}
+                                  title={user.free_account_reason || ''}
+                                  data-testid={`free-account-marker-${user.id}`}
+                                >
+                                  {freeAccountMarker(user)}
+                                </p>
+                              )}
                               {user.access_override && (
                                 <p
                                   className={`text-[10px] ${user.access_override_active === false ? 'text-yellow-500' : 'text-gg-pink'}`}
@@ -1064,6 +1083,17 @@ export default function AdminUsersPage() {
                         <tr key={`${user.id}-subs`} className="bg-gg-gray-800/30">
                           <td colSpan={canEdit ? 13 : 12} className="py-3 px-8">
                             <div className="text-sm space-y-4">
+                              {canEdit && (
+                                <div className="bg-gg-gray-800 rounded-lg p-4">
+                                  <FreeAccountControl
+                                    userId={user.id}
+                                    accountType={user.account_type}
+                                    isSelf={currentUser?.id === user.id}
+                                    current={user}
+                                    onChange={(next) => setUsers(prev => prev.map(u => (u.id === user.id ? { ...u, ...next } : u)))}
+                                  />
+                                </div>
+                              )}
                               {user.subscriptions && user.subscriptions.length > 0 && (
                                 <div>
                                   <p className="text-gg-gray-400 mb-2 font-medium">Subscriptions:</p>

@@ -121,6 +121,10 @@ function SignUpContent() {
       .then(r => (r.ok ? r.json() : null))
       .then(me => {
         if (!live || !me) return
+        // Free account (owner 12/17): Premium has nothing to buy; Basic may
+        // only buy Premium (the server refuses anything else).
+        if (me?.free_account === 'premium_state') { router.replace('/account'); return }
+        if (me?.free_account === 'basic_state') setSelectedPlan('premium_state')
         setMeForTrial(me)
         if (formData.email.trim()) return
         const hs = typeof me?.home_state === 'string' ? me.home_state.trim() : ''

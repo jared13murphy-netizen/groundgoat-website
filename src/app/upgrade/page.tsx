@@ -133,6 +133,11 @@ function UpgradePageContent() {
         throw new Error('Failed to fetch areas')
       }
       const data = await response.json()
+      // Free account (owner 12/17): every state is already included.
+      if (data?.free_account === 'basic_state' || data?.free_account === 'premium_state') {
+        router.replace('/account')
+        return
+      }
       setAreasData(data)
     } catch (err: any) {
       setError(err.message || 'Failed to load areas')
