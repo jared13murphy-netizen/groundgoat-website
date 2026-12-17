@@ -523,7 +523,7 @@ export default function BoundaryDrawPage() {
             )}
             {brochureUrl && (
               <a href={brochureUrl} target="_blank" rel="noreferrer"
-                 className="px-3 py-2 bg-gg-pink/20 hover:bg-gg-pink/30 border border-gg-pink/40 rounded text-sm text-gg-pink flex items-center justify-between gap-2 truncate">
+                 className="px-3 py-2 border rounded text-sm flex items-center justify-between gap-2 truncate btn-fill-pink">
                 <span className="truncate">Open brochure (full screen) ↗</span>
                 <ExternalLink size={14} className="flex-shrink-0" />
               </a>

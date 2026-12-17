@@ -3636,21 +3636,21 @@ export default function TractMapEditor({
               <button
                 onClick={handleUndoTillableDraw}
                 disabled={tillableDrawPoints.length === 0 || savingTillable}
-                className="px-2 py-1 text-xs bg-gg-gray-600 hover:bg-gg-gray-500 text-white border border-gg-gray-400/60 disabled:opacity-40 rounded flex items-center gap-1"
+                className="px-2 py-1 text-xs border disabled:opacity-40 rounded flex items-center gap-1 btn-fill-gray"
               >
                 <RotateCcw size={12} /> Undo
               </button>
               <button
                 onClick={handleClearTillableDraw}
                 disabled={tillableDrawPoints.length === 0 || savingTillable}
-                className="px-2 py-1 text-xs bg-gg-gray-600 hover:bg-gg-gray-500 text-white border border-gg-gray-400/60 disabled:opacity-40 rounded flex items-center gap-1"
+                className="px-2 py-1 text-xs border disabled:opacity-40 rounded flex items-center gap-1 btn-fill-gray"
               >
                 <RotateCcw size={12} /> Clear
               </button>
               <button
                 onClick={handleCancelTillableDraw}
                 disabled={savingTillable}
-                className="px-2 py-1 text-xs bg-gg-gray-600 hover:bg-gg-gray-500 text-white border border-gg-gray-400/60 disabled:opacity-40 rounded"
+                className="px-2 py-1 text-xs border disabled:opacity-40 rounded btn-fill-gray"
               >
                 Cancel Draw
               </button>
@@ -3673,7 +3673,7 @@ export default function TractMapEditor({
                 className={`px-2 py-1 text-xs rounded flex items-center gap-1 ${
                   showTillable
                     ? 'bg-green-600 hover:bg-green-700 text-white'
-                    : 'bg-gg-gray-600 hover:bg-gg-gray-500 text-white border border-gg-gray-400/60'
+                    : 'btn-fill-gray border'
                 }`}
                 title={showTillable
                   ? 'Hide the green tillable overlay'
@@ -3693,7 +3693,7 @@ export default function TractMapEditor({
                   <button
                     onClick={handleUndoEditedTillable}
                     disabled={savingTillable}
-                    className="px-2 py-1 text-xs bg-gg-gray-600 hover:bg-gg-gray-500 text-white border border-gg-gray-400/60 disabled:opacity-40 rounded flex items-center gap-1"
+                    className="px-2 py-1 text-xs border disabled:opacity-40 rounded flex items-center gap-1 btn-fill-gray"
                     title="Undo last tillable vertex move"
                   >
                     <RotateCcw size={12} /> Undo

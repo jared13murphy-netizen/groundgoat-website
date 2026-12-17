@@ -123,7 +123,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               onClick={() => onTabChange(tab.key)}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 ${
                 activeTab === tab.key
-                  ? 'bg-gg-pink/15 text-white border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -139,11 +139,11 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
             onClick={onFilterToggle}
             className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 ${
               filterOpen
-                ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30 shadow-[0_0_12px_rgba(233,30,140,0.4)]'
+                ? 'btn-fill-pink shadow-[0_0_12px_rgba(233,30,140,0.4)]'
                 : 'border-transparent text-white font-bold hover:bg-white/5 shadow-[0_0_8px_rgba(233,30,140,0.25)]'
             }`}
           >
-            <Filter size={14} className="text-gg-pink" />
+            <Filter size={14} className={filterOpen ? undefined : 'text-gg-pink'} />
             <span className="hidden md:inline">Filters</span>
             <FilterCountBadge count={filterCount} />
           </button>
@@ -154,7 +154,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               onClick={onWatchlistToggle}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 relative ${
                 watchlistOpen
-                  ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -179,8 +179,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           {onGoatSearchToggle && (
             <button
               onClick={onGoatSearchToggle}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-white/30 text-white flex items-center gap-1.5 transition-all hover:brightness-110"
-              style={{ background: 'linear-gradient(135deg, #F58CDE 0%, #EC4899 100%)' }}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all btn-fill-pink"
             >
               <Search size={14} />
               <span className="hidden md:inline">Goat Search</span>
@@ -196,11 +195,11 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               data-testid="nav-mailings"
               className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 ${
                 mailingsActive
-                  ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30 shadow-[0_0_12px_rgba(233,30,140,0.4)]'
+                  ? 'btn-fill-pink shadow-[0_0_12px_rgba(233,30,140,0.4)]'
                   : 'border-transparent text-white font-bold hover:bg-white/5 shadow-[0_0_8px_rgba(233,30,140,0.25)]'
               }`}
             >
-              <Mail size={14} className="text-gg-pink" />
+              <Mail size={14} className={mailingsActive ? undefined : 'text-gg-pink'} />
               <span className="hidden md:inline">Mailings</span>
             </button>
           )}
@@ -217,7 +216,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
 
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 ${
                 utilitiesActive
-                  ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -269,12 +268,12 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
       >
         <button
           onClick={() => setShowUserMenu(!showUserMenu)}
-          className="flex items-center gap-2 bg-black/50 backdrop-blur-xl rounded-full pl-1.5 pr-3 py-1.5 border border-white/10 hover:border-gg-pink/30 transition"
+          className="flex items-center gap-2 backdrop-blur-xl rounded-full pl-1.5 pr-3 py-1.5 border transition btn-fill-gray"
         >
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gg-pink to-gg-pink-dark flex items-center justify-center text-xs font-bold text-black">
             {initials}
           </div>
-          <span className="text-xs text-white/70">Hi, {user.first_name}</span>
+          <span className="text-xs">Hi, {user.first_name}</span>
         </button>
 
         {menuSlide.mounted && (

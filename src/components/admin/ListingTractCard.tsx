@@ -350,7 +350,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
               {savingNum ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
             </button>
             <button onClick={() => setEditingNum(false)} disabled={savingNum} title="Cancel"
-              className="p-1.5 rounded bg-gg-gray-800 text-gg-gray-300 border border-gg-gray-700 hover:bg-gg-gray-700 disabled:opacity-50">
+              className="p-1.5 rounded border disabled:opacity-50 btn-fill-gray">
               <X size={16} />
             </button>
           </div>

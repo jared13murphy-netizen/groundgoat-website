@@ -403,7 +403,7 @@ export default function BatchScraperPage() {
                       onClick={() => setListingType('auction')}
                       className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border transition-colors ${
                         listingType === 'auction'
-                          ? 'bg-gg-pink/20 border-gg-pink text-gg-pink'
+                          ? 'btn-fill-pink'
                           : 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 hover:border-gg-gray-600'
                       }`}
                     >
@@ -414,7 +414,7 @@ export default function BatchScraperPage() {
                       onClick={() => setListingType('private_treaty')}
                       className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border transition-colors ${
                         listingType === 'private_treaty'
-                          ? 'bg-gg-pink/20 border-gg-pink text-gg-pink'
+                          ? 'btn-fill-pink'
                           : 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 hover:border-gg-gray-600'
                       }`}
                     >

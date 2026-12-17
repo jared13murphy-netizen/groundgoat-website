@@ -443,7 +443,7 @@ export default function TractCleanupEditor({ tract, listing, onChanged, onDirtyC
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                 reviewed
                   ? 'bg-green-600 text-white hover:bg-green-700'
-                  : 'bg-gg-gray-800 text-white border border-gg-gray-700 hover:bg-gg-gray-700'
+                  : 'btn-fill-gray border'
               }`}
             >
               {reviewing

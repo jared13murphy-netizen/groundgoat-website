@@ -33,7 +33,7 @@ export default function ImageGalleryPage() {
           </p>
           <div className="flex flex-wrap justify-center gap-3 mt-6">
             <a href={APP_STORE_URL} className="px-5 py-2.5 rounded-full bg-gg-pink text-black font-semibold">App Store</a>
-            <a href={PLAY_STORE_URL} className="px-5 py-2.5 rounded-full border border-gg-pink text-gg-pink font-semibold">Google Play</a>
+            <a href={PLAY_STORE_URL} className="px-5 py-2.5 rounded-full border font-semibold btn-fill-pink">Google Play</a>
           </div>
         </div>
 

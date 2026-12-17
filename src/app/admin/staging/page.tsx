@@ -3284,7 +3284,7 @@ export default function AdminStagingPage() {
               <div className="flex items-center justify-end gap-3">
               <button
                 onClick={handleKeepOriginal}
-                className="px-4 py-2 text-sm bg-white/5 border border-white/10 text-white rounded-lg hover:bg-white/10 transition"
+                className="px-4 py-2 text-sm border rounded-lg transition btn-fill-gray"
               >
                 Keep Original
               </button>

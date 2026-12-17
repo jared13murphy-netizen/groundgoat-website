@@ -1569,10 +1569,8 @@ export default function ControlCenterPage() {
                                 title={isTractExpanded ? 'Hide polygon/tillable editor' : 'Edit polygon/tillable/soil'}
                                 className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
                                   needsPolygonAttention || needsImageAttention
-                                    ? 'bg-amber-900/30 text-amber-400 border-amber-700 hover:bg-amber-900/50'
-                                    : isTractExpanded
-                                    ? 'bg-gg-pink text-gg-black border-gg-pink hover:bg-gg-pink/90'
-                                    : 'bg-gg-pink/10 text-gg-pink border-gg-pink hover:bg-gg-pink/20'
+                                    ? 'btn-fill-amber'
+                                    : 'btn-fill-pink'
                                 }`}
                               >
                                 <MapPin size={12} />
@@ -1948,7 +1946,7 @@ export default function ControlCenterPage() {
                   setLightboxTract(null)
                   toggleTract(listingId, tract)
                 }}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border bg-gg-pink/10 text-gg-pink border-gg-pink hover:bg-gg-pink/20"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border btn-fill-pink"
               >
                 <MapPin size={12} />
                 Edit this boundary

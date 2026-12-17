@@ -747,7 +747,7 @@ export default function AdminUsersPage() {
             <button
               onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
               title="Reverse sort direction"
-              className="flex items-center justify-center bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-3 py-3 text-white hover:bg-gg-gray-800"
+              className="flex items-center justify-center border rounded-lg px-3 py-3 btn-fill-gray"
             >
               {sortDir === 'asc' ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
             </button>
@@ -1251,8 +1251,8 @@ function RefreshStripePricesButton({ onDone }: { onDone: () => void }) {
         title="Pull current prices from Stripe so commission/bookkeeping math reflects what customers are actually billed"
         className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition ${
           busy
-            ? 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 cursor-wait'
-            : 'bg-gg-pink/10 border-gg-pink/40 text-gg-pink hover:bg-gg-pink/20'
+            ? 'btn-fill-gray cursor-wait'
+            : 'btn-fill-pink'
         }`}
       >
         {busy ? (

@@ -1528,7 +1528,7 @@ function LegacyTillableCluWorkshop({
             onClick={() => setExpanded(e => !e)}
             // Match the Draw Tillable button's height/shape (px-3 py-1.5
             // text-sm rounded-lg font-semibold); keep the gray color.
-            className="px-3 py-1.5 text-sm rounded-lg flex items-center gap-1 font-semibold bg-gg-gray-600 hover:bg-gg-gray-500 border border-gg-gray-400/60 text-white"
+            className="px-3 py-1.5 text-sm rounded-lg flex items-center gap-1 font-semibold border btn-fill-gray"
             title={expanded ? 'Shrink the workshop back to normal height' : 'Expand the workshop to double height'}
           >
             {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -1573,7 +1573,7 @@ function LegacyTillableCluWorkshop({
                 const n = { ...cluOverrides }; delete n[selectedCluId]
                 cluOverridesRef.current = n; setCluOverrides(n); setSoil(null); setStatus(null)
               }}
-              className="px-2 py-1 rounded flex items-center gap-1 bg-gg-gray-600 hover:bg-gg-gray-500 border border-gg-gray-400/60 text-white"
+              className="px-2 py-1 rounded flex items-center gap-1 border btn-fill-gray"
               title="Discard edits to this field — restore the original FSA shape"
             >
               <Undo2 size={12} /> Reset shape
@@ -1604,7 +1604,7 @@ function LegacyTillableCluWorkshop({
             <>
               <button
                 onClick={undoDraw}
-                className="px-2 py-1 rounded flex items-center gap-1 bg-gg-gray-600 hover:bg-gg-gray-500 border border-gg-gray-400/60 text-white"
+                className="px-2 py-1 rounded flex items-center gap-1 border btn-fill-gray"
                 title="Undo last tillable point / last tillable polygon"
               >
                 <Undo2 size={12} /> Undo
@@ -1623,7 +1623,7 @@ function LegacyTillableCluWorkshop({
             <>
               <button
                 onClick={undoCutout}
-                className="px-2 py-1 rounded flex items-center gap-1 bg-gg-gray-600 hover:bg-gg-gray-500 border border-gg-gray-400/60 text-white"
+                className="px-2 py-1 rounded flex items-center gap-1 border btn-fill-gray"
                 title="Undo last cutout point / last cutout"
               >
                 <Undo2 size={12} /> Undo cut

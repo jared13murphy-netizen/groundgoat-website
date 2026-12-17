@@ -612,7 +612,7 @@ export default function MagicLabPage() {
                     alert(`Clear failed: ${e?.message || e}`)
                   }
                 }}
-                className="ml-auto text-[11px] text-red-300 hover:text-red-200 border border-red-500/40 rounded px-2 py-0.5 hover:bg-red-500/10"
+                className="ml-auto text-[11px] border rounded px-2 py-0.5 btn-fill-gray"
                 title="Wipe all probes from the server — useful between test runs"
               >
                 Clear all probes

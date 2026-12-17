@@ -162,7 +162,7 @@ export default function SwapStagingTractsPanel({
       <button
         type="button"
         onClick={handleOpen}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gg-gray-700 bg-gg-gray-800 text-white hover:bg-gg-gray-700 transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors btn-fill-gray"
       >
         <ChevronsUpDown size={13} />
         Swap Tracts

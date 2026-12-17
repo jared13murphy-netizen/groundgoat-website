@@ -83,10 +83,10 @@ export default function HealthMonitorPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/admin/dashboard"
-              className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+              className="w-9 h-9 rounded-lg border flex items-center justify-center transition btn-fill-gray"
               aria-label="Back to dashboard"
             >
-              <ArrowLeft size={16} className="text-gg-gray-300" />
+              <ArrowLeft size={16} />
             </Link>
             <div>
               <h1 className="text-2xl font-display font-bold flex items-center gap-2">

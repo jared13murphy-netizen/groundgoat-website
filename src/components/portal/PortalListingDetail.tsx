@@ -463,7 +463,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
                 setRescraping(false)
               }}
               disabled={rescraping}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-400 text-xs font-semibold hover:bg-orange-500/20 transition disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-semibold transition disabled:opacity-50 btn-fill-gray"
             >
               {rescraping ? (
                 <><Loader2 size={14} className="animate-spin" /> Rescraping...</>
@@ -627,7 +627,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
                             tract.state_abbr || listing.state
                           )
                         }}
-                        className="mt-3 flex items-center justify-center gap-2 w-full py-2 bg-gg-pink/10 text-gg-pink border border-gg-pink/30 rounded-lg hover:bg-gg-pink/20 transition text-xs font-medium"
+                        className="mt-3 flex items-center justify-center gap-2 w-full py-2 border rounded-lg transition text-xs font-medium btn-fill-pink"
                       >
                         <BarChart3 size={14} />
                         Find Comparables
