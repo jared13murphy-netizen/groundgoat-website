@@ -1497,7 +1497,7 @@ function ResultVisuals({ result }: { result: any }) {
                     disabled={opt.disabled}
                     onClick={() => setTillableSource(opt.v)}
                     className={`px-2 py-1 font-mono text-[11px] ${
-                      active ? 'bg-cyan-500/20 text-cyan-300' : 'bg-gg-gray-900 text-gg-gray-400 hover:text-gg-gray-200'
+                      active ? 'btn-fill-pink' : 'btn-fill-gray'
                     } ${opt.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
                     title={opt.disabled ? 'classifier returned no result' : `switch to ${opt.label}`}>
                     {opt.label}

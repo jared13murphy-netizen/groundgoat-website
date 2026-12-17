@@ -143,7 +143,7 @@ function GoPageInner() {
         {tutorials && (
           <div className="flex flex-col gap-3 mb-6">
             <a href={appDeepLink} className="btn-primary text-center">Open in the app</a>
-            <Link href="/tutorials" className="inline-flex items-center justify-center bg-gg-gray-700 hover:bg-gg-gray-600 transition-colors px-4 py-3 rounded-full text-sm font-semibold text-white">
+            <Link href="/tutorials" className="inline-flex items-center justify-center transition-colors px-4 py-3 rounded-full text-sm font-semibold btn-fill-gray">
               Watch on the website
             </Link>
           </div>

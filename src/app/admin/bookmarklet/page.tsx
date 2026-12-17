@@ -135,7 +135,7 @@ export default function BookmarkletPage() {
             onClick={copyToken}
             className="btn-secondary flex items-center gap-2"
           >
-            {copied ? <CheckCircle size={20} className="text-green-400" /> : <Copy size={20} />}
+            {copied ? <CheckCircle size={20} /> : <Copy size={20} />}
             {copied ? 'Copied!' : 'Copy Auth Token'}
           </button>
         </div>

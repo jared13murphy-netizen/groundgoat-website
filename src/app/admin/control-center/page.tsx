@@ -1296,7 +1296,7 @@ export default function ControlCenterPage() {
             <button
               onClick={handleRefresh}
               disabled={refreshing}
-              className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-50 btn-fill-gray"
             >
               <RefreshCw className={refreshing ? 'animate-spin' : ''} size={16} />
               Refresh
@@ -1355,7 +1355,7 @@ export default function ControlCenterPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-gg-gray-700 text-gg-gray-300 hover:bg-gg-gray-600 hover:text-white transition-colors"
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium transition-colors btn-fill-gray"
                         title="Open listing URL"
                       >
                         <ExternalLink size={12} />
@@ -1387,7 +1387,7 @@ export default function ControlCenterPage() {
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/admin/listings/${listing.id}`}
-                        className="px-3 py-1.5 bg-gg-gray-700 text-white text-sm rounded-lg hover:bg-gg-gray-600"
+                        className="px-3 py-1.5 text-sm rounded-lg btn-fill-gray"
                       >
                         Edit Listing
                       </Link>
@@ -1403,8 +1403,8 @@ export default function ControlCenterPage() {
                               normalizeStatus(listing.status) === status
                                 ? getStatusColor(status) + ' text-white'
                                 : listing.control_center_locked
-                                ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
-                                : 'bg-gg-gray-700 text-gg-gray-300 hover:bg-gg-gray-600'
+                                ? 'cursor-not-allowed btn-fill-gray opacity-50'
+                                : 'btn-fill-gray'
                             }`}
                           >
                             {status}
@@ -1424,8 +1424,8 @@ export default function ControlCenterPage() {
                         disabled={savingListing === listing.id || !hasListingChanges(listing) || listing.control_center_locked}
                         className={`flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg disabled:opacity-50 ${
                           hasListingChanges(listing) && !listing.control_center_locked
-                            ? 'bg-gg-gray-600 text-white hover:bg-gg-gray-500'
-                            : 'bg-gg-gray-700 text-gg-gray-400 cursor-default'
+                            ? 'btn-fill-gray'
+                            : 'cursor-default btn-fill-gray opacity-50'
                         }`}
                       >
                         <Save size={14} />
@@ -1436,7 +1436,7 @@ export default function ControlCenterPage() {
                         disabled={savingListing === listing.id || notifiedListings.has(listing.id) || listing.control_center_locked || !canNotifyListing(listing)}
                         className={`flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg disabled:opacity-50 ${
                           notifiedListings.has(listing.id) || listing.control_center_locked || !canNotifyListing(listing)
-                            ? 'bg-gg-gray-700 text-gg-gray-400 cursor-default'
+                            ? 'cursor-default btn-fill-gray opacity-50'
                             : 'bg-purple-600 text-white hover:bg-purple-500'
                         }`}
                       >
@@ -1671,8 +1671,8 @@ export default function ControlCenterPage() {
                                       state.status === status
                                         ? getStatusColor(status) + ' text-white'
                                         : isLocked
-                                        ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
-                                        : 'bg-gg-gray-700 text-gg-gray-300 hover:bg-gg-gray-600'
+                                        ? 'cursor-not-allowed btn-fill-gray opacity-50'
+                                        : 'btn-fill-gray'
                                     }`}
                                   >
                                     {status}
@@ -1696,8 +1696,8 @@ export default function ControlCenterPage() {
                                       state.bidIncrement === inc
                                         ? 'bg-gg-pink text-gg-black'
                                         : isLocked
-                                        ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
-                                        : 'bg-gg-gray-700 text-gg-gray-300 hover:bg-gg-gray-600'
+                                        ? 'cursor-not-allowed btn-fill-gray opacity-50'
+                                        : 'btn-fill-gray'
                                     }`}
                                   >
                                     ${inc.toLocaleString()}
@@ -1721,7 +1721,7 @@ export default function ControlCenterPage() {
                                 disabled={isLocked}
                                 className={`flex-1 px-4 py-2 rounded-lg font-bold text-sm ${
                                   isLocked
-                                    ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
+                                    ? 'cursor-not-allowed btn-fill-gray opacity-50'
                                     : 'bg-green-600 text-white hover:bg-green-500'
                                 }`}
                               >
@@ -1769,7 +1769,7 @@ export default function ControlCenterPage() {
                                   <button
                                     type="button"
                                     onClick={() => loadTractGeometry(tract.id)}
-                                    className="px-3 py-1.5 text-sm rounded-lg bg-gg-gray-700 text-white hover:bg-gg-gray-600 whitespace-nowrap"
+                                    className="px-3 py-1.5 text-sm rounded-lg whitespace-nowrap btn-fill-gray"
                                   >
                                     Retry
                                   </button>

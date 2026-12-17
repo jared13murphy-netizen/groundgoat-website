@@ -14,7 +14,7 @@ const account = read('../app/account/page.tsx')
 const sub = read('../app/account/subscription/page.tsx')
 
 const PREMIUM = ['Everything in Basic', 'The full map on the website', 'Land Reports and comparable sales reports',
-  'Find Comps', 'Map It and Projects', 'Notes with photos and PDFs', 'Mailings']
+  'Find Comps', 'Map It and Projects', 'Notes, with photos and PDFs', 'Mailings']
 const block = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)))
 
 const premiumList = block(pricing, 'premium_state: {', '],')
@@ -37,4 +37,18 @@ for (const bad of ['Interactive map with soil', 'Advanced land analytics', 'Soil
   'plus soil ratings, tillable acres', 'Premium for soil ratings', 'comparable sales, soil ratings', "card: { title: 'Goat Search'"])
   assert.ok(!premiumCopy.includes(bad), bad)
 assert.ok(landing.includes("subhead: 'Everything in Basic, plus the full map on the website, Land Reports, comparable sales, Map It and Mailings, so you can price any farm in seconds.'"))
+// "Notes, with photos and PDFs" everywhere (same as the app and emails)
+for (const f of ['../config/pricing.ts', '../components/HomePage.tsx'])
+  assert.ok(read(f).includes('Notes, with photos and PDFs') && !read(f).includes('Notes with photos'), f)
+
+// Sign-up never asks for states to subscribe to with the nationwide switch
+// ON (owner 12/17); home state + home county are still required (step 1).
+const su = read('../app/signup/page.tsx')
+assert.ok(su.includes("if (!formData.homeState) return 'Please select your home state'"))
+assert.ok(su.includes("if (!formData.homeCounty) return 'Please select your home county'"))
+const step3 = su.slice(su.indexOf("{step === 3 && gate === 'ok' && selectedPlan !== 'firm' && ("))
+assert.ok(step3.indexOf('{nationwide ? (') < step3.indexOf('Select Your States'))
+assert.ok(su.includes('open={!nationwide && !!upsellFor}'))
+assert.ok(su.includes("nationwide ? 'Continue' : 'Select States'"))
+assert.ok(read('../app/admin/users/page.tsx').includes("? 'Every state'"))
 console.log('planWording1217 ok')

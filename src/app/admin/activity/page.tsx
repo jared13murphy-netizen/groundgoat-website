@@ -369,7 +369,7 @@ function AdminActivityPageInner() {
           </div>
           <button
             onClick={() => setFilters({ ...filters })}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-gg-gray-800 hover:bg-gg-gray-700 text-sm"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm btn-fill-gray"
             title="Refresh"
           >
             <RefreshCw size={14} /> Refresh
@@ -561,7 +561,7 @@ function AdminActivityPageInner() {
             </button>
             <button
               onClick={clearFilters}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-gg-gray-800 hover:bg-gg-gray-700 text-sm"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm btn-fill-gray"
             >
               <X size={14} /> Clear
             </button>

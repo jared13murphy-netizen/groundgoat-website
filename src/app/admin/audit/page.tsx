@@ -229,7 +229,7 @@ export default function AdminAuditPage() {
                     <button
                       onClick={() => markOk(L)}
                       disabled={dismissing === L.listing_id}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-gg-gray-700 text-white rounded-lg text-sm font-medium hover:bg-gg-gray-600 disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium disabled:opacity-50 btn-fill-gray"
                     >
                       {dismissing === L.listing_id ? <Loader2 className="animate-spin" size={15} /> : <Check size={15} />}
                       Mark OK

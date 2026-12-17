@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -18,6 +18,7 @@ import { trackGoogleSignUp, adClickForSignup } from '@/lib/googleTags'
 import { firstTouchForSignup } from '@/lib/firstTouch'
 import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
 import { signupPlanParam, signupStartStep } from '@/lib/planParam'
+import { homeStateCode } from '@/lib/homeState'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -101,6 +102,27 @@ function SignUpContent() {
   // a cycle choice, the server's per-user prices, no user limit.
   const planSwitch = usePlanSwitch()
   const nationwide = planSwitch.nationwide
+  // The price list carries the switch. If it cannot be read (and this browser
+  // has no earlier answer), sign-up never guesses "switch off": a few quick
+  // retries, then "We couldn't load the plans" — no state picker, no checkout.
+  const [plansRetriesLeft, setPlansRetriesLeft] = useState(PLANS_RETRY_DELAYS_MS.length)
+  const [plansRetrying, setPlansRetrying] = useState(false)
+  const gate = plansGate(planSwitch.ready, planSwitch.known, plansRetrying ? 1 : plansRetriesLeft)
+  const reloadPlans = planSwitch.reload
+  useEffect(() => {
+    if (!planSwitch.ready || planSwitch.known || plansRetriesLeft <= 0) return
+    let cancelled = false
+    const wait = PLANS_RETRY_DELAYS_MS[Math.max(0, PLANS_RETRY_DELAYS_MS.length - plansRetriesLeft)]
+    setPlansRetrying(true)
+    const t = window.setTimeout(() => {
+      reloadPlans().finally(() => {
+        if (cancelled) return
+        setPlansRetrying(false)
+        setPlansRetriesLeft((n) => n - 1)
+      })
+    }, wait)
+    return () => { cancelled = true; window.clearTimeout(t) }
+  }, [planSwitch.ready, planSwitch.known, plansRetriesLeft, reloadPlans])
   const firmPricing = planSwitch.firm
   const firmPerUser = firmPricing.perUser
   // Signed in already (sent here from /signin or "Choose a Plan"): the home
@@ -109,6 +131,21 @@ function SignUpContent() {
   // Only when neither the form nor the profile has one.
   const [pickedHomeState, setPickedHomeState] = useState('')
   const [showHomePick, setShowHomePick] = useState(false)
+  // ...and its county (owner 12/17: home state AND county are required);
+  // both are saved to the profile (PATCH /api/auth/me) before checkout.
+  const [pickedHomeCounty, setPickedHomeCounty] = useState('')
+  const [pickedCounties, setPickedCounties] = useState<string[]>([])
+  useEffect(() => {
+    setPickedHomeCounty('')
+    if (!pickedHomeState) { setPickedCounties([]); return }
+    setPickedCounties(getCountiesForState(pickedHomeState))
+    let live = true
+    fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(pickedHomeState))}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.counties?.length) setPickedCounties(d.counties) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [pickedHomeState])
   // Signed in: /me, for the home state above and whether this person still
   // gets the free trial (`trial_eligible`; missing on older servers).
   const [meForTrial, setMeForTrial] = useState<unknown>(null)
@@ -127,8 +164,9 @@ function SignUpContent() {
         if (me?.free_account === 'basic_state') setSelectedPlan('premium_state')
         setMeForTrial(me)
         if (formData.email.trim()) return
-        const hs = typeof me?.home_state === 'string' ? me.home_state.trim() : ''
-        if (/^[A-Za-z]{2}$/.test(hs)) setProfileHomeState(hs.toUpperCase())
+        // "IA" or, on older accounts, "Iowa" — both are a home state.
+        const hs = homeStateCode(me?.home_state)
+        if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
     return () => { live = false }
@@ -395,9 +433,38 @@ function SignUpContent() {
   })()
   const homeStateKnown = !!(formData.homeState || profileHomeState)
 
+  // Signed in with no home state on the profile: save the one picked here
+  // (PATCH /api/auth/me takes home_state + home_county together and checks
+  // the county belongs to the state). False = not saved, error shown.
+  const saveHomeToProfile = async (): Promise<boolean> => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    if (!token) return true // not signed in: step 1 already carries the home county
+    try {
+      const r = await fetch(`${API_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ home_state: getStateAbbreviation(pickedHomeState), home_county: pickedHomeCounty }),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setError(typeof d?.detail === 'string' ? d.detail : "Your home state and county didn't save. Try again.")
+        return false
+      }
+      setProfileHomeState(getStateAbbreviation(pickedHomeState))
+      return true
+    } catch {
+      setError("Your home state and county didn't save. Try again.")
+      return false
+    }
+  }
+
   const validateStep3 = () => {
     if (selectedPlan === 'firm') return null
-    if (nationwide) return homeStateAbbr ? null : 'Please select your home state'
+    if (nationwide) {
+      if (!homeStateAbbr) return 'Please select your home state'
+      if (!homeStateKnown && !pickedHomeCounty) return 'Please select your home county'
+      return null
+    }
     if (selectedAreas.length === 0) return 'Please select at least one state'
     return null
   }
@@ -658,7 +725,7 @@ function SignUpContent() {
   const handleContinue = async () => {
     // Plan, summary and checkout wait until the server's switch is read, so
     // what is shown is what the server bills (same rule as /upgrade).
-    if (step >= 2 && !planSwitch.ready) return
+    if (step >= 2 && gate !== 'ok') return
     if (step === 1) {
       if (!codeSent) {
         const validationError = validateStep1()
@@ -694,6 +761,7 @@ function SignUpContent() {
           setError(validationError)
           return
         }
+        if (nationwide && !homeStateKnown && !(await saveHomeToProfile())) return
         setStep(4)
         await handleRegistration()
       }
@@ -978,7 +1046,7 @@ function SignUpContent() {
             {step === 1 && codeSent && 'Enter the verification code sent to your email'}
             {step === 2 && 'Choose your subscription plan'}
             {step === 3 && selectedPlan === 'firm' && 'Tell us about your company'}
-            {step === 3 && selectedPlan !== 'firm' && (nationwide ? 'Confirm your plan' : 'Select your states')}
+            {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Confirm your plan' : 'Select your states')}
             {step === 4 && selectedPlan === 'firm' && 'Add your team members'}
             {step === 4 && selectedPlan !== 'firm' && 'Setting up your account...'}
             {step === 5 && 'Setting up your account...'}
@@ -1308,7 +1376,28 @@ function SignUpContent() {
           )}
 
           {/* Step 2: Plan Selection */}
-          {step === 2 && (
+          {/* Plans could not be read: never guess the switch (owner 12/17). */}
+          {(step === 2 || step === 3) && gate !== 'ok' && (
+            <div className="card text-center py-10" data-testid="plans-gate">
+              {gate === 'loading' ? (
+                <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
+              ) : (
+                <>
+                  <p className="text-white mb-5">We couldn&apos;t load the plans. Try again.</p>
+                  <button
+                    type="button"
+                    onClick={() => setPlansRetriesLeft(PLANS_RETRY_DELAYS_MS.length)}
+                    className="btn-primary inline-flex items-center justify-center gap-2"
+                    data-testid="plans-retry"
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {step === 2 && gate === 'ok' && (
             <div className="space-y-6">
               {/* Monthly / Annual (owner 2026-11-06). This is a REAL choice:
                   the selected cycle is what checkout bills. (The 7/31 toggle
@@ -1432,7 +1521,7 @@ function SignUpContent() {
           )}
 
           {/* Step 3: Firm Profile */}
-          {step === 3 && selectedPlan === 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan === 'firm' && (
             <div className="space-y-6">
               <div className="card">
                 <div className="flex items-center gap-3 mb-6">
@@ -1648,7 +1737,7 @@ function SignUpContent() {
             onClose={() => setUpsellFor(null)}
           />
 
-          {step === 3 && selectedPlan !== 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan !== 'firm' && (
             <div className="space-y-6">
               {/* Nationwide (CONTRACT §1): no states to pick. One plan for every
                   state; the checkout carries the home state. */}
@@ -1693,6 +1782,17 @@ function SignUpContent() {
                         </div>
                       )}
                     </div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2 mt-4">Your home county</label>
+                    <select
+                      value={pickedHomeCounty}
+                      onChange={(e) => { setPickedHomeCounty(e.target.value); setError('') }}
+                      disabled={!pickedHomeState}
+                      data-testid="signup-home-county"
+                      className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-[#1a1a1a] focus:border-gg-pink focus:outline-none disabled:opacity-60"
+                    >
+                      <option value="">{pickedHomeState ? 'Select your home county...' : 'Select state first'}</option>
+                      {pickedCounties.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
                   </div>
                 )}
                 <div className="mt-6 pt-6 border-t border-gg-gray-700 flex justify-between items-center">
@@ -2023,7 +2123,7 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.max(0, additionalSeats - 1))}
                         disabled={additionalSeats === 0}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         -
                       </button>
@@ -2031,7 +2131,7 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.min(MAX_ADDITIONAL_SEATS, additionalSeats + 1))}
                         disabled={additionalSeats >= MAX_ADDITIONAL_SEATS}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         +
                       </button>

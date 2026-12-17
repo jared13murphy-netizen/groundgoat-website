@@ -349,7 +349,7 @@ export default function EditTractPage() {
           </div>
           <button
             onClick={() => setShowDeleteModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg btn-fill-gray"
           >
             <Trash2 size={16} />
             Delete
@@ -605,7 +605,7 @@ export default function EditTractPage() {
           <div className="flex justify-end gap-4">
             <Link
               href={`/admin/listings/${tract.listing_id}`}
-              className="px-6 py-3 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700"
+              className="px-6 py-3 rounded-lg btn-fill-gray"
             >
               Cancel
             </Link>

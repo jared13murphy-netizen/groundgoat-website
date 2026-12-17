@@ -479,8 +479,8 @@ export default function AdminScraperPage() {
                                   disabled={job.verifying || job.verified}
                                   className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
                                     job.verified
-                                      ? 'bg-green-500/20 text-green-400'
-                                      : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                                      ? 'btn-fill-green'
+                                      : 'btn-fill-gray'
                                   } disabled:opacity-50`}
                                 >
                                   {job.verifying ? (

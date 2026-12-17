@@ -346,7 +346,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
               className="w-20 bg-gg-gray-800 border border-gg-gray-600 rounded px-2 py-1 text-xl text-white font-bold disabled:opacity-50"
             />
             <button onClick={saveTractNumber} disabled={savingNum} title="Save tract number"
-              className="p-1.5 rounded bg-white text-gray-900 hover:bg-gray-100 disabled:opacity-50">
+              className="p-1.5 rounded disabled:opacity-50 btn-fill-gray">
               {savingNum ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
             </button>
             <button onClick={() => setEditingNum(false)} disabled={savingNum} title="Cancel"
@@ -516,7 +516,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
           onClick={saveScalars}
           disabled={!dirty || savingScalars}
           title={dirty ? 'Save changes and mark this tract reviewed' : 'No unsaved changes'}
-          className="flex items-center gap-2 px-4 py-2 bg-white text-gray-900 font-medium rounded-lg hover:bg-gray-100 disabled:opacity-40"
+          className="flex items-center gap-2 px-4 py-2 font-medium rounded-lg disabled:opacity-40 btn-fill-gray"
         >
           {savingScalars ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
           {savingScalars ? 'Saving…' : 'Save tract'}

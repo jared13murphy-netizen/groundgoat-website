@@ -1,5 +1,6 @@
 'use client'
 
+import { homeStateCode } from '@/lib/homeState'
 import { pickDotsToAdd, addAllLabel, reportRoom, REPORT_MAX } from '@/lib/addAllLimit'
 import AddToCalendarButton from '@/components/AddToCalendarButton'
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
@@ -488,7 +489,7 @@ function AccessPortalPageInner() {
   useEffect(() => {
     if (user) {
       if (user.home_county && user.home_state && user.account_type === 'groundgoat_admin') {
-        fetchAnalytics(user.home_county, user.home_state)
+        fetchAnalytics(user.home_county, homeStateCode(user.home_state) || user.home_state)
       }
       fetchWatchlist()
     }
@@ -654,7 +655,7 @@ function AccessPortalPageInner() {
     return rows
       .map(listing => ({
         ...listing,
-        _distance: getDistanceToCounty(user.home_state!, user.home_county!, listing.state, listing.county) ?? 999999,
+        _distance: getDistanceToCounty(homeStateCode(user.home_state) || user.home_state!, user.home_county!, listing.state, listing.county) ?? 999999,
       }))
       .sort((a, b) => (a._distance ?? 999999) - (b._distance ?? 999999))
   }
@@ -1234,7 +1235,7 @@ function AccessPortalPageInner() {
           // state (spec §8) — home_state/home_county may sit outside
           // their plan, so don't pass a county without a matching
           // state alongside it. Unrestricted: unchanged.
-          homeState={allowedStates ? allowedStates[0] : user.home_state}
+          homeState={allowedStates ? allowedStates[0] : (homeStateCode(user.home_state) || user.home_state)}
           homeCounty={allowedStates ? undefined : user.home_county}
           allowedStates={allowedStates}
           portalMode={true}

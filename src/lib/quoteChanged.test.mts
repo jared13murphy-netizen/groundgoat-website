@@ -50,7 +50,7 @@ assert.deepEqual(readSeatNotices(undefined), [], 'older server: no notices')
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(team.includes('/api/firms/seat-payment-notices/${encodeURIComponent(id)}/dismiss') && team.includes("{ method: 'POST' }"))
 assert.ok(team.includes('setSeatNotices(readSeatNotices(data?.seat_payment_notices))'))
-assert.ok(/bg-gg-gray-700[^"]*text-white font-semibold[^"]*"\s*>\s*Dismiss/.test(team), 'solid Dismiss button')
+assert.ok(/font-semibold[^"]*btn-fill-gray"\s*>\s*Dismiss/.test(team), "solid Dismiss button")
 
 const base = { per_user: true, cycle: 'monthly', users: 4, paid_seats: 4, lines: [], total: 150,
   next_bill_date: '2027-01-10', next_bill_amount: 150, legacy_pricing: false }

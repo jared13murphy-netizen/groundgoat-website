@@ -675,7 +675,7 @@ export default function EditListingPage() {
                 href={listing.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg btn-fill-gray"
               >
                 <ExternalLink size={16} />
                 Source
@@ -686,8 +686,8 @@ export default function EditListingPage() {
               disabled={verifying}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium ${
                 listing.verified
-                  ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
-                  : 'bg-white text-gray-900 hover:bg-gray-100'
+                  ? 'btn-fill-green'
+                  : 'btn-fill-gray'
               } disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {verifying ? (
@@ -699,7 +699,7 @@ export default function EditListingPage() {
             </button>
             <button
               onClick={handleDelete}
-              className="flex items-center gap-2 px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg btn-fill-gray"
             >
               <Trash2 size={16} />
               Delete
@@ -985,7 +985,7 @@ export default function EditListingPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="flex items-center gap-2 px-6 py-3 bg-white text-gray-900 font-semibold rounded-lg hover:bg-gray-100 disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-3 font-semibold rounded-lg disabled:opacity-50 btn-fill-gray"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                 Save listing details
@@ -1090,7 +1090,7 @@ export default function EditListingPage() {
                   <button
                     type="button"
                     onClick={() => setShowAddTract(false)}
-                    className="px-4 py-2 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600"
+                    className="px-4 py-2 rounded-lg btn-fill-gray"
                   >
                     Cancel
                   </button>
@@ -1098,7 +1098,7 @@ export default function EditListingPage() {
                     type="button"
                     onClick={handleAddTract}
                     disabled={addingTract}
-                    className="flex items-center gap-2 px-4 py-2 bg-white text-gray-900 font-medium rounded-lg hover:bg-gray-100 disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 font-medium rounded-lg disabled:opacity-50 btn-fill-gray"
                   >
                     {addingTract ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />}
                     Add Tract
@@ -1179,8 +1179,8 @@ export default function EditListingPage() {
               disabled={verifying}
               className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${
                 listing.verified
-                  ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
-                  : 'bg-white text-gray-900 hover:bg-gray-100'
+                  ? 'btn-fill-green'
+                  : 'btn-fill-gray'
               }`}
             >
               {verifying ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}

@@ -2238,7 +2238,7 @@ export default function MissingBoundariesPage() {
               <button
                 key={opt}
                 onClick={() => setStatusFilter(opt)}
-                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'bg-gg-pink/30 text-gg-pink' : 'bg-gg-gray-900 text-gg-gray-300 hover:bg-gg-gray-800'}`}
+                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'btn-fill-pink' : 'btn-fill-gray'}`}
               >
                 {opt === 'all' ? 'All' : opt === 'missing' ? 'Missing' : opt === 'wrong' ? 'Wrong' : 'Correct'}
               </button>

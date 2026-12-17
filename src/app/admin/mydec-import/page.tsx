@@ -783,7 +783,7 @@ export default function MyDecImportPage() {
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeState === 'IL'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700'
+                : 'btn-fill-gray'
             }`}
           >
             🌽 Illinois (MyDec)
@@ -793,7 +793,7 @@ export default function MyDecImportPage() {
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeState === 'IA'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700'
+                : 'btn-fill-gray'
             }`}
           >
             🌾 Iowa (Assessors)
@@ -803,7 +803,7 @@ export default function MyDecImportPage() {
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeState === 'IN'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700'
+                : 'btn-fill-gray'
             }`}
           >
             🏁 Indiana (SDF)
@@ -813,7 +813,7 @@ export default function MyDecImportPage() {
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeState === 'NE'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white hover:bg-gg-gray-700'
+                : 'btn-fill-gray'
             }`}
           >
             🌽 Nebraska (gWorks)
@@ -993,7 +993,7 @@ export default function MyDecImportPage() {
                             : `/api/mydec/import/cancel/${jobId}`
                           await fetchScraperProxy(cancelPath, { method: 'POST' })
                         }}
-                        className="text-xs text-red-400 hover:text-red-300 px-2 py-0.5 rounded bg-red-900/30 hover:bg-red-900/50"
+                        className="text-xs px-2 py-0.5 rounded btn-fill-gray"
                       >
                         Cancel
                       </button>
@@ -1365,7 +1365,7 @@ export default function MyDecImportPage() {
                         <button
                           onClick={() => skipItem(item.id)}
                           disabled={isProcessing}
-                          className="bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1"
+                          className="disabled:opacity-50 px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1 btn-fill-gray"
                         >
                           <XCircle size={14} />
                           Skip
@@ -1433,7 +1433,7 @@ export default function MyDecImportPage() {
               </button>
               <button
                 onClick={() => setShowDeleteConfirm(false)}
-                className="bg-gg-gray-700 hover:bg-gg-gray-600 text-white px-4 py-2 rounded text-sm"
+                className="px-4 py-2 rounded text-sm btn-fill-gray"
               >
                 Cancel
               </button>

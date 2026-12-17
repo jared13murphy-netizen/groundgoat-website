@@ -365,7 +365,7 @@ function AdminListingsPageContent() {
               onClick={() => setShowFilters(!showFilters)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
                 showFilters || filterCompany || filterState || filterCounty || filterListingType || filterStatus || filterVerified || filterConfidence || filterAuctionDate
-                  ? 'bg-gg-pink text-gg-black' : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                  ? 'bg-gg-pink text-gg-black' : 'btn-fill-gray'
               }`}
             >
               <Filter size={16} />
@@ -656,7 +656,7 @@ function AdminListingsPageContent() {
                 <div className="flex items-end">
                   <button
                     onClick={clearFilters}
-                    className="w-full px-4 py-2 bg-gg-gray-700 text-white rounded-lg text-sm hover:bg-gg-gray-600"
+                    className="w-full px-4 py-2 rounded-lg text-sm btn-fill-gray"
                   >
                     Clear All
                   </button>
@@ -795,7 +795,7 @@ function AdminListingsPageContent() {
             <button
               onClick={() => { setPage(p => Math.max(1, p - 1)); setPageInput(String(Math.max(1, page - 1))) }}
               disabled={page === 1}
-              className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-50 btn-fill-gray"
             >
               <ChevronLeft size={16} /> Previous
             </button>
@@ -803,7 +803,7 @@ function AdminListingsPageContent() {
             <button
               onClick={() => { setPage(p => p + 1); setPageInput(String(page + 1)) }}
               disabled={listings.length < itemsPerPage}
-              className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-50 btn-fill-gray"
             >
               Next <ChevronRight size={16} />
             </button>

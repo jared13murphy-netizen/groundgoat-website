@@ -12,6 +12,7 @@ import {
   addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
   NATIONWIDE_INCLUDED_MESSAGE,
 } from '@/lib/addStateMode'
+import { homeStateCode } from '@/lib/homeState'
 import { isNationwidePlan } from '@/lib/stateAccess'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
@@ -409,7 +410,7 @@ export default function SubscriptionPage() {
     // Switch ON (CONTRACT §2.5): one plan for every state, sent with the home
     // state (the server uses the profile's home state first).
     const sellNationwide = planSwitch.nationwide || subscriptionData?.nationwide === true || isNationwidePlan(user)
-    const home = typeof user?.home_state === 'string' && /^[A-Za-z]{2}$/.test(user.home_state) ? user.home_state.toUpperCase() : null
+    const home = homeStateCode(user?.home_state)
     const states = sellNationwide
       ? [home || (upgradeRoute?.states || [])[0]].filter(Boolean) as string[]
       : upgradeRoute?.states || []
@@ -1223,7 +1224,7 @@ export default function SubscriptionPage() {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => setShowRemoveConfirm(null)}
-                              className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white"
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray"
                             >
                               Keep
                             </button>
@@ -1241,7 +1242,7 @@ export default function SubscriptionPage() {
                         ) : (
                           <button
                             onClick={() => setShowRemoveConfirm(sub.id)}
-                            className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white flex items-center gap-1"
+                            className="text-sm font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1 btn-fill-gray"
                           >
                             <Minus size={14} />
                             {nationwide ? 'Cancel' : 'Remove'}

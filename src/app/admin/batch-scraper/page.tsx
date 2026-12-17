@@ -842,8 +842,8 @@ export default function BatchScraperPage() {
                                     disabled={result.verifying || result.verified}
                                     className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
                                       result.verified
-                                        ? 'bg-green-500/20 text-green-400'
-                                        : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                                        ? 'btn-fill-green'
+                                        : 'btn-fill-gray'
                                     } disabled:opacity-50`}
                                   >
                                     {result.verifying ? (
@@ -866,8 +866,8 @@ export default function BatchScraperPage() {
                                 disabled={result.verifying || result.verified}
                                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
                                   result.verified
-                                    ? 'bg-green-500/20 text-green-400'
-                                    : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                                    ? 'btn-fill-green'
+                                    : 'btn-fill-gray'
                                 } disabled:opacity-50`}
                               >
                                 {result.verifying ? (

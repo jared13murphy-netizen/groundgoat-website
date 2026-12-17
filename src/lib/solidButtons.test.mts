@@ -70,7 +70,8 @@ const ALLOW: Array<[string, string]> = [
 ]
 const OUTLINE = /(?<![\w:-])(border(-2)?(?=[\s"'`])|border-(gg|white|gray|red|pink|green|blue|yellow|amber|emerald|rose|orange|zinc|black|\[)|ring-\d|bg-transparent|variant="outline")/
 const COLORED_BORDER = /(?<![\w:-])border-(gg|white|gray|red|pink|green|blue|yellow|amber|emerald|rose|orange|zinc|black|\[)/
-const TAG = /<(button|Link|a)\b([\s\S]*?)(?<![=])>/g
+// (?!=) so a `>=` inside an attribute does not end the tag early (12/17)
+const TAG = /<(button|Link|a)\b([\s\S]*?)(?<![=])>(?!=)/g
 const CLS = /className=(\{`[^`]*`\}|"[^"]*"|\{\[[\s\S]*?\]\.join\([^)]*\)\})/
 
 function walk(dir: string, out: string[] = []) {
@@ -105,6 +106,62 @@ for (const file of walk(SRC)) {
   }
 }
 assert.deepEqual(offenders, [], 'outlined buttons:\n' + offenders.join('\n'))
+
+// 2b. No border-less tint (bg-<colour>/NN with coloured text) and no inline
+// dark-gray / white fill on a button: one solid fill each (12/17). Icon-only
+// page chrome, pickers, cards and list rows are not buttons.
+const NOT_BUTTONS = [
+  'w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400',
+  'w-full bg-gg-gray-800 border border-gg-gray-700 rounded-lg px-4 py-3 text-left',
+  'flex items-center gap-2 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white',
+  'w-full text-left bg-gg-gray-800 rounded-2xl p-6',
+  'text-left w-full px-3 py-2 bg-gg-gray-800',
+  'bg-gg-gray-900 border border-gg-gray-800 rounded-lg hover:border-gg-pink',
+  'justify-between w-full px-4 py-3 rounded-lg bg-gg-gray-800',
+  'rounded text-sm text-gg-pink flex items-center justify-between',
+  'w-full text-left p-3 rounded-lg',
+  'group flex-[0_0_78%]',
+  'block w-full aspect-[4/3]',
+  'relative w-12 h-6 rounded-full',
+  'pointer-events-auto',
+  'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 hover:border-gg-gray-600',
+]
+const TINT_BG = /(?<![\w:-])bg-(gg-pink|pink|red|green|blue|yellow|amber|emerald|rose|orange|purple|indigo|sky|teal|cyan|violet)(-\d+)?\/\d+(?![\w])/
+const TINT_TEXT = /(?<![\w:-])text-(gg-pink|pink|red|green|blue|yellow|amber|emerald|rose|orange|purple|indigo|sky|teal|cyan|violet)(-\d+)?(?![\w-])/
+const DARK_FILL = /(?<![\w:-])(bg-gg-gray-(600|700|800|900)(?![\w-])|bg-white text-gray-900)/
+const tinted: string[] = []
+for (const file of walk(SRC)) {
+  const rel = file.slice(SRC.length)
+  const src = readFileSync(file, 'utf8')
+  for (const m of src.matchAll(TAG)) {
+    const c = CLS.exec(m[2])
+    if (!c) continue
+    const cls = c[1]
+    if (NOT_BUTTONS.some((s) => cls.includes(s))) continue
+    const frags = cls.startsWith('"') ? [cls] : [cls.replace(/'[^']*'/g, "''"), ...(cls.match(/'[^']*'/g) || [])]
+    const bad = frags.filter((f) => !/btn-(fill-|primary|secondary|solid-secondary)/.test(f) &&
+      ((TINT_BG.test(f) && TINT_TEXT.test(f)) || DARK_FILL.test(f)))
+    if (!bad.length) continue
+    const line = src.slice(0, m.index).split('\n').length
+    tinted.push(`${rel}:${line} ${bad.join(' | ').replace(/\s+/g, ' ').slice(0, 140)}`)
+  }
+}
+assert.deepEqual(tinted, [], 'tinted / dark-gray buttons:\n' + tinted.join('\n'))
+
+// 2c. Reviewer items 12/17.
+const navBar = read('components/portal/PortalNavBar.tsx')
+assert.ok(navBar.includes('<Wrench size={7} strokeWidth={2.5} color="#FFFFFF" />'), 'wrench readable on its dark circle')
+assert.ok(navBar.includes('<FilterCountBadge count={filterCount} onPink={filterOpen} />'))
+assert.ok(navBar.includes("${watchlistOpen ? 'bg-black text-white' : 'bg-gg-pink text-gg-black'}"))
+assert.ok(read('components/FilterCountBadge.tsx').includes("backgroundColor: onPink ? '#000' : '#f58cde'"))
+for (const f of ['components/portal/PortalReportPanel.tsx', 'components/portal/PortalComparablesReportPanel.tsx']) {
+  const t = read(f)
+  assert.ok(!t.includes('bg-gg-pink/50'), f + ' sending tint')
+  assert.ok(t.includes("? 'btn-fill-gray border cursor-wait'") && t.includes('Sending…'), f + ' sending')
+  assert.ok(t.includes('<Loader2 size={16} className="animate-spin" /> Downloading…'), f + ' downloading')
+}
+assert.ok(read('components/PromoVideo.tsx').includes('transition btn-fill-gray ${className}'), 'What is Ground Goat? is gray')
+assert.ok(!read('app/admin/bookmarklet/page.tsx').includes('<CheckCircle size={20} className="text-green-400" />'))
 assert.ok(solid > 100, `only ${solid} solid buttons found`)
 
 // 3. The two the owner named, plus the old pink-outline pair.

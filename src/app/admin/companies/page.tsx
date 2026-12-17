@@ -546,7 +546,7 @@ export default function AdminCompaniesPage() {
             <button
               onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={safePage <= 1}
-              className="px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed btn-fill-gray"
             >
               Previous
             </button>
@@ -556,7 +556,7 @@ export default function AdminCompaniesPage() {
             <button
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
               disabled={safePage >= totalPages}
-              className="px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed btn-fill-gray"
             >
               Next
             </button>

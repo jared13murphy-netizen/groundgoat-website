@@ -636,7 +636,7 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Notes with photos and PDFs
+                  Notes, with photos and PDFs
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />

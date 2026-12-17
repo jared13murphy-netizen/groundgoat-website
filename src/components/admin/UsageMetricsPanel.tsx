@@ -193,7 +193,7 @@ export default function UsageMetricsPanel() {
           <button
             onClick={() => setAutoRefresh(v => !v)}
             className={`p-1.5 rounded-md transition ${
-              autoRefresh ? 'text-gg-pink bg-gg-pink/10' : 'text-gg-gray-500 hover:text-white'
+              autoRefresh ? 'btn-fill-pink' : 'text-gg-gray-500 hover:text-white'
             }`}
             title={autoRefresh ? 'Auto-refresh on (60s)' : 'Auto-refresh off'}
           >

@@ -243,7 +243,7 @@ export default function CommissionsPage() {
             className={`px-6 py-3 rounded-lg font-semibold transition-colors ${
               activeTab === 'report'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white'
+                : 'btn-fill-gray'
             }`}
           >
             <DollarSign className="inline-block mr-2" size={18} />
@@ -254,7 +254,7 @@ export default function CommissionsPage() {
             className={`px-6 py-3 rounded-lg font-semibold transition-colors ${
               activeTab === 'team'
                 ? 'bg-gg-pink text-gg-black'
-                : 'bg-gg-gray-800 text-gg-gray-400 hover:text-white'
+                : 'btn-fill-gray'
             }`}
           >
             <Users className="inline-block mr-2" size={18} />
