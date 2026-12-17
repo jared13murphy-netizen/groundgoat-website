@@ -429,7 +429,7 @@ function CancelRatioCard({ cr, why }: { cr: any; why: string }) {
 
 const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
 
-function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; why: string }) {
+function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?: any; why: string; free?: any }) {
   const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
   const nsub = ns?.new_subs, cr = ns?.cancel_ratio
@@ -441,7 +441,13 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
         <div className="v-num">{n0(p?.now)}</div>
         <div className="v-cmp">
           {p ? <><Delta v={p.vs_week} text={n0(Math.abs(Number(p.vs_week)))} />
-            <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span></>
+            <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span>
+            {/* Free accounts (owner 12/17): never billed, so not in the paying count. */}
+            {isNum(free?.free_accounts) && (
+              <span className="v-sub" data-testid="v7-free-accounts">
+                {n0(free.free_accounts)} free {Number(free.free_accounts) === 1 ? 'account' : 'accounts'} ({n0(free.free_accounts_basic)} Basic, {n0(free.free_accounts_premium)} Premium)
+              </span>
+            )}</>
             : <span className="v-mut">{why}</span>}
         </div>
         <div className="v-sp"><Axed vals={series(p?.series_30d)} from={firstDay(p?.series_30d)} to="today" what="paying, end of each day"><Spark vals={series(p?.series_30d)} color={PINK} /></Axed></div>
@@ -787,10 +793,10 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
 
 const PLAN_SHORT: Record<string, string> = {
   basic: 'Basic', premium: 'Premium', county: 'County', firm: 'Firm',
-  trial: 'Free trial', none: 'No plan',
+  trial: 'Free trial', free: 'Free account', none: 'No plan',
 }
 const PLAN_DOT: Record<string, string> = {
-  premium: PINK, basic: BLUE, county: AQUA, firm: ORANGE, trial: WARN, none: '#4a5466',
+  premium: PINK, basic: BLUE, county: AQUA, firm: ORANGE, trial: WARN, free: '#22c55e', none: '#4a5466',
 }
 /** 34 → "34 d", 75 → "2 mo", 400 → "1 yr 1 mo". */
 const since = (days: any) => {
@@ -838,6 +844,8 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             <div><span>People</span><b>{d ? n0(d.count) : DASH}</b></div>
             <div><span>Paying</span><b>{d ? n0(paying) : DASH}</b></div>
             <div><span>Free trial</span><b>{d ? n0(bp.trial || 0) : DASH}</b></div>
+            {/* Free accounts (owner 12/17): never billed, never counted as paying. */}
+            {d && bp.free != null && <div><span>Free account</span><b>{n0(bp.free || 0)}</b></div>}
             <div><span>No plan</span><b>{d ? n0(bp.none || 0) : DASH}</b></div>
           </div>
           <div className="v-cp">
@@ -1107,8 +1115,10 @@ const feedMatch = (f: FeedFilter, e: any): boolean => {
 }
 const COHORT_RAMP = ['#184f95', '#1c5cab', '#256abf', '#2a78d6', '#3987e5', '#5598e7']
 
-export default function CommandCenterV7({ ov, why, clock, connected, railOpen, onToggleRail }: {
+export default function CommandCenterV7({ ov, people, why, clock, connected, railOpen, onToggleRail }: {
   ov: any | null
+  /** The People panel (free_accounts / _basic / _premium, owner 12/17). */
+  people?: any | null
   /** Why the overview panel has no data, in a few words. */
   why: string
   clock: string
@@ -1341,7 +1351,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
       </header>
 
-      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} />
+      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} free={people} />
 
       <section className="v-main">
         <div className="v-card v-mapcard" ref={mapCard}>

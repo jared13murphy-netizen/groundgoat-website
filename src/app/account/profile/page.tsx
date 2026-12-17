@@ -51,6 +51,7 @@ export default function ProfilePage() {
       })
       if (!res.ok) return
       const data = await res.json()
+      if (data?.free_account) return  // free account (owner 12/17): no trial banner
       const areas = Array.isArray(data?.areas) ? data.areas : []
       const trialing = areas.find((s: any) => s.status === 'trialing' && s.trial_days_remaining != null)
       if (trialing) {

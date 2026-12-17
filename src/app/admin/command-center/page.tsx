@@ -885,6 +885,15 @@ function People({ d }: { d: any }) {
           Signed up, never subscribed &nbsp;·&nbsp; {num(d.never_subscribed_new_30d)} of them in the last 30 days
         </div>
       </div>
+      {/* Free accounts (owner 12/17): not paying, not "never subscribed". */}
+      {d.free_accounts != null && (
+        <div className="kpi">
+          <div className="v sm">{num(d.free_accounts)}</div>
+          <div className="k">
+            Free accounts &nbsp;·&nbsp; {num(d.free_accounts_basic)} Basic, {num(d.free_accounts_premium)} Premium
+          </div>
+        </div>
+      )}
       <div className="rows">
         {recent.slice(0, 2).map((u: any) => (
           <div className="row" key={u.email}>
@@ -4583,6 +4592,12 @@ function PeopleGrowth({ d }: { d: any }) {
           {d.never_subscribed_new_30d ? ` · ${num(d.never_subscribed_new_30d)} this month` : ''}
         </span></>}
         tone={d.never_subscribed_new_30d ? 'amber' : ''} />
+      {d.free_accounts != null && (
+        <Row label="Free accounts (never billed)"
+          value={<>{num(d.free_accounts)}<span className="dim">
+            {` · ${num(d.free_accounts_basic)} Basic, ${num(d.free_accounts_premium)} Premium`}
+          </span></>} />
+      )}
 
       {d.trial_to_paid_pct == null && (
         <p className="foot">
@@ -5047,7 +5062,7 @@ export default function CommandCenterPage() {
         /* v7 (owner 11/24): its own full-window screen, no top bar. It has
            no action buttons and no "needs attention" badge by design. */
         return (
-          <CommandCenterV7 ov={P('overview')} why={whyMissing('overview')} clock={clock}
+          <CommandCenterV7 ov={P('overview')} people={peopleD} why={whyMissing('overview')} clock={clock}
             connected={connected} railOpen={railOpen} onToggleRail={toggleRail} />
         )
 

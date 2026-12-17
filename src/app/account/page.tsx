@@ -12,6 +12,8 @@ import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { profileBadge } from '@/lib/profileBadge'
+import { freeTier, freeAccountLine, hasAnyPlan } from '@/lib/freeAccount'
+import { billDate } from '@/lib/billDate'
 import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 
@@ -60,6 +62,9 @@ function AccountContent() {
   const newPlanNationwide = nationwide || (planSwitch.ready && planSwitch.nationwide)
   const canAddState = !nationwide && activeStateAreas.length > 0 && activeStateAreas.length < 5
   const hasWebMap = isRestrictedIndividual(user)
+  // Free account (owner 12/17): never billed, every state, no plan offers.
+  const free = freeTier(user, subscriptionData)
+  const freeEnds = billDate(user?.free_account_expires_at)
   const webMapStates = !hasWebMap ? '' : nationwide ? 'every U.S. state' : formatStateList(getAllowedStates(user) || [])
   const [sendingVerification, setSendingVerification] = useState(false)
   const [verificationSent, setVerificationSent] = useState(false)
@@ -133,7 +138,8 @@ function AccountContent() {
         if (subsResponse.ok) {
           const subsData = await subsResponse.json()
           setSubscriptionData(subsData)
-          const hasActive = subsData.unlimited || (subsData.areas && subsData.areas.some((a: any) => a.status === 'active' || a.status === 'trialing'))
+          // A free account (owner 12/17) has a plan even with no rows.
+          const hasActive = hasAnyPlan(subsData)
           setHasSubscription(hasActive)
           if (hasActive || !subscriptionSuccess) break
         } else {
@@ -399,11 +405,13 @@ const handleResendVerification = async () => {
               <h3 className="font-display text-xl font-bold text-white mb-1">
                 {hasWebMap
                   ? `Your plan covers ${webMapStates} — here and in the app`
-                  : isStatePlan ? 'Your subscription lives in the app' : 'Download the Ground Goat App'}
+                  : isStatePlan || free ? 'Your plan lives in the app' : 'Download the Ground Goat App'}
               </h3>
               <p className="text-gg-gray-300 text-sm">
                 {hasWebMap
                   ? `Open the map to see every auction, sale result and parcel in ${webMapStates}. The Ground Goat app adds real-time auction alerts on your phone.`
+                  : free
+                  ? 'Your free account is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results.'
                   : isStatePlan
                   ? 'Your plan is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results. Manage your plan and billing here on the website any time.'
                   : 'Get real-time auction alerts, browse listings, and never miss a sale. The full Ground Goat experience, right in your pocket.'}
@@ -463,6 +471,9 @@ const handleResendVerification = async () => {
               <span className="inline-block mt-1 bg-gg-pink/20 text-gg-pink text-xs font-medium px-2 py-1 rounded-full">
                 {profileBadge(user, subscriptionData ? (subscriptionData.areas || []) : null, planSwitch.planLabels)}
               </span>
+              {free && (
+                <p className="text-sm text-white mt-2" data-testid="account-free-line">{freeAccountLine(free, freeEnds)}</p>
+              )}
             </div>
           </div>
         </div>
@@ -506,6 +517,7 @@ const handleResendVerification = async () => {
               description={
                 user?.account_type === 'firm_admin'
                   ? 'Manage your firm plan, billing, and payment method'
+                  : free ? 'Your free account'
                   : newPlanNationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'
               }
               href="/account/subscription"

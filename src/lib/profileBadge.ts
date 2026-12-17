@@ -27,7 +27,11 @@ export function profileBadge(user: unknown, rows: unknown, planLabels?: PlanLabe
   const type = user && typeof user === 'object' ? (user as { account_type?: unknown }).account_type : undefined
   if (typeof type === 'string' && ROLE_BADGES[type]) return ROLE_BADGES[type]
   if (rows == null) return null
-  const live = (Array.isArray(rows) ? rows : []).filter(
+  // Free account (owner 12/17): /me free_account is a live plan of its tier
+  // (the app reads the same tier from its synthetic row).
+  const freeTier = user && typeof user === 'object' ? (user as { free_account?: unknown }).free_account : undefined
+  const freeRow = freeTier === 'basic_state' || freeTier === 'premium_state' ? [{ subscription_type: freeTier, status: 'active' }] : []
+  const live = [...(Array.isArray(rows) ? rows : []), ...freeRow].filter(
     (s) => s && typeof s === 'object' && LIVE.includes((s as { status?: unknown }).status as string),
   ) as { subscription_type?: unknown }[]
   const tier = live.some((s) => s.subscription_type === 'premium_state') ? 'premium_state'
