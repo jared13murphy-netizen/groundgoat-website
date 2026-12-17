@@ -525,7 +525,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
             disabled={sending || sent || downloading}
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition ${
               sent
-                ? 'btn-fill-pink border'
+                ? 'btn-fill-green border'
                 : sending
                   ? 'bg-gg-pink/50 text-white/70 cursor-wait'
                   : 'bg-gg-pink text-gg-black hover:bg-gg-pink/80'

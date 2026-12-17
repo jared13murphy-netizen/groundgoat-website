@@ -977,7 +977,7 @@ function EditableExtractMap({
         onClick={() => setMoveAllMode(v => !v)}
         className={`absolute top-1.5 left-1.5 text-[11px] px-2 py-1 rounded border transition-colors ${
           moveAllMode
-            ? 'btn-fill-pink'
+            ? 'btn-fill-amber'
             : 'btn-fill-gray'
         }`}
         title="When on, dragging anywhere on the map moves ALL tract polygons together by the same offset. Use this when every tract is off by the same amount (consistent N/S/E/W drift)."
@@ -2549,7 +2549,7 @@ export default function MissingBoundariesPage() {
                                     {lockedTractIds.has(t.tract_id) ? (
                                       <button
                                         onClick={() => unlockTract(t.tract_id)}
-                                        className="text-[10px] px-1.5 py-0.5 rounded border btn-fill-gray"
+                                        className="text-[10px] px-1.5 py-0.5 rounded border btn-fill-amber"
                                         title="Unlock so you can re-shape the tract polygon"
                                       >
                                         🔓 Unlock

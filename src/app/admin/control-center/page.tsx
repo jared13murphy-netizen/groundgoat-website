@@ -1569,7 +1569,7 @@ export default function ControlCenterPage() {
                                 title={isTractExpanded ? 'Hide polygon/tillable editor' : 'Edit polygon/tillable/soil'}
                                 className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
                                   needsPolygonAttention || needsImageAttention
-                                    ? 'btn-fill-gray'
+                                    ? 'btn-fill-amber'
                                     : 'btn-fill-pink'
                                 }`}
                               >

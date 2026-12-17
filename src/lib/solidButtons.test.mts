@@ -91,10 +91,10 @@ for (const file of walk(SRC)) {
     const c = CLS.exec(m[2])
     if (!c) continue
     let cls = c[1]
-    if (/btn-(fill-pink|fill-gray|primary|secondary|solid-secondary)/.test(cls)) solid++
+    if (/btn-(fill-(?:pink|gray|amber|green|red)|primary|secondary|solid-secondary)/.test(cls)) solid++
     // a fill class makes any border width the fill colour; then only the
     // other branches of a conditional class can still draw an outline
-    if (/btn-fill-(pink|gray)/.test(cls)) {
+    if (/btn-fill-(pink|gray|amber|green|red)/.test(cls)) {
       if (cls.startsWith('"')) continue
       const branches = (cls.match(/'[^']*'/g) || []).filter(b => !/btn-fill-/.test(b))
       if (!branches.some(b => COLORED_BORDER.test(b))) continue
@@ -115,5 +115,27 @@ assert.equal((notif.match(/rounded-full border text-xs font-semibold disabled:op
 const nav = read('components/portal/PortalNavBar.tsx')
 assert.ok(!nav.includes('linear-gradient(135deg, #F58CDE 0%, #EC4899 100%)'))
 assert.ok(!nav.includes("'bg-gg-pink/15"))
+
+// 4. Colour that tells staff a state is kept, as a solid fill (12/16).
+assert.ok(rule('.btn-fill-amber').includes('background-color: #F59E0B') && rule('.btn-fill-amber').includes('color: #111'))
+assert.ok(rule('.btn-fill-green').includes('background-color: #16A34A'))
+assert.ok(rule('.btn-fill-red').includes('background-color: #DC2626'))
+const cc = read('app/admin/control-center/page.tsx')
+assert.ok(/needsPolygonAttention \|\| needsImageAttention\s+\? 'btn-fill-amber'/.test(cc), 'attention stays amber')
+const mb = read('app/admin/missing-boundaries/page.tsx')
+assert.ok(/moveAllMode\s+\? 'btn-fill-amber'/.test(mb), 'Move-All on stays amber')
+assert.ok(/btn-fill-amber"\s+title="Unlock/.test(mb), 'locked tract stays amber')
+const rp = read('components/portal/PortalReportPanel.tsx')
+assert.ok(/saveState === 'saved'\s+\? 'btn-fill-green'\s+: saveState === 'error'\s+\? 'btn-fill-red'/.test(rp), 'saved green, error red')
+for (const f of ['components/portal/PortalReportPanel.tsx', 'components/portal/PortalComparablesReportPanel.tsx']) {
+  assert.ok(/sent\s+\? 'btn-fill-green border'/.test(read(f)), f + ' sent stays green')
+}
+const chips = read('components/admin/SaleStatusChips.tsx')
+assert.ok(chips.includes("SOLD_ACTIVE    = 'bg-green-600 text-white border-green-600'"))
+assert.ok(chips.includes("NO_SALE_ACTIVE = 'bg-red-600 text-white border-red-600'"))
+for (const f of ['app/admin/data-cleanup/page.tsx', 'components/admin/TractCleanupEditor.tsx']) {
+  assert.ok(/reviewed\s+\? 'bg-green-600 text-white hover:bg-green-700'/.test(read(f)), f + ' Reviewed stays green')
+}
+assert.ok(/showTillable\s+\? 'bg-green-600 hover:bg-green-700 text-white'/.test(read('components/admin/TractMapEditor.tsx')))
 
 console.log('solidButtons ok', solid)

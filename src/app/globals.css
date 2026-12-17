@@ -521,8 +521,41 @@ select:-webkit-autofill {
   background-color: #D4D4D8;
   border-color: #D4D4D8;
 }
+/* Status colours (coordinator 12/16): a button whose colour tells staff a
+   state keeps that colour as one solid fill. Amber = needs attention /
+   locked / mode on; green = done (saved, sent); red = error. */
+.btn-fill-amber {
+  background-color: #F59E0B;
+  border-color: #F59E0B;
+  color: #111;
+}
+.btn-fill-amber:hover:not(:disabled) {
+  background-color: #D97706;
+  border-color: #D97706;
+}
+.btn-fill-green {
+  background-color: #16A34A;
+  border-color: #16A34A;
+  color: #fff;
+}
+.btn-fill-green:hover:not(:disabled) {
+  background-color: #15803D;
+  border-color: #15803D;
+}
+.btn-fill-red {
+  background-color: #DC2626;
+  border-color: #DC2626;
+  color: #fff;
+}
+.btn-fill-red:hover:not(:disabled) {
+  background-color: #B91C1C;
+  border-color: #B91C1C;
+}
 /* :where keeps this weaker than a disabled:opacity-* utility on the element. */
 .btn-fill-pink:where(:disabled),
-.btn-fill-gray:where(:disabled) {
+.btn-fill-gray:where(:disabled),
+.btn-fill-amber:where(:disabled),
+.btn-fill-green:where(:disabled),
+.btn-fill-red:where(:disabled) {
   opacity: 0.5;
 }
