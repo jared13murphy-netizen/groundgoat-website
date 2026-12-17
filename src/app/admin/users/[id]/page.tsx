@@ -7,6 +7,7 @@ import { ArrowLeft, User, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import UserDetailInfo, { type UserDetails } from '@/components/admin/UserDetailInfo'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import { stillBilledIndex } from '@/lib/freeAccount'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -68,6 +69,8 @@ interface UserInfo {
   free_account_active?: boolean
   free_account_reason?: string | null
   free_account_expires_at?: string | null
+  still_billed?: string[]
+  still_billed_platforms?: string[]
 }
 
 interface FirmOption {
@@ -161,6 +164,17 @@ export default function UserDetailPage() {
           .then(([{ found, d }, usageData]) => {
             setUserInfo(found)
             setDetails(d)
+            // A free account's paid plans still renewing (owner 12/17): the
+            // details answer does not carry them, GET /api/admin/free-accounts does.
+            if (found?.free_account) {
+              fetchWithAuth(`${API_URL}/api/admin/free-accounts`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(fa => {
+                  const mine = stillBilledIndex(fa)[found.id]
+                  if (mine) setUserInfo(prev => (prev && prev.id === found.id ? { ...prev, ...mine } : prev))
+                })
+                .catch(() => {})
+            }
             // Seed the override form from what is already set, so an admin
             // edits the existing grant rather than silently replacing it.
             if (found) {

@@ -4,7 +4,9 @@
 // every state, no card, no end date unless one is set. Used on the Manage
 // Users list (expanded row) and on the user detail page, next to the access
 // override. The server never cancels a paid plan the person still has, so
-// after a grant its `still_billed` sentences are shown in solid amber.
+// its `still_billed` sentences are shown in solid amber whenever a free
+// account is in effect and a paid plan still renews — on page load (the
+// parent merges GET /api/admin/free-accounts into `current`) and after a save.
 
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -15,7 +17,8 @@ import {
   freeAccountBlockedReason,
   freeAccountRequest,
   freeTierName,
-  stillBilledLines,
+  showStillBilled,
+  stillBilledFields,
   type FreeAccountFields,
   type FreeTier,
 } from '@/lib/freeAccount'
@@ -44,12 +47,10 @@ export default function FreeAccountControl({
   const [endDate, setEndDate] = useState(current.free_account_expires_at ? String(current.free_account_expires_at).slice(0, 10) : '')
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [stillBilled, setStillBilled] = useState<string[]>([])
   const blocked = freeAccountBlockedReason(accountType, isSelf)
 
   const save = async () => {
     setMsg(null)
-    setStillBilled([])
     const req = freeAccountRequest(tier, reason, endDate)
     if ('error' in req) { setMsg(req.error); return }
     setBusy('save')
@@ -66,8 +67,8 @@ export default function FreeAccountControl({
         free_account_active: data.free_account_active ?? true,
         free_account_reason: data.free_account_reason ?? req.body.reason,
         free_account_expires_at: data.free_account_expires_at ?? req.body.expires_at ?? null,
+        ...stillBilledFields(data),
       })
-      setStillBilled(stillBilledLines(data))
       setMsg(`Saved. This is now a free ${freeTierName(req.body.tier)} account for every state.`)
     } catch (e: any) {
       setMsg(`Not saved: ${e.message || e}`)
@@ -78,13 +79,13 @@ export default function FreeAccountControl({
 
   const remove = async () => {
     setMsg(null)
-    setStillBilled([])
     setBusy('remove')
     try {
       const res = await fetchWithAuth(`${API_URL}/api/admin/users/${userId}/free-account`, { method: 'DELETE' })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`)
-      onChange({ free_account: null, free_account_active: false, free_account_reason: null, free_account_expires_at: null })
+      onChange({ free_account: null, free_account_active: false, free_account_reason: null, free_account_expires_at: null,
+        still_billed: [], still_billed_platforms: [] })
       setReason('')
       setEndDate('')
       setMsg('Free account removed. They go back to whatever they pay for.')
@@ -151,9 +152,9 @@ export default function FreeAccountControl({
         </>
       )}
 
-      {stillBilled.length > 0 && (
+      {showStillBilled(current) && (
         <div className="mt-3 rounded-lg p-3 text-sm font-medium" style={{ backgroundColor: '#F59E0B', color: '#111' }} data-testid="free-account-still-billed">
-          {stillBilled.map((s, i) => <p key={i}>{s}</p>)}
+          {(current.still_billed || []).map((s, i) => <p key={i}>{s}</p>)}
           <p className="mt-1 font-normal">It keeps billing until it is cancelled.</p>
         </div>
       )}

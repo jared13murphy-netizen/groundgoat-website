@@ -6,8 +6,29 @@ import { readFileSync } from 'node:fs'
 import {
   freeTier, freeAccountLine, hasAnyPlan, isFreeAccountRow, freeAccountMarker,
   freeAccountBlockedReason, freeAccountRequest, stillBilledLines,
+  stillBilledIndex, stillBilledMarker, showStillBilled, stillBilledPlatforms,
 } from './freeAccount.ts'
 import { profileBadge } from './profileBadge.ts'
+
+// still billed on load (fix 12/17): from GET /api/admin/free-accounts
+const faList = { count: 2, free_accounts: [
+  { user_id: 'u1', free_account: 'premium_state', free_account_active: true,
+    still_billed: ['This user still has an active Apple subscription that will bill on January 17, 2027.'],
+    paid_subscriptions: [{ platform: 'apple', bills_on: '2027-01-17', message: 'x' }] },
+  { user_id: 'u2', free_account: 'basic_state', free_account_active: true, still_billed: [], paid_subscriptions: [] },
+] }
+const idx = stillBilledIndex(faList)
+assert.deepEqual(idx.u1.still_billed_platforms, ['apple'])
+assert.deepEqual(idx.u2, { still_billed: [], still_billed_platforms: [] })
+assert.deepEqual(stillBilledIndex(null), {})
+const u1 = { free_account: 'premium_state', free_account_active: true, ...idx.u1 }
+assert.equal(showStillBilled(u1), true)
+assert.equal(stillBilledMarker(u1), 'Still billed by Apple until cancelled')
+assert.equal(stillBilledMarker({ ...u1, still_billed_platforms: ['apple', 'stripe'] }), 'Still billed by Apple and Stripe until cancelled')
+assert.equal(stillBilledMarker({ ...u1, free_account_active: false }), null)      // ended: no warning
+assert.equal(stillBilledMarker({ ...u1, free_account: null }), null)               // removed
+assert.equal(stillBilledMarker({ free_account: 'basic_state', ...idx.u2 }), null)  // nothing renews
+assert.deepEqual(stillBilledPlatforms({ paid_subscriptions: [{ platform: 'stripe' }, { platform: 'stripe' }, { platform: 'x' }] }), ['stripe'])
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -57,11 +78,20 @@ const list = read('../app/admin/users/page.tsx')
 const detail = read('../app/admin/users/[id]/page.tsx')
 assert.ok(list.includes('<FreeAccountControl') && detail.includes('<FreeAccountControl'))
 assert.ok(list.includes('free-account-marker-'))
+// once per row: the Plan column carries it, Type does not
+assert.equal((list.match(/free-account-marker-/g) || []).length, 1)
+assert.ok(list.indexOf('free-account-marker-') > list.indexOf('const getPlanCell'))
+assert.ok(list.includes('free-account-still-billed-') && list.includes('/api/admin/free-accounts'))
+assert.ok(detail.includes('/api/admin/free-accounts') && detail.includes('stillBilledIndex(fa)[found.id]'))
+assert.ok(ctl.includes('showStillBilled(current)') && !ctl.includes('setStillBilled'))
 
 // Command Center
 const v7 = read('../components/admin/CommandCenterV7.tsx')
 assert.ok(v7.includes("free: 'Free account'") && /PLAN_DOT[^}]*free:/.test(v7))
 assert.ok(v7.includes('free.free_accounts_basic') && v7.includes('free.free_accounts_premium'))
+// the free line wraps, never cut off (fix 12/17): its own block, outside the nowrap .v-cmp row
+assert.ok(v7.includes('className="v-free" data-testid="v7-free-accounts"'))
+assert.ok(/\.v-free\{[^}]*white-space:normal/.test(v7) && !/\.v-free\{[^}]*(ellipsis|nowrap)/.test(v7))
 const cc = read('../app/admin/command-center/page.tsx')
 assert.ok(cc.includes('people={peopleD}'))
 assert.equal((cc.match(/d\.free_accounts_premium/g) || []).length, 2)

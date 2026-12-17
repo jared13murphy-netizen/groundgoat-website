@@ -64,6 +64,10 @@ export interface FreeAccountFields {
   free_account_active?: boolean
   free_account_reason?: string | null
   free_account_expires_at?: string | null
+  /** From GET /api/admin/free-accounts (or a grant answer): the server's
+   *  sentences for each paid plan that still renews, and who bills it. */
+  still_billed?: string[]
+  still_billed_platforms?: string[]
 }
 
 /** Users-list marker: "Free account — Premium" (+ " (ended)" once past its
@@ -97,6 +101,50 @@ export function freeAccountRequest(tier: string, reason: string, endDate: string
   const d = (endDate || '').trim()
   if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: 'Pick an end date, or leave it blank for no end date.' }
   return { body: { tier: t, reason: r, ...(d ? { expires_at: `${d}T23:59:59Z` } : {}) } }
+}
+
+/** 'apple' / 'stripe' of a grant / list item's paid_subscriptions, in order, once each. */
+export function stillBilledPlatforms(answer: unknown): string[] {
+  const v = answer && typeof answer === 'object' ? (answer as { paid_subscriptions?: unknown }).paid_subscriptions : null
+  const out: string[] = []
+  if (!Array.isArray(v)) return out
+  for (const p of v) {
+    const k = p && typeof p === 'object' ? (p as { platform?: unknown }).platform : null
+    if ((k === 'apple' || k === 'stripe') && !out.includes(k)) out.push(k)
+  }
+  return out
+}
+
+/** The still-billed fields of a grant answer or a free-accounts list item. */
+export function stillBilledFields(item: unknown): { still_billed: string[]; still_billed_platforms: string[] } {
+  return { still_billed: stillBilledLines(item), still_billed_platforms: stillBilledPlatforms(item) }
+}
+
+/** GET /api/admin/free-accounts → { user_id: still-billed fields } for every
+ *  listed person (empty lists when nothing still bills). */
+export function stillBilledIndex(answer: unknown): Record<string, { still_billed: string[]; still_billed_platforms: string[] }> {
+  const items = answer && typeof answer === 'object' ? (answer as { free_accounts?: unknown }).free_accounts : null
+  const out: Record<string, { still_billed: string[]; still_billed_platforms: string[] }> = {}
+  if (!Array.isArray(items)) return out
+  for (const it of items) {
+    const id = it && typeof it === 'object' ? (it as { user_id?: unknown }).user_id : null
+    if (typeof id === 'string' && id) out[id] = stillBilledFields(it)
+  }
+  return out
+}
+
+/** Show the amber still-billed warning: a free account in effect AND a paid
+ *  plan still set to renew. */
+export function showStillBilled(u: FreeAccountFields | null | undefined): boolean {
+  return !!asTier(u?.free_account) && u?.free_account_active !== false && (u?.still_billed?.length ?? 0) > 0
+}
+
+/** Users-list amber marker: "Still billed by Apple until cancelled"
+ *  ("by Stripe", "by Apple and Stripe"), or null. */
+export function stillBilledMarker(u: FreeAccountFields | null | undefined): string | null {
+  if (!showStillBilled(u)) return null
+  const names = (u?.still_billed_platforms || []).map((p) => (p === 'apple' ? 'Apple' : 'Stripe'))
+  return `Still billed${names.length ? ` by ${names.join(' and ')}` : ''} until cancelled`
 }
 
 /** The grant answer's still_billed sentences (plain strings only). */
