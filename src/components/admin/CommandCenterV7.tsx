@@ -941,7 +941,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
     return () => { alive = false }
   }, [ev])
   const open = !!ev
-  const [tag, cls] = (ev && EV[ev.type]) || ['•', 'i-map']
+  const [tag, cls] = evTag(ev)
   const rows: [string, any][] = gsRows(ev, d)
   const act = ev?.act
   // Owner 12/15: "show me what device the user is on" — the action's own
@@ -997,7 +997,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
               <div className="v-dl">
                 <div><b>Their latest</b><span /></div>
                 {recent.map((r, i) => {
-                  const [t2, c2] = EV[r.type] || ['•', 'i-map']
+                  const [t2, c2] = evTag(r)
                   return (
                     <div key={i} className="v-evr" onClick={() => onPick(r)}>
                       <span className={`v-ic ${c2}`}>{t2}</span>
@@ -1103,6 +1103,10 @@ const FEED_FILTERS: [FeedFilter, string][] = [
   ['reports', 'Reports'], ['land', 'Map & land'], ['errors', 'Errors'],
 ]
 const isGoatSearch = (e: any) => String(e.ref || '').startsWith('gs:')
+/* Owner 12/17: "Show Owned Ground" on a parcel is not Goat Search, so it never
+   wears the GS tag (it read as Goat Search use the Features card didn't count). */
+const evTag = (e: any): [string, string] =>
+  e && e.type === 'search' && !isGoatSearch(e) ? ['OWN', 'i-map'] : ((e && EV[e.type]) || ['•', 'i-map'])
 const feedMatch = (f: FeedFilter, e: any): boolean => {
   switch (f) {
     case 'users': return e.type === 'signup'
@@ -1433,7 +1437,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
             </div>
             <div className="v-feed" ref={feedRef} onScroll={onFeedScroll}>
               {shown.length ? shown.map(({ e, k }) => {
-                const [tag, cls] = EV[e.type] || ['•', 'i-map']
+                const [tag, cls] = evTag(e)
                 return (
                   <div key={k} className={`v-ev ${flash(k) && (!liveEvents.length || e.t >= liveEvents[liveEvents.length - 1].t) ? 'new' : ''} ${openEvent === e ? 'sel' : ''}`}
                     onClick={() => setOpenEvent(e)} title="Click for details">

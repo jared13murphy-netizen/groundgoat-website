@@ -186,7 +186,7 @@ export const CARD_INFO = {
       'Worked: % of requests that did not fail. Green 99%+, amber 95%+, red below.',
       'Speed: average time to answer.',
       'vs wk: people so far today vs the same time last week.',
-      'App on iPhone / Android: people who used the app today. Worked = % who did not have a crash (test phones left out).',
+      'Apple app / Android app: people who used the app today (Apple app covers iPhone and iPad). Worked = % who did not have a crash (test phones left out).',
       'Sign-up + checkout: Worked = % of sign-ups and checkouts that did not fail.',
       'Click a row for its 14-day chart.',
     ],
