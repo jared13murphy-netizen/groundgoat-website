@@ -26,7 +26,7 @@ import {
 import dynamic from 'next/dynamic'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
-import { PromoVideoSection } from '@/components/PromoVideo'
+import { HomeVideoSection } from '@/components/PromoVideo'
 
 const HomeTerrain3D = dynamic(() => import('@/components/HomeTerrain3D'), { ssr: false })
 
@@ -94,7 +94,12 @@ const FALLBACK_LISTINGS: Listing[] = [
 
 const ACCESS_ROLES = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
 
-export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSwitch | null }) {
+export default function Home({ initialPlanSwitch, initialHoliday = false, serverNow }: {
+  initialPlanSwitch?: PlanSwitch | null
+  /** Christmas video band (owner 12/17), decided on the server per request. */
+  initialHoliday?: boolean
+  serverNow?: number
+}) {
   const router = useRouter()
   const [listings, setListings] = useState<Listing[]>(FALLBACK_LISTINGS)
   const [pricingCycle, setPricingCycle] = useState<BillingCycle>('monthly')
@@ -324,8 +329,9 @@ export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSw
         )}
       </section>
 
-      {/* Promo video — sits between the hero and the feature grid */}
-      <PromoVideoSection />
+      {/* Promo video — sits between the hero and the feature grid; the
+          Christmas video Dec 18-26 (owner 12/17) */}
+      <HomeVideoSection initialHoliday={initialHoliday} serverNow={serverNow ?? 0} />
 
       {/* Features Section */}
       <section id="features" className="py-24 bg-gg-gray-900 relative">
