@@ -1085,7 +1085,7 @@ export default function SubscriptionPage() {
                 {/* Owner 11/30: an ended plan goes straight to Premium for the
                     state(s) it had, not a generic "subscribe" dead end. */}
                 <p className="text-gg-gray-400 mb-6">
-                  Your plan has ended. Get Premium for {sellNationwide ? 'every U.S. state' : premiumStates.map(getStateName).join(', ')}: reports, comparable sales, soil ratings and everything in Basic.
+                  Your plan has ended. Get Premium for {sellNationwide ? 'every U.S. state' : premiumStates.map(getStateName).join(', ')}: the full map on the website, reports, comparable sales and everything in Basic.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <button onClick={() => { setError(''); setShowPremiumCheckout(true) }} className="btn-primary inline-flex items-center gap-2">
