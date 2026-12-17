@@ -4,7 +4,7 @@
 // page load for every component that asks; falls back to the last answer
 // this browser saw, else OFF. A page that was rendered on the server passes
 // what the server saw as `initial`, so the first paint already matches.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LEGACY_FIRM } from '@/config/pricing'
 import { parsePricing, resolveSwitch, PRICING_CACHE_KEY, type ParsedPricing, type PlanSwitch } from '@/lib/planSwitch'
 
@@ -54,23 +54,36 @@ export const SWITCH_OFF: PlanSwitch = resolveSwitch(null, LEGACY_FIRM)
 
 /** `ready` = the server (or, failing that, this browser's last answer) has
  *  been read. Screens that act on the switch (sign-up steps, the old
- *  /upgrade page) wait for it; copy just re-renders. */
-export function usePlanSwitch(initial?: PlanSwitch | null): PlanSwitch & { ready: boolean } {
-  const [state, setState] = useState<{ sw: PlanSwitch; ready: boolean }>(
-    () => ({ sw: initial || SWITCH_OFF, ready: !!initial }),
+ *  /upgrade page) wait for it; copy just re-renders.
+ *  `known` = the switch really came from the server, this browser's cache of
+ *  an earlier answer, or the server-rendered page — false when it is only
+ *  the OFF guess. Sign-up never acts on a guess (owner 12/17): it calls
+ *  `reload()` a few times, then says the plans could not be loaded. */
+export function usePlanSwitch(initial?: PlanSwitch | null): PlanSwitch & { ready: boolean; known: boolean; reload: () => Promise<boolean> } {
+  const [state, setState] = useState<{ sw: PlanSwitch; ready: boolean; known: boolean }>(
+    () => ({ sw: initial || SWITCH_OFF, ready: !!initial, known: !!initial }),
   )
+  const live = useRef(true)
+  const apply = useCallback((parsed: ParsedPricing | null) => {
+    if (!live.current) return !!parsed
+    setState((prev) => ({
+      sw: parsed ? resolveSwitch(parsed, LEGACY_FIRM) : prev.sw,
+      ready: true,
+      known: prev.known || !!parsed,
+    }))
+    return !!parsed
+  }, [])
   useEffect(() => {
-    let live = true
+    live.current = true
     if (!initial) {
       const cached = readCache()
-      if (cached) setState({ sw: resolveSwitch(cached, LEGACY_FIRM), ready: false })
+      if (cached) setState({ sw: resolveSwitch(cached, LEGACY_FIRM), ready: false, known: true })
     }
-    loadPricing().then((parsed) => {
-      if (!live) return
-      setState((prev) => ({ sw: parsed ? resolveSwitch(parsed, LEGACY_FIRM) : prev.sw, ready: true }))
-    })
-    return () => { live = false }
+    loadPricing().then(apply)
+    return () => { live.current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  return { ...state.sw, ready: state.ready }
+  /** Ask the server again (loadPricing never remembers a failure). */
+  const reload = useCallback(() => loadPricing().then(apply), [apply])
+  return { ...state.sw, ready: state.ready, known: state.known, reload }
 }

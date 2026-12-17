@@ -9,7 +9,7 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -101,6 +101,27 @@ function SignUpContent() {
   // a cycle choice, the server's per-user prices, no user limit.
   const planSwitch = usePlanSwitch()
   const nationwide = planSwitch.nationwide
+  // The price list carries the switch. If it cannot be read (and this browser
+  // has no earlier answer), sign-up never guesses "switch off": a few quick
+  // retries, then "We couldn't load the plans" — no state picker, no checkout.
+  const [plansRetriesLeft, setPlansRetriesLeft] = useState(PLANS_RETRY_DELAYS_MS.length)
+  const [plansRetrying, setPlansRetrying] = useState(false)
+  const gate = plansGate(planSwitch.ready, planSwitch.known, plansRetrying ? 1 : plansRetriesLeft)
+  const reloadPlans = planSwitch.reload
+  useEffect(() => {
+    if (!planSwitch.ready || planSwitch.known || plansRetriesLeft <= 0) return
+    let cancelled = false
+    const wait = PLANS_RETRY_DELAYS_MS[Math.max(0, PLANS_RETRY_DELAYS_MS.length - plansRetriesLeft)]
+    setPlansRetrying(true)
+    const t = window.setTimeout(() => {
+      reloadPlans().finally(() => {
+        if (cancelled) return
+        setPlansRetrying(false)
+        setPlansRetriesLeft((n) => n - 1)
+      })
+    }, wait)
+    return () => { cancelled = true; window.clearTimeout(t) }
+  }, [planSwitch.ready, planSwitch.known, plansRetriesLeft, reloadPlans])
   const firmPricing = planSwitch.firm
   const firmPerUser = firmPricing.perUser
   // Signed in already (sent here from /signin or "Choose a Plan"): the home
@@ -658,7 +679,7 @@ function SignUpContent() {
   const handleContinue = async () => {
     // Plan, summary and checkout wait until the server's switch is read, so
     // what is shown is what the server bills (same rule as /upgrade).
-    if (step >= 2 && !planSwitch.ready) return
+    if (step >= 2 && gate !== 'ok') return
     if (step === 1) {
       if (!codeSent) {
         const validationError = validateStep1()
@@ -978,7 +999,7 @@ function SignUpContent() {
             {step === 1 && codeSent && 'Enter the verification code sent to your email'}
             {step === 2 && 'Choose your subscription plan'}
             {step === 3 && selectedPlan === 'firm' && 'Tell us about your company'}
-            {step === 3 && selectedPlan !== 'firm' && (nationwide ? 'Confirm your plan' : 'Select your states')}
+            {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Confirm your plan' : 'Select your states')}
             {step === 4 && selectedPlan === 'firm' && 'Add your team members'}
             {step === 4 && selectedPlan !== 'firm' && 'Setting up your account...'}
             {step === 5 && 'Setting up your account...'}
@@ -1308,7 +1329,28 @@ function SignUpContent() {
           )}
 
           {/* Step 2: Plan Selection */}
-          {step === 2 && (
+          {/* Plans could not be read: never guess the switch (owner 12/17). */}
+          {(step === 2 || step === 3) && gate !== 'ok' && (
+            <div className="card text-center py-10" data-testid="plans-gate">
+              {gate === 'loading' ? (
+                <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
+              ) : (
+                <>
+                  <p className="text-white mb-5">We couldn&apos;t load the plans. Try again.</p>
+                  <button
+                    type="button"
+                    onClick={() => setPlansRetriesLeft(PLANS_RETRY_DELAYS_MS.length)}
+                    className="btn-primary inline-flex items-center justify-center gap-2"
+                    data-testid="plans-retry"
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {step === 2 && gate === 'ok' && (
             <div className="space-y-6">
               {/* Monthly / Annual (owner 2026-11-06). This is a REAL choice:
                   the selected cycle is what checkout bills. (The 7/31 toggle
@@ -1432,7 +1474,7 @@ function SignUpContent() {
           )}
 
           {/* Step 3: Firm Profile */}
-          {step === 3 && selectedPlan === 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan === 'firm' && (
             <div className="space-y-6">
               <div className="card">
                 <div className="flex items-center gap-3 mb-6">
@@ -1648,7 +1690,7 @@ function SignUpContent() {
             onClose={() => setUpsellFor(null)}
           />
 
-          {step === 3 && selectedPlan !== 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan !== 'firm' && (
             <div className="space-y-6">
               {/* Nationwide (CONTRACT §1): no states to pick. One plan for every
                   state; the checkout carries the home state. */}
