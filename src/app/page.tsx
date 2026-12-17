@@ -1,5 +1,6 @@
 import HomePage from '@/components/HomePage'
 import { getPlanSwitch } from '@/lib/planSwitchServer'
+import { holidayOn } from '@/lib/holidayVideo'
 
 // Follows the server's plan switches (CONTRACT §1, W2). Rendered on every
 // request (not ISR: a regenerated page only refreshed AFTER a visit, so the
@@ -8,7 +9,16 @@ import { getPlanSwitch } from '@/lib/planSwitchServer'
 // than 60 s behind a flip.
 export const dynamic = 'force-dynamic'
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams?: { holiday?: string | string[] } }) {
   const planSwitch = await getPlanSwitch()
-  return <HomePage initialPlanSwitch={planSwitch} />
+  // Christmas video band (owner 12/17): decided here per request, so the
+  // right band is in the first HTML (no placeholder, no layout shift).
+  const now = Date.now()
+  return (
+    <HomePage
+      initialPlanSwitch={planSwitch}
+      initialHoliday={holidayOn(now, searchParams?.holiday)}
+      serverNow={now}
+    />
+  )
 }
