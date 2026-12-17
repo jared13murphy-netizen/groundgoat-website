@@ -44,12 +44,12 @@ assert.ok(su.includes('? statePlanPriceNote(true, billingCycle, 0, MAX_STATES)\n
 const layout = read('../app/layout.tsx')
 assert.ok(!ONE_STATE.test(layout.slice(layout.indexOf('export const metadata'), layout.indexOf('export const metadata') + 1500)))
 
-// The old URLs (social media, ads) are served as pages, never redirected.
-for (const [old, page] of [['basic-state', 'basic'], ['premium-state', 'premium']]) {
-  const f = new URL(`../app/${old}/page.tsx`, import.meta.url)
-  assert.ok(existsSync(f), old)
-  assert.ok(readFileSync(f, 'utf8').includes(`export { generateMetadata, default } from '../${page}/page'`))
-}
+// One URL per plan page (owner 12/17 evening): the old -state URLs (social
+// media, ads) permanently redirect to /basic and /premium; no duplicate page.
 const nextCfg = readFileSync(new URL('../../next.config.js', import.meta.url), 'utf8')
-assert.ok(!/source: '\/(basic|premium)-state'/.test(nextCfg), 'no redirect on the old plan URLs')
+for (const [old, page] of [['basic-state', 'basic'], ['premium-state', 'premium']]) {
+  assert.ok(!existsSync(new URL(`../app/${old}/page.tsx`, import.meta.url)), `${old} is not a second page`)
+  assert.ok(existsSync(new URL(`../app/${page}/page.tsx`, import.meta.url)), page)
+  assert.ok(nextCfg.includes(`{ source: '/${old}', destination: '/${page}', permanent: true }`), `${old} redirects to ${page}`)
+}
 console.log('landingCopy1217 ok')
