@@ -441,15 +441,16 @@ function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?:
         <div className="v-num">{n0(p?.now)}</div>
         <div className="v-cmp">
           {p ? <><Delta v={p.vs_week} text={n0(Math.abs(Number(p.vs_week)))} />
-            <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span>
-            {/* Free accounts (owner 12/17): never billed, so not in the paying count. */}
-            {isNum(free?.free_accounts) && (
-              <span className="v-sub" data-testid="v7-free-accounts">
-                {n0(free.free_accounts)} free {Number(free.free_accounts) === 1 ? 'account' : 'accounts'} ({n0(free.free_accounts_basic)} Basic, {n0(free.free_accounts_premium)} Premium)
-              </span>
-            )}</>
+            <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span></>
             : <span className="v-mut">{why}</span>}
         </div>
+        {/* Free accounts (owner 12/17): never billed, so not in the paying
+            count. Its own line that wraps — never cut off at any width. */}
+        {p && isNum(free?.free_accounts) && (
+          <div className="v-free" data-testid="v7-free-accounts">
+            {n0(free.free_accounts)} free {Number(free.free_accounts) === 1 ? 'account' : 'accounts'} ({n0(free.free_accounts_basic)} Basic, {n0(free.free_accounts_premium)} Premium)
+          </div>
+        )}
         <div className="v-sp"><Axed vals={series(p?.series_30d)} from={firstDay(p?.series_30d)} to="today" what="paying, end of each day"><Spark vals={series(p?.series_30d)} color={PINK} /></Axed></div>
       </div>
 
@@ -1732,6 +1733,7 @@ const V7_CSS = `
 .v7 .v-k .v-num{font-size:2em;font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:.12em}
 .v7 .v-k .v-cmp{display:flex;gap:.5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}
 .v7 .v-sub{color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
+.v7 .v-k .v-free{font-size:.74em;color:var(--ink2);margin-top:.15em;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .v7 .v-d{font-weight:600;padding:.05em .4em;border-radius:.35em;white-space:nowrap}
 .v7 .v-up{color:#80e3ad;background:rgba(47,191,113,.12)}.v7 .v-dn{color:#ffb0ae;background:rgba(239,83,80,.13)}.v7 .v-fl{color:var(--ink2);background:rgba(255,255,255,.06)}
 .v7 .v-k .v-sp{height:3.3em;margin-top:.3em;position:relative}

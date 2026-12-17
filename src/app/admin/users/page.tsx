@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
-import { freeAccountMarker } from '@/lib/freeAccount'
+import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -93,6 +93,8 @@ interface User {
   free_account_active?: boolean
   free_account_reason?: string | null
   free_account_expires_at?: string | null
+  still_billed?: string[]
+  still_billed_platforms?: string[]
   is_active: boolean
   is_verified: boolean
   created_at: string
@@ -291,6 +293,19 @@ export default function AdminUsersPage() {
         const data = await response.json()
         const allUsers = data.users || data || []
         setUsers(allUsers)
+
+        // Free accounts with a paid plan still renewing (owner 12/17): the
+        // users list does not carry it, GET /api/admin/free-accounts does.
+        if (allUsers.some((u: User) => u.free_account)) {
+          fetch(`${API_URL}/api/admin/free-accounts`, { headers: { 'Authorization': `Bearer ${token}` } })
+            .then(r => (r.ok ? r.json() : null))
+            .then(fa => {
+              const idx = stillBilledIndex(fa)
+              if (Object.keys(idx).length === 0) return
+              setUsers(prev => prev.map(u => (idx[u.id] ? { ...u, ...idx[u.id] } : u)))
+            })
+            .catch(() => {})
+        }
         
         // Filter sales reps (GG Sales and GG Admin) and sort by first name
         const reps = allUsers
@@ -578,6 +593,37 @@ export default function AdminUsersPage() {
   // account_type instead of falling through to a bare "–", which would
   // read as "no plan" when they actually have full firm-granted access.
   const getPlanCell = (user: User) => {
+    const plan = getPaidPlanCell(user)
+    const free = freeAccountMarker(user)
+    const billed = stillBilledMarker(user)
+    if (!free) return plan
+    // A free account shows once, here (owner 12/17): under any paid plan, or
+    // on its own when there is none.
+    return (
+      <div>
+        {plan}
+        <p
+          className={`text-[10px] font-semibold ${user.free_account_active === false ? 'text-yellow-500' : 'text-green-400'}`}
+          title={user.free_account_reason || ''}
+          data-testid={`free-account-marker-${user.id}`}
+        >
+          {free}
+        </p>
+        {billed && (
+          <span
+            className="inline-block mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: '#F59E0B', color: '#111' }}
+            title={(user.still_billed || []).join(' ')}
+            data-testid={`free-account-still-billed-${user.id}`}
+          >
+            {billed}
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  const getPaidPlanCell = (user: User) => {
     const sub = user.subscriptions[0]
     if (sub) {
       const label = getPlanLabel(sub.subscription_type)
@@ -600,9 +646,7 @@ export default function AdminUsersPage() {
     if (user.account_type === 'firm_user') {
       return <span className="text-gg-gray-400 text-xs">Firm (managed)</span>
     }
-    if (user.free_account_active && freeAccountMarker(user)) {
-      return <span className="text-white text-xs">{freeAccountMarker(user)}</span>
-    }
+    if (freeAccountMarker(user)) return null
     return <span className="text-gg-gray-500 text-xs">–</span>
   }
 
@@ -903,15 +947,6 @@ export default function AdminUsersPage() {
                                     <p className="text-amber-400 text-[10px]" data-testid={`firm-phone-missing-${user.id}`}>Phone: Missing</p>
                                   )}
                                 </div>
-                              )}
-                              {freeAccountMarker(user) && (
-                                <p
-                                  className={`text-[10px] font-semibold ${user.free_account_active === false ? 'text-yellow-500' : 'text-green-400'}`}
-                                  title={user.free_account_reason || ''}
-                                  data-testid={`free-account-marker-${user.id}`}
-                                >
-                                  {freeAccountMarker(user)}
-                                </p>
                               )}
                               {user.access_override && (
                                 <p
