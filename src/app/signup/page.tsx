@@ -18,6 +18,7 @@ import { trackGoogleSignUp, adClickForSignup } from '@/lib/googleTags'
 import { firstTouchForSignup } from '@/lib/firstTouch'
 import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
 import { signupPlanParam, signupStartStep } from '@/lib/planParam'
+import { homeStateCode } from '@/lib/homeState'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -130,6 +131,21 @@ function SignUpContent() {
   // Only when neither the form nor the profile has one.
   const [pickedHomeState, setPickedHomeState] = useState('')
   const [showHomePick, setShowHomePick] = useState(false)
+  // ...and its county (owner 12/17: home state AND county are required);
+  // both are saved to the profile (PATCH /api/auth/me) before checkout.
+  const [pickedHomeCounty, setPickedHomeCounty] = useState('')
+  const [pickedCounties, setPickedCounties] = useState<string[]>([])
+  useEffect(() => {
+    setPickedHomeCounty('')
+    if (!pickedHomeState) { setPickedCounties([]); return }
+    setPickedCounties(getCountiesForState(pickedHomeState))
+    let live = true
+    fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(pickedHomeState))}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.counties?.length) setPickedCounties(d.counties) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [pickedHomeState])
   // Signed in: /me, for the home state above and whether this person still
   // gets the free trial (`trial_eligible`; missing on older servers).
   const [meForTrial, setMeForTrial] = useState<unknown>(null)
@@ -148,8 +164,9 @@ function SignUpContent() {
         if (me?.free_account === 'basic_state') setSelectedPlan('premium_state')
         setMeForTrial(me)
         if (formData.email.trim()) return
-        const hs = typeof me?.home_state === 'string' ? me.home_state.trim() : ''
-        if (/^[A-Za-z]{2}$/.test(hs)) setProfileHomeState(hs.toUpperCase())
+        // "IA" or, on older accounts, "Iowa" — both are a home state.
+        const hs = homeStateCode(me?.home_state)
+        if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
     return () => { live = false }
@@ -416,9 +433,38 @@ function SignUpContent() {
   })()
   const homeStateKnown = !!(formData.homeState || profileHomeState)
 
+  // Signed in with no home state on the profile: save the one picked here
+  // (PATCH /api/auth/me takes home_state + home_county together and checks
+  // the county belongs to the state). False = not saved, error shown.
+  const saveHomeToProfile = async (): Promise<boolean> => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    if (!token) return true // not signed in: step 1 already carries the home county
+    try {
+      const r = await fetch(`${API_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ home_state: getStateAbbreviation(pickedHomeState), home_county: pickedHomeCounty }),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setError(typeof d?.detail === 'string' ? d.detail : "Your home state and county didn't save. Try again.")
+        return false
+      }
+      setProfileHomeState(getStateAbbreviation(pickedHomeState))
+      return true
+    } catch {
+      setError("Your home state and county didn't save. Try again.")
+      return false
+    }
+  }
+
   const validateStep3 = () => {
     if (selectedPlan === 'firm') return null
-    if (nationwide) return homeStateAbbr ? null : 'Please select your home state'
+    if (nationwide) {
+      if (!homeStateAbbr) return 'Please select your home state'
+      if (!homeStateKnown && !pickedHomeCounty) return 'Please select your home county'
+      return null
+    }
     if (selectedAreas.length === 0) return 'Please select at least one state'
     return null
   }
@@ -715,6 +761,7 @@ function SignUpContent() {
           setError(validationError)
           return
         }
+        if (nationwide && !homeStateKnown && !(await saveHomeToProfile())) return
         setStep(4)
         await handleRegistration()
       }
@@ -1735,6 +1782,17 @@ function SignUpContent() {
                         </div>
                       )}
                     </div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2 mt-4">Your home county</label>
+                    <select
+                      value={pickedHomeCounty}
+                      onChange={(e) => { setPickedHomeCounty(e.target.value); setError('') }}
+                      disabled={!pickedHomeState}
+                      data-testid="signup-home-county"
+                      className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-[#1a1a1a] focus:border-gg-pink focus:outline-none disabled:opacity-60"
+                    >
+                      <option value="">{pickedHomeState ? 'Select your home county...' : 'Select state first'}</option>
+                      {pickedCounties.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
                   </div>
                 )}
                 <div className="mt-6 pt-6 border-t border-gg-gray-700 flex justify-between items-center">
