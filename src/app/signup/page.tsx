@@ -2065,7 +2065,7 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.max(0, additionalSeats - 1))}
                         disabled={additionalSeats === 0}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         -
                       </button>
@@ -2073,7 +2073,7 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.min(MAX_ADDITIONAL_SEATS, additionalSeats + 1))}
                         disabled={additionalSeats >= MAX_ADDITIONAL_SEATS}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         +
                       </button>

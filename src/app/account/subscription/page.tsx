@@ -1223,7 +1223,7 @@ export default function SubscriptionPage() {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => setShowRemoveConfirm(null)}
-                              className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white"
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray"
                             >
                               Keep
                             </button>
@@ -1241,7 +1241,7 @@ export default function SubscriptionPage() {
                         ) : (
                           <button
                             onClick={() => setShowRemoveConfirm(sub.id)}
-                            className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-white flex items-center gap-1"
+                            className="text-sm font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1 btn-fill-gray"
                           >
                             <Minus size={14} />
                             {nationwide ? 'Cancel' : 'Remove'}

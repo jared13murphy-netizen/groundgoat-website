@@ -268,14 +268,14 @@ function CountyPicker({
               <button
                 type="button"
                 onClick={() => setChecked(new Set(counties.map((c) => c.name)))}
-                className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
               >
                 All on
               </button>
               <button
                 type="button"
                 onClick={() => setChecked(new Set())}
-                className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
               >
                 All off
               </button>
@@ -426,7 +426,7 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
               type="button"
               data-testid="alert-states-all"
               onClick={() => setChecked(new Set(allStates.map((st) => st.abbrev)))}
-              className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
             >
               All states
             </button>
@@ -434,7 +434,7 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
               type="button"
               data-testid="alert-states-none"
               onClick={() => setChecked(new Set())}
-              className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
             >
               None
             </button>

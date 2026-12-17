@@ -201,7 +201,7 @@ export default function FirmLogoPage() {
                     <button
                       onClick={remove}
                       disabled={saving}
-                      className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 disabled:opacity-40 transition-colors"
+                      className="flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-40 transition-colors btn-fill-gray"
                     >
                       <Trash2 size={16} />
                       Remove

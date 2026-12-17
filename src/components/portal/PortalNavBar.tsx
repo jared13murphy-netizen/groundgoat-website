@@ -145,7 +145,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           >
             <Filter size={14} className={filterOpen ? undefined : 'text-gg-pink'} />
             <span className="hidden md:inline">Filters</span>
-            <FilterCountBadge count={filterCount} />
+            <FilterCountBadge count={filterCount} onPink={filterOpen} />
           </button>
 
           {/* Watchlist button */}
@@ -161,7 +161,8 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               <Bookmark size={14} />
               <span className="hidden md:inline">Watchlist</span>
               {watchlistCount > 0 && (
-                <span className="absolute -top-1.5 right-0.5 w-4 h-4 rounded-full bg-gg-pink text-[9px] font-bold text-gg-black flex items-center justify-center">
+                <span className={`absolute -top-1.5 right-0.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${watchlistOpen ? 'bg-black text-white' : 'bg-gg-pink text-gg-black'}`}
+                  data-testid="watchlist-count">
                   {watchlistCount > 9 ? '9+' : watchlistCount}
                 </span>
               )}
@@ -226,7 +227,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
                   className="absolute flex items-center justify-center rounded-full"
                   style={{ bottom: -4, right: -4, width: 11, height: 11, background: '#111' }}
                 >
-                  <Wrench size={7} strokeWidth={2.5} />
+                  <Wrench size={7} strokeWidth={2.5} color="#FFFFFF" />
                 </span>
               </span>
               <span className="hidden md:inline">My Maps</span>

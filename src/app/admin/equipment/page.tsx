@@ -240,7 +240,7 @@ export default function EquipmentPage() {
             </Link>
             <button
               onClick={exportToExcel}
-              className="flex items-center gap-2 bg-gg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-gg-gray-700 transition-colors"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg transition-colors btn-fill-gray"
             >
               <Download size={18} />
               Export
@@ -437,7 +437,7 @@ export default function EquipmentPage() {
                 <button
                   onClick={() => setOffset(Math.max(0, offset - ITEMS_PER_PAGE))}
                   disabled={offset === 0}
-                  className="p-2 rounded bg-gg-gray-800 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gg-gray-700 transition-colors"
+                  className="p-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors btn-fill-gray"
                 >
                   <ChevronLeft size={18} />
                 </button>
@@ -447,7 +447,7 @@ export default function EquipmentPage() {
                 <button
                   onClick={() => setOffset(offset + ITEMS_PER_PAGE)}
                   disabled={offset + ITEMS_PER_PAGE >= totalCount}
-                  className="p-2 rounded bg-gg-gray-800 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gg-gray-700 transition-colors"
+                  className="p-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors btn-fill-gray"
                 >
                   <ChevronRight size={18} />
                 </button>

@@ -195,7 +195,7 @@ export default function LandIdBatchFixPage() {
           {(['success', 'acres_mismatch', 'no_landid', 'fetch_failed', 'error', ''] as const).map(s => (
             <button key={s} onClick={() => setStatusFilter(s)}
                     className={`px-2 py-1 rounded text-xs ${statusFilter === s
-                      ? 'bg-gg-pink/30 text-gg-pink' : 'bg-gg-gray-800 text-gg-gray-300 hover:bg-gg-gray-700'}`}>
+                      ? 'btn-fill-pink' : 'btn-fill-gray'}`}>
               {s === '' ? 'All' : STATUS_LABEL[s as Proposal['status']]}
             </button>
           ))}
@@ -203,7 +203,7 @@ export default function LandIdBatchFixPage() {
           {(['pending', 'approved', 'rejected', ''] as const).map(s => (
             <button key={s || 'all'} onClick={() => setReviewFilter(s)}
                     className={`px-2 py-1 rounded text-xs ${reviewFilter === s
-                      ? 'bg-gg-pink/30 text-gg-pink' : 'bg-gg-gray-800 text-gg-gray-300 hover:bg-gg-gray-700'}`}>
+                      ? 'btn-fill-pink' : 'btn-fill-gray'}`}>
               {s === '' ? 'All' : s}
             </button>
           ))}

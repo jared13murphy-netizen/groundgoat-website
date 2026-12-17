@@ -416,13 +416,13 @@ export default function BoundaryDrawPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <button onClick={undoLast} disabled={points.length === 0} className="px-3 py-1.5 text-sm bg-gg-gray-800 hover:bg-gg-gray-700 disabled:opacity-40 rounded flex items-center gap-1 whitespace-nowrap">
+          <button onClick={undoLast} disabled={points.length === 0} className="px-3 py-1.5 text-sm disabled:opacity-40 rounded flex items-center gap-1 whitespace-nowrap btn-fill-gray">
             <RotateCcw size={14} /> Undo
           </button>
-          <button onClick={clearAll} disabled={points.length === 0} className="px-3 py-1.5 text-sm bg-gg-gray-800 hover:bg-gg-gray-700 disabled:opacity-40 rounded flex items-center gap-1 whitespace-nowrap">
+          <button onClick={clearAll} disabled={points.length === 0} className="px-3 py-1.5 text-sm disabled:opacity-40 rounded flex items-center gap-1 whitespace-nowrap btn-fill-gray">
             <Trash2 size={14} /> Clear
           </button>
-          <button onClick={() => router.back()} className="px-3 py-1.5 text-sm bg-gg-gray-800 hover:bg-gg-gray-700 rounded flex items-center gap-1 whitespace-nowrap">
+          <button onClick={() => router.back()} className="px-3 py-1.5 text-sm rounded flex items-center gap-1 whitespace-nowrap btn-fill-gray">
             <X size={14} /> Cancel
           </button>
           {/* Align Tract Acres — scales the current polygon to match the

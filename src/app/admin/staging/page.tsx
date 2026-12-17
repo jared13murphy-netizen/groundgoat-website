@@ -284,7 +284,7 @@ function Pager({ page, totalCount, pageSize, onGo }: { page: number; totalCount:
   const btn = 'px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 mt-6 mb-2">
-      <button onClick={() => onGo(page - 1)} disabled={page === 0} className={`${btn} flex items-center gap-1 bg-gg-gray-800 text-white hover:bg-gg-gray-700`}>
+      <button onClick={() => onGo(page - 1)} disabled={page === 0} className={`${btn} flex items-center gap-1 btn-fill-gray`}>
         <ChevronLeft size={16} />
         Previous
       </button>
@@ -296,13 +296,13 @@ function Pager({ page, totalCount, pageSize, onGo }: { page: number; totalCount:
             key={n}
             onClick={() => onGo(n)}
             aria-current={n === page ? 'page' : undefined}
-            className={`${btn} ${n === page ? 'bg-gg-pink text-gg-black font-semibold' : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'}`}
+            className={`${btn} ${n === page ? 'bg-gg-pink text-gg-black font-semibold' : 'btn-fill-gray'}`}
           >
             {n + 1}
           </button>
         )
       )}
-      <button onClick={() => onGo(page + 1)} disabled={page >= last} className={`${btn} flex items-center gap-1 bg-gg-gray-800 text-white hover:bg-gg-gray-700`}>
+      <button onClick={() => onGo(page + 1)} disabled={page >= last} className={`${btn} flex items-center gap-1 btn-fill-gray`}>
         Next
         <ChevronRight size={16} />
       </button>
@@ -317,7 +317,7 @@ function Pager({ page, totalCount, pageSize, onGo }: { page: number; totalCount:
           placeholder={`1-${pageCount}`}
           className="w-20 px-2 py-2 rounded-lg bg-gg-gray-800 text-white text-sm border border-gg-gray-700 focus:outline-none focus:border-gg-pink"
         />
-        <button type="submit" disabled={!typed} className={`${btn} bg-gg-gray-800 text-white hover:bg-gg-gray-700`}>Go</button>
+        <button type="submit" disabled={!typed} className={`${btn} btn-fill-gray`}>Go</button>
       </form>
       <span className="text-sm text-gg-gray-400 ml-2">({totalCount} total)</span>
     </div>
@@ -1879,7 +1879,7 @@ export default function AdminStagingPage() {
             </button>
             <button
               onClick={() => { setPage(0); fetchStagingListings(0); fetchRunLog() }}
-              className="px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 transition-colors text-sm"
+              className="px-4 py-2 rounded-lg transition-colors text-sm btn-fill-gray"
             >
               Refresh
             </button>
@@ -2038,7 +2038,7 @@ export default function AdminStagingPage() {
           <button
             onClick={() => setActiveTab('staging')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === 'staging' ? 'bg-gg-gray-700 text-white' : 'text-gg-gray-400 hover:text-white'
+              activeTab === 'staging' ? 'btn-fill-pink' : 'text-gg-gray-400 hover:text-white'
             }`}
           >
             Pending ({filteredListings.length})
@@ -2046,7 +2046,7 @@ export default function AdminStagingPage() {
           <button
             onClick={() => setActiveTab('results')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-2 ${
-              activeTab === 'results' ? 'bg-gg-gray-700 text-white' : 'text-gg-gray-400 hover:text-white'
+              activeTab === 'results' ? 'btn-fill-pink' : 'text-gg-gray-400 hover:text-white'
             }`}
           >
             <BarChart3 size={14} />
@@ -2055,7 +2055,7 @@ export default function AdminStagingPage() {
           <button
             onClick={() => { setActiveTab('missed'); missed.reload() }}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-2 ${
-              activeTab === 'missed' ? 'bg-gg-gray-700 text-white' : 'text-gg-gray-400 hover:text-white'
+              activeTab === 'missed' ? 'btn-fill-pink' : 'text-gg-gray-400 hover:text-white'
             }`}
           >
             Missed
@@ -2109,7 +2109,7 @@ export default function AdminStagingPage() {
             <span className="text-red-300">{fetchError}</span>
             <button
               onClick={() => { setFetchError(null); fetchStagingListings(); fetchRunLog() }}
-              className="ml-auto px-3 py-1 bg-red-500/20 text-red-300 rounded hover:bg-red-500/30 transition-colors"
+              className="ml-auto px-3 py-1 rounded transition-colors btn-fill-gray"
             >
               Retry
             </button>
@@ -2672,7 +2672,7 @@ export default function AdminStagingPage() {
                                             }}
                                             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors shadow-sm ${
                                               disabled
-                                                ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
+                                                ? 'cursor-not-allowed btn-fill-gray opacity-50'
                                                 : 'bg-gg-pink text-gg-black hover:bg-gg-pink-light'
                                             }`}
                                           >
@@ -3002,7 +3002,7 @@ export default function AdminStagingPage() {
                           <button
                             onClick={() => openEditModal(listing)}
                             disabled={actionLoading === listing.id}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center gap-2 px-5 py-2.5 rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
                           >
                             <Pencil size={16} />
                             Edit
@@ -3482,7 +3482,7 @@ export default function AdminStagingPage() {
                   <button
                     type="button"
                     onClick={addTract}
-                    className="flex items-center gap-1 px-3 py-1.5 text-sm bg-gg-pink/20 text-gg-pink rounded-lg hover:bg-gg-pink/30 transition-colors"
+                    className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg transition-colors btn-fill-pink"
                   >
                     <Plus size={14} />
                     Add Tract

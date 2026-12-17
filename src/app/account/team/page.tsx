@@ -464,7 +464,7 @@ export default function TeamPage() {
     <div className="flex flex-col items-end gap-1">
       <button
         onClick={() => { setError(''); setSeatsToAdd(1); setShowSeatsModal(true) }}
-        className="text-xs bg-gg-pink/20 text-gg-pink px-3 py-1.5 rounded-full hover:bg-gg-pink/30 transition font-medium"
+        className="text-xs px-3 py-1.5 rounded-full transition font-medium btn-fill-pink"
       >
         + Add users ({addOfferText || `${seatPriceLabel} each`})
       </button>
@@ -513,7 +513,7 @@ export default function TeamPage() {
               type="button"
               onClick={() => void dismissSeatNotice(n.id)}
               disabled={dismissingId === n.id}
-              className="bg-gg-gray-700 hover:bg-gg-gray-600 text-white font-semibold py-2 px-4 rounded-lg text-sm disabled:opacity-50"
+              className="font-semibold py-2 px-4 rounded-lg text-sm disabled:opacity-50 btn-fill-gray"
             >
               Dismiss
             </button>
@@ -910,9 +910,9 @@ export default function TeamPage() {
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
                 <div className="flex items-center gap-3 mb-6">
-                  <button type="button" onClick={() => setSeatsToAdd(v => Math.max(1, v - 1))} className="w-10 h-10 rounded-lg bg-gg-gray-800 text-white text-lg">−</button>
+                  <button type="button" onClick={() => setSeatsToAdd(v => Math.max(1, v - 1))} className="w-10 h-10 rounded-lg text-lg btn-fill-gray">−</button>
                   <span className="text-white text-xl font-semibold w-8 text-center">{n}</span>
-                  <button type="button" onClick={() => setSeatsToAdd(v => (remaining == null ? v + 1 : Math.min(remaining, v + 1)))} className="w-10 h-10 rounded-lg bg-gg-gray-800 text-white text-lg">+</button>
+                  <button type="button" onClick={() => setSeatsToAdd(v => (remaining == null ? v + 1 : Math.min(remaining, v + 1)))} className="w-10 h-10 rounded-lg text-lg btn-fill-gray">+</button>
                   <span className="text-gg-gray-400 text-sm">→ {maxSeats + n} users total</span>
                 </div>
                 {error && <p className="text-red-400 text-sm mb-4">{error}</p>}

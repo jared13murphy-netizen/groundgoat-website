@@ -7,7 +7,7 @@ import { DEFAULT_NOTES_PRINT, noteKeyForRow, noteItemsForReportBody, notesPrintB
 import CardThumb from '@/components/CardThumb'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { X, Mail, Trash2, Check, Mountain, ExternalLink, Download, Bookmark } from 'lucide-react'
+import { X, Mail, Trash2, Check, Mountain, ExternalLink, Download, Bookmark, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import useFreshParcelFigures from '@/lib/useFreshParcelFigures'
 import SaveReportChooser from './SaveReportChooser'
@@ -101,6 +101,8 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  // The PDF job was accepted: 'Queued ✓' for a moment (busy until then).
+  const [dlQueued, setDlQueued] = useState(false)
   // Owner 11/10: what the report prints from each item's notes timeline.
   const [notesPrint, setNotesPrint] = useState<NotesPrint>(DEFAULT_NOTES_PRINT)
 
@@ -229,7 +231,8 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         alert('Failed to generate PDF')
         return
       }
-      setTimeout(() => setDownloading(false), 1500)
+      setDlQueued(true)
+      setTimeout(() => { setDownloading(false); setDlQueued(false) }, 1500)
     } catch (e) {
       console.error('Download error:', e)
       setDownloading(false)
@@ -508,13 +511,14 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
           <button
             onClick={handleDownload}
             disabled={downloading || sending}
-            className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
-              downloading
-                ? 'btn-fill-gray cursor-wait'
-                : 'btn-fill-gray'
+            data-testid="report-download"
+            className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border btn-fill-gray ${
+              downloading && !dlQueued ? 'cursor-wait' : ''
             }`}
           >
-            {downloading ? (
+            {downloading && !dlQueued ? (
+              <><Loader2 size={16} className="animate-spin" /> Downloading…</>
+            ) : downloading ? (
               <><Check size={16} /> Queued ✓</>
             ) : (
               <><Download size={16} /> Download PDF</>
@@ -523,16 +527,19 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
           <button
             onClick={handleEmail}
             disabled={sending || sent || downloading}
+            data-testid="report-email"
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition ${
               sent
                 ? 'btn-fill-green border'
                 : sending
-                  ? 'bg-gg-pink/50 text-white/70 cursor-wait'
-                  : 'bg-gg-pink text-gg-black hover:bg-gg-pink/80'
+                  ? 'btn-fill-gray border cursor-wait'
+                  : 'btn-fill-pink border'
             }`}
           >
             {sent ? (
               <><Check size={16} /> Queued ✓</>
+            ) : sending ? (
+              <><Loader2 size={16} className="animate-spin" /> Sending…</>
             ) : (
               <><Mail size={16} /> Email Report</>
             )}

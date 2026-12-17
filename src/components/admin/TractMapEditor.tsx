@@ -3591,7 +3591,7 @@ export default function TractMapEditor({
             className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               showUploadPanel
                 ? 'bg-gg-pink hover:bg-gg-pink-light'
-                : 'bg-gg-gray-700 hover:bg-gg-gray-600'
+                : 'btn-fill-gray'
             }`}
             title="Open the upload panel — paste/drop/pick an image or enter an auction URL to extract the tract boundary"
           >
@@ -3794,7 +3794,7 @@ export default function TractMapEditor({
               onClick={handleAddPolygon}
               disabled={points.length < 3 || saving || deleting}
               title="Save this piece and start another separate polygon for the same tract"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium text-white transition-colors bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
             >
               + Add polygon{extraPolygons.length > 0 ? ` (${extraPolygons.length + 1})` : ''}
             </button>
@@ -3802,21 +3802,21 @@ export default function TractMapEditor({
           <button
             onClick={handleUndo}
             disabled={points.length === 0 || saving || deleting}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
           >
             <RotateCcw size={16} /> Undo
           </button>
           <button
             onClick={handleClear}
             disabled={points.length === 0 || saving || deleting}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
           >
             <RotateCcw size={16} /> Clear
           </button>
           <button
             onClick={handleSimplify}
             disabled={points.length < 5 || saving || deleting}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
             title="Straighten rounded contours by removing near-collinear vertices"
           >
             <Spline size={16} /> Simplify
@@ -3827,7 +3827,7 @@ export default function TractMapEditor({
             className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               moveMode
                 ? 'bg-gg-pink hover:bg-gg-pink-light'
-                : 'bg-gg-gray-700 hover:bg-gg-gray-600'
+                : 'btn-fill-gray'
             }`}
             title="Toggle move mode — drag anywhere on the polygon to slide the whole shape"
           >
@@ -3839,7 +3839,7 @@ export default function TractMapEditor({
             className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               snapMode
                 ? 'bg-cyan-600 hover:bg-cyan-500'
-                : 'bg-gg-gray-700 hover:bg-gg-gray-600'
+                : 'btn-fill-gray'
             }`}
             title="Show parcel boundaries and click the parcel(s) that make up this tract — the polygon snaps to their exact boundary (unions multiple). When another tract on this listing is already inside that parcel, it's subtracted so the new tract fills the REMAINDER and shares the exact boundary. Reads our parcel DB; no Regrid."
           >
@@ -3873,7 +3873,7 @@ export default function TractMapEditor({
           <button
             onClick={handleCancel}
             disabled={!dirty || saving || deleting}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-white transition-colors bg-gg-gray-700 hover:bg-gg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
           >
             Cancel
           </button>
