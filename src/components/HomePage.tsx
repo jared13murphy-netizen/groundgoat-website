@@ -563,6 +563,14 @@ export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSw
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
+                  Owner, soil rating, tillable acres and crops for every tract and parcel
+                </li>
+                <li className="flex items-center gap-2 text-gg-gray-300">
+                  <Check className="text-gg-pink" size={18} />
+                  Map layers and 3D in the app
+                </li>
+                <li className="flex items-center gap-2 text-gg-gray-300">
+                  <Check className="text-gg-pink" size={18} />
                   Map of every auction in the app
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
@@ -606,27 +614,27 @@ export default function Home({ initialPlanSwitch }: { initialPlanSwitch?: PlanSw
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Goat Search — AI land search in plain English
+                  The full map on the website
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Interactive map with soil & elevation data
+                  Land Reports and comparable sales reports
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Comparable sales reports
+                  Find Comps
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Advanced land analytics
+                  Map It and Projects
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  Current local grain bids
+                  Notes with photos and PDFs
                 </li>
                 <li className="flex items-center gap-2 text-gg-gray-300">
                   <Check className="text-gg-pink" size={18} />
-                  See all the land a person owns
+                  Mailings
                 </li>
               </ul>
               <Link href={`${PLAN_LANDING_PATH.premium_state}?cycle=${pricingCycle}`} className="btn-primary w-full text-center block">

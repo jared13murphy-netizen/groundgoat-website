@@ -357,8 +357,8 @@ const handleResendVerification = async () => {
               <>
                 <p className="text-gg-gray-400 text-sm mb-4">
                   {nationwide
-                    ? 'Your plan covers every U.S. state. Upgrade to Premium for soil ratings, comparable sales and Land Reports.'
-                    : <>Add another state for every county in it{onBasic ? ', or upgrade to Premium for soil ratings, comparable sales and Land Reports' : ''}.</>}
+                    ? 'Your plan covers every U.S. state. Upgrade to Premium for the full map on the website, comparable sales and Land Reports.'
+                    : <>Add another state for every county in it{onBasic ? ', or upgrade to Premium for the full map on the website, comparable sales and Land Reports' : ''}.</>}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
                   {canAddState && (
