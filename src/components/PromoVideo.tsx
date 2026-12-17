@@ -108,6 +108,78 @@ export function PromoVideoSection() {
 }
 
 
+// Owner 12/17: from Dec 18 2026 8:00 am CST until Dec 26 2026 8:00 am CST the
+// home page shows the Christmas video (muted, plays on its own) in place of the
+// promo band, then switches back by itself. Times are UTC (8:00 CST = 14:00 UTC).
+const HOLIDAY_START = Date.UTC(2026, 11, 18, 14, 0)
+const HOLIDAY_END = Date.UTC(2026, 11, 26, 14, 0)
+const HOLIDAY_VIDEO = `${CDN}/xmas-2026-1080.mp4`
+const HOLIDAY_POSTER = `${CDN}/xmas-2026-poster.jpg`
+// ?holiday=preview shows it early (for checking it before the 18th); ?holiday=off hides it.
+const inHoliday = () => {
+  const q = new URLSearchParams(window.location.search).get('holiday')
+  if (q === 'preview') return true
+  if (q === 'off') return false
+  const t = Date.now(); return t >= HOLIDAY_START && t < HOLIDAY_END
+}
+
+/**
+ * Home page video band. Decides in the browser (the page is built ahead of
+ * time, so the server can't know the date the visitor arrives) and re-checks
+ * every minute so an open page flips at 8:00 too.
+ */
+export function HomeVideoSection() {
+  const [holiday, setHoliday] = useState<boolean | null>(null)
+  useEffect(() => {
+    const check = () => setHoliday(inHoliday())
+    check()
+    const id = window.setInterval(check, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+  // Until the browser has checked, hold the band's space empty so neither
+  // version flashes before the other.
+  if (holiday === null) {
+    return (
+      <section className="py-24 bg-gg-black" aria-hidden="true">
+        <div className="max-w-5xl mx-auto px-6">
+          <div className="h-[104px] md:h-[124px] mb-10" />
+          <div className="w-full aspect-video" />
+        </div>
+      </section>
+    )
+  }
+  return holiday ? <HolidayVideoSection /> : <PromoVideoSection />
+}
+
+function HolidayVideoSection() {
+  return (
+    <section id="watch" className="py-24 bg-gg-black relative overflow-hidden scroll-mt-20">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-gg-pink/10 rounded-full blur-[150px]" />
+      <div className="relative z-10 max-w-5xl mx-auto px-6">
+        <div className="text-center mb-10">
+          <h2 className="font-display text-4xl md:text-5xl font-bold text-white">
+            Merry Christmas from All of Us
+            <span className="block text-gradient">at Ground Goat!</span>
+          </h2>
+        </div>
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black">
+          <video
+            src={HOLIDAY_VIDEO}
+            poster={HOLIDAY_POSTER}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            aria-label="Merry Christmas from Ground Goat"
+            className="w-full h-full object-cover"
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /**
  * "What is Ground Goat?" — a plain pink button that opens the same promo
  * video in a pop-up (owner 9/29, for the signup page). The native controls
