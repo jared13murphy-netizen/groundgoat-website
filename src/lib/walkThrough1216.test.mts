@@ -12,12 +12,9 @@ const sub = read('../app/account/subscription/page.tsx')
 assert.ok(sub.includes("{sellNationwide || isFirmMember() || user?.account_type === 'firm_admin' ? 'Manage your plan and billing'"))
 const account = read('../app/account/page.tsx')
 assert.ok(account.includes(": newPlanNationwide ? 'Manage your plan and billing'"))
-// neutral routes; old ones redirect (ads keep working); sitemap lists the new ones
+// neutral routes; the old -state URLs are served as the same pages with no
+// redirect (owner 12/17, social links) — see landingCopy1217.test.mts
 assert.ok(existsSync(new URL('../app/premium/page.tsx', import.meta.url)) && existsSync(new URL('../app/basic/page.tsx', import.meta.url)))
-assert.ok(!existsSync(new URL('../app/premium-state', import.meta.url)) && !existsSync(new URL('../app/basic-state', import.meta.url)))
-const nextConfig = read('../../next.config.js')
-assert.ok(nextConfig.includes("{ source: '/premium-state', destination: '/premium', permanent: true }"))
-assert.ok(nextConfig.includes("{ source: '/basic-state', destination: '/basic', permanent: true }"))
 const sitemap = read('../app/sitemap.ts')
 assert.ok(sitemap.includes("'/premium',") && sitemap.includes("'/basic',") && !sitemap.includes('-state'))
 assert.ok(read('../config/planLanding.ts').includes("slug: 'premium',"))
