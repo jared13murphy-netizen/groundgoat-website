@@ -90,6 +90,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // /basic-state and /premium-state are served as pages again, never
+      // redirected (owner 12/17: links on social media keep their URL).
       { source: '/listings', destination: '/access', permanent: false },
       { source: '/listings/report', destination: '/access', permanent: false },
       // Comp links carried the subject tract as ?tractId= -> comp mode on the map.

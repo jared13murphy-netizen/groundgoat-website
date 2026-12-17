@@ -16,6 +16,9 @@
  *                     it (the app on an iPhone, or turn the renewal off at
  *                     Apple first — the Subscription page shows the steps).
  *   none              no live plan.
+ *   included          the plan already covers every U.S. state (the server's
+ *                     nationwide switch is ON, CONTRACT §1): there is no state
+ *                     to add, and old Add a State links only say so.
  */
 export type AreaLike = {
   state: string
@@ -25,14 +28,15 @@ export type AreaLike = {
   cancelled_at?: string | null
 }
 
-export type AddStateMode = 'add_to_card_plan' | 'new_card_plan' | 'apple_app' | 'none'
+export type AddStateMode = 'add_to_card_plan' | 'new_card_plan' | 'apple_app' | 'none' | 'included'
 
 const LIVE = ['active', 'trialing']
 const STATE_PLANS = ['basic_state', 'premium_state', 'state']
 
-export function addStateMode(areas: AreaLike[] | null | undefined): AddStateMode {
+export function addStateMode(areas: AreaLike[] | null | undefined, nationwide = false): AddStateMode {
   const live = (areas || []).filter((a) => a && LIVE.includes(a.status))
   if (!live.length) return 'none'
+  if (nationwide) return 'included'
   if (live.some((a) => a.payment_platform === 'stripe')) return 'add_to_card_plan'
   if (live.some((a) => a.payment_platform === 'apple' && !a.cancelled_at)) return 'apple_app'
   // Legacy county rows are not state plans: keep the old in-place path.
@@ -78,13 +82,20 @@ export function isGrantedOnly(areas: AreaLike[] | null | undefined): boolean {
   return live.length > 0 && live.every((a) => !a.payment_platform)
 }
 
+/** What an old Add a State link (/account/subscription?addState=1 or
+ *  ?add=<State>, from the app or the retired /upgrade page) says when the
+ *  plan already covers every state. */
+export const NATIONWIDE_INCLUDED_MESSAGE = 'Your plan already includes every U.S. state. There is nothing to add.'
+
 /** What the Add a State confirm step does with a refused
  *  POST /api/subscriptions/add-state. The server answers a plan with no card
  *  plan behind it with 409 {detail, code}: code 'new_card_plan' = switch this
  *  modal to the one-card-plan-for-every-state checkout (the person sees its
- *  price before paying). Never shows a raw code. */
+ *  price before paying). Code 'nationwide_included' (switch ON, CONTRACT
+ *  §2.6) = the plan already has every state: close the modal and reload the
+ *  plan. Never shows a raw code. */
 export function addStateRefusal(data: unknown, fallback = 'Could not add the state. Nothing was charged.'):
-  { message: string; switchToNewPlan: boolean } {
+  { message: string; switchToNewPlan: boolean; nationwideIncluded: boolean } {
   const d = (data || {}) as { detail?: unknown; code?: unknown }
   const code = typeof d.code === 'string' ? d.code : null
   let message = typeof d.detail === 'string' ? d.detail : fallback
@@ -92,7 +103,7 @@ export function addStateRefusal(data: unknown, fallback = 'Could not add the sta
   if (/^[a-z]+(_[a-z]+)+$/.test(message)) {
     message = message === 'no_existing_subscription'
       ? "There is no card plan on this account to add the state to. Choose a plan to get started."
-      : fallback
+      : message === 'nationwide_included' ? NATIONWIDE_INCLUDED_MESSAGE : fallback
   }
-  return { message, switchToNewPlan: code === 'new_card_plan' }
+  return { message, switchToNewPlan: code === 'new_card_plan', nationwideIncluded: code === 'nationwide_included' }
 }

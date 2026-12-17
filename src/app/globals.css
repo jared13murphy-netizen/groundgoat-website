@@ -99,21 +99,44 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 0 0 3px rgba(245, 140, 222, 0.1);
 }
 
-/* Button hover effects */
+/* Buttons (owner 11/12 + 12/16): one solid fill, never an outline or a
+   light tint with a darker border. Primary = solid pink #F58CDE with black
+   text; secondary or destructive = solid gray #E4E4E7 with #111 text. */
 .btn-primary {
-  @apply bg-gradient-pink text-gg-black font-semibold py-3 px-8 rounded-full transition-all duration-300;
+  @apply text-gg-black font-semibold py-3 px-8 rounded-full transition-all duration-300;
+  background-color: #F58CDE;
 }
 
 .btn-primary:hover {
   @apply transform -translate-y-0.5 glow-pink;
 }
 
+/* The 1px border keeps the old size; it is the fill colour, so no outline. */
 .btn-secondary {
-  @apply border border-gg-gray-600 text-white font-semibold py-3 px-8 rounded-full transition-all duration-300;
+  @apply font-semibold py-3 px-8 rounded-full transition-all duration-300 border;
+  background-color: #E4E4E7;
+  border-color: #E4E4E7;
+  color: #111;
 }
 
 .btn-secondary:hover {
-  @apply border-gg-pink text-gg-pink;
+  background-color: #D4D4D8;
+  border-color: #D4D4D8;
+}
+
+.btn-solid-secondary {
+  @apply font-semibold py-3 px-8 rounded-full transition-all duration-300;
+  background-color: #E4E4E7;
+  color: #111;
+}
+
+.btn-solid-secondary:hover {
+  background-color: #D4D4D8;
+}
+
+.btn-secondary:where(:disabled),
+.btn-solid-secondary:where(:disabled) {
+  opacity: 0.5;
 }
 
 /* Card styles */
@@ -475,3 +498,64 @@ select:-webkit-autofill {
   100%{transform:translate(-50%,-50%) rotate(360deg);opacity:0;}
 }
 @media (prefers-reduced-motion: reduce){.gg-shine::before{animation:none;opacity:0;}}
+
+/* Solid button fills used on one-off buttons (owner 12/16: every button is
+   one solid colour). Only colour is set here; size and shape stay on the
+   element. A border width left on the element takes the fill colour, so the
+   button keeps its size without showing an outline. */
+.btn-fill-pink {
+  background-color: #F58CDE;
+  border-color: #F58CDE;
+  color: #000;
+}
+.btn-fill-pink:hover:not(:disabled) {
+  background-color: #EE74D3;
+  border-color: #EE74D3;
+}
+.btn-fill-gray {
+  background-color: #E4E4E7;
+  border-color: #E4E4E7;
+  color: #111;
+}
+.btn-fill-gray:hover:not(:disabled) {
+  background-color: #D4D4D8;
+  border-color: #D4D4D8;
+}
+/* Status colours (coordinator 12/16): a button whose colour tells staff a
+   state keeps that colour as one solid fill. Amber = needs attention /
+   locked / mode on; green = done (saved, sent); red = error. */
+.btn-fill-amber {
+  background-color: #F59E0B;
+  border-color: #F59E0B;
+  color: #111;
+}
+.btn-fill-amber:hover:not(:disabled) {
+  background-color: #D97706;
+  border-color: #D97706;
+}
+.btn-fill-green {
+  background-color: #16A34A;
+  border-color: #16A34A;
+  color: #fff;
+}
+.btn-fill-green:hover:not(:disabled) {
+  background-color: #15803D;
+  border-color: #15803D;
+}
+.btn-fill-red {
+  background-color: #DC2626;
+  border-color: #DC2626;
+  color: #fff;
+}
+.btn-fill-red:hover:not(:disabled) {
+  background-color: #B91C1C;
+  border-color: #B91C1C;
+}
+/* :where keeps this weaker than a disabled:opacity-* utility on the element. */
+.btn-fill-pink:where(:disabled),
+.btn-fill-gray:where(:disabled),
+.btn-fill-amber:where(:disabled),
+.btn-fill-green:where(:disabled),
+.btn-fill-red:where(:disabled) {
+  opacity: 0.5;
+}

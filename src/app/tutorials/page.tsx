@@ -1,7 +1,7 @@
 'use client'
 
 // Tutorials (owner 12/3). Rows of short how-to videos, reached from the
-// profile menu on the Explore Map. Subscribers only. The website shows the
+// profile menu on the Explore Map and the 48-hour email. Subscribers only. The website shows the
 // WIDE (16:9) cut of each video; the app shows the tall cut. The list comes
 // from the backend (tutorial_videos), so a video the video session publishes
 // shows up here on its own.
@@ -15,6 +15,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { tutorialsBackHref } from '@/lib/stateAccess'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -123,6 +124,9 @@ export default function TutorialsPage() {
   const [error, setError] = useState<string | null>(null)
   const [tutorials, setTutorials] = useState<Tutorial[]>([])
   const [playing, setPlaying] = useState<Tutorial | null>(null)
+  // Back (CONTRACT §8): the map for people who have it on the website, the
+  // account page for everyone else (Basic is app-only on the website).
+  const [back, setBack] = useState<'/access' | '/account'>('/account')
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
@@ -130,6 +134,10 @@ export default function TutorialsPage() {
       router.replace(`/signin?redirect=${encodeURIComponent('/tutorials')}`)
       return
     }
+    fetchWithAuth(`${API_URL}/api/auth/me`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => { if (me) setBack(tutorialsBackHref(me)) })
+      .catch(() => {})
     ;(async () => {
       try {
         const r = await fetchWithAuth(`${API_URL}/api/tutorials?platform=web`)
@@ -149,9 +157,9 @@ export default function TutorialsPage() {
   return (
     <div className="min-h-screen bg-gg-black text-white px-6 md:px-12 pt-24 pb-12">
       <div className="max-w-6xl mx-auto">
-        <Link href="/access" className="inline-flex items-center gap-2 text-sm text-gg-gray-300 hover:text-white transition">
+        <Link href={back} className="inline-flex items-center gap-2 text-sm text-gg-gray-300 hover:text-white transition">
           <ArrowLeft size={16} />
-          Back to map
+          {back === '/access' ? 'Back to map' : 'Back to account'}
         </Link>
         <h1 className="font-display text-4xl font-bold mt-6 mb-8">Tutorials</h1>
 

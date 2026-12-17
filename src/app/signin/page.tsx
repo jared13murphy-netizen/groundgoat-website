@@ -6,8 +6,9 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Eye, EyeOff, ArrowRight, CheckCircle } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
-import { isAllowedForExplore } from '@/lib/stateAccess'
+import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
 import { safeRedirect } from '@/lib/safeRedirect'
+import { hasAnyPlan } from '@/lib/freeAccount'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -17,10 +18,13 @@ function SignInContent() {
   const justRegistered = searchParams.get('registered') === 'true'
   // Map users return to the map deep link they came from (e.g. an old
   // /listings/<id> link -> /access?listing=<id>). Only /access paths are
-  // honored; everyone else keeps their normal landing page.
-  // Same-site paths only (lib/safeRedirect), then /access paths below.
+  // honored for the map; everyone else keeps their normal landing page.
+  // /tutorials (the 48-hour email, CONTRACT §8) is honored for EVERY
+  // signed-in person, before the role branches below.
+  // Same-site paths only (lib/safeRedirect); /access and /tutorials below.
   const redirectParam = safeRedirect(searchParams.get('redirect'), '')
   const mapDest = /^\/access(\?|$)/.test(redirectParam) ? redirectParam : '/access'
+  const tutorialsDest = tutorialsRedirect(redirectParam)
   
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -78,15 +82,19 @@ function SignInContent() {
         localStorage.setItem('user', JSON.stringify(userData))
         
         // Redirect based on account type
-        if (userData.account_type === 'groundgoat_admin' || userData.account_type === 'groundgoat_sales') {
+        if (tutorialsDest) {
+          // Back to the tutorials they were sent to sign in for. The page
+          // itself checks the subscription (the server says who may watch).
+          router.push(tutorialsDest)
+        } else if (userData.account_type === 'groundgoat_admin' || userData.account_type === 'groundgoat_sales') {
           // Admin/Sales - go to access portal
           router.push(mapDest)
         } else if (userData.account_type === 'firm_admin' || userData.account_type === 'firm_user') {
           // Firm users - go to access portal
           router.push(mapDest)
         } else if (isAllowedForExplore(userData)) {
-          // Premium State subscribers (owner 2026-09-15, item 18) get the
-          // website map for their state(s). Sending them to /account used to
+          // Premium subscribers (owner 2026-09-15, item 18) get the
+          // website map for their state(s) (every state once nationwide). Sending them to /account used to
           // tell them their plan "lives in the app" with no way to the map —
           // Trevor Frain, 2026-10-22: "takes him to our paywall".
           router.push(mapDest)
@@ -100,7 +108,8 @@ function SignInContent() {
           
           if (subsResponse.ok) {
             const subsData = await subsResponse.json()
-            const hasActiveSubscription = subsData.unlimited || (subsData.areas && subsData.areas.length > 0)
+            // A free account (owner 12/17) has no rows but is never sent to a plan page.
+            const hasActiveSubscription = hasAnyPlan(subsData, userData) || (subsData.areas && subsData.areas.length > 0)
             
             if (hasActiveSubscription) {
               router.push('/account')

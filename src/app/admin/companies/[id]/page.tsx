@@ -347,7 +347,7 @@ export default function EditCompanyPage() {
                 href={company.website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg btn-fill-gray"
               >
                 <ExternalLink size={16} />
                 Website
@@ -356,7 +356,7 @@ export default function EditCompanyPage() {
             <button
               onClick={handleDeleteClick}
               disabled={deleting}
-              className="flex items-center gap-2 px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-50 btn-fill-gray"
             >
               {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
               Delete
@@ -609,7 +609,7 @@ export default function EditCompanyPage() {
           <div className="flex justify-end gap-4">
             <Link
               href="/admin/companies"
-              className="px-6 py-3 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700"
+              className="px-6 py-3 rounded-lg btn-fill-gray"
             >
               Cancel
             </Link>

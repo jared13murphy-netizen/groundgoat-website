@@ -1,12 +1,20 @@
 // Canonical Ground Goat pricing. Single source of truth for the website.
 // Mirrors the backend list (plan_pricing.py, GET /api/pricing).
 //
-// Owner 2026-11-06: Basic State and Premium State are billed MONTHLY or
+// Owner 2026-11-06: Basic and Premium are billed MONTHLY or
 // ANNUALLY (the person chooses) — a first-state price plus each additional
 // state at 50% of it, 1-5 states. The same prices are charged in the app
 // (Apple), so every total is an App Store price point (hence the .99s).
 // Basic annual = 12 x monthly; Premium annual is ~17% below 12 x monthly.
 // 30 days free on every plan (owner 11/11: never call it a "trial"). Management Firm is unchanged (annual).
+//
+// Names are constant (CONTRACT I5): Basic, Premium, Management Firm. Coverage
+// and price wording follow the server's switches (lib/planSwitch): with
+// nationwide plans ON, Basic and Premium cover every state at the
+// first-state price; with firm per-user pricing ON, firm prices come from
+// GET /api/pricing.
+
+import { money, type FirmLegacy } from '@/lib/planSwitch'
 
 export type BillingCycle = 'monthly' | 'annual'
 
@@ -18,7 +26,7 @@ export const FREE_LABEL = '30 Days Free'
 
 export const PRICING = {
   basic_state: {
-    name: 'Basic State',
+    name: 'Basic',
     // first state / each additional state
     monthly: { first: 4.99, additional: 2.5 },
     annual: { first: 59.99, additional: 30 },
@@ -30,6 +38,8 @@ export const PRICING = {
       'Historical data access',
       'Priority notifications',
       'Mobile app access',
+      'Owner, soil rating, tillable acres and crops for every tract and parcel',
+      'Map layers and 3D in the app',
       'Goat Search — AI land search in plain English',
       'Current local grain bids',
       'See all the land a person owns',
@@ -38,18 +48,18 @@ export const PRICING = {
     trialLabel: '30 Days Free',
   },
   premium_state: {
-    name: 'Premium State',
+    name: 'Premium',
     monthly: { first: 39.99, additional: 20 },
     annual: { first: 399.99, additional: 200 },
     description: 'For data-driven land professionals',
     features: [
-      'Everything in Basic State',
-      'Goat Search — AI land search in plain English',
-      'Interactive map with soil & elevation data',
-      'Comparable sales reports',
-      'Advanced land analytics',
-      'Current local grain bids',
-      'See all the land a person owns',
+      'Everything in Basic',
+      'The full map on the website',
+      'Land Reports and comparable sales reports',
+      'Find Comps',
+      'Map It and Projects',
+      'Notes, with photos and PDFs',
+      'Mailings',
     ],
     trialDays: 30,
     trialLabel: '30 Days Free',
@@ -79,27 +89,53 @@ export const PRICING = {
 
 export type PlanKey = keyof typeof PRICING
 
+// Today's Management Firm price, used when the server's GET /api/pricing has
+// not answered (lib/planSwitch). With the server's per-user switch ON the
+// prices come from the server instead (CONTRACT §2.1, §7).
+export const LEGACY_FIRM: FirmLegacy = {
+  perUser: false,
+  annualBase: PRICING.firm.annualBase,
+  annualPerAdditionalUser: PRICING.firm.annualPerAdditionalUser,
+  includedUsers: PRICING.firm.includedUsers,
+  maxUsers: PRICING.firm.maxUsers,
+  trialDays: PRICING.firm.trialDays,
+}
+
+/** A plan's feature list with the coverage and team-size lines that follow
+ *  the server's switches (lib/planSwitch): every state when nationwide plans
+ *  are ON, no user limit when firm per-user pricing is ON. */
+export function planFeatures(plan: PlanKey, nationwide: boolean, firmPerUser: boolean): string[] {
+  const features: readonly string[] = PRICING[plan]?.features || []
+  return features.map((f: string) => {
+    if (nationwide && f === 'Full state coverage (all counties)') return 'Every U.S. state, every county'
+    if (firmPerUser && f === 'Up to 3 team members included') return 'As many team members as you need'
+    return f
+  })
+}
+
 export const SALES_CONTACT_EMAIL = 'info@groundgoat.com'
 
 export type StatePlanKey = 'basic_state' | 'premium_state'
 
 // Whole price per cycle for this many states: first state + each additional.
 export function planTotal(plan: StatePlanKey, cycle: BillingCycle, states: number): number {
-  if (states < 1) return 0
-  const p = PRICING[plan][cycle]
+  // Guarded: never index the table with an unchecked value.
+  const p = PRICING[plan]?.[cycle]
+  if (!p || !(states >= 1)) return 0
   return Math.round((p.first + p.additional * (states - 1)) * 100) / 100
 }
 
 // Price of one more state on top of what the person already has.
 export function additionalStatePrice(plan: StatePlanKey, cycle: BillingCycle): number {
-  return PRICING[plan][cycle].additional
+  return PRICING[plan]?.[cycle]?.additional ?? 0
 }
 
 export function cycleUnit(cycle: BillingCycle): string {
   return cycle === 'monthly' ? 'mo' : 'yr'
 }
 
-// Format a number as a price string, trimming the cents when whole.
-export function formatPrice(amount: number): string {
-  return Number.isInteger(amount) ? amount.toLocaleString('en-US') : amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// money() without the "$" (callers put it in front). Price cards trim whole
+// cents; bills, charges and quotes pass { cents: true }.
+export function formatPrice(amount: number | null | undefined, opts?: { cents?: boolean }): string {
+  return money(amount, opts).replace(/^\$/, '')
 }

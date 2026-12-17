@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
+  NATIONWIDE_INCLUDED_MESSAGE,
 } from './addStateMode.ts'
 
 const row = (state: string, o: Record<string, unknown> = {}) => ({
@@ -69,4 +70,24 @@ const modal = page.slice(page.indexOf('{/* Add State Modal */}'))
 for (const bad of ['contact us', 'mailto:', 'info@groundgoat', 'email us']) {
   assert.ok(!modal.toLowerCase().includes(bad), `Add State / upgrade modals mention "${bad}"`)
 }
+// Nationwide switch ON (CONTRACT §1, §2.6): a plan with every state has
+// nothing to add, whoever bills it; switch OFF is unchanged (above).
+for (const rows of [[row('IA')], [row('IA', { payment_platform: 'apple' })], [row('IA', { payment_platform: null })]]) {
+  assert.equal(addStateMode(rows, true), 'included')
+  assert.notEqual(addStateMode(rows, false), 'included')
+  assert.equal(addStateMode(rows), addStateMode(rows, false), 'default = switch OFF')
+}
+assert.equal(addStateMode([], true), 'none', 'no live plan: nothing to say')
+const included = addStateRefusal({ detail: 'Your plan already includes every U.S. state — there is nothing to add, and nothing was charged.', code: 'nationwide_included' })
+assert.equal(included.nationwideIncluded, true)
+assert.equal(included.switchToNewPlan, false)
+assert.ok(included.message.startsWith('Your plan already includes every U.S. state'))
+assert.equal(addStateRefusal({ detail: 'nationwide_included' }).message, NATIONWIDE_INCLUDED_MESSAGE, 'bare code never shown')
+assert.equal(handoff.nationwideIncluded, false)
+// Old links (?addState=1, ?add=<State>) only say so on the page.
+assert.ok(pageSrc.includes('NATIONWIDE_INCLUDED_MESSAGE') && (pageSrc.match(/mode === 'included'/g) || []).length >= 2,
+  'both old Add a State links are no-ops with the plan\'s every-state message')
+assert.ok(pageSrc.includes('refusal.nationwideIncluded'), '409 nationwide_included closes the modal')
+const account = readFileSync(new URL('../app/account/page.tsx', import.meta.url), 'utf8')
+assert.ok(account.includes('const canAddState = !nationwide &&'), 'Account page: no Add a State when nationwide')
 console.log('addStateMode tests passed')

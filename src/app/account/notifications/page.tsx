@@ -16,6 +16,12 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Bell, ChevronDown, ChevronUp, ChevronRight, Loader2, Search } from 'lucide-react'
 import PopupCancel from '@/components/PopupCancel'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { STATE_NAMES } from '@/components/map/mapConstants'
+import {
+  parseAlertStates, showAlertStatesEditor, alertStatesSummary, normalizeAlertStates,
+  type AlertStatesData, type AlertStateOption,
+} from '@/lib/alertStates'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -262,14 +268,14 @@ function CountyPicker({
               <button
                 type="button"
                 onClick={() => setChecked(new Set(counties.map((c) => c.name)))}
-                className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
               >
                 All on
               </button>
               <button
                 type="button"
                 onClick={() => setChecked(new Set())}
-                className="px-3 py-1.5 rounded-lg bg-gg-gray-700 hover:bg-gg-gray-600 text-xs font-medium text-white"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
               >
                 All off
               </button>
@@ -335,6 +341,143 @@ function CountyPicker({
   )
 }
 
+// ─── Alert states picker (nationwide plans; same rules as the app) ──────────
+// Checked = alerts on. Nothing saves until Save; PUT /api/me/alert-states
+// with the whole list (at least one state; alerts off = the push switch).
+
+function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
+  allStates: AlertStateOption[]
+  selected: string[]
+  onClose: () => void
+  onSaved: (states: string[]) => void
+}) {
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(normalizeAlertStates(selected)))
+  const [search, setSearch] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, saving])
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return allStates
+    return allStates.filter((st) => st.name.toLowerCase().includes(q) || st.abbrev.toLowerCase() === q)
+  }, [allStates, search])
+
+  const draft = normalizeAlertStates(Array.from(checked))
+  const changed = draft.join(',') !== normalizeAlertStates(selected).join(',')
+
+  const toggle = (abbrev: string) => setChecked((prev) => {
+    const next = new Set(prev)
+    if (next.has(abbrev)) next.delete(abbrev); else next.add(abbrev)
+    return next
+  })
+
+  const handleSave = async () => {
+    if (saving || draft.length === 0 || !changed) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/me/alert-states`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ states: draft }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) {
+        const detail = body && typeof body.detail === 'string' ? body.detail : null
+        throw new Error(detail || "Your states didn't save. Try again.")
+      }
+      onSaved(normalizeAlertStates(body && Array.isArray(body.states) ? body.states : draft))
+      setSaving(false)
+      onClose()
+    } catch (err) {
+      setSaving(false)
+      setSaveError(err instanceof Error && err.message ? err.message : "Your states didn't save. Try again.")
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-6" role="dialog" aria-modal="true" aria-label="Alert states">
+      <div className="w-full sm:max-w-lg bg-gg-gray-900 border border-gg-gray-700 rounded-t-2xl sm:rounded-2xl flex flex-col max-h-[92vh] sm:max-h-[80vh]">
+        <div className="px-5 pt-4 pb-3 border-b border-gg-gray-700">
+          <h2 className="text-lg font-semibold text-white">Alert states</h2>
+          <p className="text-xs text-gg-gray-400" data-testid="alert-states-count">
+            {draft.length === 0 ? 'Pick at least one state.' : `${draft.length} of ${allStates.length} states selected`}
+          </p>
+        </div>
+        <div className="px-5 py-3 space-y-2 border-b border-gg-gray-700">
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gg-gray-500" />
+            <input
+              type="text"
+              placeholder="Search states…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full bg-white text-gg-black placeholder-gg-gray-500 border border-gg-gray-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:border-gg-pink focus:outline-none"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="alert-states-all"
+              onClick={() => setChecked(new Set(allStates.map((st) => st.abbrev)))}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
+            >
+              All states
+            </button>
+            <button
+              type="button"
+              data-testid="alert-states-none"
+              onClick={() => setChecked(new Set())}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium btn-fill-gray"
+            >
+              None
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5">
+          {visible.length === 0 ? (
+            <p className="text-sm text-gg-gray-400 py-6">No states match.</p>
+          ) : visible.map((st, idx) => (
+            <label
+              key={st.abbrev}
+              className={`flex items-center justify-between py-3 cursor-pointer ${idx === visible.length - 1 ? '' : 'border-b border-gg-gray-800'}`}
+            >
+              <span className="text-sm text-white">{st.name}</span>
+              <input
+                type="checkbox"
+                checked={checked.has(st.abbrev)}
+                onChange={() => toggle(st.abbrev)}
+                className="w-5 h-5 accent-[#f58cde] rounded"
+                aria-label={`${st.name} alerts`}
+              />
+            </label>
+          ))}
+        </div>
+        <div className="px-5 py-4 border-t border-gg-gray-700 space-y-2">
+          {saveError && <p className="text-xs text-red-400">{saveError}</p>}
+          <button
+            type="button"
+            data-testid="alert-states-save"
+            onClick={handleSave}
+            disabled={saving || draft.length === 0 || !changed}
+            className="w-full py-2.5 rounded-lg bg-gg-pink hover:bg-gg-pink-dark text-sm font-semibold text-gg-black disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Save
+          </button>
+          <PopupCancel tone="dark" onClick={onClose} disabled={saving} style={{ marginTop: 4 }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function NotificationsPage() {
@@ -356,6 +499,34 @@ export default function NotificationsPage() {
   // stateId -> counties | null (failed) | undefined (loading)
   const [countiesByState, setCountiesByState] = useState<Record<number, County[] | null | undefined>>({})
   const [pickerState, setPickerState] = useState<GeoState | null>(null)
+  // Alert states: only when the server says nationwide plans are ON and the
+  // account has an editable Basic / Premium plan; otherwise the page is
+  // exactly as before (null = no editor).
+  const planSwitch = usePlanSwitch()
+  const [alertStates, setAlertStates] = useState<AlertStatesData | null>(null)
+  const [alertPickerOpen, setAlertPickerOpen] = useState(false)
+  useEffect(() => {
+    if (!planSwitch.ready || !planSwitch.nationwide) { setAlertStates(null); return }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetchWithAuth(`${API_URL}/api/me/alert-states`)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const raw = await res.json()
+        if (!cancelled) setAlertStates(parseAlertStates(raw, STATE_NAMES))
+      } catch {
+        if (!cancelled) setAlertStates(null)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [planSwitch.ready, planSwitch.nationwide])
+  const alertEditorShown = showAlertStatesEditor(alertStates, planSwitch.ready && planSwitch.nationwide)
+  const handleAlertStatesSaved = useCallback((saved: string[]) => {
+    setAlertStates((prev) => (prev ? { ...prev, states: saved } : prev))
+    // The county lists follow the alert states; re-read them.
+    void load()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const loadCounties = useCallback(async (state: GeoState) => {
     setCountiesByState((prev) => ({ ...prev, [state.stateId]: undefined }))
@@ -591,6 +762,26 @@ export default function NotificationsPage() {
               </div>
             )}
 
+            {/* Alert states (nationwide plans: the plan covers every state) */}
+            {alertEditorShown && alertStates && (
+              <div className="mb-6" data-testid="alert-states-section">
+                <h2 className="text-xs font-semibold text-white uppercase tracking-wider mb-1">Alert states</h2>
+                <p className="text-xs text-gg-gray-400 mb-3">Your plan covers every U.S. state. Pick the states you want alerts for.</p>
+                <button
+                  type="button"
+                  data-testid="alert-states-row"
+                  onClick={() => setAlertPickerOpen(true)}
+                  className={`${sectionCard} w-full flex items-center justify-between py-3.5 text-left`}
+                >
+                  <div>
+                    <p className="text-sm font-medium text-white">{alertStatesSummary(alertStates.states, STATE_NAMES)}</p>
+                    <p className="text-xs text-gg-gray-400">{alertStates.states.length} {alertStates.states.length === 1 ? 'state' : 'states'}</p>
+                  </div>
+                  <ChevronRight size={18} className="text-gg-gray-400 flex-shrink-0" />
+                </button>
+              </div>
+            )}
+
             {/* 2. My counties */}
             {geoError && (
               <div className="mb-4 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex items-center justify-between">
@@ -607,7 +798,7 @@ export default function NotificationsPage() {
                     type="button"
                     onClick={() => void applyBulk(false)}
                     disabled={bulkBusy}
-                    className="px-3 py-1.5 rounded-full border border-gg-pink text-gg-pink text-xs font-semibold hover:bg-gg-pink/10 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-full border text-xs font-semibold disabled:opacity-50 btn-fill-gray"
                   >
                     Select all
                   </button>
@@ -615,7 +806,7 @@ export default function NotificationsPage() {
                     type="button"
                     onClick={handleUnselectAll}
                     disabled={bulkBusy}
-                    className="px-3 py-1.5 rounded-full border border-gg-pink text-gg-pink text-xs font-semibold hover:bg-gg-pink/10 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-full border text-xs font-semibold disabled:opacity-50 btn-fill-gray"
                   >
                     Unselect all
                   </button>
@@ -724,6 +915,15 @@ export default function NotificationsPage() {
           </>
         )}
       </div>
+
+      {alertPickerOpen && alertStates && (
+        <AlertStatesPicker
+          allStates={alertStates.allStates}
+          selected={alertStates.states}
+          onClose={() => setAlertPickerOpen(false)}
+          onSaved={handleAlertStatesSaved}
+        />
+      )}
 
       {pickerState && (
         <CountyPicker

@@ -1,12 +1,26 @@
 import Link from 'next/link'
+import { PRICING, formatPrice } from '@/config/pricing'
+import { getPlanSwitch } from '@/lib/planSwitchServer'
+import { money } from '@/lib/planSwitch'
 
-export default function TermsPage() {
+// Follows the server's plan switches (CONTRACT §1, W2). Rendered on every
+// request (not ISR: a regenerated page only refreshed AFTER a visit, so the
+// first visitor after a flip saw old copy for minutes). The switch itself is
+// read at most once a minute (lib/planSwitchServer), so copy is never more
+// than 60 s behind a flip.
+export const dynamic = 'force-dynamic'
+
+export default async function TermsPage() {
+  const sw = await getPlanSwitch()
+  const firm = sw.firm
+  const changed = sw.nationwide || firm.perUser
+  const b = PRICING.basic_state, p = PRICING.premium_state
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
       <div className="max-w-4xl mx-auto px-6">
         <div className="mb-12">
           <h1 className="font-display text-4xl md:text-5xl font-bold text-white mb-4">Terms of Service</h1>
-          <p className="text-gg-gray-400">Last Updated: June 10, 2026</p>
+          <p className="text-gg-gray-400">Last Updated: {changed ? 'December 15, 2026' : 'June 10, 2026'}</p>
         </div>
 
         <div className="space-y-8 text-gg-gray-300">
@@ -63,12 +77,25 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-display text-2xl font-bold text-white mb-4">8. Subscription and Billing</h2>
-            <p>Some features require a paid subscription. Basic State and Premium State subscriptions are billed monthly or annually, as you choose when you subscribe; Management Firm subscriptions are billed annually. Every subscription begins with a 30-day free trial. By subscribing, you authorize Ground Goat to charge your payment method when the trial ends and at the start of each billing period (monthly or annual) thereafter. Subscriptions automatically renew at the then-current rate unless cancelled before the renewal date. You may cancel anytime; your access continues until the end of the current paid period. Refunds are not customary except where required by law.</p>
+            <p>Some features require a paid subscription. Basic and Premium subscriptions are billed monthly or annually, as you choose when you subscribe; Management Firm subscriptions are billed {firm.perUser ? 'monthly or annually, as you choose when you subscribe' : 'annually'}. A first subscription begins with a 30-day free trial; if you have already used a free trial, you are charged when you subscribe. By subscribing, you authorize Ground Goat to charge your payment method when any trial ends (or when you subscribe, if there is no trial) and at the start of each billing period (monthly or annual) thereafter. Subscriptions automatically renew at the then-current rate unless cancelled before the renewal date. You may cancel anytime; your access continues until the end of the current paid period. Refunds are not customary except where required by law.</p>
             <ul className="list-disc list-inside mt-4 space-y-2">
-              <li>Basic State subscriptions at $4.99/month or $59.99/year for the first state, plus $2.50/month or $30/year for each additional state (up to 5 states)</li>
-              <li>Premium State subscriptions at $39.99/month or $399.99/year for the first state, plus $20/month or $200/year for each additional state (up to 5 states)</li>
-              <li>Management Firm subscriptions at $2,400/year for up to 3 users, plus $9.99/month per additional user (billed annually) for users 4–10</li>
-              <li>All plans include a 30-day free trial</li>
+              {sw.nationwide ? (
+                <>
+                  <li>Basic subscriptions at ${formatPrice(b.monthly.first)}/month or ${formatPrice(b.annual.first)}/year, covering every U.S. state</li>
+                  <li>Premium subscriptions at ${formatPrice(p.monthly.first)}/month or ${formatPrice(p.annual.first)}/year, covering every U.S. state</li>
+                </>
+              ) : (
+                <>
+                  <li>Basic subscriptions at $4.99/month or $59.99/year for the first state, plus $2.50/month or $30/year for each additional state (up to 5 states)</li>
+                  <li>Premium subscriptions at $39.99/month or $399.99/year for the first state, plus $20/month or $200/year for each additional state (up to 5 states)</li>
+                </>
+              )}
+              {firm.perUser ? (
+                <li>Management Firm subscriptions at {money(firm.monthly.first)}/month or {money(firm.annual.first)}/year per user (billed for at least {firm.minUsers} users) for the first {firm.firstUsers} users, plus {money(firm.monthly.additional)}/month or {money(firm.annual.additional)}/year for each additional user, with no limit on users. A user added during a billing period is charged a prorated amount at once; a user removed comes off the bill at the next renewal, with no refund for the current period</li>
+              ) : (
+                <li>Management Firm subscriptions at $2,400/year for up to 3 users, plus $9.99/month per additional user (billed annually) for users 4–10</li>
+              )}
+              <li>All plans include a 30-day free trial for first-time subscribers</li>
             </ul>
             <p className="mt-4">To cancel a subscription purchased through the Ground Goat website or Stripe billing portal, log in to your account at groundgoat.com and navigate to Settings &gt; Subscription, or contact us at info@groundgoat.com. Subscriptions purchased through the Apple App Store are managed by Apple; to cancel, visit your Apple ID subscription settings. Ground Goat has no ability to issue refunds for App Store purchases — those are governed by Apple's refund policy.</p>
           </section>

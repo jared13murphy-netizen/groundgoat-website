@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { ArrowLeft, User, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import UserDetailInfo, { type UserDetails } from '@/components/admin/UserDetailInfo'
+import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import { stillBilledIndex } from '@/lib/freeAccount'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -62,6 +64,13 @@ interface UserInfo {
   access_override_firm_id?: string | null
   access_override_reason?: string | null
   access_override_expires_at?: string | null
+  // Free account (owner 12/17).
+  free_account?: string | null
+  free_account_active?: boolean
+  free_account_reason?: string | null
+  free_account_expires_at?: string | null
+  still_billed?: string[]
+  still_billed_platforms?: string[]
 }
 
 interface FirmOption {
@@ -103,6 +112,8 @@ export default function UserDetailPage() {
   const [ovExpires, setOvExpires] = useState('')
   const [ovSaving, setOvSaving] = useState(false)
   const [ovMsg, setOvMsg] = useState<string | null>(null)
+  // The signed-in admin, so the free-account control refuses their own account.
+  const [myId, setMyId] = useState<string | null>(null)
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
@@ -125,6 +136,7 @@ export default function UserDetailPage() {
           router.push('/account')
           return
         }
+        setMyId(typeof me.id === 'string' ? me.id : null)
 
         // One person's details (owner 12/13). If the server does not have
         // that yet, fall back to finding them in the full list as before.
@@ -152,6 +164,17 @@ export default function UserDetailPage() {
           .then(([{ found, d }, usageData]) => {
             setUserInfo(found)
             setDetails(d)
+            // A free account's paid plans still renewing (owner 12/17): the
+            // details answer does not carry them, GET /api/admin/free-accounts does.
+            if (found?.free_account) {
+              fetchWithAuth(`${API_URL}/api/admin/free-accounts`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(fa => {
+                  const mine = stillBilledIndex(fa)[found.id]
+                  if (mine) setUserInfo(prev => (prev && prev.id === found.id ? { ...prev, ...mine } : prev))
+                })
+                .catch(() => {})
+            }
             // Seed the override form from what is already set, so an admin
             // edits the existing grant rather than silently replacing it.
             if (found) {
@@ -383,6 +406,19 @@ export default function UserDetailPage() {
             {ovMsg && <span className="text-sm text-gg-gray-300">{ovMsg}</span>}
           </div>
         </div>
+
+        {/* Free account (owner 12/17): Basic or Premium, every state, no card. */}
+        {userInfo && (
+          <div className="card mb-6">
+            <FreeAccountControl
+              userId={userInfo.id}
+              accountType={userInfo.account_type}
+              isSelf={myId === userInfo.id}
+              current={userInfo}
+              onChange={(next) => setUserInfo(prev => (prev ? { ...prev, ...next } : prev))}
+            />
+          </div>
+        )}
 
         <div className="card mb-6">
           <h2 className="text-lg font-semibold text-white mb-1">Signup Steps</h2>

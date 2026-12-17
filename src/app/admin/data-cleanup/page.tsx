@@ -880,7 +880,7 @@ export default function TractDataCleanupPage() {
           </div>
           <button
             onClick={() => { loadQueue(); loadStats() }}
-            className="px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 transition-colors text-sm"
+            className="px-4 py-2 rounded-lg transition-colors text-sm btn-fill-gray"
           >
             Refresh
           </button>
@@ -928,7 +928,7 @@ export default function TractDataCleanupPage() {
           <div className="inline-flex rounded overflow-hidden border border-gg-gray-700">
             {['', ...STATUSES].map((opt) => (
               <button key={opt || 'all'} onClick={() => setStatusFilter(opt)}
-                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'bg-gg-pink/30 text-gg-pink' : 'bg-gg-gray-800 text-gg-gray-300 hover:bg-gg-gray-700'}`}>
+                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'btn-fill-pink' : 'btn-fill-gray'}`}>
                 {opt ? statusLabel(opt) : 'All'}
               </button>
             ))}
@@ -947,11 +947,11 @@ export default function TractDataCleanupPage() {
           <span>{loading ? 'Loading…' : `${pageStart}–${pageEnd} of ${total} listings`}</span>
           <div className="flex items-center gap-2">
             <button disabled={offset === 0 || loading} onClick={() => { setOffset(Math.max(0, offset - PAGE_SIZE)); setExpandedId(null) }}
-              className="px-2 py-1 rounded border border-gg-gray-700 disabled:opacity-40 hover:bg-gg-gray-700 flex items-center gap-1">
+              className="px-2 py-1 rounded border disabled:opacity-40 flex items-center gap-1 btn-fill-gray">
               <ChevronLeft size={14} /> Prev
             </button>
             <button disabled={pageEnd >= total || loading} onClick={() => { setOffset(offset + PAGE_SIZE); setExpandedId(null) }}
-              className="px-2 py-1 rounded border border-gg-gray-700 disabled:opacity-40 hover:bg-gg-gray-700 flex items-center gap-1">
+              className="px-2 py-1 rounded border disabled:opacity-40 flex items-center gap-1 btn-fill-gray">
               Next <ChevronRight size={14} />
             </button>
           </div>
@@ -1088,7 +1088,7 @@ export default function TractDataCleanupPage() {
                       {/* Open this listing in the full Edit Listing screen. */}
                       <Link
                         href={`/admin/listings/${it.listing_id}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border border-gg-gray-700 bg-gg-gray-800 text-white hover:bg-gg-gray-700"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border btn-fill-gray"
                       >
                         <Pencil size={13} />
                         Edit Listing
@@ -1356,7 +1356,7 @@ export default function TractDataCleanupPage() {
                                           onClick={() => setEditingTractNumId(null)}
                                           disabled={savingTractNumId === tract.id}
                                           title="Cancel"
-                                          className="p-1.5 rounded bg-gg-gray-800 text-gg-gray-300 border border-gg-gray-700 hover:bg-gg-gray-700 disabled:opacity-50">
+                                          className="p-1.5 rounded border disabled:opacity-50 btn-fill-gray">
                                           <X size={16} />
                                         </button>
                                       </div>
@@ -1398,7 +1398,7 @@ export default function TractDataCleanupPage() {
                                         window.open(`/access?${params.toString()}`, '_blank')
                                       }}
                                       className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors shadow-sm ${
-                                        mapDisabled ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed' : 'bg-gg-pink text-gg-black hover:bg-gg-pink-light'
+                                        mapDisabled ? 'cursor-not-allowed btn-fill-gray opacity-50' : 'bg-gg-pink text-gg-black hover:bg-gg-pink-light'
                                       }`}
                                     >
                                       <MapPin size={14} /> View on Map
@@ -1657,7 +1657,7 @@ export default function TractDataCleanupPage() {
                                         className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                                           reviewed
                                             ? 'bg-green-600 text-white hover:bg-green-700'
-                                            : 'bg-gg-gray-800 text-white border border-gg-gray-700 hover:bg-gg-gray-700'
+                                            : 'btn-fill-gray border'
                                         }`}
                                       >
                                         {reviewingTractId === tract.id
@@ -1831,7 +1831,7 @@ export default function TractDataCleanupPage() {
                     className={`px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                       rescrapeAsType === val
                         ? 'bg-gg-pink text-gg-black'
-                        : 'bg-gg-gray-800 text-gg-gray-300 hover:bg-gg-gray-700'
+                        : 'btn-fill-gray'
                     }`}
                   >
                     {label}
@@ -1857,7 +1857,7 @@ export default function TractDataCleanupPage() {
               <button
                 onClick={() => setDeleteRescrapeTarget(null)}
                 disabled={!!deleteRescrapingId}
-                className="px-4 py-2 rounded text-sm font-medium border border-gg-gray-700 bg-gg-gray-800 text-white hover:bg-gg-gray-700 disabled:opacity-50"
+                className="px-4 py-2 rounded text-sm font-medium border disabled:opacity-50 btn-fill-gray"
               >
                 Cancel
               </button>

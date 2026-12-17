@@ -893,7 +893,7 @@ export default function UploadBoundaryTractPage() {
         </div>
         <a
           href={`/admin/boundary-draw-tract/${tractId}`}
-          className="text-xs px-3 py-1.5 rounded bg-gg-gray-800 hover:bg-gg-gray-700 text-gg-gray-300 flex-shrink-0"
+          className="text-xs px-3 py-1.5 rounded flex-shrink-0 btn-fill-gray"
           title="Switch to manual draw"
         >
           Draw manually instead
@@ -1015,7 +1015,7 @@ export default function UploadBoundaryTractPage() {
                 <button
                   onClick={reset}
                   disabled={extracting || saving}
-                  className="px-4 py-3 bg-gg-gray-800 hover:bg-gg-gray-700 disabled:opacity-50 text-gg-gray-300 rounded-lg"
+                  className="px-4 py-3 disabled:opacity-50 rounded-lg btn-fill-gray"
                   title="Clear image and start over"
                 >
                   <RotateCcw size={16} />
@@ -1085,7 +1085,7 @@ export default function UploadBoundaryTractPage() {
                     </button>
                     <button
                       onClick={() => setNeedsAnchor(null)}
-                      className="px-3 py-2 bg-gg-gray-800 hover:bg-gg-gray-700 text-gg-gray-300 text-sm rounded"
+                      className="px-3 py-2 text-sm rounded btn-fill-gray"
                     >
                       Cancel
                     </button>

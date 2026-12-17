@@ -100,7 +100,7 @@ export default function MapItToolbar({
   // (editing a saved map / Add a New Tract) or the one the first save
   // created. Every save purges the tract's old PDFs, so reload after.
   const project = lockedProject ?? savedProject
-  // Owner 11/30: on for every plan once saved; openReports() sends Basic State to the upgrade screen.
+  // Owner 11/30: on for every plan once saved; openReports() sends Basic to the upgrade screen.
   const reportsOn = !!e.savedId && !!project
   const savedNameRef = useRef('')
 

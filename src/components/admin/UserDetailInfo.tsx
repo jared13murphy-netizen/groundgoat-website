@@ -7,8 +7,11 @@
  * GET /api/admin/users/{id}/details.
  */
 import Link from 'next/link'
+import { planRowNote } from '@/lib/userPlanNote'
 import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
+import { billDate } from '@/lib/billDate'
+import { rowPrice } from '@/lib/billedPrice'
 
 export interface FirmMember {
   id: string
@@ -41,8 +44,6 @@ export interface FirmDetail {
   billing_cycle: string | null
   seats_paid: number | null
   seats_used: number
-  map_it_seats: number | null
-  map_it_seats_on: number
   promo_code: string | null
   had_trial: boolean
   has_logo: boolean
@@ -81,18 +82,25 @@ export interface UserDetails {
   }
   plan: {
     states: string[]
+    // Newer servers: states the plan had before it moved to every state.
+    previously_states?: string[] | null
     subscriptions: {
       plan: string | null
       state: string | null
       county: string | null
       status: string | null
       billing_cycle: string | null
+      /** What the row bills after its coupon (round two 12/16). */
       price: number | null
+      /** Before any coupon. */
+      list_price?: number | null
       paid_through: string
       promo_code: string | null
       renews_or_ends: string | null
       started: string | null
       cancelled_at: string | null
+      // Newer servers, e.g. "previously: IL, IA, MO".
+      note?: string | null
     }[]
   }
   firm: FirmDetail | null
@@ -133,8 +141,8 @@ const ACCOUNT_TYPE_LABELS: Record<string, string> = {
 }
 
 const PLAN_LABELS: Record<string, string> = {
-  basic_state: 'Basic State',
-  premium_state: 'Premium State',
+  basic_state: 'Basic',
+  premium_state: 'Premium',
   county: 'County',
   state: 'State',
   firm: 'Management Firm',
@@ -152,10 +160,7 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 function day(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
+  return billDate(iso, 'short') || '—'
 }
 
 function money(v: number | null | undefined): string {
@@ -264,10 +269,20 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
                 {d.plan.subscriptions.map((s, i) => (
                   <tr key={i} className="border-t border-gg-gray-800 text-gg-gray-200">
                     <td className="py-2 pr-4 whitespace-nowrap">{(s.plan && PLAN_LABELS[s.plan]) || s.plan || '—'}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{s.plan === 'firm' ? 'All states' : (s.county ? `${s.county} County, ${s.state}` : s.state || '—')}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {s.plan === 'firm' ? 'All states' : (s.county ? `${s.county} County, ${s.state}` : s.state || '—')}
+                      {planRowNote(s, d.plan, i) && (
+                        <div className="text-xs text-gg-gray-500 whitespace-normal">{planRowNote(s, d.plan, i)}</div>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 whitespace-nowrap">{status(s.status)}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.billing_cycle === 'annual' ? 'Annual' : s.billing_cycle === 'monthly' ? 'Monthly' : '—'}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{money(s.price)}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {money(rowPrice(s, 'price').pays)}
+                      {rowPrice(s, 'price').list != null && (
+                        <div className="text-xs text-gg-gray-500">list price {money(rowPrice(s, 'price').list)}</div>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.paid_through}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{s.promo_code || '—'}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{day(s.started)}</td>
@@ -308,8 +323,7 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
               {firm.billing_cycle ? ` · ${firm.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}` : ''}
               {firm.billed_in_stripe ? ' · Stripe' : ''}
             </Field>
-            <Field label="Seats">{`${firm.seats_used} used of ${firm.seats_paid ?? '—'}`}</Field>
-            <Field label="Map It seats">{`${firm.map_it_seats_on} on of ${firm.map_it_seats ?? 0}`}</Field>
+            <Field label="Users">{`${firm.seats_used} of ${firm.seats_paid ?? '—'} paid`}</Field>
             <Field label="States members pay for">{firm.plan_states.length ? firm.plan_states.join(', ') : 'Every state (firm plan)'}</Field>
             <Field label="Promo code">{firm.promo_code || '—'}</Field>
             <Field label="Logo">{firm.has_logo ? `Uploaded${firm.logo_updated_at ? ` ${day(firm.logo_updated_at)}` : ''}` : 'None'}</Field>

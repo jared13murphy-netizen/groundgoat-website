@@ -7,9 +7,15 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { User, CreditCard, LogOut, MapPin, ChevronRight, CheckCircle, AlertCircle, Loader2, Users, Mail, Trash2, Bell, Gift, Tags, Building2 } from 'lucide-react'
 
-import { isRestrictedIndividual, getAllowedStates, formatStateList } from '@/lib/stateAccess'
+import { isRestrictedIndividual, isNationwidePlan, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { trackCheckoutResult } from '@/lib/googleTags'
 import { addStateMode } from '@/lib/addStateMode'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { profileBadge } from '@/lib/profileBadge'
+import { freeTier, freeAccountLine, hasAnyPlan } from '@/lib/freeAccount'
+import { billDate } from '@/lib/billDate'
+import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
+import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -26,7 +32,7 @@ function AccountContent() {
   const [loading, setLoading] = useState(true)
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null)
   const [subscriptionData, setSubscriptionData] = useState<any>(null)
-  // True for Basic State / Premium State subscribers — the plans whose day-to-day
+  // True for Basic / Premium subscribers — the plans whose day-to-day
   // use happens in the mobile app rather than on the website.
   const isStatePlan = Boolean(
     subscriptionData?.areas?.some(
@@ -34,11 +40,11 @@ function AccountContent() {
         && (a.status === 'active' || a.status === 'trialing'),
     ),
   )
-  // Premium State subscribers also get the website map for their state(s)
+  // Premium subscribers also get the website map for their state(s)
   // (owner 2026-09-15, item 18). The app CTA below must not tell them their
   // plan lives only in the app.
   // Plan actions right on the Account page (owner 11/11): Add a State and, for
-  // Basic State, Upgrade to Premium. Apple-billed plans change in the app.
+  // Basic, Upgrade to Premium. Apple-billed plans change in the app.
   const activeStateAreas = (subscriptionData?.areas || []).filter(
     (a: any) => ['basic_state', 'premium_state'].includes(a.subscription_type) && ['active', 'trialing'].includes(a.status),
   )
@@ -47,9 +53,19 @@ function AccountContent() {
   // Ground Goat set up (lib/addStateMode).
   const appleBilled = addStateMode(subscriptionData?.areas) === 'apple_app'
   const onBasic = activeStateAreas.length > 0 && activeStateAreas.every((a: any) => a.subscription_type === 'basic_state')
-  const canAddState = activeStateAreas.length > 0 && activeStateAreas.length < 5
+  // Nationwide plans (server switch ON, CONTRACT §2.2/§2.4): the plan already
+  // covers every state, so there is no state to add anywhere.
+  const nationwide = isNationwidePlan(user) || subscriptionData?.nationwide === true
+  // A plan bought just now with the server's switch ON covers every state,
+  // even before /me catches up (success banner only).
+  const planSwitch = usePlanSwitch()
+  const newPlanNationwide = nationwide || (planSwitch.ready && planSwitch.nationwide)
+  const canAddState = !nationwide && activeStateAreas.length > 0 && activeStateAreas.length < 5
   const hasWebMap = isRestrictedIndividual(user)
-  const webMapStates = hasWebMap ? formatStateList(getAllowedStates(user) || []) : ''
+  // Free account (owner 12/17): never billed, every state, no plan offers.
+  const free = freeTier(user, subscriptionData)
+  const freeEnds = billDate(user?.free_account_expires_at)
+  const webMapStates = !hasWebMap ? '' : nationwide ? 'every U.S. state' : formatStateList(getAllowedStates(user) || [])
   const [sendingVerification, setSendingVerification] = useState(false)
   const [verificationSent, setVerificationSent] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -122,7 +138,8 @@ function AccountContent() {
         if (subsResponse.ok) {
           const subsData = await subsResponse.json()
           setSubscriptionData(subsData)
-          const hasActive = subsData.unlimited || (subsData.areas && subsData.areas.some((a: any) => a.status === 'active' || a.status === 'trialing'))
+          // A free account (owner 12/17) has a plan even with no rows.
+          const hasActive = hasAnyPlan(subsData)
           setHasSubscription(hasActive)
           if (hasActive || !subscriptionSuccess) break
         } else {
@@ -198,16 +215,6 @@ const handleResendVerification = async () => {
     }
   }
 
-  const getAccountTypeLabel = (type: string) => {
-    switch (type) {
-      case 'groundgoat_admin': return 'Admin'
-      case 'groundgoat_sales': return 'Sales'
-      case 'firm_admin': return 'Management Firm Admin'
-      case 'firm_user': return 'Management Firm User'
-      default: return 'Individual'
-    }
-  }
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
@@ -239,7 +246,15 @@ const handleResendVerification = async () => {
             <CheckCircle className="text-green-500 flex-shrink-0" size={24} />
             <div>
               <p className="text-green-400 font-medium">Subscription activated!</p>
-              <p className="text-green-400/70 text-sm">You now have access to your selected areas.</p>
+              <p className="text-green-400/70 text-sm">
+                {!newPlanNationwide
+                  ? 'You now have access to your selected areas.'
+                  : onBasic
+                    ? 'Your Basic plan covers every U.S. state in the Ground Goat app.'
+                    : user?.account_type === 'individual'
+                      ? 'Your Premium plan covers every U.S. state.'
+                      : 'Your plan covers every U.S. state.'}
+              </p>
             </div>
           </div>
         )}
@@ -340,15 +355,16 @@ const handleResendVerification = async () => {
             <h3 className="font-semibold text-white mb-1">Grow your plan</h3>
             {appleBilled ? (
               <p className="text-gg-gray-400 text-sm">
-                You subscribed in the Ground Goat app, so Apple handles your billing. To add a state
-                {onBasic ? ' or upgrade to Premium' : ''}, open the app and go to <span className="text-white">Profile</span>.
+                You subscribed in the Ground Goat app, so Apple handles your billing. To {nationwide ? 'upgrade to Premium' : <>add a state{onBasic ? ' or upgrade to Premium' : ''}</>}, open the app and go to <span className="text-white">Profile</span>.
                 {' '}No iPhone any more?{' '}
                 <Link href="/account/subscription#apple-upgrade" className="text-gg-pink hover:underline">See your options</Link>.
               </p>
             ) : (
               <>
                 <p className="text-gg-gray-400 text-sm mb-4">
-                  Add another state for every county in it{onBasic ? ', or upgrade to Premium for soil ratings, comparable sales and Land Reports' : ''}.
+                  {nationwide
+                    ? 'Your plan covers every U.S. state. Upgrade to Premium for the full map on the website, comparable sales and Land Reports.'
+                    : <>Add another state for every county in it{onBasic ? ', or upgrade to Premium for the full map on the website, comparable sales and Land Reports' : ''}.</>}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
                   {canAddState && (
@@ -389,13 +405,15 @@ const handleResendVerification = async () => {
               <h3 className="font-display text-xl font-bold text-white mb-1">
                 {hasWebMap
                   ? `Your plan covers ${webMapStates} — here and in the app`
-                  : isStatePlan ? 'Your subscription lives in the app' : 'Download the Ground Goat App'}
+                  : isStatePlan || free ? 'Your plan lives in the app' : 'Download the Ground Goat App'}
               </h3>
               <p className="text-gg-gray-300 text-sm">
                 {hasWebMap
                   ? `Open the map to see every auction, sale result and parcel in ${webMapStates}. The Ground Goat app adds real-time auction alerts on your phone.`
+                  : free
+                  ? 'Your free account is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results.'
                   : isStatePlan
-                  ? 'Your State plan is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results. Manage your plan and billing here on the website any time.'
+                  ? 'Your plan is built for the Ground Goat app — that\u2019s where you\u2019ll find the interactive map, real-time auction alerts and sale results. Manage your plan and billing here on the website any time.'
                   : 'Get real-time auction alerts, browse listings, and never miss a sale. The full Ground Goat experience, right in your pocket.'}
               </p>
             </div>
@@ -435,6 +453,8 @@ const handleResendVerification = async () => {
           <p className="text-gg-gray-400">Manage your Ground Goat subscription and settings</p>
         </div>
 
+        {firmPaymentProblemFromMe(user) && <FirmPaymentBanner isAdmin={user?.account_type === 'firm_admin'} />}
+
         {/* Profile Card */}
         <div className="card mb-8">
           <div className="flex items-center gap-4">
@@ -449,8 +469,11 @@ const handleResendVerification = async () => {
               </h2>
               <p className="text-gg-gray-400">{user?.email}</p>
               <span className="inline-block mt-1 bg-gg-pink/20 text-gg-pink text-xs font-medium px-2 py-1 rounded-full">
-                {getAccountTypeLabel(user?.account_type)}
+                {profileBadge(user, subscriptionData ? (subscriptionData.areas || []) : null, planSwitch.planLabels)}
               </span>
+              {free && (
+                <p className="text-sm text-white mt-2" data-testid="account-free-line">{freeAccountLine(free, freeEnds)}</p>
+              )}
             </div>
           </div>
         </div>
@@ -494,7 +517,8 @@ const handleResendVerification = async () => {
               description={
                 user?.account_type === 'firm_admin'
                   ? 'Manage your firm plan, billing, and payment method'
-                  : 'Manage your plan, states, and billing'
+                  : free ? 'Your free account'
+                  : newPlanNationwide ? 'Manage your plan and billing' : 'Manage your plan, states, and billing'
               }
               href="/account/subscription"
             />

@@ -1,5 +1,6 @@
 'use client'
 
+import { homeStateCode } from '@/lib/homeState'
 import { pickDotsToAdd, addAllLabel, reportRoom, REPORT_MAX } from '@/lib/addAllLimit'
 import AddToCalendarButton from '@/components/AddToCalendarButton'
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
@@ -33,9 +34,10 @@ import MapChatPanel from '@/components/portal/MapChatPanel'
 import PortalWatchlistPanel from '@/components/portal/PortalWatchlistPanel'
 import type { TractSaleData } from '@/components/portal/PortalTractDetail'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
-import { isAllowedForExplore, getAllowedStates, formatStateList } from '@/lib/stateAccess'
+import { isAllowedForExplore, isAppOnlySubscriber, getAllowedStates, formatStateList } from '@/lib/stateAccess'
 import { countyFilterMatches } from '@/lib/countyFilter'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
+import { parseFocusParams } from '@/lib/focusTarget'
 
 const ExploreMap = dynamic(() => import('@/components/map/ExploreMap'), { ssr: false })
 const Tract3DModal = dynamic(() => import('@/components/Tract3DModal'), { ssr: false })
@@ -199,20 +201,13 @@ function AccessPortalPageInner() {
   const focusHandledRef = useRef(false)
   useEffect(() => {
     if (focusHandledRef.current || !user) return
-    const latStr = searchParams.get('focusLat')
-    const lngStr = searchParams.get('focusLng')
-    if (!latStr || !lngStr) return
-    const lat = parseFloat(latStr)
-    const lng = parseFloat(lngStr)
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-    const zoom = parseFloat(searchParams.get('focusZoom') || '15')
+    const focus = parseFocusParams((k) => searchParams.get(k))
+    if (!focus) return
     focusHandledRef.current = true
-    // Set the target immediately. ExploreMap gates its flyTo on its own
-    // mapLoaded state, so it will fire as soon as the map is ready (no need
-    // to guess a delay here). Auto-clear after a generous window that still
-    // covers a slow first map-load, so panning away later isn't yanked back.
-    setZoomToLocation({ lat, lng, zoom: Number.isFinite(zoom) ? zoom : 15 })
-    setTimeout(() => setZoomToLocation(null), 10000)
+    // Set the target and KEEP it until the map says it flew there
+    // (onZoomToLocationDone below). The old 10 s auto-clear dropped the
+    // target whenever the map's first load took longer (lib/focusTarget).
+    setZoomToLocation(focus)
 
     // /go share-link extras (Quick Draw or Set Pin) — at most one of these
     // is present. `area` wins if a link somehow carried both, matching
@@ -232,7 +227,7 @@ function AccessPortalPageInner() {
         // messaging app) — fail quietly and just show the pin/camera zoom.
       }
     } else if (searchParams.get('pin') === '1') {
-      setSharedPin({ lat, lng })
+      setSharedPin({ lat: focus.lat, lng: focus.lng })
     }
   }, [user, searchParams])
   const zoomToFirstTractWithBoundary = (listing: any) => {
@@ -360,7 +355,7 @@ function AccessPortalPageInner() {
     // from (owner 11/29 — 2,810 lookups closed the app). See lib/addAllLimit.
     const dots = pickDotsToAdd(ownerParcelsResult?.data?.dots, ownerAnchor, reportRoom(reportIds.size))
     if (!dots.length || addingAllOwned) return
-    // Basic State: the button shows, but opens the upgrade screen (owner 11/30).
+    // Basic: the button shows, but opens the upgrade screen (owner 11/30).
     if (!guardReport(user)) return
     setAddingAllOwned({ done: 0, total: dots.length })
     const queue = [...dots]
@@ -430,6 +425,11 @@ function AccessPortalPageInner() {
   // state itself still lives inside ExploreMap — this is only the
   // toggle-in signal + the active-state mirrored back out for styling.
   const [utilitiesToggleSignal, setUtilitiesToggleSignal] = useState(0)
+  // Mailings (owner 12/4): the top-bar button bumps this; the map shows the
+  // panel. `?mailing=<id>` is the return from the card page.
+  const [mailingsOpenSignal, setMailingsOpenSignal] = useState(0)
+  const mailingsResumeId = searchParams.get('mailing')
+  const [mailingsActive, setMailingsActive] = useState(false)
   const [utilitiesActive, setUtilitiesActive] = useState(false)
   // Map It is editing a tract: the Goat Search dock hides (owner 10/30).
   const [mappingActive, setMappingActive] = useState(false)
@@ -489,7 +489,7 @@ function AccessPortalPageInner() {
   useEffect(() => {
     if (user) {
       if (user.home_county && user.home_state && user.account_type === 'groundgoat_admin') {
-        fetchAnalytics(user.home_county, user.home_state)
+        fetchAnalytics(user.home_county, homeStateCode(user.home_state) || user.home_state)
       }
       fetchWatchlist()
     }
@@ -550,19 +550,20 @@ function AccessPortalPageInner() {
 
       const userData = await response.json()
 
-      // Fail closed: an individual only gets past this gate with a
-      // non-empty allowed_states array (isAllowedForExplore) — a
-      // failed /me call above already hits the catch below and
-      // redirects home, so there's no path where a restricted
-      // individual is admitted without a real allowed_states value.
-      if (!isAllowedForExplore(userData)) {
-        router.replace('/')
+      // Fail closed: an individual only gets past this gate with the
+      // website map AND a non-empty allowed_states array or a nationwide
+      // plan (isAllowedForExplore) — a failed /me call above already hits
+      // the catch below and redirects home.
+      // Owner 10/5: Basic is app-only — no Explore map on the website.
+      // /me says so via can_use_web_map (premium/firm/staff). Checked
+      // first: the gate below turns Basic away too, but to the home page,
+      // and a subscriber belongs on their account page.
+      if (isAppOnlySubscriber(userData)) {
+        router.replace('/account')
         return
       }
-      // Owner 10/5: basic_state is app-only — no Explore map on the
-      // website. /me says so via can_use_web_map (premium/firm/staff).
-      if (userData?.can_use_web_map === false) {
-        router.replace('/account')
+      if (!isAllowedForExplore(userData)) {
+        router.replace('/')
         return
       }
 
@@ -654,7 +655,7 @@ function AccessPortalPageInner() {
     return rows
       .map(listing => ({
         ...listing,
-        _distance: getDistanceToCounty(user.home_state!, user.home_county!, listing.state, listing.county) ?? 999999,
+        _distance: getDistanceToCounty(homeStateCode(user.home_state) || user.home_state!, user.home_county!, listing.state, listing.county) ?? 999999,
       }))
       .sort((a, b) => (a._distance ?? 999999) - (b._distance ?? 999999))
   }
@@ -837,7 +838,7 @@ function AccessPortalPageInner() {
     // The subject parcel is never its own comparable.
     if (subjectParcel && tract.id === subjectParcel.ll_uuid) return
     const isAdding = !reportIds.has(tract.id)
-    // Basic State: every add button shows, but opens the upgrade screen
+    // Basic: every add button shows, but opens the upgrade screen
     // instead of adding (owner 11/30). Removing is always allowed. Per state
     // too: a sale in one of the person's Basic states opens the upgrade even
     // when they have Premium elsewhere (mixed plans, 11/30).
@@ -1041,10 +1042,7 @@ function AccessPortalPageInner() {
 
         if (zoomTarget) {
           setZoomToLocation(null)
-          setTimeout(() => {
-            setZoomToLocation(zoomTarget)
-            setTimeout(() => setZoomToLocation(null), 3000)
-          }, 100)
+          setTimeout(() => setZoomToLocation(zoomTarget), 100)
         }
       } else {
         setComparablesSubjectInfo({ county, state, tract_id: tractId })
@@ -1106,10 +1104,7 @@ function AccessPortalPageInner() {
         if (subLat && subLng) {
           setSubjectTractLocation({ lat: subLat, lng: subLng })
           setZoomToLocation(null)
-          setTimeout(() => {
-            setZoomToLocation({ lat: subLat, lng: subLng, zoom: 13 })
-            setTimeout(() => setZoomToLocation(null), 3000)
-          }, 100)
+          setTimeout(() => setZoomToLocation({ lat: subLat, lng: subLng, zoom: 13 }), 100)
         }
       } else {
         setComparablesSubjectInfo({ county: p.county, state: p.state, tract_id: null, subject_kind: p.saved_id ? 'saved' : 'parcel', subject_cm_id: p.saved_id || null, subject_ll_uuid: p.saved_id ? null : (p.ll_uuid || null) })
@@ -1240,7 +1235,7 @@ function AccessPortalPageInner() {
           // state (spec §8) — home_state/home_county may sit outside
           // their plan, so don't pass a county without a matching
           // state alongside it. Unrestricted: unchanged.
-          homeState={allowedStates ? allowedStates[0] : user.home_state}
+          homeState={allowedStates ? allowedStates[0] : (homeStateCode(user.home_state) || user.home_state)}
           homeCounty={allowedStates ? undefined : user.home_county}
           allowedStates={allowedStates}
           portalMode={true}
@@ -1265,6 +1260,8 @@ function AccessPortalPageInner() {
           focusReportRow={focusReportRow}
           onFiltersApplied={handleFiltersApplied}
           zoomToLocation={zoomToLocation}
+          // Cleared only once the map has actually flown there.
+          onZoomToLocationDone={() => setZoomToLocation(null)}
           zoomToBoundsSignal={zoomToBoundsSignal}
           pinnedTractPolygon={pinnedTractPolygon}
           sharedPin={sharedPin}
@@ -1286,6 +1283,9 @@ function AccessPortalPageInner() {
           neighborsLoading={neighborsLoading}
           onOpenGoatSearch={() => setGoatSearchOpenSignal(n => n + 1)}
           utilitiesToggleSignal={utilitiesToggleSignal}
+          mailingsOpenSignal={mailingsOpenSignal}
+          mailingsResumeId={mailingsResumeId}
+          onMailingsActiveChange={setMailingsActive}
           onUtilitiesActiveChange={setUtilitiesActive}
           onMappingModeChange={setMappingActive}
           mapItTractRequest={mapItTractRequest}
@@ -1326,6 +1326,8 @@ function AccessPortalPageInner() {
         // remaining pieces (firm sharing, etc.) are tested. Presence-gated:
         // undefined removes the nav item. Flip UTILITIES_NAV_ENABLED to
         // bring it back.
+        mailingsActive={mailingsActive}
+        onMailingsToggle={!subjectTractId ? () => { if (!guardReport()) return; handleTabChange('map'); setMailingsOpenSignal(n => n + 1) } : undefined}
         onUtilitiesToggle={UTILITIES_NAV_ENABLED ? () => setUtilitiesToggleSignal(n => n + 1) : undefined}
         utilitiesActive={utilitiesActive}
         user={user}
@@ -1520,7 +1522,7 @@ function AccessPortalPageInner() {
                    through the map handler, which clears the list first. */
                 onViewListing={(listingId) => handleViewListingFromMap(listingId)}
                 onView3DTerrain={handleView3DTerrain}
-                /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+                /* Owner 11/30: "+ Report" shows for everyone; Basic gets
                    the upgrade screen from handleToggleReport. */
                 onToggleReport={(tract) => {
                   handleToggleReport(tract)
@@ -1539,7 +1541,7 @@ function AccessPortalPageInner() {
             <TractDetailActionBar
               tract={selectedTract}
               onView3DTerrain={handleView3DTerrain}
-              /* Owner 11/30: "+ Report" shows for everyone; Basic State gets
+              /* Owner 11/30: "+ Report" shows for everyone; Basic gets
                  the upgrade screen from handleToggleReport. */
               onToggleReport={(tract) => {
                 handleToggleReport(tract)

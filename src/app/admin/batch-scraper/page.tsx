@@ -403,7 +403,7 @@ export default function BatchScraperPage() {
                       onClick={() => setListingType('auction')}
                       className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border transition-colors ${
                         listingType === 'auction'
-                          ? 'bg-gg-pink/20 border-gg-pink text-gg-pink'
+                          ? 'btn-fill-pink'
                           : 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 hover:border-gg-gray-600'
                       }`}
                     >
@@ -414,7 +414,7 @@ export default function BatchScraperPage() {
                       onClick={() => setListingType('private_treaty')}
                       className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border transition-colors ${
                         listingType === 'private_treaty'
-                          ? 'bg-gg-pink/20 border-gg-pink text-gg-pink'
+                          ? 'btn-fill-pink'
                           : 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 hover:border-gg-gray-600'
                       }`}
                     >
@@ -842,8 +842,8 @@ export default function BatchScraperPage() {
                                     disabled={result.verifying || result.verified}
                                     className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
                                       result.verified
-                                        ? 'bg-green-500/20 text-green-400'
-                                        : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                                        ? 'btn-fill-green'
+                                        : 'btn-fill-gray'
                                     } disabled:opacity-50`}
                                   >
                                     {result.verifying ? (
@@ -866,8 +866,8 @@ export default function BatchScraperPage() {
                                 disabled={result.verifying || result.verified}
                                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
                                   result.verified
-                                    ? 'bg-green-500/20 text-green-400'
-                                    : 'bg-gg-gray-800 text-white hover:bg-gg-gray-700'
+                                    ? 'btn-fill-green'
+                                    : 'btn-fill-gray'
                                 } disabled:opacity-50`}
                               >
                                 {result.verifying ? (

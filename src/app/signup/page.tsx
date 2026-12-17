@@ -4,27 +4,35 @@ import { useState, useEffect, Suspense, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Check, ArrowLeft, ArrowRight, Eye, EyeOff, MapPin, ChevronDown, X, Loader2, Building2, Users, Plus, Mail } from 'lucide-react'
-import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
+import { US_STATES, getCountiesForState, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
-import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit } from '@/config/pricing'
+import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
+import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp, adClickForSignup } from '@/lib/googleTags'
 import { firstTouchForSignup } from '@/lib/firstTouch'
 import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
+import { signupPlanParam, signupStartStep } from '@/lib/planParam'
+import { homeStateCode } from '@/lib/homeState'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 
 // VALID_STATES now imported from @/data/counties as US_STATES
 
-// Max additional firm seats available self-serve (3 included + 7 = 10 total).
+// Max additional firm seats available self-serve on today's firm price
+// (3 included + 7 = 10 total). No limit with per-user pricing (CONTRACT §7).
 const MAX_ADDITIONAL_SEATS = PRICING.firm.maxUsers - PRICING.firm.includedUsers
 
 // Basic/Premium bill monthly or annually (owner 2026-11-06): a first-state
-// price plus a lower price per additional state. Firm is annual only.
+// price plus a lower price per additional state — or one price for every
+// state once the server's nationwide switch is ON. Firm is annual only on
+// today's price; monthly or annual per user once per-user pricing is ON.
 const PLANS = {
   basic_state: {
     name: PRICING.basic_state.name,
@@ -74,8 +82,11 @@ interface ReferrerInfo {
 function SignUpContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const initialPlan = searchParams.get('plan') as keyof typeof PLANS || 'basic_state'
-  const initialStep = searchParams.get('step') ? parseInt(searchParams.get('step')!) : 1
+  // ?plan= accepts basic / premium / firm / management_firm too; anything
+  // unknown falls back to the plan picker (lib/planParam), never a crash.
+  const urlPlan = signupPlanParam(searchParams.get('plan'))
+  const initialPlan: keyof typeof PLANS = urlPlan || 'basic_state'
+  const initialStep = signupStartStep(searchParams.get('step'), urlPlan, searchParams.get('plan'))
   const cancelled = searchParams.get('cancelled') === 'true'
   // Capture referral code from URL, persist in localStorage so it survives page navigation
   const urlRef = searchParams.get('ref')
@@ -85,6 +96,82 @@ function SignUpContent() {
   const referralCode = urlRef || (typeof window !== 'undefined' ? localStorage.getItem('groundgoat_referral_code') : null)
   
   const [step, setStep] = useState(initialStep)
+
+  // The server's plan switches (CONTRACT §1). Nationwide: no States step,
+  // one plan for every state, checkout sends the home state. Firm per-user:
+  // a cycle choice, the server's per-user prices, no user limit.
+  const planSwitch = usePlanSwitch()
+  const nationwide = planSwitch.nationwide
+  // The price list carries the switch. If it cannot be read (and this browser
+  // has no earlier answer), sign-up never guesses "switch off": a few quick
+  // retries, then "We couldn't load the plans" — no state picker, no checkout.
+  const [plansRetriesLeft, setPlansRetriesLeft] = useState(PLANS_RETRY_DELAYS_MS.length)
+  const [plansRetrying, setPlansRetrying] = useState(false)
+  const gate = plansGate(planSwitch.ready, planSwitch.known, plansRetrying ? 1 : plansRetriesLeft)
+  const reloadPlans = planSwitch.reload
+  useEffect(() => {
+    if (!planSwitch.ready || planSwitch.known || plansRetriesLeft <= 0) return
+    let cancelled = false
+    const wait = PLANS_RETRY_DELAYS_MS[Math.max(0, PLANS_RETRY_DELAYS_MS.length - plansRetriesLeft)]
+    setPlansRetrying(true)
+    const t = window.setTimeout(() => {
+      reloadPlans().finally(() => {
+        if (cancelled) return
+        setPlansRetrying(false)
+        setPlansRetriesLeft((n) => n - 1)
+      })
+    }, wait)
+    return () => { cancelled = true; window.clearTimeout(t) }
+  }, [planSwitch.ready, planSwitch.known, plansRetriesLeft, reloadPlans])
+  const firmPricing = planSwitch.firm
+  const firmPerUser = firmPricing.perUser
+  // Signed in already (sent here from /signin or "Choose a Plan"): the home
+  // state on their profile, for a nationwide checkout.
+  const [profileHomeState, setProfileHomeState] = useState<string | null>(null)
+  // Only when neither the form nor the profile has one.
+  const [pickedHomeState, setPickedHomeState] = useState('')
+  const [showHomePick, setShowHomePick] = useState(false)
+  // ...and its county (owner 12/17: home state AND county are required);
+  // both are saved to the profile (PATCH /api/auth/me) before checkout.
+  const [pickedHomeCounty, setPickedHomeCounty] = useState('')
+  const [pickedCounties, setPickedCounties] = useState<string[]>([])
+  useEffect(() => {
+    setPickedHomeCounty('')
+    if (!pickedHomeState) { setPickedCounties([]); return }
+    setPickedCounties(getCountiesForState(pickedHomeState))
+    let live = true
+    fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(pickedHomeState))}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d?.counties?.length) setPickedCounties(d.counties) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [pickedHomeState])
+  // Signed in: /me, for the home state above and whether this person still
+  // gets the free trial (`trial_eligible`; missing on older servers).
+  const [meForTrial, setMeForTrial] = useState<unknown>(null)
+  useEffect(() => {
+    if (step < 2 || meForTrial) return
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    if (!token) return
+    let live = true
+    fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(me => {
+        if (!live || !me) return
+        // Free account (owner 12/17): Premium has nothing to buy; Basic may
+        // only buy Premium (the server refuses anything else).
+        if (me?.free_account === 'premium_state') { router.replace('/account'); return }
+        if (me?.free_account === 'basic_state') setSelectedPlan('premium_state')
+        setMeForTrial(me)
+        if (formData.email.trim()) return
+        // "IA" or, on older accounts, "Iowa" — both are a home state.
+        const hs = homeStateCode(me?.home_state)
+        if (hs) setProfileHomeState(hs)
+      })
+      .catch(() => {})
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
 
   // Every step change starts at the top of the page. Without this, advancing
   // to "Select Your States" left the user scrolled at the bottom, below the
@@ -336,8 +423,48 @@ function SignUpContent() {
     return null
   }
 
+  // Nationwide checkout state (CONTRACT §2.5): the home state from this form,
+  // else the signed-in profile's, else the one picked on the Confirm step.
+  const homeStateAbbr = (() => {
+    if (formData.homeState) return getStateAbbreviation(formData.homeState)
+    if (profileHomeState) return profileHomeState
+    if (pickedHomeState) return getStateAbbreviation(pickedHomeState)
+    return ''
+  })()
+  const homeStateKnown = !!(formData.homeState || profileHomeState)
+
+  // Signed in with no home state on the profile: save the one picked here
+  // (PATCH /api/auth/me takes home_state + home_county together and checks
+  // the county belongs to the state). False = not saved, error shown.
+  const saveHomeToProfile = async (): Promise<boolean> => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    if (!token) return true // not signed in: step 1 already carries the home county
+    try {
+      const r = await fetch(`${API_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ home_state: getStateAbbreviation(pickedHomeState), home_county: pickedHomeCounty }),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setError(typeof d?.detail === 'string' ? d.detail : "Your home state and county didn't save. Try again.")
+        return false
+      }
+      setProfileHomeState(getStateAbbreviation(pickedHomeState))
+      return true
+    } catch {
+      setError("Your home state and county didn't save. Try again.")
+      return false
+    }
+  }
+
   const validateStep3 = () => {
     if (selectedPlan === 'firm') return null
+    if (nationwide) {
+      if (!homeStateAbbr) return 'Please select your home state'
+      if (!homeStateKnown && !pickedHomeCounty) return 'Please select your home county'
+      return null
+    }
     if (selectedAreas.length === 0) return 'Please select at least one state'
     return null
   }
@@ -409,7 +536,8 @@ function SignUpContent() {
     
     const baseSeats = 3
     const maxMembers = baseSeats - 1 + additionalSeats
-    if (teamMembers.length >= maxMembers) {
+    // Per-user pricing: no limit, every member is a paid user.
+    if (!firmPerUser && teamMembers.length >= maxMembers) {
       setError(`You've reached your user limit. Add more users to invite more members.`)
       return
     }
@@ -424,14 +552,23 @@ function SignUpContent() {
     setTeamMembers(teamMembers.filter((_, i) => i !== index))
   }
 
-  // What the chosen plan costs per billing cycle. Firm: annual. Basic /
-  // Premium: first state + each additional state, for the chosen cycle.
+  // Firm users on the plan: the admin, the members added here, and any
+  // extra seats bought now (CONTRACT §7: n = 1 + team + additional seats).
+  // Per-user (owner 12/16): the users entered (admin + team members); the
+  // 2-user minimum is applied in firmLines. No extra seats bought ahead.
+  const firmUsers = firmPaidUsers(teamMembers.length, firmPerUser ? 0 : additionalSeats)
+
+  // What the chosen plan costs per billing cycle. Firm: annual on today's
+  // price, else per user for the chosen cycle. Basic / Premium: first state +
+  // each additional state, or one price for every state when nationwide.
   const calculatePrice = () => {
     if (selectedPlan === 'firm') {
+      if (firmPerUser) return formatPrice(firmTotal(firmUsers, billingCycle, firmPricing), { cents: true })
       const firm = PLANS.firm
-      return formatPrice(firm.basePrice + additionalSeats * firm.additionalUserPrice)
+      return formatPrice(firm.basePrice + additionalSeats * firm.additionalUserPrice, { cents: true })
     }
-    return formatPrice(planTotal(selectedPlan as 'basic_state' | 'premium_state', billingCycle, Math.max(selectedAreas.length, 1)))
+    const states = nationwide ? 1 : Math.max(selectedAreas.length, 1)
+    return formatPrice(planTotal(selectedPlan as 'basic_state' | 'premium_state', billingCycle, states), { cents: true })
   }
 
   const getTotalSteps = () => {
@@ -440,6 +577,14 @@ function SignUpContent() {
     }
     return 4
   }
+
+  // Trial wording follows the server (lib/trialCopy): used the trial -> the
+  // card is charged today, with the amount; unknown -> today's wording.
+  // Firm: a sign-up checkout is always a new firm, which the server always
+  // gives the trial (plan_pricing.trial_eligible(None)), so firm sign-up
+  // keeps the trial wording; a firm's own trial_eligible is on the Team API.
+  const trialEligible = selectedPlan === 'firm' ? null : readTrialEligible(meForTrial)
+  const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
 
   const getStepLabel = (stepNum: number) => {
     if (selectedPlan === 'firm') {
@@ -454,7 +599,7 @@ function SignUpContent() {
     switch (stepNum) {
       case 1: return 'Account'
       case 2: return 'Plan'
-      case 3: return 'States'
+      case 3: return nationwide ? 'Confirm' : 'States'
       case 4: return 'Payment'
     }
     return ''
@@ -578,6 +723,9 @@ function SignUpContent() {
   }
 
   const handleContinue = async () => {
+    // Plan, summary and checkout wait until the server's switch is read, so
+    // what is shown is what the server bills (same rule as /upgrade).
+    if (step >= 2 && gate !== 'ok') return
     if (step === 1) {
       if (!codeSent) {
         const validationError = validateStep1()
@@ -613,6 +761,7 @@ function SignUpContent() {
           setError(validationError)
           return
         }
+        if (nationwide && !homeStateKnown && !(await saveHomeToProfile())) return
         setStep(4)
         await handleRegistration()
       }
@@ -674,8 +823,13 @@ function SignUpContent() {
           })),
           home_state: getStateAbbreviation(formData.homeState),
           home_county: formData.homeCounty,
-          billing_cycle: 'annual', // the firm plan is annual only
-          additional_seats: additionalSeats,
+          // Today's firm plan is annual only; per-user pricing is monthly or
+          // annual, as chosen on the plan step (CONTRACT §7).
+          billing_cycle: firmPerUser ? billingCycle : 'annual',
+          additional_seats: firmPerUser ? 0 : additionalSeats,
+          // Per-user pricing: the exact number of users to bill (the server
+          // uses it when present, else reads additional_seats the old way).
+          ...(firmPerUser ? { paid_users: firmUsers } : {}),
           promo_code: promoValidation?.valid ? promoCode.trim().toUpperCase() : null,
           referral_code: referralCode,
           logo_base64: firmData.firmLogo || null,
@@ -818,8 +972,12 @@ function SignUpContent() {
         }
       }
 
-      if (selectedAreas.length > 0) {
-        const primaryArea = selectedAreas[0]
+      // Nationwide (CONTRACT §2.5): one plan for every state, sent with the
+      // home state and no additional areas.
+      const checkoutStates = nationwide
+        ? (homeStateAbbr ? [homeStateAbbr] : [])
+        : selectedAreas.map(area => getStateAbbreviation(area.state))
+      if (checkoutStates.length > 0) {
         const checkoutResponse = await fetch(`${API_URL}/api/subscriptions/checkout`, {
           method: 'POST',
           headers: {
@@ -828,11 +986,11 @@ function SignUpContent() {
           },
           body: JSON.stringify({
             subscription_type: selectedPlan,
-            state: getStateAbbreviation(primaryArea.state),
+            state: checkoutStates[0],
             county: null,
             billing_cycle: billingCycle, // what the person chose on the plan step
-            additional_areas: selectedAreas.slice(1).map(area => ({
-              state: getStateAbbreviation(area.state),
+            additional_areas: checkoutStates.slice(1).map(state => ({
+              state,
               county: null,
             })),
             promo_code: promoValidation?.valid ? promoCode.trim().toUpperCase() : null,
@@ -888,7 +1046,7 @@ function SignUpContent() {
             {step === 1 && codeSent && 'Enter the verification code sent to your email'}
             {step === 2 && 'Choose your subscription plan'}
             {step === 3 && selectedPlan === 'firm' && 'Tell us about your company'}
-            {step === 3 && selectedPlan !== 'firm' && 'Select your states'}
+            {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Confirm your plan' : 'Select your states')}
             {step === 4 && selectedPlan === 'firm' && 'Add your team members'}
             {step === 4 && selectedPlan !== 'firm' && 'Setting up your account...'}
             {step === 5 && 'Setting up your account...'}
@@ -1218,12 +1376,34 @@ function SignUpContent() {
           )}
 
           {/* Step 2: Plan Selection */}
-          {step === 2 && (
+          {/* Plans could not be read: never guess the switch (owner 12/17). */}
+          {(step === 2 || step === 3) && gate !== 'ok' && (
+            <div className="card text-center py-10" data-testid="plans-gate">
+              {gate === 'loading' ? (
+                <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
+              ) : (
+                <>
+                  <p className="text-white mb-5">We couldn&apos;t load the plans. Try again.</p>
+                  <button
+                    type="button"
+                    onClick={() => setPlansRetriesLeft(PLANS_RETRY_DELAYS_MS.length)}
+                    className="btn-primary inline-flex items-center justify-center gap-2"
+                    data-testid="plans-retry"
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {step === 2 && gate === 'ok' && (
             <div className="space-y-6">
               {/* Monthly / Annual (owner 2026-11-06). This is a REAL choice:
                   the selected cycle is what checkout bills. (The 7/31 toggle
                   it replaces was display-only and charged annual regardless.)
-                  Management Firm stays annual. */}
+                  Management Firm stays annual on today's price; with per-user
+                  pricing ON it bills the chosen cycle too. */}
               <div className="flex justify-center">
                 <div className="inline-flex bg-gg-gray-800 border border-gg-gray-700 rounded-full p-1">
                   {(['monthly', 'annual'] as const).map(c => (
@@ -1252,24 +1432,36 @@ function SignUpContent() {
                         : 'border border-gg-gray-700 hover:border-gg-gray-500'
                     }`}
                   >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
+                    {/* Wraps at 320-375 px: price drops under the name
+                        instead of pushing the page sideways. */}
+                    <div className="flex flex-wrap justify-between items-start gap-x-3 gap-y-2">
+                      <div className="min-w-0 flex-1 basis-40">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h3 className="font-display text-xl font-semibold text-white">{p.name}</h3>
-                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{p.trialLabel}</span>
+                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tc.badge : p.trialLabel}</span>
                         </div>
                         <p className="text-gg-gray-400 text-sm">{p.description}</p>
                       </div>
                       {/* First-state price for the chosen cycle, and what each
                           additional state adds. Firm: annual base price. */}
-                      <div className="text-right">
-                        {key === 'firm' ? (
+                      <div className="text-right min-w-0 max-w-full">
+                        {key === 'firm' && firmPricing.perUser ? (
+                          <>
+                            <div>
+                              <span className="text-2xl font-bold text-white">{money(firmPricing[billingCycle].first)}</span>
+                              <span className="text-gg-gray-400 text-sm">/{cycleUnit(billingCycle)} per user</span>
+                            </div>
+                            <div className="text-gg-gray-400 text-xs mt-0.5">
+                              {firmPricing.minUsers}-user minimum &middot; {money(firmPricing[billingCycle].additional)}/{cycleUnit(billingCycle)} for each user after the first {firmPricing.firstUsers} &middot; no limit
+                            </div>
+                          </>
+                        ) : key === 'firm' ? (
                           <>
                             <div>
                               <span className="text-2xl font-bold text-white">${formatPrice((p as typeof PLANS.firm).basePrice)}</span>
                               <span className="text-gg-gray-400 text-sm">/year</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 whitespace-nowrap">billed annually</div>
+                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">billed annually</div>
                           </>
                         ) : (
                           <>
@@ -1279,16 +1471,18 @@ function SignUpContent() {
                               </span>
                               <span className="text-gg-gray-400 text-sm">/{cycleUnit(billingCycle)}</span>
                             </div>
-                            <div className="text-gg-gray-400 text-xs mt-0.5 whitespace-nowrap">
-                              first state &middot; +${formatPrice((p as typeof PLANS.basic_state)[billingCycle].additional)}/{cycleUnit(billingCycle)} each additional
+                            <div className="text-gg-gray-400 text-xs mt-0.5 sm:whitespace-nowrap">
+                              {nationwide
+                                ? statePlanPriceNote(true, billingCycle, 0, MAX_STATES)
+                                : <>first state &middot; +${formatPrice((p as typeof PLANS.basic_state)[billingCycle].additional)}/{cycleUnit(billingCycle)} each additional</>}
                             </div>
                           </>
                         )}
                       </div>
                     </div>
-                    <p className="text-gg-pink text-sm mt-2">Start with a {p.trialDays}-day free trial</p>
+                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tc.cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
                     <ul className="mt-3 space-y-2">
-                      {p.features.slice(0, 2).map((feature, i) => (
+                      {planFeatures(key as keyof typeof PLANS, nationwide, firmPerUser).slice(0, 2).map((feature, i) => (
                         <li key={i} className="flex items-center gap-2 text-sm text-gg-gray-300">
                           <Check className="text-gg-pink" size={16} />
                           {feature}
@@ -1316,9 +1510,10 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2"
+                  disabled={!planSwitch.ready}
+                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {selectedPlan === 'firm' ? 'Company Info' : 'Select States'}
+                  {selectedPlan === 'firm' ? 'Company Info' : nationwide ? 'Continue' : 'Select States'}
                   <ArrowRight size={20} />
                 </button>
               </div>
@@ -1326,7 +1521,7 @@ function SignUpContent() {
           )}
 
           {/* Step 3: Firm Profile */}
-          {step === 3 && selectedPlan === 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan === 'firm' && (
             <div className="space-y-6">
               <div className="card">
                 <div className="flex items-center gap-3 mb-6">
@@ -1533,7 +1728,7 @@ function SignUpContent() {
 
           {/* Step 3: Territory Selection (for non-firm plans) */}
           <NeighborStatesUpsell
-            open={!!upsellFor}
+            open={!nationwide && !!upsellFor}
             homeState={upsellFor || ''}
             selected={selectedAreas.map(a => a.state)}
             maxStates={MAX_STATES}
@@ -1542,8 +1737,73 @@ function SignUpContent() {
             onClose={() => setUpsellFor(null)}
           />
 
-          {step === 3 && selectedPlan !== 'firm' && (
+          {step === 3 && gate === 'ok' && selectedPlan !== 'firm' && (
             <div className="space-y-6">
+              {/* Nationwide (CONTRACT §1): no states to pick. One plan for every
+                  state; the checkout carries the home state. */}
+              {nationwide ? (
+              <div className="card">
+                <h3 className="font-display text-xl font-semibold text-white mb-2">
+                  {PLANS[selectedPlan as 'basic_state' | 'premium_state'].name}: every U.S. state
+                </h3>
+                <p className="text-gg-gray-400 text-sm mb-6">
+                  Every county in every state is included. There are no states to pick.
+                </p>
+                {homeStateKnown ? (
+                  <div className="flex items-center gap-3 bg-gg-gray-900 rounded-lg px-4 py-3">
+                    <MapPin size={18} className="text-gg-pink" />
+                    <span className="text-gg-gray-400 text-sm">Home state</span>
+                    <span className="text-white ml-auto">{formData.homeState || getStateFullName(profileHomeState || '')}</span>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Your home state</label>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowHomePick(!showHomePick)}
+                        className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-left text-[#1a1a1a] flex items-center justify-between focus:border-gg-pink focus:outline-none"
+                      >
+                        <span className={pickedHomeState ? '' : 'text-gray-400'}>{pickedHomeState || 'Select your home state...'}</span>
+                        <ChevronDown size={20} className={`text-gray-400 transition-transform ${showHomePick ? 'rotate-180' : ''}`} />
+                      </button>
+                      {showHomePick && (
+                        <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                          {US_STATES.map(state => (
+                            <button
+                              key={state}
+                              type="button"
+                              onClick={() => { setPickedHomeState(state); setShowHomePick(false); setError('') }}
+                              className="w-full px-4 py-3 text-left text-black hover:bg-gray-100 transition-colors"
+                            >
+                              {state}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <label className="block text-sm font-medium text-gg-gray-300 mb-2 mt-4">Your home county</label>
+                    <select
+                      value={pickedHomeCounty}
+                      onChange={(e) => { setPickedHomeCounty(e.target.value); setError('') }}
+                      disabled={!pickedHomeState}
+                      data-testid="signup-home-county"
+                      className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-[#1a1a1a] focus:border-gg-pink focus:outline-none disabled:opacity-60"
+                    >
+                      <option value="">{pickedHomeState ? 'Select your home county...' : 'Select state first'}</option>
+                      {pickedCounties.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="mt-6 pt-6 border-t border-gg-gray-700 flex justify-between items-center">
+                  <span className="text-gg-gray-400">{tc.priceLabel}</span>
+                  <div className="text-right">
+                    <span className="text-2xl font-bold text-white">${calculatePrice()}</span>
+                    <span className="text-gg-gray-400 text-sm">/{billingCycle === 'monthly' ? 'month' : 'year'}</span>
+                  </div>
+                </div>
+              </div>
+              ) : (
               <div className="card">
                 <h3 className="font-display text-xl font-semibold text-white mb-2">
                   Select Your States
@@ -1642,6 +1902,7 @@ function SignUpContent() {
                 </div>
                 )}
               </div>
+              )}
 
               {/* Promo Code */}
               <div className="card">
@@ -1679,6 +1940,9 @@ function SignUpContent() {
                 )}
               </div>
 
+              {tc.chargeNotice && (
+                <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
+              )}
               {error && (
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
@@ -1693,10 +1957,10 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  disabled={selectedAreas.length === 0}
+                  disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
                   className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Start My 30 Days Free
+                  {tc.button}
                   <ArrowRight size={20} />
                 </button>
               </div>
@@ -1714,11 +1978,21 @@ function SignUpContent() {
                   <div>
                     <h3 className="font-display text-xl font-semibold text-white">Add Team Members</h3>
                     <p className="text-gg-gray-400 text-sm">
-                      Your plan includes 3 users (1 admin + 2 team members)
+                      {firmPricing.perUser
+                        ? `You pay for each user (at least ${firmPricing.minUsers}), and you can add as many as you need.`
+                        : 'Your plan includes 3 users (1 admin + 2 team members)'}
                     </p>
                   </div>
                 </div>
 
+                {firmPricing.perUser ? (
+                <div className="bg-gg-gray-900 rounded-lg p-4 mb-6">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gg-gray-300">Users (you + your team)</span>
+                    <span className="text-white font-semibold">{1 + teamMembers.length}</span>
+                  </div>
+                </div>
+                ) : (
                 <div className="bg-gg-gray-900 rounded-lg p-4 mb-6">
                   <div className="flex justify-between items-center">
                     <span className="text-gg-gray-300">Users</span>
@@ -1733,6 +2007,7 @@ function SignUpContent() {
                     />
                   </div>
                 </div>
+                )}
 
                 {teamMembers.length > 0 && (
                   <div className="space-y-2 mb-6">
@@ -1826,7 +2101,7 @@ function SignUpContent() {
                 ) : (
                   <button
                     onClick={() => setShowAddMember(true)}
-                    disabled={teamMembers.length >= 2 + additionalSeats}
+                    disabled={!firmPricing.perUser && teamMembers.length >= 2 + additionalSeats}
                     className="btn-secondary w-full flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Plus size={18} />
@@ -1834,6 +2109,10 @@ function SignUpContent() {
                   </button>
                 )}
 
+                {/* Per-user firms (owner 12/16): no users bought ahead; the
+                    Order Summary prices the users entered. Today's plan keeps
+                    its extra-users stepper. */}
+                {!firmPricing.perUser && (
                 <div className="mt-6 pt-6 border-t border-gg-gray-700">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1844,7 +2123,7 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.max(0, additionalSeats - 1))}
                         disabled={additionalSeats === 0}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         -
                       </button>
@@ -1852,26 +2131,52 @@ function SignUpContent() {
                       <button
                         onClick={() => setAdditionalSeats(Math.min(MAX_ADDITIONAL_SEATS, additionalSeats + 1))}
                         disabled={additionalSeats >= MAX_ADDITIONAL_SEATS}
-                        className="w-8 h-8 rounded-full bg-gg-gray-700 text-white flex items-center justify-center disabled:opacity-50"
+                        className="w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 btn-fill-gray"
                       >
                         +
                       </button>
                     </div>
                   </div>
                 </div>
+                )}
               </div>
 
               <div className="card">
                 <h4 className="font-medium text-white mb-4">Order Summary</h4>
+                {firmPricing.perUser ? (
+                <div className="space-y-2 text-sm">
+                  {firmLines(firmUsers, billingCycle, firmPricing).map(line => (
+                    <div key={line.label} className="flex justify-between">
+                      <span className="text-gg-gray-400">{line.label}: {line.quantity} × {money(line.unitPrice, { cents: true })}/{cycleUnit(billingCycle)}</span>
+                      <span className="text-white">{money(line.amount, { cents: true })}/{cycleUnit(billingCycle)}</span>
+                    </div>
+                  ))}
+                  {firmUsers < firmPricing.minUsers && (() => {
+                    const l = firmLines(firmUsers, billingCycle, firmPricing)[0]
+                    return (
+                      <p className="text-gg-gray-400 text-xs" data-testid="firm-minimum-note">
+                        Firm plans are billed for at least {firmPricing.minUsers} users: {l.quantity} × {money(l.unitPrice, { cents: true })}/{cycleUnit(billingCycle)} = {money(l.amount, { cents: true })}/{cycleUnit(billingCycle)}. Your next user costs nothing extra.
+                      </p>
+                    )
+                  })()}
+                  <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
+                    <span className="text-white font-semibold">{trialEligible === false ? 'Total charged today' : `Total after ${PLANS.firm.trialDays} days free`}</span>
+                    <div className="text-right">
+                      <span className="text-2xl font-bold text-white">${calculatePrice()}</span>
+                      <span className="text-gg-gray-400 text-sm">/{billingCycle === 'monthly' ? 'month' : 'year'}</span>
+                    </div>
+                  </div>
+                </div>
+                ) : (
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gg-gray-400">Management Firm Base Plan</span>
-                    <span className="text-white">${formatPrice(PLANS.firm.basePrice)}/yr</span>
+                    <span className="text-white">${formatPrice(PLANS.firm.basePrice, { cents: true })}/yr</span>
                   </div>
                   {additionalSeats > 0 && (
                     <div className="flex justify-between">
                       <span className="text-gg-gray-400">{additionalSeats} Additional User(s)</span>
-                      <span className="text-white">${formatPrice(additionalSeats * PLANS.firm.additionalUserPrice)}/yr</span>
+                      <span className="text-white">${formatPrice(additionalSeats * PLANS.firm.additionalUserPrice, { cents: true })}/yr</span>
                     </div>
                   )}
                   <div className="pt-2 border-t border-gg-gray-700 flex justify-between">
@@ -1882,8 +2187,12 @@ function SignUpContent() {
                     </div>
                   </div>
                 </div>
+                )}
               </div>
 
+              {tc.chargeNotice && (
+                <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
+              )}
               {error && (
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
@@ -1898,9 +2207,10 @@ function SignUpContent() {
                 </button>
                 <button
                   onClick={handleContinue}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2"
+                  disabled={!planSwitch.ready}
+                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Start My 30 Days Free
+                  {tc.button}
                   <ArrowRight size={20} />
                 </button>
               </div>

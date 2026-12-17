@@ -5,6 +5,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -50,6 +51,7 @@ export default function ProfilePage() {
       })
       if (!res.ok) return
       const data = await res.json()
+      if (data?.free_account) return  // free account (owner 12/17): no trial banner
       const areas = Array.isArray(data?.areas) ? data.areas : []
       const trialing = areas.find((s: any) => s.status === 'trialing' && s.trial_days_remaining != null)
       if (trialing) {
@@ -59,9 +61,7 @@ export default function ProfilePage() {
   }
 
   const formatTrialDate = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
-    } catch { return iso }
+    return billDate(iso) || iso
   }
 
   const fetchUser = async (token: string) => {

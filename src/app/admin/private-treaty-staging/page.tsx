@@ -1530,7 +1530,7 @@ export default function AdminPrivateTreatyStagingPage() {
             </button>
             <button
               onClick={() => { fetchStagingListings(); fetchRunLog() }}
-              className="px-4 py-2 bg-gg-gray-800 text-white rounded-lg hover:bg-gg-gray-700 transition-colors text-sm"
+              className="px-4 py-2 rounded-lg transition-colors text-sm btn-fill-gray"
             >
               Refresh
             </button>
@@ -1549,7 +1549,7 @@ export default function AdminPrivateTreatyStagingPage() {
               <button
                 onClick={() => { const next = Math.max(0, page - 1); setPage(next); fetchStagingListings(next) }}
                 disabled={page === 0 || loading}
-                className="px-3 py-1 bg-gg-gray-800 text-white rounded hover:bg-gg-gray-700 disabled:opacity-40"
+                className="px-3 py-1 rounded disabled:opacity-40 btn-fill-gray"
               >
                 Prev
               </button>
@@ -1557,7 +1557,7 @@ export default function AdminPrivateTreatyStagingPage() {
               <button
                 onClick={() => { const next = page + 1; if (next * PAGE_SIZE < totalCount) { setPage(next); fetchStagingListings(next) } }}
                 disabled={(page + 1) * PAGE_SIZE >= totalCount || loading}
-                className="px-3 py-1 bg-gg-gray-800 text-white rounded hover:bg-gg-gray-700 disabled:opacity-40"
+                className="px-3 py-1 rounded disabled:opacity-40 btn-fill-gray"
               >
                 Next
               </button>
@@ -1678,7 +1678,7 @@ export default function AdminPrivateTreatyStagingPage() {
           <button
             onClick={() => setActiveTab('staging')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === 'staging' ? 'bg-gg-gray-700 text-white' : 'text-gg-gray-400 hover:text-white'
+              activeTab === 'staging' ? 'btn-fill-pink' : 'text-gg-gray-400 hover:text-white'
             }`}
           >
             Pending ({filteredListings.length})
@@ -1686,7 +1686,7 @@ export default function AdminPrivateTreatyStagingPage() {
           <button
             onClick={() => setActiveTab('results')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-2 ${
-              activeTab === 'results' ? 'bg-gg-gray-700 text-white' : 'text-gg-gray-400 hover:text-white'
+              activeTab === 'results' ? 'btn-fill-pink' : 'text-gg-gray-400 hover:text-white'
             }`}
           >
             <BarChart3 size={14} />
@@ -1723,7 +1723,7 @@ export default function AdminPrivateTreatyStagingPage() {
             <span className="text-red-300">{fetchError}</span>
             <button
               onClick={() => { setFetchError(null); fetchStagingListings(); fetchRunLog() }}
-              className="ml-auto px-3 py-1 bg-red-500/20 text-red-300 rounded hover:bg-red-500/30 transition-colors"
+              className="ml-auto px-3 py-1 rounded transition-colors btn-fill-gray"
             >
               Retry
             </button>
@@ -2233,7 +2233,7 @@ export default function AdminPrivateTreatyStagingPage() {
                                             }}
                                             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors shadow-sm ${
                                               disabled
-                                                ? 'bg-gg-gray-800 text-gg-gray-600 cursor-not-allowed'
+                                                ? 'cursor-not-allowed btn-fill-gray opacity-50'
                                                 : 'bg-gg-pink text-gg-black hover:bg-gg-pink-light'
                                             }`}
                                           >
@@ -2531,7 +2531,7 @@ export default function AdminPrivateTreatyStagingPage() {
                           <button
                             onClick={() => openEditModal(listing)}
                             disabled={actionLoading === listing.id}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center gap-2 px-5 py-2.5 rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed btn-fill-gray"
                           >
                             <Pencil size={16} />
                             Edit
@@ -2801,7 +2801,7 @@ export default function AdminPrivateTreatyStagingPage() {
                   <button
                     type="button"
                     onClick={addTract}
-                    className="flex items-center gap-1 px-3 py-1.5 text-sm bg-gg-pink/20 text-gg-pink rounded-lg hover:bg-gg-pink/30 transition-colors"
+                    className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg transition-colors btn-fill-pink"
                   >
                     <Plus size={14} />
                     Add Tract
@@ -2923,7 +2923,7 @@ export default function AdminPrivateTreatyStagingPage() {
             <div className="flex justify-end gap-3 p-4 border-t border-gg-gray-800">
               <button
                 onClick={closeEditModal}
-                className="px-4 py-2 bg-gg-gray-700 text-white rounded-lg hover:bg-gg-gray-600"
+                className="px-4 py-2 rounded-lg btn-fill-gray"
               >
                 Cancel
               </button>

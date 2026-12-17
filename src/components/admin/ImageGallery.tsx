@@ -717,7 +717,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-2 bg-gg-gray-600 text-white font-semibold rounded-lg px-4 py-2.5 hover:bg-gg-gray-500"
+            className="inline-flex items-center gap-2 font-semibold rounded-lg px-4 py-2.5 btn-fill-gray"
           >
             <X size={18} aria-hidden="true" />
             Close
@@ -778,7 +778,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     onClick={cancelUpload}
-                    className="bg-gg-gray-600 text-white font-semibold rounded-lg px-4 py-2 text-sm hover:bg-gg-gray-500"
+                    className="font-semibold rounded-lg px-4 py-2 text-sm btn-fill-gray"
                   >
                     Cancel
                   </button>
@@ -796,7 +796,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                           aria-pressed={on}
                           onClick={() => toggleBatchTag(t)}
                           className={`rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
-                            on ? 'bg-gg-pink text-gg-black' : 'bg-gg-gray-600 text-white hover:bg-gg-gray-500'
+                            on ? 'bg-gg-pink text-gg-black' : 'btn-fill-gray'
                           }`}
                         >
                           {t}
@@ -876,7 +876,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                       disabled={downloading === img.id}
                       aria-label={`Download ${img.name}`}
                       title="Download"
-                      className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-full bg-gg-gray-600 text-white hover:bg-gg-gray-500 disabled:opacity-60"
+                      className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-full disabled:opacity-60 btn-fill-gray"
                     >
                       {downloading === img.id ? (
                         <Loader2 className="animate-spin" size={14} aria-hidden="true" />
@@ -955,7 +955,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                   type="button"
                   onClick={() => setConfirmDelete(false)}
                   disabled={deleting}
-                  className="bg-gg-gray-600 text-white font-semibold rounded-lg px-4 py-2 text-sm hover:bg-gg-gray-500"
+                  className="font-semibold rounded-lg px-4 py-2 text-sm btn-fill-gray"
                 >
                   Cancel
                 </button>
@@ -979,7 +979,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={closeViewer}
-                  className="bg-gg-gray-600 text-white font-semibold rounded-lg px-4 py-2 hover:bg-gg-gray-500"
+                  className="font-semibold rounded-lg px-4 py-2 btn-fill-gray"
                 >
                   Close
                 </button>

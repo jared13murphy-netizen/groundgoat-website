@@ -7,6 +7,11 @@ import FirmLogo from '@/components/admin/FirmLogo'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
+import { billDate } from '@/lib/billDate'
+import { rowPrice } from '@/lib/billedPrice'
+import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
+import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -35,6 +40,9 @@ interface Subscription {
   state: string
   status: string
   monthly_price: number | null
+  /** What the row bills after its coupon (shown first); monthly_price = list. */
+  billed_price?: number | null
+  list_price?: number | null
   billing_cycle: string
   current_period_end: string | null
   payment_method: string | null
@@ -81,6 +89,13 @@ interface User {
   access_override_firm_id?: string | null
   access_override_reason?: string | null
   access_override_expires_at?: string | null
+  // Free account (owner 12/17): Basic / Premium, every state, never billed.
+  free_account?: string | null
+  free_account_active?: boolean
+  free_account_reason?: string | null
+  free_account_expires_at?: string | null
+  still_billed?: string[]
+  still_billed_platforms?: string[]
   is_active: boolean
   is_verified: boolean
   created_at: string
@@ -191,6 +206,9 @@ function compareUsers(a: User, b: User, field: SortField, dir: SortDir): number 
 }
 
 export default function AdminUsersPage() {
+  // Nationwide switch ON (owner 12/17): a Basic/Premium plan covers every
+  // state, so its row's state is only the home state the checkout carried.
+  const planSwitch = usePlanSwitch()
   const router = useRouter()
   const [currentUser, setCurrentUser] = useState<any>(null)
   const [users, setUsers] = useState<User[]>([])
@@ -279,6 +297,19 @@ export default function AdminUsersPage() {
         const data = await response.json()
         const allUsers = data.users || data || []
         setUsers(allUsers)
+
+        // Free accounts with a paid plan still renewing (owner 12/17): the
+        // users list does not carry it, GET /api/admin/free-accounts does.
+        if (allUsers.some((u: User) => u.free_account)) {
+          fetch(`${API_URL}/api/admin/free-accounts`, { headers: { 'Authorization': `Bearer ${token}` } })
+            .then(r => (r.ok ? r.json() : null))
+            .then(fa => {
+              const idx = stillBilledIndex(fa)
+              if (Object.keys(idx).length === 0) return
+              setUsers(prev => prev.map(u => (idx[u.id] ? { ...u, ...idx[u.id] } : u)))
+            })
+            .catch(() => {})
+        }
         
         // Filter sales reps (GG Sales and GG Admin) and sort by first name
         const reps = allUsers
@@ -541,13 +572,13 @@ export default function AdminUsersPage() {
   }
 
   // Human-readable plan names — kept in sync with how the app already names
-  // these tiers elsewhere (mobile IAP config's "Basic State"/"Premium State",
+  // these tiers elsewhere (mobile IAP config's "Basic"/"Premium",
   // the website account page's getPlanLabel, and pricing.ts's "Management
   // Firm"), not invented here.
   const getPlanLabel = (type: string | null | undefined) => {
     switch (type) {
-      case 'basic_state': return 'Basic State'
-      case 'premium_state': return 'Premium State'
+      case 'basic_state': return 'Basic'
+      case 'premium_state': return 'Premium'
       case 'county': return 'County'
       case 'state': return 'State'
       case 'firm': return 'Management Firm'
@@ -566,6 +597,37 @@ export default function AdminUsersPage() {
   // account_type instead of falling through to a bare "–", which would
   // read as "no plan" when they actually have full firm-granted access.
   const getPlanCell = (user: User) => {
+    const plan = getPaidPlanCell(user)
+    const free = freeAccountMarker(user)
+    const billed = stillBilledMarker(user)
+    if (!free) return plan
+    // A free account shows once, here (owner 12/17): under any paid plan, or
+    // on its own when there is none.
+    return (
+      <div>
+        {plan}
+        <p
+          className={`text-[10px] font-semibold ${user.free_account_active === false ? 'text-yellow-500' : 'text-green-400'}`}
+          title={user.free_account_reason || ''}
+          data-testid={`free-account-marker-${user.id}`}
+        >
+          {free}
+        </p>
+        {billed && (
+          <span
+            className="inline-block mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: '#F59E0B', color: '#111' }}
+            title={(user.still_billed || []).join(' ')}
+            data-testid={`free-account-still-billed-${user.id}`}
+          >
+            {billed}
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  const getPaidPlanCell = (user: User) => {
     const sub = user.subscriptions[0]
     if (sub) {
       const label = getPlanLabel(sub.subscription_type)
@@ -577,6 +639,8 @@ export default function AdminUsersPage() {
       const rows = live.length > 0 ? live : [sub]
       const scope = sub.subscription_type === 'firm'
         ? null
+        : planSwitch.nationwide && (sub.subscription_type === 'basic_state' || sub.subscription_type === 'premium_state')
+        ? 'Every state'
         : Array.from(new Set(rows.map(s => (s.county ? `${s.county} County, ${s.state}` : s.state)).filter(Boolean))).join(', ')
       return (
         <div>
@@ -588,6 +652,7 @@ export default function AdminUsersPage() {
     if (user.account_type === 'firm_user') {
       return <span className="text-gg-gray-400 text-xs">Firm (managed)</span>
     }
+    if (freeAccountMarker(user)) return null
     return <span className="text-gg-gray-500 text-xs">–</span>
   }
 
@@ -607,13 +672,8 @@ export default function AdminUsersPage() {
     return <span className="text-gray-600">–</span>
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    })
-  }
+  // Renewal / sign-up days: the site's one date helper (US Central).
+  const formatDate = (dateString: string) => billDate(dateString, 'short') || '—'
 
   // "3d ago" reads faster than a date when scanning for who's gone quiet.
   const timeAgo = (iso: string | null | undefined) => {
@@ -747,7 +807,7 @@ export default function AdminUsersPage() {
             <button
               onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
               title="Reverse sort direction"
-              className="flex items-center justify-center bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-3 py-3 text-white hover:bg-gg-gray-800"
+              className="flex items-center justify-center border rounded-lg px-3 py-3 btn-fill-gray"
             >
               {sortDir === 'asc' ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
             </button>
@@ -1064,6 +1124,17 @@ export default function AdminUsersPage() {
                         <tr key={`${user.id}-subs`} className="bg-gg-gray-800/30">
                           <td colSpan={canEdit ? 13 : 12} className="py-3 px-8">
                             <div className="text-sm space-y-4">
+                              {canEdit && (
+                                <div className="bg-gg-gray-800 rounded-lg p-4">
+                                  <FreeAccountControl
+                                    userId={user.id}
+                                    accountType={user.account_type}
+                                    isSelf={currentUser?.id === user.id}
+                                    current={user}
+                                    onChange={(next) => setUsers(prev => prev.map(u => (u.id === user.id ? { ...u, ...next } : u)))}
+                                  />
+                                </div>
+                              )}
                               {user.subscriptions && user.subscriptions.length > 0 && (
                                 <div>
                                   <p className="text-gg-gray-400 mb-2 font-medium">Subscriptions:</p>
@@ -1082,11 +1153,12 @@ export default function AdminUsersPage() {
                                             }`}>
                                               {sub.status === 'trialing' ? 'trialing' : sub.status}
                                             </span>
-                                            {sub.monthly_price && (
+                                            {rowPrice(sub).pays ? (
                                               <span className="text-gg-gray-400 text-xs">
-                                                ${formatCurrency(sub.monthly_price)}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                                                ${formatCurrency(rowPrice(sub).pays as number)}/{sub.billing_cycle === 'annual' ? 'yr' : 'mo'}
+                                                {rowPrice(sub).list != null && <> · list ${formatCurrency(rowPrice(sub).list as number)}</>}
                                               </span>
-                                            )}
+                                            ) : null}
                                           </div>
                                         </div>
                                         <div className="flex items-center gap-3 mt-1 text-xs text-gg-gray-500">
@@ -1250,8 +1322,8 @@ function RefreshStripePricesButton({ onDone }: { onDone: () => void }) {
         title="Pull current prices from Stripe so commission/bookkeeping math reflects what customers are actually billed"
         className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition ${
           busy
-            ? 'bg-gg-gray-800 border-gg-gray-700 text-gg-gray-400 cursor-wait'
-            : 'bg-gg-pink/10 border-gg-pink/40 text-gg-pink hover:bg-gg-pink/20'
+            ? 'btn-fill-gray cursor-wait'
+            : 'btn-fill-pink'
         }`}
       >
         {busy ? (

@@ -4,7 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle } from 'lucide-react'
+import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import FilterCountBadge from '@/components/FilterCountBadge'
@@ -15,6 +15,9 @@ type TabType = 'map' | 'auctions' | 'private_treaty' | 'results'
 
 interface PortalNavBarProps {
   activeTab: TabType
+  /** Mailings (owner 12/4): presence shows the pink Mailings button. */
+  onMailingsToggle?: () => void
+  mailingsActive?: boolean
   onTabChange: (tab: TabType) => void
   onFilterToggle: () => void
   filterOpen: boolean
@@ -45,7 +48,7 @@ interface PortalNavBarProps {
   }
 }
 
-export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, filterOpen, filterCount = 0, onAnalyticsToggle, analyticsOpen, onWatchlistToggle, watchlistOpen, watchlistCount = 0, onGoatSearchToggle, onUtilitiesToggle, utilitiesActive = false, user }: PortalNavBarProps) {
+export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, filterOpen, filterCount = 0, onAnalyticsToggle, analyticsOpen, onWatchlistToggle, watchlistOpen, watchlistCount = 0, onGoatSearchToggle, onMailingsToggle, mailingsActive = false, onUtilitiesToggle, utilitiesActive = false, user }: PortalNavBarProps) {
   const router = useRouter()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const menuSlide = useSlide(showUserMenu, 180)
@@ -120,7 +123,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               onClick={() => onTabChange(tab.key)}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 ${
                 activeTab === tab.key
-                  ? 'bg-gg-pink/15 text-white border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -136,13 +139,13 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
             onClick={onFilterToggle}
             className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 ${
               filterOpen
-                ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30 shadow-[0_0_12px_rgba(233,30,140,0.4)]'
+                ? 'btn-fill-pink shadow-[0_0_12px_rgba(233,30,140,0.4)]'
                 : 'border-transparent text-white font-bold hover:bg-white/5 shadow-[0_0_8px_rgba(233,30,140,0.25)]'
             }`}
           >
-            <Filter size={14} className="text-gg-pink" />
+            <Filter size={14} className={filterOpen ? undefined : 'text-gg-pink'} />
             <span className="hidden md:inline">Filters</span>
-            <FilterCountBadge count={filterCount} />
+            <FilterCountBadge count={filterCount} onPink={filterOpen} />
           </button>
 
           {/* Watchlist button */}
@@ -151,14 +154,15 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               onClick={onWatchlistToggle}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 relative ${
                 watchlistOpen
-                  ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
               <Bookmark size={14} />
               <span className="hidden md:inline">Watchlist</span>
               {watchlistCount > 0 && (
-                <span className="absolute -top-1.5 right-0.5 w-4 h-4 rounded-full bg-gg-pink text-[9px] font-bold text-gg-black flex items-center justify-center">
+                <span className={`absolute -top-1.5 right-0.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${watchlistOpen ? 'bg-black text-white' : 'bg-gg-pink text-gg-black'}`}
+                  data-testid="watchlist-count">
                   {watchlistCount > 9 ? '9+' : watchlistCount}
                 </span>
               )}
@@ -176,11 +180,28 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           {onGoatSearchToggle && (
             <button
               onClick={onGoatSearchToggle}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-white/30 text-white flex items-center gap-1.5 transition-all hover:brightness-110"
-              style={{ background: 'linear-gradient(135deg, #F58CDE 0%, #EC4899 100%)' }}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all btn-fill-pink"
             >
               <Search size={14} />
               <span className="hidden md:inline">Goat Search</span>
+            </button>
+          )}
+
+          {/* Mailings (owner 12/4: "a button in the top menu since it's an
+              additional source of revenue"; then "make the Mailings button
+              look like the Filters button"). Same classes as Filters. */}
+          {onMailingsToggle && (
+            <button
+              onClick={onMailingsToggle}
+              data-testid="nav-mailings"
+              className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 ${
+                mailingsActive
+                  ? 'btn-fill-pink shadow-[0_0_12px_rgba(233,30,140,0.4)]'
+                  : 'border-transparent text-white font-bold hover:bg-white/5 shadow-[0_0_8px_rgba(233,30,140,0.25)]'
+              }`}
+            >
+              <Mail size={14} className={mailingsActive ? undefined : 'text-gg-pink'} />
+              <span className="hidden md:inline">Mailings</span>
             </button>
           )}
 
@@ -196,7 +217,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
 
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 ${
                 utilitiesActive
-                  ? 'bg-gg-pink/15 text-gg-pink border-gg-pink/30'
+                  ? 'btn-fill-pink'
                   : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -206,7 +227,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
                   className="absolute flex items-center justify-center rounded-full"
                   style={{ bottom: -4, right: -4, width: 11, height: 11, background: '#111' }}
                 >
-                  <Wrench size={7} strokeWidth={2.5} />
+                  <Wrench size={7} strokeWidth={2.5} color="#FFFFFF" />
                 </span>
               </span>
               <span className="hidden md:inline">My Maps</span>
@@ -248,12 +269,12 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
       >
         <button
           onClick={() => setShowUserMenu(!showUserMenu)}
-          className="flex items-center gap-2 bg-black/50 backdrop-blur-xl rounded-full pl-1.5 pr-3 py-1.5 border border-white/10 hover:border-gg-pink/30 transition"
+          className="flex items-center gap-2 backdrop-blur-xl rounded-full pl-1.5 pr-3 py-1.5 border transition btn-fill-gray"
         >
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gg-pink to-gg-pink-dark flex items-center justify-center text-xs font-bold text-black">
             {initials}
           </div>
-          <span className="text-xs text-white/70">Hi, {user.first_name}</span>
+          <span className="text-xs">Hi, {user.first_name}</span>
         </button>
 
         {menuSlide.mounted && (

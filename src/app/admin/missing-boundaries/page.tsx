@@ -977,8 +977,8 @@ function EditableExtractMap({
         onClick={() => setMoveAllMode(v => !v)}
         className={`absolute top-1.5 left-1.5 text-[11px] px-2 py-1 rounded border transition-colors ${
           moveAllMode
-            ? 'bg-amber-500/40 border-amber-400 text-amber-100'
-            : 'bg-black/70 border-gg-gray-700 text-white hover:bg-black/85'
+            ? 'btn-fill-amber'
+            : 'btn-fill-gray'
         }`}
         title="When on, dragging anywhere on the map moves ALL tract polygons together by the same offset. Use this when every tract is off by the same amount (consistent N/S/E/W drift)."
       >
@@ -2238,7 +2238,7 @@ export default function MissingBoundariesPage() {
               <button
                 key={opt}
                 onClick={() => setStatusFilter(opt)}
-                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'bg-gg-pink/30 text-gg-pink' : 'bg-gg-gray-900 text-gg-gray-300 hover:bg-gg-gray-800'}`}
+                className={`px-3 py-1 text-xs ${statusFilter === opt ? 'btn-fill-pink' : 'btn-fill-gray'}`}
               >
                 {opt === 'all' ? 'All' : opt === 'missing' ? 'Missing' : opt === 'wrong' ? 'Wrong' : 'Correct'}
               </button>
@@ -2346,7 +2346,7 @@ export default function MissingBoundariesPage() {
                   <button
                     onClick={() => deleteListing(lid, head.title, head.company_name, tracts.length)}
                     disabled={deletingListingId === lid}
-                    className="text-xs px-3 py-1.5 rounded bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-red-300 border border-red-500/40 transition-colors flex items-center gap-1.5 flex-shrink-0 self-start"
+                    className="text-xs px-3 py-1.5 rounded disabled:opacity-50 border transition-colors flex items-center gap-1.5 flex-shrink-0 self-start btn-fill-gray"
                     title="Delete this listing and all its tracts. Confirmation required."
                   >
                     {deletingListingId === lid ? (
@@ -2380,7 +2380,7 @@ export default function MissingBoundariesPage() {
                         <button
                           onClick={() => runAutoExtract(lid)}
                           disabled={autoExtractRunningId === lid}
-                          className="px-3 py-1.5 text-xs rounded bg-gg-pink/30 hover:bg-gg-pink/50 disabled:opacity-50 text-gg-pink border border-gg-pink/40"
+                          className="px-3 py-1.5 text-xs rounded disabled:opacity-50 border btn-fill-pink"
                         >
                           {autoExtractRunningId === lid ? 'Extracting…' : 'Auto-Extract'}
                         </button>
@@ -2388,7 +2388,7 @@ export default function MissingBoundariesPage() {
                           <button
                             onClick={() => runAutoExtract(lid, true)}
                             disabled={autoExtractRunningId === lid}
-                            className="px-3 py-1.5 text-xs rounded bg-amber-500/25 hover:bg-amber-500/40 disabled:opacity-50 text-amber-200 border border-amber-500/40"
+                            className="px-3 py-1.5 text-xs rounded disabled:opacity-50 border btn-fill-gray"
                           >
                             {autoExtractRunningId === lid ? 'Re-extracting…' : '↻ Force Re-Extract'}
                           </button>
@@ -2397,7 +2397,7 @@ export default function MissingBoundariesPage() {
                           <button
                             onClick={() => approveAllTracts(lid)}
                             disabled={approveAllRunningId === lid}
-                            className="px-3 py-1.5 text-xs rounded bg-emerald-500/25 hover:bg-emerald-500/40 disabled:opacity-50 text-emerald-200 border border-emerald-500/40"
+                            className="px-3 py-1.5 text-xs rounded disabled:opacity-50 border btn-fill-pink"
                           >
                             {approveAllRunningId === lid ? 'Approving All…' : `✓ Approve All (${autoExtractResultByListing[lid].succeeded.length})`}
                           </button>
@@ -2541,7 +2541,7 @@ export default function MissingBoundariesPage() {
                                     <button
                                       onClick={() => alignTractAcres(t.tract_id)}
                                       disabled={lockedTractIds.has(t.tract_id)}
-                                      className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 hover:bg-blue-500/35 disabled:opacity-30 text-blue-200 border border-blue-500/40"
+                                      className="ml-auto text-[10px] px-1.5 py-0.5 rounded disabled:opacity-30 border btn-fill-gray"
                                       title="Scale tract polygon to match Total ac exactly, then lock it"
                                     >
                                       Align
@@ -2549,7 +2549,7 @@ export default function MissingBoundariesPage() {
                                     {lockedTractIds.has(t.tract_id) ? (
                                       <button
                                         onClick={() => unlockTract(t.tract_id)}
-                                        className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40"
+                                        className="text-[10px] px-1.5 py-0.5 rounded border btn-fill-amber"
                                         title="Unlock so you can re-shape the tract polygon"
                                       >
                                         🔓 Unlock
@@ -2557,7 +2557,7 @@ export default function MissingBoundariesPage() {
                                     ) : (
                                       <button
                                         onClick={() => lockTract(t.tract_id)}
-                                        className="text-[10px] px-1.5 py-0.5 rounded bg-gg-gray-800 hover:bg-gg-gray-700 text-gg-gray-300 border border-gg-gray-700"
+                                        className="text-[10px] px-1.5 py-0.5 rounded border btn-fill-gray"
                                         title="Lock the tract polygon to prevent accidental edits"
                                       >
                                         🔒 Lock
@@ -2584,7 +2584,7 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={undoLastDraftVertex}
                                           disabled={draftVertices.length === 0}
-                                          className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 disabled:opacity-40 text-amber-200 border border-amber-500/40"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                           title="Remove the last placed vertex (Ctrl/Cmd-Z also works)"
                                         >
                                           ↩ Undo
@@ -2592,14 +2592,14 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={finishDrawTillable}
                                           disabled={draftVertices.length < 3}
-                                          className="px-1.5 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500/40 disabled:opacity-40 text-emerald-200 border border-emerald-500/50"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-pink"
                                           title="Close the polygon and REPLACE the tract boundary (Enter also works)"
                                         >
                                           ✓ Finish
                                         </button>
                                         <button
                                           onClick={cancelDrawTillable}
-                                          className="px-1.5 py-0.5 rounded bg-gg-gray-700/40 hover:bg-gg-gray-700/70 text-gg-gray-300 border border-gg-gray-600"
+                                          className="px-1.5 py-0.5 rounded border btn-fill-gray"
                                           title="Discard the in-progress drawing (ESC also works)"
                                         >
                                           ✕ Cancel
@@ -2611,7 +2611,7 @@ export default function MissingBoundariesPage() {
                                           <button
                                             onClick={() => deleteTractPolygon(t.tract_id)}
                                             disabled={drawingTractId != null}
-                                            className="px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/35 disabled:opacity-40 text-red-200 border border-red-600/50"
+                                            className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                             title="Delete the current tract polygon. Use this when auto-extract drew the wrong boundary — clear it out, then click Draw Tract / Upload Image / etc. to start fresh."
                                           >
                                             🗑 Delete
@@ -2620,7 +2620,7 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={() => startDrawTract(t.tract_id)}
                                           disabled={drawingTractId != null}
-                                          className="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 disabled:opacity-40 text-red-300 border border-red-500/40"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                           title={e?.current_polygon
                                             ? "Click on the map to trace a new tract boundary. The current polygon stays visible as a guide; clicking Finish REPLACES it. (Use Delete first if you want a clean slate.)"
                                             : "Click on the map to trace the tract boundary."}
@@ -2653,7 +2653,7 @@ export default function MissingBoundariesPage() {
                                     <button
                                       onClick={() => alignTillableAcres(t.tract_id)}
                                       disabled={calculatingTractId === t.tract_id}
-                                      className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 hover:bg-blue-500/35 disabled:opacity-50 text-blue-200 border border-blue-500/40"
+                                      className="ml-auto text-[10px] px-1.5 py-0.5 rounded disabled:opacity-50 border btn-fill-gray"
                                       title="Scale tillable polygon(s) to match Tillable ac, then re-compute soil rating"
                                     >
                                       {calculatingTractId === t.tract_id ? '…' : 'Align'}
@@ -2691,7 +2691,7 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={undoLastDraftVertex}
                                           disabled={draftVertices.length === 0}
-                                          className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 disabled:opacity-40 text-amber-200 border border-amber-500/40"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                           title="Remove the last placed vertex (Ctrl/Cmd-Z also works)"
                                         >
                                           ↩ Undo
@@ -2699,14 +2699,14 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={finishDrawTillable}
                                           disabled={draftVertices.length < 3}
-                                          className="px-1.5 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500/40 disabled:opacity-40 text-emerald-200 border border-emerald-500/50"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-pink"
                                           title="Close the polygon and add it to this tract's tillable area(s). Then click Align Tillable to scale to the published acres. (Enter also works)"
                                         >
                                           ✓ Finish
                                         </button>
                                         <button
                                           onClick={cancelDrawTillable}
-                                          className="px-1.5 py-0.5 rounded bg-gg-gray-700/40 hover:bg-gg-gray-700/70 text-gg-gray-300 border border-gg-gray-600"
+                                          className="px-1.5 py-0.5 rounded border btn-fill-gray"
                                           title="Discard the in-progress drawing (ESC also works)"
                                         >
                                           ✕ Cancel
@@ -2717,7 +2717,7 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={() => startDrawTillable(t.tract_id)}
                                           disabled={drawingTractId != null}
-                                          className="px-1.5 py-0.5 rounded bg-yellow-500/15 hover:bg-yellow-500/30 disabled:opacity-40 text-yellow-200 border border-yellow-500/40"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                           title="Click on the map to place vertices of a new tillable polygon. Double-click (or Finish) to close it. Can be repeated to add multi-region tillable."
                                         >
                                           ✏ Draw Tillable
@@ -2725,7 +2725,7 @@ export default function MissingBoundariesPage() {
                                         <button
                                           onClick={() => addTillableSubpolygon(t.tract_id)}
                                           disabled={drawingTractId != null}
-                                          className="px-1.5 py-0.5 rounded bg-green-500/15 hover:bg-green-500/30 disabled:opacity-40 text-green-300 border border-green-500/40"
+                                          className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-pink"
                                           title="Add a default-rectangle tillable area near the tract center — drag its vertices into shape"
                                         >
                                           + Add Box
@@ -2734,7 +2734,7 @@ export default function MissingBoundariesPage() {
                                           <button
                                             onClick={() => deleteTillableSubpolygon(t.tract_id, 0)}
                                             disabled={drawingTractId != null}
-                                            className="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 disabled:opacity-40 text-red-300 border border-red-500/40"
+                                            className="px-1.5 py-0.5 rounded disabled:opacity-40 border btn-fill-gray"
                                             title="Remove the tillable polygon (use if this tract has no cropland)"
                                           >
                                             ✕ Remove
@@ -2809,14 +2809,14 @@ export default function MissingBoundariesPage() {
                                     <button
                                       onClick={() => approveTract(t.tract_id, lid)}
                                       disabled={isApproved || approvingTractId === t.tract_id || rejectingTractId === t.tract_id || calculatingTractId === t.tract_id}
-                                      className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500/40 disabled:opacity-30 disabled:cursor-not-allowed text-emerald-200 border border-emerald-500/40"
+                                      className="text-[11px] px-2 py-0.5 rounded disabled:opacity-30 disabled:cursor-not-allowed border btn-fill-pink"
                                     >
                                       {isApproved ? '✓ Approved' : (approvingTractId === t.tract_id ? 'Approving…' : '✓ Approve')}
                                     </button>
                                     <button
                                       onClick={() => rejectProposed(t.tract_id, lid)}
                                       disabled={isApproved || approvingTractId === t.tract_id || rejectingTractId === t.tract_id}
-                                      className="text-[11px] px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/35 disabled:opacity-30 disabled:cursor-not-allowed text-red-300 border border-red-500/40"
+                                      className="text-[11px] px-2 py-0.5 rounded disabled:opacity-30 disabled:cursor-not-allowed border btn-fill-gray"
                                       title="Discard this proposed boundary. Tract stays on the list."
                                     >
                                       {rejectingTractId === t.tract_id ? 'Rejecting…' : '✗ Reject'}
@@ -2894,14 +2894,14 @@ export default function MissingBoundariesPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/admin/upload-boundary-tract/${t.tract_id}`}
-                          className="px-3 py-1.5 text-xs rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors flex items-center gap-1"
+                          className="px-3 py-1.5 text-xs rounded border transition-colors flex items-center gap-1 btn-fill-pink"
                           title="Paste an auction-website screenshot and let Claude Vision extract the boundary"
                         >
                           📷 Upload Image
                         </Link>
                         <Link
                           href={`/admin/boundary-draw-tract/${t.tract_id}`}
-                          className="px-3 py-1.5 text-xs rounded bg-gg-pink/20 hover:bg-gg-pink/30 text-gg-pink border border-gg-pink/40 transition-colors flex items-center gap-1"
+                          className="px-3 py-1.5 text-xs rounded border transition-colors flex items-center gap-1 btn-fill-pink"
                         >
                           ✏️ Draw Boundary
                         </Link>

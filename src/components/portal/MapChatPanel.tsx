@@ -1249,7 +1249,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
                         setInput(phrase)
                         submit(phrase)
                       }}
-                      className="text-left px-4 py-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-white text-sm transition-colors"
+                      className="text-left px-4 py-3 rounded-xl border text-sm transition-colors btn-fill-gray"
                     >
                       {phrase}
                     </button>

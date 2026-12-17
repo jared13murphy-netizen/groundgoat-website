@@ -8,6 +8,8 @@ import { parseApiError } from '@/lib/parseApiError'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { billDate } from '@/lib/billDate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -28,6 +30,23 @@ interface AreasResponse {
 function UpgradePageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+
+  // Nationwide plans (server switch ON, CONTRACT W1): there is no state to
+  // unlock, so old links from the app (/upgrade?state=…) go to the
+  // Subscription page with the every-state message (signed in) or sign-up
+  // (signed out).
+  const planSwitch = usePlanSwitch()
+  useEffect(() => {
+    if (!planSwitch.ready || !planSwitch.nationwide) return
+    const token = localStorage.getItem('auth_token')
+    if (!token) { router.replace('/signup'); return }
+    // Same landing as the app's ?add= links: the Subscription page says the
+    // plan already includes every U.S. state (never a silent redirect).
+    const raw = (searchParams.get('state') || '').trim()
+    const full = raw ? getStateFullName(raw) : ''
+    const valid = !!full && Object.prototype.hasOwnProperty.call(STATE_ABBREVIATIONS, full)
+    router.replace(valid ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1')
+  }, [planSwitch.ready, planSwitch.nationwide, router, searchParams])
 
   const [loading, setLoading] = useState(true)
   const [areasData, setAreasData] = useState<AreasResponse | null>(null)
@@ -114,6 +133,11 @@ function UpgradePageContent() {
         throw new Error('Failed to fetch areas')
       }
       const data = await response.json()
+      // Free account (owner 12/17): every state is already included.
+      if (data?.free_account === 'basic_state' || data?.free_account === 'premium_state') {
+        router.replace('/account')
+        return
+      }
       setAreasData(data)
     } catch (err: any) {
       setError(err.message || 'Failed to load areas')
@@ -244,7 +268,7 @@ function UpgradePageContent() {
     router.push(`/signup?redirect=${returnUrl}`)
   }
 
-  if (loading) {
+  if (loading || !planSwitch.ready || planSwitch.nationwide) {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-gg-pink" />
@@ -303,7 +327,7 @@ function UpgradePageContent() {
             <p className="text-gg-gray-300 text-sm mt-1">
               Your free days run until{' '}
               <span className="text-white font-medium">
-                {new Date((activeSub as any).trial_end).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
+                {billDate((activeSub as any).trial_end)}
               </span>. You won&apos;t be charged until then.
             </p>
           </div>
@@ -362,7 +386,7 @@ function UpgradePageContent() {
                         // An older plan may still carry its old per-state price, so the
                         // exact amount is shown on the confirm step, from their own rows.
                         ? 'Added to your current plan — you’ll see the price before you confirm (all counties included)'
-                        : `$${formatPrice(statePrice)}/${cycleUnit(activeCycle) === 'mo' ? 'month' : 'year'} (all counties included)`}
+                        : `$${formatPrice(statePrice, { cents: true })}/${cycleUnit(activeCycle) === 'mo' ? 'month' : 'year'} (all counties included)`}
                     </p>
                   </div>
                   <div className="w-5 h-5 bg-gg-pink rounded-full flex items-center justify-center">

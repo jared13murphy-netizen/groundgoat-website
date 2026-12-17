@@ -223,7 +223,7 @@ export default function ReScrapePage() {
                             <button
                               onClick={() => handleRescrape(item.id)}
                               disabled={isRescraping}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gg-pink/20 text-gg-pink rounded-lg hover:bg-gg-pink/30 disabled:opacity-50 text-xs font-medium"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg disabled:opacity-50 text-xs font-medium btn-fill-pink"
                             >
                               {isRescraping ? (
                                 <Loader2 size={14} className="animate-spin" />
@@ -251,14 +251,14 @@ export default function ReScrapePage() {
                   <button
                     onClick={() => setPage(p => Math.max(0, p - 1))}
                     disabled={page === 0}
-                    className="p-2 rounded-lg bg-gg-gray-800 hover:bg-gg-gray-700 disabled:opacity-30"
+                    className="p-2 rounded-lg disabled:opacity-30 btn-fill-gray"
                   >
                     <ChevronLeft size={16} />
                   </button>
                   <button
                     onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
                     disabled={page >= totalPages - 1}
-                    className="p-2 rounded-lg bg-gg-gray-800 hover:bg-gg-gray-700 disabled:opacity-30"
+                    className="p-2 rounded-lg disabled:opacity-30 btn-fill-gray"
                   >
                     <ChevronRight size={16} />
                   </button>

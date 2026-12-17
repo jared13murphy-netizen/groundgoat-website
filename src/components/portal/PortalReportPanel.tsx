@@ -7,7 +7,7 @@ import { DEFAULT_NOTES_PRINT, noteKeyForRow, noteItemsForReportBody, notesPrintB
 import CardThumb from '@/components/CardThumb'
 import { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { X, Mail, Trash2, Check, Download, Bookmark } from 'lucide-react'
+import { X, Mail, Trash2, Check, Download, Bookmark, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import useFreshParcelFigures from '@/lib/useFreshParcelFigures'
 import { saveReport } from '@/lib/configurableMapping'
@@ -93,6 +93,8 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  // The PDF job was accepted: 'Queued ✓' for a moment (busy until then).
+  const [dlQueued, setDlQueued] = useState(false)
   // Owner 11/10: what the report prints from each item's notes timeline.
   const [notesPrint, setNotesPrint] = useState<NotesPrint>(DEFAULT_NOTES_PRINT)
 
@@ -151,7 +153,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   // can be reopened from Saved Projects. Email/Download save it too.
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const handleSaveReport = async () => {
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     if (saveState === 'saving' || tracts.length === 0) return
     setSaveState('saving')
     try {
@@ -169,7 +171,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   const compTotals = useServerCompTotals(buildReportBody, tracts.length)
 
   const handleEmail = async () => {
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     setSending(true)
     try {
       const res = await reportJobEnqueue('comparables', 'email', buildReportBody())
@@ -188,7 +190,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
   }
 
   const handleDownload = async () => {
-    if (!(await ensureReportAccess())) return  // Basic State: upgrade screen (owner 11/30)
+    if (!(await ensureReportAccess())) return  // Basic: upgrade screen (owner 11/30)
     setDownloading(true)
     try {
       const res = await reportJobEnqueue('comparables', 'download', buildReportBody())
@@ -197,7 +199,8 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
         alert('Failed to generate PDF')
         return
       }
-      setTimeout(() => setDownloading(false), 1500)
+      setDlQueued(true)
+      setTimeout(() => { setDownloading(false); setDlQueued(false) }, 1500)
     } catch (e) {
       console.error('Download error:', e)
       setDownloading(false)
@@ -434,10 +437,10 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
             data-testid="save-report"
             className={`py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
               saveState === 'saved'
-                ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                ? 'btn-fill-green'
                 : saveState === 'error'
-                  ? 'bg-red-500/20 text-red-300 border-red-500/30'
-                  : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+                  ? 'btn-fill-red'
+                  : 'btn-fill-gray'
             }`}
           >
             {saveState === 'saved' ? <><Check size={16} /> Saved</> : saveState === 'error' ? 'Not saved' : <><Bookmark size={16} /> Save</>}
@@ -445,13 +448,14 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
           <button
             onClick={handleDownload}
             disabled={downloading || sending}
-            className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
-              downloading
-                ? 'bg-white/5 border-white/10 text-white/60 cursor-wait'
-                : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+            data-testid="report-download"
+            className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border btn-fill-gray ${
+              downloading && !dlQueued ? 'cursor-wait' : ''
             }`}
           >
-            {downloading ? (
+            {downloading && !dlQueued ? (
+              <><Loader2 size={16} className="animate-spin" /> Downloading…</>
+            ) : downloading ? (
               <><Check size={16} /> Queued ✓</>
             ) : (
               <><Download size={16} /> Download PDF</>
@@ -460,16 +464,19 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
           <button
             onClick={handleEmail}
             disabled={sending || sent || downloading}
+            data-testid="report-email"
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition ${
               sent
-                ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                ? 'btn-fill-green border'
                 : sending
-                  ? 'bg-gg-pink/50 text-white/70 cursor-wait'
-                  : 'bg-gg-pink text-gg-black hover:bg-gg-pink/80'
+                  ? 'btn-fill-gray border cursor-wait'
+                  : 'btn-fill-pink border'
             }`}
           >
             {sent ? (
               <><Check size={16} /> Queued ✓</>
+            ) : sending ? (
+              <><Loader2 size={16} className="animate-spin" /> Sending…</>
             ) : (
               <><Mail size={16} /> Email Report</>
             )}

@@ -4,6 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
 import maplibregl from 'maplibre-gl'
+import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { addTownships } from '@/components/map/townships'
 import { addHighways } from './highways'
@@ -136,6 +137,9 @@ import { pinMinZoom, tileDotMinZoom, saleDotFade } from '@/lib/pinZooms'
 import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDotLabel'
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
+import { shouldFly } from '@/lib/focusTarget'
+import { terrainCameraMove } from '@/lib/terrainCamera'
+import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1695,6 +1699,9 @@ interface ExploreMapProps {
   focusReportRow?: { row: { id: string; tractId?: string | null; savedId?: string | null; llUuid?: string | null; latitude?: number | null; longitude?: number | null; polygonCoordinates?: any }; nonce: number } | null
   onFiltersApplied?: (filters: { stateFilter: string; countyFilters: string[] }) => void
   zoomToLocation?: { lat: number; lng: number; zoom: number } | null
+  /** Called once the map has flown to `zoomToLocation`, so the page can
+   *  clear it (no timer: a slow first map load must never drop it). */
+  onZoomToLocationDone?: () => void
   /** Fit the map to a polygon's bounds. Bumped via `nonce` so the same
       coords retrigger if the user clicks the same listing/tract twice.
       `coords` is a single ring OR a list of rings (multi-piece tract) —
@@ -1798,6 +1805,11 @@ interface ExploreMapProps {
       lives inside this component; the parent only bumps this nonce to
       toggle it, same pattern as onOpenGoatSearch/openSignal. */
   utilitiesToggleSignal?: number
+  /** Mailings (owner 12/4): bumped by the top-bar Mailings button. */
+  mailingsOpenSignal?: number
+  /** Back from the card page: the mailing order to pick up again. */
+  mailingsResumeId?: string | null
+  onMailingsActiveChange?: (open: boolean) => void
   /** Reports whether the nav-bar item should render pink: true while the
       panel is open, or a pin exists, or a non-default layer/year is
       active. The parent mirrors this into PortalNavBar's active styling
@@ -1953,7 +1965,7 @@ function tractProjectIds(t: PortfolioTract): string[] {
   return t.projects?.length ? t.projects.map(p => p.id) : (t.project_id ? [t.project_id] : [])
 }
 
-export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
+export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, onZoomToLocationDone, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onMailingsActiveChange, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const stateMarkersRef = useRef<maplibregl.Marker[]>([])
@@ -2488,8 +2500,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const [stateCounts, setStateCounts] = useState<
     Array<{ state: string; count: number }>
   >([])
+  // Read by the county-count view loader (declared before hasActiveFilters).
+  const hasActiveFiltersRef = useRef(false)
   const [countyCounts, setCountyCounts] = useState<
-    Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number }>
+    Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number | null }>
   >([])
   // Full nationwide county centroid list (3,221 entries). Loaded once
   // from /data/county-centroids.json so we can render a badge for every
@@ -2816,6 +2830,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const drawModeRef = useRef(false)
   const pinModeRef = useRef(false)
 
+  // Mailings (owner 12/4): the paid mailing-list panel. While it is open a
+  // map click sets the list's center, so normal click handling is suspended
+  // (mapInteractionSuspendedRef below), the same way Set Pin does it.
+  const [mailingsOpen, setMailingsOpen] = useState(false)
+  const mailingsSignalSeen = useRef(mailingsOpenSignal)
+  useEffect(() => {
+    if (mailingsOpenSignal === undefined || mailingsOpenSignal === mailingsSignalSeen.current) return
+    mailingsSignalSeen.current = mailingsOpenSignal
+    setMailingsOpen(o => !o)
+  }, [mailingsOpenSignal])
+  useEffect(() => { if (mailingsResumeId) setMailingsOpen(true) }, [mailingsResumeId])
+  useEffect(() => { onMailingsActiveChange?.(mailingsOpen) }, [mailingsOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Escape closes the panel. Owner 11/1: so does ANY click outside it —
   // a parcel, the map, a nav item — the panel must never stay out. The
   // nav's own My Maps trigger is skipped (it toggles the panel itself).
@@ -3100,7 +3127,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const drawModeActiveRef = useRef(false)
   useEffect(() => { drawModeActiveRef.current = drawMode }, [drawMode])
   const mapInteractionSuspendedRef = useRef(false)
-  useEffect(() => { mapInteractionSuspendedRef.current = pinMode || drawMode || !!mappingMode }, [pinMode, drawMode, mappingMode])
+  useEffect(() => { mapInteractionSuspendedRef.current = pinMode || drawMode || !!mappingMode || mailingsOpen }, [pinMode, drawMode, mappingMode, mailingsOpen])
 
   // Cursor + Escape-to-cancel while in placement mode. The hint pill
   // itself is rendered in JSX below (top-center, under the nav).
@@ -4389,22 +4416,93 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // DURABLE_DOT_MIN_ZOOM) and this endpoint is the one the owner's 2026-08-04
   // report was actually about (4-county IL filter, z6-8, no loading feedback
   // while it ran).
+  //
+  // By view (lib/countyCountsView, server contract 12/16): every request
+  // carries the current view's bounds (padded). What happens next follows
+  // the ANSWER, decided in CountyCountsLoader (tested in node):
+  //   no scope / no view_honoured (nationwide OFF): exactly today — one
+  //   request per filter change, nothing on pan, no re-ask.
+  //   view_honoured: a settled pan (500 ms debounce, older request aborted)
+  //   asks again only when circles show and the view left the answered area.
+  //   "states"/"partial": re-asked after retry_after_ms (else 3 s), up to 5
+  //   times per view with back-off; a pan/filter change/unmount cancels it;
+  //   never two requests in flight.
+  // Answers MERGE into the circles on screen (a partial never lowers what
+  // is shown); a filter change still clears first (never stale).
   useEffect(() => {
-    let cancel = false
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    let disposed = false
+    const loader = new CountyCountsLoader()
+    const controllers = new Map<number, AbortController>()
+    let debounce: ReturnType<typeof setTimeout> | null = null
+    let reaskTimer: ReturnType<typeof setTimeout> | null = null
     setCountyCounts([])
-    countCountsInflightRef.current += 1
-    setCountCountsLoading(true)
-    const stateScope = appliedFilters.stateFilter ? `state=${appliedFilters.stateFilter}&` : ''
-    fetchWithAuth(`${API_URL}/api/map/county-tract-counts?${stateScope}${filterParamString}`)
-      .then(r => r.ok ? r.json() : { counties: [] })
-      .then(d => { if (!cancel) setCountyCounts(d.counties || []) })
-      .catch(() => { if (!cancel) setCountyCounts([]) })
-      .finally(() => {
-        countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
-        if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
-      })
-    return () => { cancel = true }
-  }, [filterParamString, appliedFilters.stateFilter])
+
+    const viewNow = (): ViewBounds | null => {
+      try {
+        const b = map.getBounds()
+        return { min_lat: b.getSouth(), max_lat: b.getNorth(), min_lng: b.getWest(), max_lng: b.getEast() }
+      } catch { return null }
+    }
+    const clearReask = () => { if (reaskTimer) { clearTimeout(reaskTimer); reaskTimer = null } }
+    const armReask = (ms: number | null) => {
+      clearReask()
+      if (ms == null || disposed) return
+      reaskTimer = setTimeout(() => {
+        reaskTimer = null
+        const req = loader.onReask(viewNow())
+        if (req) send(req)
+      }, ms)
+    }
+
+    const send = (req: { id: number; bounds: ViewBounds | null }) => {
+      // one request in flight: any older one is aborted
+      controllers.forEach((c) => c.abort())
+      controllers.clear()
+      const ac = new AbortController()
+      controllers.set(req.id, ac)
+      countCountsInflightRef.current += 1
+      setCountCountsLoading(true)
+      fetchWithAuth(countyCountsUrl(API_URL, {
+        stateFilter: appliedFilters.stateFilter, filterParamString, bounds: req.bounds,
+      }), { signal: ac.signal })
+        .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+        .then(d => {
+          if (disposed || ac.signal.aborted) return
+          const out = loader.onAnswer(req.id, d)
+          if (!out.apply) return
+          setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))
+          armReask(out.reaskIn)
+        })
+        .catch(() => { if (!disposed) loader.onFailed(req.id) })
+        .finally(() => {
+          controllers.delete(req.id)
+          countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
+          if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
+        })
+    }
+
+    send(loader.start(viewNow()))
+    const onMoveEnd = () => {
+      if (debounce) clearTimeout(debounce)
+      debounce = setTimeout(() => {
+        const out = loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))
+        clearReask()
+        if (out.request) send(out.request)
+        else armReask(out.reaskIn)
+      }, 500)
+    }
+    map.on('moveend', onMoveEnd)
+    return () => {
+      disposed = true
+      controllers.forEach((c) => c.abort())
+      if (debounce) clearTimeout(debounce)
+      clearReask()
+      map.off('moveend', onMoveEnd)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterParamString, appliedFilters.stateFilter, mapLoaded])
 
   // Admin parcel-overlay state. Lights up the map with every parcel
   // (boundary + owner + acres). Visible only to groundgoat_admin users.
@@ -4576,12 +4674,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   //     403s an inactive account before this ever runs, so a deactivated
   //     GG account cannot reach ANY authenticated route, this one
   //     included.
-  //   - true for firm_admin / firm_user ONLY when their firm's
-  //     subscription is active/trialing, the firm bought at least one
-  //     Configurable Mapping seat (firm.cm_seats), AND this specific
-  //     user's seat is switched on (user.cm_enabled) — the paid add-on,
-  //     not bare firm membership.
-  //   - false for everyone else (individual, solo, trial, expired).
+  //   - true for every firm_admin / firm_user whose firm's subscription
+  //     is active/trialing, and for Premium. Map It is part of the plan,
+  //     never a separate charge (owner 12/16).
+  //   - false for everyone else (Basic, no plan, expired).
   // That is exactly the owner's spec, so this is a single passthrough of
   // fetchMappingAccess() — no separate client-side account_type check,
   // which is what caused the last bug (a client-side firm_admin/
@@ -5124,14 +5220,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // sets zoomToLocation before the map finishes loading, so without the
   // mapLoaded dependency the flyTo would be skipped and never retried. When
   // the map finishes loading this effect re-runs with the still-set target.
+  const lastFlownRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null)
   useEffect(() => {
-    if (zoomToLocation && mapRef.current && mapLoaded) {
-      mapRef.current.flyTo({
-        center: [zoomToLocation.lng, zoomToLocation.lat],
-        zoom: zoomToLocation.zoom,
-        duration: 1500,
-      })
-    }
+    if (!shouldFly(zoomToLocation, !!mapRef.current && mapLoaded, lastFlownRef.current)) return
+    const target = zoomToLocation!
+    lastFlownRef.current = target
+    mapRef.current!.flyTo({
+      center: [target.lng, target.lat],
+      zoom: target.zoom,
+      duration: 1500,
+    })
+    onZoomToLocationDone?.()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomToLocation, mapLoaded])
 
   // Fit map to polygon bounds (e.g. when the user picks a listing or
@@ -5306,7 +5406,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [selectedSale?.tractId])
 
   const toggleSelection = (tract: SaleDetail) => {
-    // Basic State: "+ Add to Report" opens the upgrade screen (owner 11/30).
+    // Basic: "+ Add to Report" opens the upgrade screen (owner 11/30).
     // Per state too (mixed plans, 11/30): a Basic-state sale opens the upgrade.
     if (!selectedIds.has(tract.id) && !guardReport(undefined, tract.state)) return
     setSelectedIds(prev => {
@@ -5579,6 +5679,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     appliedFilters.companyName !== '' || appliedFilters.buyer !== '' || appliedFilters.seller !== '' ||
     appliedFilters.hasHouse !== null || appliedFilters.hasBuildings !== null ||
     appliedFilters.hasPolygon !== null || appliedFilters.keyword !== ''
+  hasActiveFiltersRef.current = hasActiveFilters
 
   const activeFilterCount = useMemo(
     () => countActiveFilters(appliedFilters, DEFAULT_DATE_RANGE),
@@ -5695,12 +5796,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Greene IN) — the backend now returns them so the circle shows
         // wherever sold-parcel dots render, per "the circle must equal the
         // dots underneath." Was `c.count` alone, which dropped them.
-        .filter(c => (c.count || c.dot_count) && c.lat != null && c.lng != null)
+        .filter(c => countyCircleCount(c) != null && c.lat != null && c.lng != null)
         .map(c => ({
           type: 'Feature' as const,
           geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
           properties: {
-            count: c.count + (c.dot_count || 0),
+            count: countyCircleCount(c) as number,
             state: c.state,
             county: c.county,
           },
@@ -7174,12 +7275,17 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // null = unlimited (no filter applied). The tile carries
   // `path` = "/us/<state>/<county>/..." in lowercase; slice(4,6)
   // yields the 2-letter state.
+  // A user with every state (staff, firms, a nationwide plan: allowedStates
+  // null from /me) is never dimmed, even when the tile config came from a
+  // host that has not flipped the nationwide switch yet (CONTRACT §1: both
+  // answers are valid while hosts disagree).
   const regridStateFilter = useMemo<any | null>(() => {
+    if (allowedStates == null) return null
     if (!regridConfig || regridConfig.unlimited) return null
     const states = (regridConfig.subscribed_state_abbrevs || []).map((s) => s.toLowerCase())
     if (states.length === 0) return null
     return ['in', ['slice', ['get', 'path'], 4, 6], ['literal', states]]
-  }, [regridConfig])
+  }, [regridConfig, allowedStates])
 
   // Plain-JS mirror of regridStateFilter's ['slice',['get','path'],4,6]
   // membership test — click handlers on the Regrid fill/dot layers use
@@ -7189,6 +7295,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // fires and must be rejected here instead of opening LandDetailPanel
   // for land the subscription doesn't cover.
   const isRegridPropsInAllowedState = (props: any): boolean => {
+    if (allowedStates == null) return true
     if (!regridConfig || regridConfig.unlimited) return true
     const states = regridConfig.subscribed_state_abbrevs
     if (!states || states.length === 0) return true
@@ -10665,9 +10772,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // the state silhouettes; native GL circle layer in 3D so they stay opaque
   // on the terrain mesh instead of fading like other DOM markers) — flip
   // between them here, same place the silhouette DOM markers are toggled.
+  // 3D state the camera was last set for (null until the map has loaded).
+  // The camera only moves when this really changes — see lib/terrainCamera.ts
+  // (a startup "flatten" easeTo used to cancel the deep-link flyTo).
+  // Keyed by map instance so a re-created map counts as a first run.
+  const terrainCameraAppliedRef = useRef<{ map: unknown; on: boolean } | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded) return
+    const applied = terrainCameraAppliedRef.current
+    const prevOn = applied && applied.map === map ? applied.on : null
+    const cameraMove = terrainCameraMove(prevOn, terrain3DOn, map.getPitch(), map.getBearing())
+    terrainCameraAppliedRef.current = { map, on: terrain3DOn }
     try {
       if (terrain3DOn) {
         if (map.getSource('terrarium-dem')) {
@@ -10677,7 +10793,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Clamp pitch based on zoom: shallower at low zoom reduces horizon footprint.
         const z = map.getZoom()
         const targetPitch = z < 6 ? 30 : z < 9 ? 40 : 45
-        map.easeTo({ pitch: targetPitch, duration: 600 })
+        if (cameraMove === 'tilt') map.easeTo({ pitch: targetPitch, duration: 600 })
         // Suppress state silhouette DOM markers in 3D mode (big shapes that
         // distort on the terrain mesh).
         stateMarkersRef.current.forEach(m => {
@@ -10693,7 +10809,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (map.getLayer('today-pin-core')) map.setLayoutProperty('today-pin-core', 'visibility', 'visible')
       } else {
         map.setTerrain(null)
-        map.easeTo({ pitch: 0, bearing: 0, duration: 600 })
+        if (cameraMove === 'flatten') map.easeTo({ pitch: 0, bearing: 0, duration: 600 })
         // Restore state silhouette DOM markers when leaving 3D mode.
         stateMarkersRef.current.forEach(m => {
           const el = m.getElement()
@@ -12672,6 +12788,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           projectName={mappingMode.projectName || savedPopup?.project?.name || 'this project'}
           top={portalMode ? 76 : 16}
           answer={promptAnswer}
+          stateLimited={allowedStates != null}
           hint={promptHint}
           searching={promptSearching}
           onSearch={(q) => { void runMapItSearch(q) }}
@@ -13679,6 +13796,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           parcel/tract/dot panel via pinPlacementActiveRef, which every
           other click handler in this file checks first. This hint pill
           is the only visible placement-mode UI left on the map. */}
+      {mailingsOpen && (
+        <MailingsPanel map={mapRef.current} mapLoaded={mapLoaded} resumeOrderId={mailingsResumeId}
+                       onClose={() => setMailingsOpen(false)} />
+      )}
       {pinMode && (
         <div
           role="status"

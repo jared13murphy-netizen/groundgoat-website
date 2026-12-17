@@ -64,7 +64,7 @@ type Mode = 'new' | 'growth' | 'now' | 'all'
 type Plan = 'all' | 'basic' | 'premium' | 'county' | 'firm' | 'trial'
 
 const PLAN_NAME: Record<Plan, string> = {
-  all: 'all plans', basic: 'Basic State', premium: 'Premium State',
+  all: 'all plans', basic: 'Basic', premium: 'Premium',
   county: 'County', firm: 'Firm', trial: 'Free trial',
 }
 
@@ -394,8 +394,8 @@ function onNowParts(live: any, o: any): string {
  *  at a time, so he can see which plan we lose most. */
 const RATIO_PLANS: { key: string; label: string; title: string }[] = [
   { key: 'all', label: 'All', title: 'Every plan' },
-  { key: 'basic', label: 'Basic', title: 'Basic State' },
-  { key: 'premium', label: 'Premium', title: 'Premium State' },
+  { key: 'basic', label: 'Basic', title: 'Basic' },
+  { key: 'premium', label: 'Premium', title: 'Premium' },
   { key: 'firm', label: 'Firm', title: 'Management Firm' },
 ]
 
@@ -429,7 +429,7 @@ function CancelRatioCard({ cr, why }: { cr: any; why: string }) {
 
 const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
 
-function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; why: string }) {
+function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?: any; why: string; free?: any }) {
   const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
   const nsub = ns?.new_subs, cr = ns?.cancel_ratio
@@ -444,6 +444,13 @@ function NorthStar({ ns, onNow, live, why }: { ns: any; onNow: any; live?: any; 
             <span className="v-sub">{isNum(p.today) ? `+${n0(p.today)} today · ` : ''}{n0(p.trialing)} on trial</span></>
             : <span className="v-mut">{why}</span>}
         </div>
+        {/* Free accounts (owner 12/17): never billed, so not in the paying
+            count. Its own line that wraps — never cut off at any width. */}
+        {p && isNum(free?.free_accounts) && (
+          <div className="v-free" data-testid="v7-free-accounts">
+            {n0(free.free_accounts)} free {Number(free.free_accounts) === 1 ? 'account' : 'accounts'} ({n0(free.free_accounts_basic)} Basic, {n0(free.free_accounts_premium)} Premium)
+          </div>
+        )}
         <div className="v-sp"><Axed vals={series(p?.series_30d)} from={firstDay(p?.series_30d)} to="today" what="paying, end of each day"><Spark vals={series(p?.series_30d)} color={PINK} /></Axed></div>
       </div>
 
@@ -786,11 +793,11 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
 /* ── County drawer (owner 11/25): click a county → everyone who lives there ── */
 
 const PLAN_SHORT: Record<string, string> = {
-  basic: 'Basic State', premium: 'Premium State', county: 'County', firm: 'Firm',
-  trial: 'Free trial', none: 'No plan',
+  basic: 'Basic', premium: 'Premium', county: 'County', firm: 'Firm',
+  trial: 'Free trial', free: 'Free account', none: 'No plan',
 }
 const PLAN_DOT: Record<string, string> = {
-  premium: PINK, basic: BLUE, county: AQUA, firm: ORANGE, trial: WARN, none: '#4a5466',
+  premium: PINK, basic: BLUE, county: AQUA, firm: ORANGE, trial: WARN, free: '#22c55e', none: '#4a5466',
 }
 /** 34 → "34 d", 75 → "2 mo", 400 → "1 yr 1 mo". */
 const since = (days: any) => {
@@ -838,6 +845,8 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             <div><span>People</span><b>{d ? n0(d.count) : DASH}</b></div>
             <div><span>Paying</span><b>{d ? n0(paying) : DASH}</b></div>
             <div><span>Free trial</span><b>{d ? n0(bp.trial || 0) : DASH}</b></div>
+            {/* Free accounts (owner 12/17): never billed, never counted as paying. */}
+            {d && bp.free != null && <div><span>Free account</span><b>{n0(bp.free || 0)}</b></div>}
             <div><span>No plan</span><b>{d ? n0(bp.none || 0) : DASH}</b></div>
           </div>
           <div className="v-cp">
@@ -1111,8 +1120,10 @@ const feedMatch = (f: FeedFilter, e: any): boolean => {
 }
 const COHORT_RAMP = ['#184f95', '#1c5cab', '#256abf', '#2a78d6', '#3987e5', '#5598e7']
 
-export default function CommandCenterV7({ ov, why, clock, connected, railOpen, onToggleRail }: {
+export default function CommandCenterV7({ ov, people, why, clock, connected, railOpen, onToggleRail }: {
   ov: any | null
+  /** The People panel (free_accounts / _basic / _premium, owner 12/17). */
+  people?: any | null
   /** Why the overview panel has no data, in a few words. */
   why: string
   clock: string
@@ -1345,7 +1356,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
         </div>
       </header>
 
-      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} />
+      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} free={people} />
 
       <section className="v-main">
         <div className="v-card v-mapcard" ref={mapCard}>
@@ -1353,7 +1364,7 @@ export default function CommandCenterV7({ ov, why, clock, connected, railOpen, o
             <h3 className="v-maptitle">Where we&apos;re growing</h3>
             <Seg value={mode} on={setMode} items={[['new', 'New users'], ['growth', 'Growth vs last period'], ['now', 'On now'], ['all', 'All customers']]} />
             <div className="v-gap" />
-            <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic State'], ['premium', 'Premium State'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
+            <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic'], ['premium', 'Premium'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
             <Seg value={per} on={setPer} items={[[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
             <Seg value={view} on={setView} items={[['map', 'Map'], ['sat', 'Satellite']]} />
           </div>
@@ -1726,6 +1737,7 @@ const V7_CSS = `
 .v7 .v-k .v-num{font-size:2em;font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:.12em}
 .v7 .v-k .v-cmp{display:flex;gap:.5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}
 .v7 .v-sub{color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
+.v7 .v-k .v-free{font-size:.74em;color:var(--ink2);margin-top:.15em;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .v7 .v-d{font-weight:600;padding:.05em .4em;border-radius:.35em;white-space:nowrap}
 .v7 .v-up{color:#80e3ad;background:rgba(47,191,113,.12)}.v7 .v-dn{color:#ffb0ae;background:rgba(239,83,80,.13)}.v7 .v-fl{color:var(--ink2);background:rgba(255,255,255,.06)}
 .v7 .v-k .v-sp{height:3.3em;margin-top:.3em;position:relative}

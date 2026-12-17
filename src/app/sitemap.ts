@@ -7,8 +7,8 @@ const BASE = 'https://www.groundgoat.com'
 
 const PUBLIC_PATHS = [
   '/',
-  '/basic-state',
-  '/premium-state',
+  '/basic',
+  '/premium',
   '/management-firm',
   '/image-gallery',
   '/contact',
