@@ -138,6 +138,7 @@ import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDot
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
+import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -10771,9 +10772,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // the state silhouettes; native GL circle layer in 3D so they stay opaque
   // on the terrain mesh instead of fading like other DOM markers) — flip
   // between them here, same place the silhouette DOM markers are toggled.
+  // 3D state the camera was last set for (null until the map has loaded).
+  // The camera only moves when this really changes — see lib/terrainCamera.ts
+  // (a startup "flatten" easeTo used to cancel the deep-link flyTo).
+  // Keyed by map instance so a re-created map counts as a first run.
+  const terrainCameraAppliedRef = useRef<{ map: unknown; on: boolean } | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded) return
+    const applied = terrainCameraAppliedRef.current
+    const prevOn = applied && applied.map === map ? applied.on : null
+    const cameraMove = terrainCameraMove(prevOn, terrain3DOn, map.getPitch(), map.getBearing())
+    terrainCameraAppliedRef.current = { map, on: terrain3DOn }
     try {
       if (terrain3DOn) {
         if (map.getSource('terrarium-dem')) {
@@ -10783,7 +10793,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Clamp pitch based on zoom: shallower at low zoom reduces horizon footprint.
         const z = map.getZoom()
         const targetPitch = z < 6 ? 30 : z < 9 ? 40 : 45
-        map.easeTo({ pitch: targetPitch, duration: 600 })
+        if (cameraMove === 'tilt') map.easeTo({ pitch: targetPitch, duration: 600 })
         // Suppress state silhouette DOM markers in 3D mode (big shapes that
         // distort on the terrain mesh).
         stateMarkersRef.current.forEach(m => {
@@ -10799,7 +10809,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (map.getLayer('today-pin-core')) map.setLayoutProperty('today-pin-core', 'visibility', 'visible')
       } else {
         map.setTerrain(null)
-        map.easeTo({ pitch: 0, bearing: 0, duration: 600 })
+        if (cameraMove === 'flatten') map.easeTo({ pitch: 0, bearing: 0, duration: 600 })
         // Restore state silhouette DOM markers when leaving 3D mode.
         stateMarkersRef.current.forEach(m => {
           const el = m.getElement()
