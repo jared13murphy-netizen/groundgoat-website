@@ -58,7 +58,7 @@ export const PRICING = {
       'Land Reports and comparable sales reports',
       'Find Comps',
       'Map It and Projects',
-      'Notes with photos and PDFs',
+      'Notes, with photos and PDFs',
       'Mailings',
     ],
     trialDays: 30,

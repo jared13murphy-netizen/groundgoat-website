@@ -11,6 +11,7 @@ import { billDate } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
 import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -205,6 +206,9 @@ function compareUsers(a: User, b: User, field: SortField, dir: SortDir): number 
 }
 
 export default function AdminUsersPage() {
+  // Nationwide switch ON (owner 12/17): a Basic/Premium plan covers every
+  // state, so its row's state is only the home state the checkout carried.
+  const planSwitch = usePlanSwitch()
   const router = useRouter()
   const [currentUser, setCurrentUser] = useState<any>(null)
   const [users, setUsers] = useState<User[]>([])
@@ -635,6 +639,8 @@ export default function AdminUsersPage() {
       const rows = live.length > 0 ? live : [sub]
       const scope = sub.subscription_type === 'firm'
         ? null
+        : planSwitch.nationwide && (sub.subscription_type === 'basic_state' || sub.subscription_type === 'premium_state')
+        ? 'Every state'
         : Array.from(new Set(rows.map(s => (s.county ? `${s.county} County, ${s.state}` : s.state)).filter(Boolean))).join(', ')
       return (
         <div>
