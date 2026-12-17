@@ -7,11 +7,11 @@ import { HOLIDAY_START, HOLIDAY_END, holidayOn } from './holidayVideo.ts'
 const central = (ms: number) => new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Chicago', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 }).format(new Date(ms))
-assert.equal(central(HOLIDAY_START), 'Dec 18, 2026, 8:00 AM CST')
+assert.equal(central(HOLIDAY_START), 'Dec 17, 2026, 10:30 PM CST')
 assert.equal(central(HOLIDAY_END), 'Dec 26, 2026, 8:00 AM CST')
 // e.g. a visitor in Tokyo or Los Angeles flips at that same instant
-assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', hour: 'numeric', day: 'numeric' }).format(new Date(HOLIDAY_START)), '18, 11 PM')
-assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric' }).format(new Date(HOLIDAY_START)), '6 AM')
+assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', hour: 'numeric', day: 'numeric' }).format(new Date(HOLIDAY_START)), '18, 1 PM')
+assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric' }).format(new Date(HOLIDAY_START)), '8 PM')
 
 assert.equal(holidayOn(HOLIDAY_START - 1), false)
 assert.equal(holidayOn(HOLIDAY_START), true)

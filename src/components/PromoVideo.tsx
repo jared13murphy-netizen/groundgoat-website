@@ -113,7 +113,7 @@ const HOLIDAY_VIDEO = `${CDN}/xmas-2026-1080.mp4`
 const HOLIDAY_POSTER = `${CDN}/xmas-2026-poster.jpg`
 
 /**
- * Home page video band: the Christmas video from Dec 18 8:00 am to Dec 26
+ * Home page video band: the Christmas video from Dec 17 10:30 pm to Dec 26
  * 8:00 am Central (lib/holidayVideo), the promo band otherwise. The server
  * decides per request (initialHoliday + serverNow), so the right band is in
  * the first HTML — no placeholder, no layout shift. An open page re-checks
