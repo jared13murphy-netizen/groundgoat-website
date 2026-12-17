@@ -478,7 +478,7 @@ export default function NightlyUpdatesPage() {
                                 </a>
                                 <button
                                   onClick={() => skipUpdate(item.listing_id)}
-                                  className="text-xs text-gg-gray-400 hover:text-white border border-gg-gray-600 hover:border-gg-gray-400 rounded px-2 py-0.5 transition-colors"
+                                  className="text-xs border rounded px-2 py-0.5 transition-colors btn-fill-gray"
                                   title="Skip — hide from this page without changing or deleting the listing"
                                 >
                                   Skip
@@ -550,7 +550,7 @@ export default function NightlyUpdatesPage() {
                               </a>
                               <button
                                 onClick={() => skipUpdate(item.listing_id)}
-                                className="text-xs text-gg-gray-400 hover:text-white border border-gg-gray-600 hover:border-gg-gray-400 rounded px-2 py-0.5 transition-colors"
+                                className="text-xs border rounded px-2 py-0.5 transition-colors btn-fill-gray"
                                 title="Skip — hide from this page without changing or deleting the listing"
                               >
                                 Skip

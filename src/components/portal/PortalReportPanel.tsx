@@ -434,10 +434,10 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
             data-testid="save-report"
             className={`py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
               saveState === 'saved'
-                ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                ? 'btn-fill-gray'
                 : saveState === 'error'
-                  ? 'bg-red-500/20 text-red-300 border-red-500/30'
-                  : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+                  ? 'btn-fill-gray'
+                  : 'btn-fill-gray'
             }`}
           >
             {saveState === 'saved' ? <><Check size={16} /> Saved</> : saveState === 'error' ? 'Not saved' : <><Bookmark size={16} /> Save</>}
@@ -447,8 +447,8 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
             disabled={downloading || sending}
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
               downloading
-                ? 'bg-white/5 border-white/10 text-white/60 cursor-wait'
-                : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+                ? 'btn-fill-gray cursor-wait'
+                : 'btn-fill-gray'
             }`}
           >
             {downloading ? (
@@ -462,7 +462,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
             disabled={sending || sent || downloading}
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition ${
               sent
-                ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                ? 'btn-fill-pink border'
                 : sending
                   ? 'bg-gg-pink/50 text-white/70 cursor-wait'
                   : 'bg-gg-pink text-gg-black hover:bg-gg-pink/80'

@@ -133,7 +133,7 @@ export function WhatIsGroundGoatButton({ className = '' }: { className?: string 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gg-pink/40 bg-gg-pink/10 text-gg-pink text-sm font-semibold hover:bg-gg-pink/20 transition ${className}`}
+        className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-semibold transition btn-fill-pink ${className}`}
       >
         <Play size={14} fill="currentColor" />
         What is Ground Goat?

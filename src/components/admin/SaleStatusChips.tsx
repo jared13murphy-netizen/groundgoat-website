@@ -19,7 +19,7 @@ const SOLD_ACTIVE    = 'bg-green-600 text-white border-green-600'
 const SOLD_HOVER     = 'hover:bg-green-600 hover:text-white hover:border-green-600'
 const NO_SALE_ACTIVE = 'bg-red-600 text-white border-red-600'
 const NO_SALE_HOVER  = 'hover:bg-red-600 hover:text-white hover:border-red-600'
-const INACTIVE       = 'bg-[#E4E4E7] text-black border-[#D4D4D8]'
+const INACTIVE       = 'bg-[#E4E4E7] text-[#111] border-[#E4E4E7]'
 const BASE           = 'px-4 py-1.5 rounded-lg text-sm font-semibold border shadow-sm cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
 
 // Status badge classes mirroring existing admin badge patterns.

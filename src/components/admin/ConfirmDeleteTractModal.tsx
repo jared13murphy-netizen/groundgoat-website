@@ -104,7 +104,7 @@ export default function ConfirmDeleteTractModal({
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="px-4 py-2 rounded text-sm font-medium border border-gg-gray-700 bg-gg-gray-800 text-white hover:bg-gg-gray-700 disabled:opacity-50"
+            className="px-4 py-2 rounded text-sm font-medium border disabled:opacity-50 btn-fill-gray"
           >
             {isLastTract ? 'Close' : 'Cancel'}
           </button>

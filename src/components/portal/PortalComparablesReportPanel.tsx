@@ -428,7 +428,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
                       {onView3DTerrain && t.tractId && (
                         <button
                           onClick={() => onView3DTerrain(t.tractId!, `${t.county}, ${t.state}`)}
-                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-white/80 bg-white/5 hover:bg-white/10 hover:text-white rounded-md border border-white/10 transition"
+                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-md border transition btn-fill-gray"
                         >
                           <Mountain size={12} />
                           3D Map
@@ -437,7 +437,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
                       {onViewListing && t.listingId && t.companyName && (
                         <button
                           onClick={() => onViewListing(t.listingId!)}
-                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-gg-pink bg-gg-pink/10 hover:bg-gg-pink/20 rounded-md border border-gg-pink/30 transition"
+                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-md border transition btn-fill-pink"
                         >
                           <ExternalLink size={12} />
                           View Auction
@@ -500,7 +500,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
             title="Save this report, or save its parcels and tracts as a project"
             data-testid="save-report"
             className={`py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
-              chooserOpen ? 'bg-gg-pink/20 border-gg-pink/40 text-white' : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+              chooserOpen ? 'btn-fill-pink' : 'btn-fill-gray'
             }`}
           >
             <Bookmark size={16} /> Save
@@ -510,8 +510,8 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
             disabled={downloading || sending}
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition border ${
               downloading
-                ? 'bg-white/5 border-white/10 text-white/60 cursor-wait'
-                : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
+                ? 'btn-fill-gray cursor-wait'
+                : 'btn-fill-gray'
             }`}
           >
             {downloading ? (
@@ -525,7 +525,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
             disabled={sending || sent || downloading}
             className={`flex-1 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition ${
               sent
-                ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                ? 'btn-fill-pink border'
                 : sending
                   ? 'bg-gg-pink/50 text-white/70 cursor-wait'
                   : 'bg-gg-pink text-gg-black hover:bg-gg-pink/80'

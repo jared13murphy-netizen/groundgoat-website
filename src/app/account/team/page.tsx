@@ -731,9 +731,7 @@ export default function TeamPage() {
                       onClick={() => handleResendInvite(member)}
                       disabled={resendingId === member.id}
                       title={`Send the invitation to ${member.email} again`}
-                      className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-gg-gray-600
-                                 px-3 py-1.5 text-xs text-gg-gray-300 transition-colors
-                                 hover:border-gg-pink hover:text-gg-pink disabled:opacity-50"
+                      className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-50 btn-fill-gray"
                     >
                       {resendingId === member.id
                         ? <Loader2 size={14} className="animate-spin" />

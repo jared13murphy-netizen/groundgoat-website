@@ -798,7 +798,7 @@ export default function NotificationsPage() {
                     type="button"
                     onClick={() => void applyBulk(false)}
                     disabled={bulkBusy}
-                    className="px-3 py-1.5 rounded-full border border-gg-pink text-gg-pink text-xs font-semibold hover:bg-gg-pink/10 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-full border text-xs font-semibold disabled:opacity-50 btn-fill-gray"
                   >
                     Select all
                   </button>
@@ -806,7 +806,7 @@ export default function NotificationsPage() {
                     type="button"
                     onClick={handleUnselectAll}
                     disabled={bulkBusy}
-                    className="px-3 py-1.5 rounded-full border border-gg-pink text-gg-pink text-xs font-semibold hover:bg-gg-pink/10 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-full border text-xs font-semibold disabled:opacity-50 btn-fill-gray"
                   >
                     Unselect all
                   </button>

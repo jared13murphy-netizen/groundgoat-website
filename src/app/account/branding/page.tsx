@@ -173,7 +173,7 @@ export default function FirmBrandingPage() {
                   <button
                     onClick={() => void remove()}
                     disabled={!!saving}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gg-gray-700 text-gg-gray-300 hover:text-white hover:border-gg-gray-500 disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg border disabled:opacity-50 btn-fill-gray"
                   >
                     {saving === 'remove' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                     Remove

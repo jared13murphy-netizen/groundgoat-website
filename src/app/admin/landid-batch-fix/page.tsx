@@ -168,7 +168,7 @@ export default function LandIdBatchFixPage() {
             {running ? 'Running…' : `Run batch (${limit})`}
           </button>
           <button onClick={load}
-                  className="px-3 py-1.5 rounded border border-gg-gray-700 hover:bg-gg-gray-800 text-sm flex items-center gap-1.5">
+                  className="px-3 py-1.5 rounded border text-sm flex items-center gap-1.5 btn-fill-gray">
             <RefreshCw size={14} /> Reload
           </button>
         </div>
@@ -263,7 +263,7 @@ export default function LandIdBatchFixPage() {
                       <Check size={12} /> Auto-applied
                     </span>
                     <button onClick={() => markWrong(p)} disabled={busyProposal === p.id}
-                            className="px-3 py-1.5 rounded text-xs flex items-center gap-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 disabled:opacity-50"
+                            className="px-3 py-1.5 rounded text-xs flex items-center gap-1 border disabled:opacity-50 btn-fill-gray"
                             title="Send this tract back to the missing-boundaries dashboard for manual fixing">
                       <X size={12} /> Mark wrong
                     </button>
@@ -275,7 +275,7 @@ export default function LandIdBatchFixPage() {
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <span className="text-[11px] text-amber-300">Apply failed — see error</span>
                     <button onClick={() => markWrong(p)} disabled={busyProposal === p.id}
-                            className="px-3 py-1.5 rounded text-xs flex items-center gap-1 bg-gg-gray-800 hover:bg-gg-gray-700 text-gg-gray-300 border border-gg-gray-700 disabled:opacity-50">
+                            className="px-3 py-1.5 rounded text-xs flex items-center gap-1 border disabled:opacity-50 btn-fill-gray">
                       <X size={12} /> Send to manual queue
                     </button>
                   </div>
