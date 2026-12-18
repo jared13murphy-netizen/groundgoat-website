@@ -245,7 +245,7 @@ export default function Navigation() {
                           </p>
                         </div>
                       )}
-                      {isGroundGoatStaff(user?.email) && (
+                      {isGroundGoatStaff(user) && (
                         <div className="border-t border-gg-gray-700 mt-2 pt-2">
                           <GoToSandboxButton />
                         </div>

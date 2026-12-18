@@ -14,8 +14,20 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
-export function isGroundGoatStaff(email: string | null | undefined): boolean {
-  return !!email && email.trim().toLowerCase().endsWith('@groundgoat.com')
+// Shown only to Ground Goat staff: an @groundgoat.com email AND a staff
+// account type (admin, sales or sales manager) — the same rule POST /api/sandbox/login
+// enforces, so nobody sees a link the server would refuse (owner 12/17).
+const GG_STAFF_ACCOUNT_TYPES = ['groundgoat_admin', 'groundgoat_sales', 'groundgoat_sales_manager']
+
+export function isGroundGoatStaff(
+  user: { email?: string | null; account_type?: string | null } | null | undefined,
+): boolean {
+  const email = user?.email
+  return (
+    !!email &&
+    email.trim().toLowerCase().endsWith('@groundgoat.com') &&
+    GG_STAFF_ACCOUNT_TYPES.includes(user?.account_type || '')
+  )
 }
 
 export default function GoToSandboxButton({ className }: { className?: string }) {
