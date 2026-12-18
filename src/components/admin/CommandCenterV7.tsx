@@ -798,6 +798,24 @@ const PLAN_SHORT: Record<string, string> = {
 }
 const PLAN_DOT: Record<string, string> = {
   premium: PINK, basic: BLUE, county: AQUA, firm: ORANGE, trial: WARN, free: '#22c55e', none: '#4a5466',
+  seat: ORANGE, seat_trial: WARN,
+}
+const TIER_NAME: Record<string, string> = {
+  basic: 'Basic', premium: 'Premium', county: 'County', firm: 'Management firm',
+}
+/** Owner 12/17: always say which plan — "Free trial · Premium",
+ *  "Management firm · Compeer Financial", "Firm member · Compeer Financial". */
+const planLabel = (p: any): string => {
+  const firm = p?.firm ? ` · ${p.firm}` : ''
+  const tier = TIER_NAME[p?.tier] || ''
+  switch (p?.plan) {
+    case 'trial': return tier ? `Free trial · ${tier}${firm}` : 'Free trial'
+    case 'free': return tier ? `Free account · ${tier}` : 'Free account'
+    case 'firm': return `Management firm${firm}`
+    case 'seat': return `Firm member${firm}`
+    case 'seat_trial': return `Free trial · Firm member${firm}`
+    default: return PLAN_SHORT[p?.plan] || p?.plan || DASH
+  }
 }
 /** 34 → "34 d", 75 → "2 mo", 400 → "1 yr 1 mo". */
 const since = (days: any) => {
@@ -847,6 +865,8 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             <div><span>Free trial</span><b>{d ? n0(bp.trial || 0) : DASH}</b></div>
             {/* Free accounts (owner 12/17): never billed, never counted as paying. */}
             {d && bp.free != null && <div><span>Free account</span><b>{n0(bp.free || 0)}</b></div>}
+            {/* Firm members (owner 12/17): the firm pays, counted once through its admin. */}
+            {d && (bp.seat || bp.seat_trial) ? <div><span>Firm member</span><b>{n0((bp.seat || 0) + (bp.seat_trial || 0))}</b></div> : null}
             <div><span>No plan</span><b>{d ? n0(bp.none || 0) : DASH}</b></div>
           </div>
           <div className="v-cp">
@@ -862,7 +882,7 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
                 : people.map((p, i) => (
                   <div className="v-cpr" key={i}>
                     <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
-                    <span><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{PLAN_SHORT[p.plan] || p.plan}</span>
+                    <span><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{planLabel(p)}</span>
                     <span>{p.plan === 'none' ? DASH : since(p.subscribed_days)}</span>
                     <span>{n0(p.actions_per_day, 1)}</span>
                     <span>{n0(p.days_used_30d)}</span>
@@ -981,7 +1001,7 @@ function EventDrawer({ ev, onPick, onClose }: { ev: any | null; onPick: (e: any)
                 <div><span>Email</span><b>{p.email}</b></div>
                 {p.phone ? <div><span>Phone</span><b>{phoneFmt(p.phone)}</b></div> : null}
                 <div><span>Home county</span><b>{p.place || DASH}</b></div>
-                <div><span>Plan</span><b><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{PLAN_SHORT[p.plan] || p.plan}</b></div>
+                <div><span>Plan</span><b><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{planLabel(p)}</b></div>
                 <div><span>Subscribed</span><b>{p.plan === 'none' ? DASH : since(p.subscribed_days)}</b></div>
                 <div><span>Actions / day</span><b>{n0(p.actions_per_day, 1)}</b></div>
                 <div><span>Days used (30)</span><b>{n0(p.days_used_30d)}</b></div>
@@ -1892,7 +1912,7 @@ const V7_CSS = `
 .v7 .v-dtitle{font-size:.74em;color:var(--ink3);margin-bottom:.3em}
 .v7 .v-dchart .recharts-responsive-container{flex:1;min-height:0}
 .v7 .v-cp{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:.6em;font-size:.84em}
-.v7 .v-cph,.v7 .v-cpr{display:grid;grid-template-columns:minmax(0,2.4fr) 1.3fr 1fr .9fr .9fr;gap:.6em;align-items:center;padding:.45em .7em}
+.v7 .v-cph,.v7 .v-cpr{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,2fr) .8fr .8fr .8fr;gap:.6em;align-items:center;padding:.45em .7em}
 .v7 .v-cph{color:var(--ink3);font-size:.86em;border-bottom:1px solid var(--line)}
 .v7 .v-cph span:nth-child(n+3),.v7 .v-cpr>span:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .v7 .v-cpb{flex:1;min-height:0;overflow-y:auto}
