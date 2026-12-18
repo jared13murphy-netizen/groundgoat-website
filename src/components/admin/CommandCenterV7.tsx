@@ -1949,7 +1949,9 @@ const V7_CSS = `
 .v7 .v-adnote{padding:.2em 0;flex:none}
 .v7 .v-ar.v-ach{grid-template-columns:minmax(0,2.3fr) .9fr .9fr .9fr .9fr}
 .v7 .v-ar.v-ach>span:first-child{font-weight:500}
-.v7 .v-ar.v-cph{grid-template-columns:minmax(0,1.9fr) 1fr .9fr .9fr .9fr}
+.v7 .v-ar.v-cph{grid-template-columns:minmax(0,1.9fr) 1fr .85fr .85fr 1fr}
+.v7 .v-ar.v-cph.v-fh{white-space:normal;line-height:1.1;align-items:end}
+.v7 .v-ar.v-cph.v-fh>span{overflow:visible;text-overflow:clip}
 .v7 .v-ar.v-cph>span:first-child{font-weight:500}
 .v7 .v-ar.v-cph>span>small{display:block;font-size:.78em;color:var(--ink3);line-height:1.1}
 .v7 .v-cpin{width:100%;max-width:5.5em;font:inherit;text-align:right;color:#111;background:#fff;border:0;border-radius:.3em;padding:.1em .3em;-moz-appearance:textfield}
