@@ -16,6 +16,7 @@ import '@/lib/timezoneHeader'
 
 import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
+import { isShortLink } from '@/lib/campaignLinks'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -50,6 +51,9 @@ export default function SiteAnalytics() {
   useEffect(() => {
     // Staff pages are not visitors.
     if (!pathname || pathname.startsWith('/admin')) return
+    // A campaign short link (/agents, /lenders) forwards at once; the visit
+    // lands on the page it forwards to, with the campaign's utm tags.
+    if (isShortLink(pathname)) return
     // React runs effects twice in development; one view is one view.
     if (lastPath.current === pathname) return
     lastPath.current = pathname

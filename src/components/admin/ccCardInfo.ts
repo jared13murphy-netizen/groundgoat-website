@@ -208,6 +208,17 @@ export const CARD_INFO = {
     ],
     note: COMMON,
   },
+  campaigns: {
+    title: 'Campaigns',
+    shows: 'Each marketing campaign on its own row: how many it went to, how many clicked, how many of them signed up, and how many of them subscribed.',
+    calc: [
+      'Sent: emails the server sent for the campaign, or the number the owner typed in (a video post or a mailer the server cannot count). "counted" or "typed in" under the number says which. Only the owner can change it: type the number and press Enter.',
+      'Clicked: different visitors who landed on the website from the campaign\u2019s link (the video short links groundgoat.com/agents and /lenders, or a tagged email link).',
+      'Signed up: new accounts that came from the campaign\u2019s link. Subscribed: of those, who started a plan (trial or paying).',
+      'The small numbers: clicked \u00f7 sent, signed up \u00f7 clicked, subscribed \u00f7 clicked. A dash means a number is missing.',
+    ],
+    note: COMMON,
+  },
   quality: {
     title: 'Quality',
     shows: 'How well Goat Search and reports did their job today.',
