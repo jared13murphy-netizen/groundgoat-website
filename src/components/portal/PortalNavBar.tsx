@@ -361,7 +361,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
                   </p>
                 </div>
               )}
-              {isGroundGoatStaff(user?.email) && (
+              {isGroundGoatStaff(user) && (
                 <div className="border-t border-white/10 mt-1 pt-2">
                   <GoToSandboxButton className="flex items-center gap-2.5 px-4 py-2 text-sm text-sky-400 hover:bg-white/5 w-full text-left transition disabled:opacity-60" />
                 </div>
