@@ -966,7 +966,11 @@ export default function SubscriptionPage() {
                     </p>
                     <p className="text-white text-sm font-medium mt-3">Have your iPhone?</p>
                     <p className="text-gg-gray-400 text-sm mt-1">
-                      Open Ground Goat on it and go to <span className="text-white">Profile</span> to upgrade to Premium{nationwide ? '' : ' or add a state'}. To change your payment method or cancel, open
+                      {/* Only Basic can upgrade: a Premium subscriber must never be told to "upgrade to Premium" (owner 12/18). */}
+                      {(isBasicPlan || !nationwide) && (
+                        <>Open Ground Goat on it and go to <span className="text-white">Profile</span> to {isBasicPlan ? 'upgrade to Premium' : 'add a state'}{isBasicPlan && !nationwide ? ' or add a state' : ''}. </>
+                      )}
+                      To change your payment method or cancel, open
                       <span className="text-white"> Settings &gt; [your name] &gt; Subscriptions</span>.
                     </p>
                     <button
@@ -981,7 +985,7 @@ export default function SubscriptionPage() {
                       <ol className="text-gg-gray-400 text-sm mt-2 space-y-1 list-decimal list-inside">
                         <li>Open Apple&apos;s subscriptions page below and sign in with the Apple Account you subscribed with.</li>
                         <li>Choose Ground Goat, then Cancel Subscription. You keep your plan until the end of the time you paid for.</li>
-                        <li>Come back to this page. Once Apple tells us the renewal is off, you can get Premium by card right here.</li>
+                        {isBasicPlan && <li>Come back to this page. Once Apple tells us the renewal is off, you can get Premium by card right here.</li>}
                       </ol>
                     )}
                   </>
