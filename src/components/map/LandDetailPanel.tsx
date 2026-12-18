@@ -30,6 +30,7 @@ import {
 } from './parcelDetailFields'
 import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
+import { notInPlanState } from '@/lib/outOfPlanTap'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -196,6 +197,10 @@ interface LandDetailPanelProps {
     geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon | null,
     forClickData: LandDetailClickData,
   ) => void
+  /** Owner 12/11: this click's /api/regrid/parcel answered "the spot is in
+      a state outside your plan" (404 detail.code 'state_not_in_plan').
+      ExploreMap closes the panel and offers that state. */
+  onStateNotInPlan?: (state: string) => void
   /** "+ Report" (2026-08-17): same shared-report mechanism ExploreMap
       already threads into PortalTractDetail's TractDetailActionBar and
       CompInlinePopup's "Add to Report" — reused here, not reimplemented.
@@ -277,7 +282,7 @@ export const ACTION_BTN: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onGeometryResolved, onToggleReport, reportIds, canUseReports = true, compMode = false, onShowOwnedGround, onFindComparables, onMapIt }: LandDetailPanelProps) {
+export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onGeometryResolved, onStateNotInPlan, onToggleReport, reportIds, canUseReports = true, compMode = false, onShowOwnedGround, onFindComparables, onMapIt }: LandDetailPanelProps) {
   // Show Owned Ground fetch is async and can take a moment on a large
   // owner; without a spinner the button looks dead and gets double-clicked
   // (owner 2026-08-20). Mobile already had one — this brings web to parity.
@@ -326,6 +331,12 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
   // clickData change, never on an unrelated parent re-render.
   const onGeometryResolvedRef = useRef(onGeometryResolved)
   useEffect(() => { onGeometryResolvedRef.current = onGeometryResolved }, [onGeometryResolved])
+  const onStateNotInPlanRef = useRef(onStateNotInPlan)
+  useEffect(() => { onStateNotInPlanRef.current = onStateNotInPlan }, [onStateNotInPlan])
+  // The click on screen now — a slower answer for an earlier click must not
+  // close the panel of a later one.
+  const latestClickRef = useRef<LandDetailClickData | null>(clickData)
+  latestClickRef.current = clickData
 
   // Prefer the tile-carried ll_uuid (durable-dot clicks, which keep
   // working exactly as before). Fall back to the id captured off the
@@ -510,6 +521,9 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
         if (geom && (geom.type === 'Polygon' || geom.type === 'MultiPolygon')) {
           resolvedGeometry = geom
         }
+      } else if (regridRes?.status === 404) {
+        const outState = notInPlanState(await regridRes.json().catch(() => null))
+        if (outState && latestClickRef.current === data) onStateNotInPlanRef.current?.(outState)
       }
       setEnrichData(enrich)
     } catch {
