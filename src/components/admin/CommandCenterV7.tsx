@@ -1618,6 +1618,8 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
           )}
         </div>
 
+        <CampaignsCard />
+
         <div className="v-card">
           <div className="v-ct"><h3>Quality</h3><small>today</small><Info k="quality" /></div>
           <div className="v-ql">
@@ -1697,6 +1699,87 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
 }
 
 /* ── Styles: the mockup's, scoped under .v7 and prefixed v- ───────── */
+/* ── Campaigns (owner 12/18): each marketing campaign on its own row,
+   sent → clicked → signed up → subscribed. Only the owner types in the
+   Sent number (for a campaign the server cannot count, like a mailer). */
+// Same owner login as the dashboard's Financial Command Center tile; the
+// backend accepts the Sent change from the owner only.
+const CAMPAIGN_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
+const pct = (a: any, b: any) => (isNum(a) && isNum(b) && Number(b) > 0 ? `${Math.round((Number(a) / Number(b)) * 100)}%` : DASH)
+
+function SentCell({ c, owner, onSaved }: { c: any; owner: boolean; onSaved: (sent: number | null) => void }) {
+  const [val, setVal] = useState(isNum(c.sent) ? String(c.sent) : '')
+  const [err, setErr] = useState(false)
+  useEffect(() => { setVal(isNum(c.sent) ? String(c.sent) : '') }, [c.sent])
+  if (!owner) return <>{n0(c.sent)}</>
+  const save = async () => {
+    const t = val.trim().replace(/,/g, '')
+    const sent = t === '' ? null : Math.round(Number(t))
+    if (sent !== null && (!Number.isFinite(sent) || sent < 0)) { setErr(true); return }
+    if (sent === (isNum(c.sent) ? Number(c.sent) : null)) { setErr(false); return }
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/admin/command-center/campaigns/${encodeURIComponent(c.code)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sent }),
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      setErr(false)
+      onSaved(sent)
+    } catch {
+      setErr(true)
+    }
+  }
+  return (
+    <input className={`v-cpin ${err ? 'bad' : ''}`} type="number" min={0} inputMode="numeric" value={val}
+      placeholder={DASH} aria-label={`Sent for ${c.name}`} title={err ? 'Not saved. Try again.' : 'Type the number sent, then press Enter'}
+      onChange={e => setVal(e.target.value)} onBlur={save}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+  )
+}
+
+function CampaignsCard() {
+  const [rows, setRows] = useState<any[] | null>(null)
+  const [owner, setOwner] = useState(false)
+  const load = useCallback(() => fetchWithAuth(`${API_URL}/api/admin/command-center/campaigns`)
+    // Not there yet (backend not deployed) or any error: the card says so, the page carries on.
+    .then(r => (r.ok ? r.json() : { campaigns: [] }))
+    .then(j => setRows(Array.isArray(j?.campaigns) ? j.campaigns : []))
+    .catch(() => setRows(r => r || [])), [])
+  useEffect(() => {
+    load()
+    const id = window.setInterval(load, 60_000)
+    return () => window.clearInterval(id)
+  }, [load])
+  useEffect(() => {
+    fetchWithAuth(`${API_URL}/api/auth/me`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(u => setOwner(u?.id === CAMPAIGN_OWNER_ID))
+      .catch(() => {})
+  }, [])
+  const saved = (code: string, sent: number | null) => {
+    setRows(rs => (rs || []).map(r => (r.code === code ? { ...r, sent, sent_source: sent === null ? null : 'manual' } : r)))
+    load()
+  }
+  return (
+    <div className="v-card">
+      <div className="v-ct"><h3>Campaigns</h3><small>since each started</small><Info k="campaigns" /></div>
+      <div className="v-ads">
+        <div className="v-ar v-cph v-fh"><span>Campaign</span><span>Sent</span><span>Clicked</span><span>Signed up</span><span>Subscribed</span></div>
+        {rows === null ? <span className="v-mut">{DASH} loading</span>
+          : rows.length ? rows.map((c: any) => (
+            <div key={c.code} className="v-ar v-cph">
+              <span title={c.short_link || c.landing_path || c.name}>{c.name}</span>
+              <span><SentCell c={c} owner={owner} onSaved={sent => saved(c.code, sent)} />
+                <small>{c.sent_source === 'manual' ? 'typed in' : c.sent_source === 'logged' ? 'counted' : ' '}</small></span>
+              <span>{n0(c.clicks)}<small>{pct(c.clicks, c.sent)}</small></span>
+              <span>{n0(c.signups)}<small>{pct(c.signups, c.clicks)}</small></span>
+              <span>{n0(c.subscribers)}<small>{pct(c.subscribers, c.clicks)}</small></span>
+            </div>
+          )) : <span className="v-mut">No campaigns yet</span>}
+      </div>
+    </div>
+  )
+}
+
 const V7_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 .v7{
@@ -1841,7 +1924,7 @@ const V7_CSS = `
 .v7 .v-fill{position:relative;flex:1;min-height:0}
 .v7 .recharts-wrapper{font-family:Inter,system-ui,sans-serif}
 
-.v7 .v-bot{display:grid;grid-template-columns:minmax(0,3.6fr) minmax(0,2.9fr) minmax(0,2fr) minmax(0,1.75fr) minmax(0,2fr);gap:.6em;min-height:0}
+.v7 .v-bot{display:grid;grid-template-columns:minmax(0,3.6fr) minmax(0,2.9fr) minmax(0,2.6fr) minmax(0,2fr) minmax(0,1.75fr) minmax(0,2fr);gap:.6em;min-height:0}
 .v7 .v-ft,.v7 .v-ads{flex:1;min-height:0;display:flex;flex-direction:column;font-size:.78em}
 .v7 .v-ads{font-size:.8em}
 .v7 .v-fr,.v7 .v-ar{display:grid;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1866,6 +1949,15 @@ const V7_CSS = `
 .v7 .v-adnote{padding:.2em 0;flex:none}
 .v7 .v-ar.v-ach{grid-template-columns:minmax(0,2.3fr) .9fr .9fr .9fr .9fr}
 .v7 .v-ar.v-ach>span:first-child{font-weight:500}
+.v7 .v-ar.v-cph{grid-template-columns:minmax(0,1.9fr) 1fr .85fr .85fr 1fr}
+.v7 .v-ar.v-cph.v-fh{white-space:normal;line-height:1.1;align-items:end}
+.v7 .v-ar.v-cph.v-fh>span{overflow:visible;text-overflow:clip}
+.v7 .v-ar.v-cph>span:first-child{font-weight:500}
+.v7 .v-ar.v-cph>span>small{display:block;font-size:.78em;color:var(--ink3);line-height:1.1}
+.v7 .v-cpin{width:100%;max-width:5.5em;font:inherit;text-align:right;color:#111;background:#fff;border:0;border-radius:.3em;padding:.1em .3em;-moz-appearance:textfield}
+.v7 .v-cpin::-webkit-outer-spin-button,.v7 .v-cpin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.v7 .v-cpin:focus{outline:2px solid var(--pink);outline-offset:0}
+.v7 .v-cpin.bad{outline:2px solid var(--bad)}
 .v7 .v-adfoot{display:flex;gap:.6em;font-size:.7em;color:var(--ink3);padding-top:.3em;border-top:1px solid var(--grid);white-space:nowrap;flex:none;overflow:hidden}.v7 .v-adfoot b{color:var(--ink)}
 .v7 .v-ql{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;overflow:hidden}
 .v7 .v-qh{font-size:.68em;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin-top:.2em}

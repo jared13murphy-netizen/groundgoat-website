@@ -10,11 +10,15 @@
 import { useEffect } from 'react'
 import { captureAdClick } from '@/lib/googleTags'
 import { captureFirstTouch } from '@/lib/firstTouch'
+import { isShortLink } from '@/lib/campaignLinks'
 
 export default function AdClickCapture() {
   useEffect(() => {
     captureAdClick()
     // Where the visitor first came from (Command Center ads by platform).
+    // A campaign short link stores its own, with the campaign tag
+    // (ShortLinkRedirect) — the bare short link would lose it.
+    if (isShortLink(window.location.pathname)) return
     captureFirstTouch(null, window.location.search, document.referrer, window.location.hostname)
   }, [])
   return null
