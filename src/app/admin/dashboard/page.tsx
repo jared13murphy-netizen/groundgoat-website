@@ -71,7 +71,7 @@ export default function AdminDashboard() {
   const [financeSummary, setFinanceSummary] = useState<{ net_month: number | null, to_check: number } | null>(null)
   const [stats, setStats] = useState<any>(null)
   const [auditCount, setAuditCount] = useState<number | undefined>(undefined)
-  // Image Gallery opens as an overlay over this page (owner: no new page).
+  // Media Gallery opens as an overlay over this page (owner: no new page).
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [listings, setListings] = useState<ApiListing[]>([])
@@ -433,8 +433,8 @@ export default function AdminDashboard() {
             count={stats?.total_companies}
           />
           <QuickActionCard
-            title="Image Gallery"
-            description="View, download and upload images"
+            title="Media Gallery"
+            description="View, download and upload pictures and videos"
             onClick={() => setGalleryOpen(true)}
             icon={<ImageIcon />}
           />
@@ -887,7 +887,7 @@ function QuickActionCard({ title, description, href, onClick, icon, count }: { t
       <p className="text-sm text-gg-gray-400">{description}</p>
     </>
   )
-  // Click variant: opens something on this page (e.g. the Image Gallery overlay).
+  // Click variant: opens something on this page (e.g. the Media Gallery overlay).
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className="card hover:border-gg-pink group text-left w-full">

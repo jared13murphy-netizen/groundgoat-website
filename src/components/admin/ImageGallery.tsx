@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Staff Image Gallery (owner 12/9).
+ * Staff Media Gallery (owner 12/9 as "Image Gallery"; videos + new name 12/19).
  *
  * Opened from the Admin Dashboard tile as an overlay in front of the
  * dashboard (no new page). Admins and sales people can view, search (name or
@@ -12,16 +12,104 @@
  * fetched as a blob with the token and shown through an object URL. Thumbnails
  * load lazily (IntersectionObserver) with limited concurrency; every object URL
  * is revoked when the gallery closes.
+ *
+ * Videos are sent up in pieces (each piece is its own signed-in request) and
+ * are played and downloaded through a private link the API hands out to a
+ * signed-in staff request; the link expires by itself.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Search, Upload, X } from 'lucide-react'
+import { Download, Loader2, Play, Search, Upload, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const GALLERY_URL = `${API_URL}/api/admin/gallery`
 const MAX_CONCURRENT_LOADS = 4
 const UPLOAD_TIMEOUT_MS = 180_000
+const PART_TIMEOUT_MS = 600_000
+const PART_TRIES = 3
+const DEFAULT_PART_BYTES = 16 * 1024 * 1024
+const VIDEO_NAME = /\.(mp4|m4v|mov|webm)$/i
+
+function isVideoFile(f: File): boolean {
+  return f.type.startsWith('video/') || VIDEO_NAME.test(f.name)
+}
+
+function formatLength(seconds: number | null): string {
+  if (!seconds || !isFinite(seconds) || seconds <= 0) return ''
+  const total = Math.round(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const sec = String(total % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+}
+
+interface VideoFacts {
+  duration: number | null
+  width: number | null
+  height: number | null
+  poster: Blob | null
+}
+
+/**
+ * Length, size and an opening picture of a video, read in this browser.
+ * A video this browser cannot play (some phone formats) gives nulls: it still
+ * uploads and downloads, it just has no preview picture.
+ */
+function readVideoFacts(file: File): Promise<VideoFacts> {
+  return new Promise((resolve) => {
+    const none: VideoFacts = { duration: null, width: null, height: null, poster: null }
+    let done = false
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    const finish = (facts: VideoFacts) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      video.removeAttribute('src')
+      try { video.load() } catch { /* ignore */ }
+      URL.revokeObjectURL(url)
+      resolve(facts)
+    }
+    const timer = setTimeout(() => finish(facts()), 15_000)
+    const facts = (): VideoFacts => ({
+      duration: isFinite(video.duration) && video.duration > 0 ? video.duration : null,
+      width: video.videoWidth || null,
+      height: video.videoHeight || null,
+      poster: null,
+    })
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    video.onerror = () => finish(none)
+    video.onloadeddata = () => {
+      // A frame a moment in is rarely the black opening frame.
+      const at = isFinite(video.duration) && video.duration > 2 ? 1 : 0
+      if (at === 0) grab()
+      else {
+        video.onseeked = grab
+        try { video.currentTime = at } catch { grab() }
+      }
+    }
+    const grab = () => {
+      const f = facts()
+      try {
+        if (!video.videoWidth || !video.videoHeight) return finish(f)
+        const scale = Math.min(1, 960 / video.videoWidth)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return finish(f)
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+        canvas.toBlob((blob) => finish({ ...f, poster: blob }), 'image/jpeg', 0.85)
+      } catch {
+        finish(f)
+      }
+    }
+    video.src = url
+  })
+}
 
 export interface GalleryImage {
   id: string
@@ -33,6 +121,9 @@ export interface GalleryImage {
   uploaded_by_name: string | null
   created_at: string
   tags: string[]
+  kind: 'image' | 'video'
+  duration_seconds: number | null
+  has_thumb: boolean
 }
 
 interface Rejected {
@@ -47,8 +138,8 @@ type Variant = 'thumb' | 'full'
 async function plainError(res: Response, fallback: string): Promise<string> {
   if (res.status === 401) return 'Your sign-in has expired. Please sign in again.'
   if (res.status === 403) return "You don't have permission to do that."
-  if (res.status === 404) return 'That image no longer exists.'
-  if (res.status === 413) return 'Those files are too large to upload at once. Try fewer or smaller images.'
+  if (res.status === 404) return 'That file no longer exists.'
+  if (res.status === 413) return 'Those files are too large to upload at once. Try fewer or smaller files.'
   try {
     const data = await res.clone().json()
     if (typeof data?.detail === 'string' && data.detail) return data.detail
@@ -80,7 +171,7 @@ function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = name || 'image'
+  a.download = name || 'file'
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -148,7 +239,7 @@ function useBlobLoader() {
             const res = await fetchWithAuth(
               `${GALLERY_URL}/${encodeURIComponent(id)}/file${variant === 'thumb' ? '?thumb=1' : ''}`
             )
-            if (!res.ok) throw new Error(await plainError(res, 'Could not load this image.'))
+            if (!res.ok) throw new Error(await plainError(res, 'Could not load this file.'))
             const blob = await res.blob()
             if (disposed.current) throw new Error('closed')
             const url = URL.createObjectURL(blob)
@@ -230,8 +321,12 @@ function Thumb({
     return () => io.disconnect()
   }, [])
 
+  const isVideo = image.kind === 'video'
+  const noPicture = isVideo && !image.has_thumb
+  const length = isVideo ? formatLength(image.duration_seconds) : ''
+
   useEffect(() => {
-    if (!visible) return
+    if (!visible || noPicture) return
     let cancelled = false
     load(image.id, 'thumb').then(
       (url) => !cancelled && setSrc(url),
@@ -240,23 +335,42 @@ function Thumb({
     return () => {
       cancelled = true
     }
-  }, [visible, image.id, load])
+  }, [visible, image.id, load, noPicture])
 
   return (
     <button
       ref={ref}
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${image.name}`}
-      className="block w-full aspect-[4/3] bg-gg-gray-900 rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-gg-pink"
+      aria-label={isVideo ? `Play ${image.name}` : `Open ${image.name}`}
+      className="relative block w-full aspect-[4/3] bg-gg-gray-900 rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-gg-pink"
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={image.name} className="w-full h-full object-cover" />
+      ) : noPicture ? (
+        <span className="w-full h-full flex items-center justify-center text-gg-gray-400 text-xs">Video</span>
       ) : (
         <span className="w-full h-full flex items-center justify-center text-gg-gray-500 text-xs">
           {failed ? 'Could not load' : <Loader2 className="animate-spin" size={20} aria-hidden="true" />}
         </span>
+      )}
+      {isVideo && (
+        <>
+          <span
+            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+            aria-hidden="true"
+          >
+            <span className="flex items-center justify-center h-11 w-11 rounded-full bg-black/70 text-white">
+              <Play size={22} fill="currentColor" />
+            </span>
+          </span>
+          {length && (
+            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white pointer-events-none">
+              {length}
+            </span>
+          )}
+        </>
       )}
     </button>
   )
@@ -363,6 +477,10 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
   const [staged, setStaged] = useState<File[]>([])
   const [batchTags, setBatchTags] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState<string | null>(null)
+  const [storageOk, setStorageOk] = useState(true)
+  const partBytes = useRef(DEFAULT_PART_BYTES)
+  const cancelRef = useRef(false)
   const [rejected, setRejected] = useState<Rejected[]>([])
   const [dragging, setDragging] = useState(false)
 
@@ -396,7 +514,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
       const res = await fetchWithAuth(`${GALLERY_URL}${q ? `?q=${encodeURIComponent(q)}` : ''}`)
       if (seq !== requestSeq.current) return
       if (!res.ok) {
-        setError(await plainError(res, 'Could not load the images.'))
+        setError(await plainError(res, 'Could not load the gallery.'))
         return
       }
       const data = await res.json()
@@ -404,6 +522,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
       setImages(Array.isArray(data?.images) ? data.images.map(normalize) : [])
       setAllTags(Array.isArray(data?.all_tags) ? data.all_tags : [])
       setCanDelete(Boolean(data?.can_delete))
+      setStorageOk(data?.storage_ok !== false)
+      if (Number(data?.video_part_bytes) > 0) partBytes.current = Number(data.video_part_bytes)
     } catch {
       if (seq === requestSeq.current) setError(NETWORK_ERROR)
     } finally {
@@ -427,22 +547,43 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
+  const playLink = useCallback(async (id: string, forDownload: boolean): Promise<string | null> => {
+    let res: Response
+    try {
+      res = await fetchWithAuth(`${GALLERY_URL}/${encodeURIComponent(id)}/play${forDownload ? '?download=1' : ''}`)
+    } catch {
+      throw new Error(NETWORK_ERROR)
+    }
+    if (!res.ok) throw new Error(await plainError(res, 'Could not load this video.'))
+    const data = await res.json().catch(() => null)
+    return typeof data?.url === 'string' && data.url ? data.url : null
+  }, [])
+
   // Load the full picture when the viewer opens.
   useEffect(() => {
     if (!viewer) return
     let cancelled = false
     setFullSrc(null)
     setFullError(null)
-    load(viewer.id, 'full').then(
-      (url) => !cancelled && setFullSrc(url),
-      (err) => !cancelled && setFullError(err instanceof Error ? err.message : 'Could not load this image.')
-    )
+    const fail = (err: unknown) =>
+      !cancelled && setFullError(err instanceof Error ? err.message : 'Could not load this file.')
+    if (viewer.kind === 'video') {
+      // A private link that expires by itself; with none (no storage bucket,
+      // a developer's machine) the whole file is fetched like a picture.
+      playLink(viewer.id, false).then((url) => {
+        if (cancelled) return
+        if (url) setFullSrc(url)
+        else load(viewer.id, 'full').then((u) => !cancelled && setFullSrc(u), fail)
+      }, fail)
+    } else {
+      load(viewer.id, 'full').then((url) => !cancelled && setFullSrc(url), fail)
+    }
     return () => {
       cancelled = true
     }
     // Only reload when a different photo opens, not on tag edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewer?.id, load])
+  }, [viewer?.id, load, playLink])
 
   const openViewer = (img: GalleryImage) => {
     lastFocus.current = document.activeElement as HTMLElement | null
@@ -484,21 +625,38 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
   const download = async (img: GalleryImage) => {
     setDownloading(img.id)
     try {
+      if (img.kind === 'video') {
+        // Straight from storage through a private link: a video is never
+        // pulled whole into this page's memory first.
+        const url = await playLink(img.id, true)
+        if (url) {
+          const a = document.createElement('a')
+          a.href = url
+          a.download = img.name || 'video'
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          return
+        }
+      }
       const res = await fetchWithAuth(
         `${GALLERY_URL}/${encodeURIComponent(img.id)}/file?download=1`,
         {},
         UPLOAD_TIMEOUT_MS
       )
       if (!res.ok) {
-        const msg = await plainError(res, 'Could not download this image.')
+        const msg = await plainError(res, 'Could not download this file.')
         if (viewer) setViewerError(msg)
         else setError(msg)
         return
       }
       saveBlob(await res.blob(), img.name)
-    } catch {
-      if (viewer) setViewerError(NETWORK_ERROR)
-      else setError(NETWORK_ERROR)
+    } catch (err) {
+      const msg = err instanceof Error && err.message && err.name !== 'AbortError' && err.name !== 'TypeError'
+        ? err.message
+        : NETWORK_ERROR
+      if (viewer) setViewerError(msg)
+      else setError(msg)
     } finally {
       setDownloading(null)
     }
@@ -508,10 +666,11 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
   const stageFiles = (list: FileList | File[] | null) => {
     if (!list) return
     const files = Array.from(list)
-    const ok = files.filter((f) => f.type.startsWith('image/'))
+    const usable = (f: File) => f.type.startsWith('image/') || isVideoFile(f)
+    const ok = files.filter(usable)
     const bad = files
-      .filter((f) => !f.type.startsWith('image/'))
-      .map((f) => ({ name: f.name, reason: 'Not an image file.' }))
+      .filter((f) => !usable(f))
+      .map((f) => ({ name: f.name, reason: 'Not a picture or a video.' }))
     setRejected(bad)
     setStaged(ok)
     setBatchTags('')
@@ -522,15 +681,134 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
     setBatchTags('')
   }
 
+  /**
+   * One video, sent up in pieces. Returns the saved item, or a plain reason
+   * it was not saved. `stop` is true when retrying the rest is pointless.
+   */
+  const uploadVideo = async (
+    f: File,
+    tags: string[],
+    label: string
+  ): Promise<{ item?: GalleryImage; reason?: string; stop?: boolean; cancelled?: boolean }> => {
+    setProgress(`${label}: getting ready…`)
+    const facts = await readVideoFacts(f)
+    const start = await fetchWithAuth(`${GALLERY_URL}/videos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: f.name, size_bytes: f.size, tags }),
+    })
+    if (!start.ok) {
+      return {
+        reason: await plainError(start, 'The upload did not work. Please try again.'),
+        stop: start.status === 401 || start.status === 403 || start.status === 503,
+      }
+    }
+    const started = await start.json()
+    const id = String(started?.id ?? '')
+    const size = Number(started?.part_bytes) > 0 ? Number(started.part_bytes) : partBytes.current
+    const giveUp = async () => {
+      try {
+        await fetchWithAuth(`${GALLERY_URL}/videos/${encodeURIComponent(id)}/upload`, { method: 'DELETE' })
+      } catch {
+        /* the server clears unfinished uploads by itself after a day */
+      }
+    }
+    const count = Math.max(1, Math.ceil(f.size / size))
+    for (let n = 1; n <= count; n++) {
+      if (cancelRef.current) {
+        await giveUp()
+        return { cancelled: true }
+      }
+      setProgress(`${label}: ${Math.floor(((n - 1) / count) * 100)}%`)
+      const piece = f.slice((n - 1) * size, Math.min(f.size, n * size))
+      let sent = false
+      let reason = NETWORK_ERROR
+      for (let attempt = 1; attempt <= PART_TRIES && !sent; attempt++) {
+        try {
+          const res = await fetchWithAuth(
+            `${GALLERY_URL}/videos/${encodeURIComponent(id)}/parts/${n}`,
+            { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: piece },
+            PART_TIMEOUT_MS
+          )
+          if (res.ok) sent = true
+          else {
+            reason = await plainError(res, 'The upload did not work. Please try again.')
+            // The server's own answer (not a video, signed out…) will not change on a retry.
+            if (res.status < 500) attempt = PART_TRIES
+          }
+        } catch {
+          reason = NETWORK_ERROR
+        }
+        if (!sent && attempt < PART_TRIES) await new Promise((r) => setTimeout(r, 2000 * attempt))
+      }
+      if (!sent) {
+        await giveUp()
+        return { reason }
+      }
+    }
+    if (facts.poster) {
+      try {
+        const form = new FormData()
+        form.append('file', facts.poster, 'poster.jpg')
+        await fetchWithAuth(`${GALLERY_URL}/videos/${encodeURIComponent(id)}/poster`, { method: 'POST', body: form })
+      } catch {
+        /* a video without a preview picture is still a saved video */
+      }
+    }
+    setProgress(`${label}: finishing…`)
+    const done = await fetchWithAuth(
+      `${GALLERY_URL}/videos/${encodeURIComponent(id)}/complete`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ duration_seconds: facts.duration, width: facts.width, height: facts.height }),
+      },
+      UPLOAD_TIMEOUT_MS
+    )
+    if (!done.ok) {
+      const reason = await plainError(done, 'The upload did not work. Please try again.')
+      await giveUp()
+      return { reason }
+    }
+    return { item: normalize(await done.json()) }
+  }
+
   const upload = async () => {
     if (staged.length === 0) return
     setUploading(true)
     setError(null)
+    cancelRef.current = false
     try {
-      // One picture per request: keeps each request small for the server.
+      // One file per request (a video: one piece per request): keeps each
+      // request small for the server.
       const tags = Array.from(new Set(splitTags(batchTags)))
       const failed: File[] = []
+      let position = 0
       for (const f of staged) {
+        position++
+        if (cancelRef.current) {
+          failed.push(f)
+          continue
+        }
+        if (isVideoFile(f) && !f.type.startsWith('image/')) {
+          const label = staged.length > 1 ? `${f.name} (${position} of ${staged.length})` : f.name
+          let out: Awaited<ReturnType<typeof uploadVideo>>
+          try {
+            out = await uploadVideo(f, tags, label)
+          } catch {
+            out = { reason: NETWORK_ERROR }
+          }
+          if (out.item) {
+            const item = out.item
+            setImages((prev) => [item, ...prev.filter((p) => p.id !== item.id)])
+          } else {
+            failed.push(f)
+            if (out.reason) setError(`${f.name}: ${out.reason}`)
+            if (out.stop) break
+          }
+          continue
+        }
+        setProgress(staged.length > 1 ? `${f.name} (${position} of ${staged.length})` : f.name)
         const form = new FormData()
         form.append('files', f, f.name)
         if (tags.length) form.append('tags', tags.join(','))
@@ -555,6 +833,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
       setError(NETWORK_ERROR)
     } finally {
       setUploading(false)
+      setProgress(null)
+      cancelRef.current = false
     }
   }
 
@@ -649,7 +929,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
       className="inline-flex items-center gap-2 bg-gg-pink text-gg-black font-semibold rounded-lg px-4 py-2.5 hover:bg-gg-pink-dark disabled:opacity-60"
     >
       <Upload size={18} aria-hidden="true" />
-      Upload images
+      Upload
     </button>
   )
 
@@ -685,7 +965,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
         {/* Header */}
         <div className="flex flex-wrap items-center gap-3 p-4 sm:p-6 border-b border-gg-gray-700">
           <h2 id="gg-gallery-title" className="font-display text-2xl font-bold text-white mr-auto">
-            Image Gallery
+            Media Gallery
           </h2>
           <div className="order-last sm:order-none w-full sm:w-72 relative">
             <Search
@@ -725,7 +1005,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/*,.mov,.mp4,.m4v,.webm"
             multiple
             className="hidden"
             tabIndex={-1}
@@ -738,12 +1018,18 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Status area */}
-        {(staged.length > 0 || uploading || error || rejected.length > 0) && (
+        {(staged.length > 0 || uploading || error || rejected.length > 0 || !storageOk) && (
           <div className="px-4 sm:px-6 pt-4 space-y-3">
+            {!storageOk && (
+              <p className="text-sm text-white bg-red-700 rounded-lg px-3 py-2" role="alert">
+                The gallery&apos;s storage is not set up on this server, so uploads are turned off. Please tell
+                support.
+              </p>
+            )}
             {staged.length > 0 && (
               <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-lg p-3 flex flex-wrap items-center gap-3">
                 <span className="text-sm text-white">
-                  {staged.length} image{staged.length === 1 ? '' : 's'} ready
+                  {staged.length} file{staged.length === 1 ? '' : 's'} ready
                 </span>
                 <input
                   type="text"
@@ -758,7 +1044,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                   }}
                   disabled={uploading}
                   placeholder="Tags, separated by commas (optional)"
-                  aria-label="Tags for these images (optional), separated by commas"
+                  aria-label="Tags for these files (optional), separated by commas"
                   className="flex-1 min-w-[12rem] bg-white border border-gg-gray-300 rounded-lg px-3 py-2 text-black text-sm placeholder-gg-gray-500 focus:outline-none focus:border-gg-pink"
                 />
                 <button
@@ -774,15 +1060,18 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
                   )}
                   {uploading ? 'Uploading…' : 'Upload'}
                 </button>
-                {!uploading && (
-                  <button
-                    type="button"
-                    onClick={cancelUpload}
-                    className="font-semibold rounded-lg px-4 py-2 text-sm btn-fill-gray"
-                  >
-                    Cancel
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (uploading) {
+                      cancelRef.current = true
+                      setProgress('Stopping…')
+                    } else cancelUpload()
+                  }}
+                  className="font-semibold rounded-lg px-4 py-2 text-sm btn-fill-gray"
+                >
+                  {uploading ? 'Stop' : 'Cancel'}
+                </button>
                 {commonTags.length > 0 && (
                   <div className="w-full flex flex-wrap items-center gap-2">
                     <span className="text-xs text-gg-gray-300">Tags already in use (click to add):</span>
@@ -809,7 +1098,8 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
             )}
             {uploading && (
               <p className="text-sm text-gg-gray-300" role="status">
-                Uploading {staged.length} image{staged.length === 1 ? '' : 's'}…
+                {progress ? `Uploading ${progress}` : `Uploading ${staged.length} file${staged.length === 1 ? '' : 's'}…`}
+                {' '}Keep this window open until it finishes.
               </p>
             )}
             {error && (
@@ -848,12 +1138,12 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading && images.length === 0 ? (
             <div className="h-48 flex items-center justify-center">
-              <Loader2 className="animate-spin text-gg-pink" size={32} aria-label="Loading images" />
+              <Loader2 className="animate-spin text-gg-pink" size={32} aria-label="Loading the gallery" />
             </div>
           ) : images.length === 0 ? (
             !error && (
               <div className="h-64 flex flex-col items-center justify-center gap-4 text-center">
-                <p className="text-gg-gray-300">{query ? `No images match "${query}"` : 'No images yet'}</p>
+                <p className="text-gg-gray-300">{query ? `Nothing matches "${query}"` : 'No pictures or videos yet'}</p>
                 {!query && uploadButton}
               </div>
             )
@@ -906,17 +1196,35 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
             className="relative max-w-full max-h-full flex flex-col items-center gap-3 overflow-y-auto"
           >
             <div className="flex items-center justify-center min-h-[30vh] min-w-[50vw]">
-              {fullSrc ? (
+              {fullSrc && viewer.kind === 'video' ? (
+                <video
+                  key={viewer.id}
+                  src={fullSrc}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-w-[95vw] max-h-[70vh] rounded-lg bg-black"
+                  onError={() => {
+                    setFullSrc(null)
+                    setFullError(
+                      'This browser cannot play this video. Use Download to watch it on your computer.'
+                    )
+                  }}
+                >
+                  Your browser cannot play this video.
+                </video>
+              ) : fullSrc ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={fullSrc}
                   alt={viewer.name}
                   className="max-w-[95vw] max-h-[70vh] object-contain rounded-lg"
                 />
-              ) : fullError ? (
+              ) : null}
+              {fullSrc ? null : fullError ? (
                 <p className="text-white">{fullError}</p>
               ) : (
-                <Loader2 className="animate-spin text-gg-pink" size={36} aria-label="Loading image" />
+                <Loader2 className="animate-spin text-gg-pink" size={36} aria-label="Loading" />
               )}
             </div>
             <div className="text-center max-w-[95vw]">
@@ -940,7 +1248,9 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
             )}
             {confirmDelete ? (
               <div className="flex flex-wrap items-center justify-center gap-3 bg-gg-gray-800 border border-gg-gray-700 rounded-lg px-4 py-3">
-                <span className="text-white text-sm">Delete this image?</span>
+                <span className="text-white text-sm">
+                  {viewer.kind === 'video' ? 'Delete this video?' : 'Delete this image?'}
+                </span>
                 <button
                   type="button"
                   onClick={doDelete}
@@ -1018,5 +1328,9 @@ function normalize(raw: any): GalleryImage {
     uploaded_by_name: raw?.uploaded_by_name ?? null,
     created_at: String(raw?.created_at ?? ''),
     tags: Array.isArray(raw?.tags) ? raw.tags.map(String) : [],
+    kind: raw?.kind === 'video' ? 'video' : 'image',
+    duration_seconds: Number(raw?.duration_seconds) > 0 ? Number(raw.duration_seconds) : null,
+    // Older API answers have no has_thumb: every picture has a preview.
+    has_thumb: raw?.has_thumb === undefined ? raw?.kind !== 'video' : Boolean(raw.has_thumb),
   }
 }
