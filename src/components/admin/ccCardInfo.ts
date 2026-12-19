@@ -116,7 +116,7 @@ export const CARD_INFO = {
     calc: [
       'New users: sign-ups in the last 7 / 30 / 90 days. Arrow = % vs the 7 / 30 / 90 days before.',
       'Growth vs last period: change per county, this period minus the one before (green up, red down).',
-      'On now: the same people as the On now card (refreshed every second), placed by home county. Signed-out visitors and people with no home county have no dot; the line under the number says how many, so dots + that line = On now.',
+      'On now: the same people as the On now card (refreshed every second). Pink dots are signed-in people, placed by home county. Blue dots are signed-out visitors, placed at the approximate city their internet connection is in — usually right to the city or the next town, but a phone on a cell network can show far from where it is. Visitors outside the U.S. or with no known place, and people with no home county, have no dot; the line under the number says how many, so dots + that line = On now.',
       'All customers: everyone paying or on a free trial today, by home county.',
       'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
       'People with no home county are counted as "not on the map".',

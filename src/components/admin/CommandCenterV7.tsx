@@ -366,15 +366,27 @@ function InfoPanel({ k, onClose }: { k: CardInfoKey | null; onClose: () => void 
   )
 }
 
-/** "1 signed-out visitor · 1 with no home county — not on the map" (owner
- *  12/1: dots + this line always add up to On now). Names on hover. */
+/** "1 visitor outside the U.S. · 1 with no home county — not on the map"
+ *  (owner 12/1: dots + this line always add up to On now). Since 12/18 a
+ *  signed-out visitor has a dot at the approximate city of their connection;
+ *  the ones here are those we could not place. Names on hover. */
 function offMapNote(off: any): string {
   if (!off) return ''
   const v = Number(off.visitors) || 0, nc = Number(off.no_county) || 0
   const parts: string[] = []
-  if (v) parts.push(`${n0(v)} signed-out visitor${v === 1 ? '' : 's'}`)
+  if (isNum(off.visitors_outside_us) || isNum(off.visitors_unknown)) {
+    const out = Number(off.visitors_outside_us) || 0, unk = Number(off.visitors_unknown) || 0
+    if (out) parts.push(`${n0(out)} visitor${out === 1 ? '' : 's'} outside the U.S.`)
+    if (unk) parts.push(`${n0(unk)} visitor${unk === 1 ? '' : 's'}, place not known`)
+  } else if (v) parts.push(`${n0(v)} signed-out visitor${v === 1 ? '' : 's'}`)
   if (nc) parts.push(`${n0(nc)} with no home county${off.no_county_names?.length ? ` (${off.no_county_names.join(', ')})` : ''}`)
   return parts.length ? `${parts.join(' · ')} — not on the map` : ''
+}
+
+/** "Near West Fargo, ND" — a visitor's place is approximate, so it never
+ *  reads like an address. */
+function visitorPlace(v: any): string {
+  return v?.city ? `Near ${v.city}, ${v.state}` : `Somewhere in ${v?.state || 'the U.S.'}`
 }
 
 /* ── North star ───────────────────────────────────────────────────── */
@@ -522,8 +534,10 @@ function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?:
 
 /* ── The map ──────────────────────────────────────────────────────── */
 
-function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
+function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
   features: any[] | null; nowCounties: any[] | null; cfg: Cfg
+  /** Signed-out visitors on now, one entry per city (approximate place). */
+  nowVisitors: any[] | null
   /** Satellite pictures under the heat instead of the plain dark map. */
   sat: boolean
   /** A county was clicked: open its people panel. */
@@ -770,6 +784,51 @@ function CountyMap({ features, nowCounties, cfg, onPick, sat }: {
     }
     if (!on) hideTip()
   }, [nowCounties, cfg.mode, ready, showTip, hideTip])
+
+  /* Signed-out visitors on right now: blue circles at the approximate city
+     their internet connection is in (owner 12/18). Drawn under the pink
+     customer dots, and not clickable: a visitor has no account to open. */
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready) return
+    const on = cfg.mode === 'now'
+    const pts = (nowVisitors || []).filter(c => isNum(c.lat) && isNum(c.lng))
+    const data: any = {
+      type: 'FeatureCollection',
+      features: pts.map(c => ({
+        type: 'Feature', geometry: { type: 'Point', coordinates: [Number(c.lng), Number(c.lat)] },
+        properties: { n: Number(c.n) || 1, place: visitorPlace(c) },
+      })),
+    }
+    const existing: any = m.getSource('cc7_vis')
+    if (existing) existing.setData(data)
+    else if (on) m.addSource('cc7_vis', { type: 'geojson', data })
+    if (!m.getSource('cc7_vis')) return
+
+    if (!m.getLayer('cc7_vis_dot')) {
+      const under = m.getLayer('cc7_now_halo') ? 'cc7_now_halo' : undefined
+      m.addLayer({
+        id: 'cc7_vis_halo', type: 'circle', source: 'cc7_vis',
+        paint: { 'circle-radius': ['+', 8, ['*', ['get', 'n'], 5]], 'circle-color': BLUE, 'circle-opacity': 0.18 },
+      }, under)
+      m.addLayer({
+        id: 'cc7_vis_dot', type: 'circle', source: 'cc7_vis',
+        paint: {
+          'circle-radius': ['+', 4, ['*', ['get', 'n'], 1.6]], 'circle-color': BLUE,
+          'circle-stroke-color': '#0b0e13', 'circle-stroke-width': 1.5,
+        },
+      }, under)
+      m.on('mousemove', 'cc7_vis_dot', (e: any) => {
+        const p = e.features?.[0]?.properties
+        if (!p) return
+        showTip(e, `<b>${esc(p.place)}</b><span>Signed-out visitors on now:</span> ${esc(p.n)}<br><span>Approximate, from their internet connection. A phone on a cell network can show far from where it is.</span>`)
+      })
+      m.on('mouseleave', 'cc7_vis_dot', () => { hideTip() })
+    }
+    for (const id of ['cc7_vis_halo', 'cc7_vis_dot']) {
+      m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
+    }
+  }, [nowVisitors, cfg.mode, ready, showTip, hideTip])
 
   return (
     <div className="v-mapwrap" ref={wrap}>
@@ -1247,8 +1306,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
 
   const top = useMemo(() => {
     if (mode === 'now') {
-      const rows = [...(liveD?.now_counties || [])].sort((a: any, b: any) => (b.n || 0) - (a.n || 0)).slice(0, 7)
-      return { title: 'Where people are now', rows: rows.map((c: any) => ({ name: `${c.county}, ${c.state}`, b: n0(c.n), em: '' })) }
+      // Customers by home county and signed-out visitors by approximate city, one list.
+      const rows = [
+        ...(liveD?.now_counties || []).map((c: any) => ({ name: `${c.county}, ${c.state}`, n: Number(c.n) || 0 })),
+        ...(liveD?.now_visitors || []).map((v: any) => ({ name: `${visitorPlace(v)} · visitor`, n: Number(v.n) || 0 })),
+      ].sort((a, b) => b.n - a.n).slice(0, 7)
+      return { title: 'Where people are now', rows: rows.map(c => ({ name: c.name, b: n0(c.n), em: '' })) }
     }
     const rows = (features || []).map(f => {
       const p = f.properties || {}
@@ -1341,7 +1404,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   const legend = mode === 'growth'
     ? { t: 'Change in new users vs prior period', lo: 'fewer', hi: 'more', bg: `linear-gradient(90deg,${DIV.join(',')})` }
     : mode === 'now'
-      ? { t: 'People on now, at home county', lo: '', hi: '', bg: `linear-gradient(90deg,${PINK},${PINK})` }
+      ? { t: 'On now', lo: 'signed in, home county', hi: 'visitors, approximate', bg: `linear-gradient(90deg,${PINK} 0 50%,${BLUE} 50% 100%)` }
       : { t: mode === 'all' ? 'Customers per county' : 'New users per county', lo: '1', hi: `${mx}+`, bg: `linear-gradient(90deg,${SEQ.join(',')})` }
 
   const trendTick = { fill: '#6b7788', fontSize: fs * 0.7 }
@@ -1389,8 +1452,10 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
             <Seg value={view} on={setView} items={[['map', 'Map'], ['sat', 'Satellite']]} />
           </div>
           <div className="v-mapbox">
-            <CountyMap features={features} nowCounties={liveD?.now_counties || null} cfg={cfg} onPick={pickCounty} sat={view === 'sat'} />
+            <CountyMap features={features} nowCounties={liveD?.now_counties || null} nowVisitors={liveD?.now_visitors || null} cfg={cfg} onPick={pickCounty} sat={view === 'sat'} />
             {view === 'sat' && <div className="v-attr">Imagery © Esri</div>}
+            {/* Visitor dots come from the free DB-IP city file; its licence asks for this credit. */}
+            {mode === 'now' && <a className={`v-attr v-attr-ip${view === 'sat' ? ' v-attr-up' : ''}`} href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>}
             <div className="v-mapinfo">
               {mapFs.supported && (
                 <button type="button" className="v-fsbtn v-fsmap" onClick={mapFs.toggle}
@@ -1900,6 +1965,9 @@ const V7_CSS = `
 .v7 .v-ff button.on{background:var(--pink);color:#111;font-weight:600}
 .v7 .v-ff button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v7 .v-attr{position:absolute;right:.5em;bottom:.3em;font-size:.6em;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none;z-index:2}
+.v7 .v-attr-ip{pointer-events:auto;text-decoration:none}
+.v7 .v-attr-ip:hover{text-decoration:underline}
+.v7 .v-attr-up{bottom:1.6em}
 .v7 .v-ev{cursor:pointer;border-radius:.35em}.v7 .v-ev:hover{background:rgba(255,255,255,.04)}.v7 .v-ev.sel{background:rgba(245,140,222,.10)}
 .v7 .v-evd h2 .v-ic{font-size:.5em;margin-right:.3em}
 .v7 .v-evsum{font-size:.95em;color:var(--ink2);line-height:1.35}.v7 .v-evsum b{color:var(--ink)}
