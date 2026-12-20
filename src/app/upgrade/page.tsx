@@ -1,5 +1,6 @@
 'use client'
 
+import { upgradeLanding } from '@/lib/upgradeLanding'
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -45,7 +46,15 @@ function UpgradePageContent() {
     const raw = (searchParams.get('state') || '').trim()
     const full = raw ? getStateFullName(raw) : ''
     const valid = !!full && Object.prototype.hasOwnProperty.call(STATE_ABBREVIATIONS, full)
-    router.replace(valid ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1')
+    const subscriptionPage = valid ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1'
+    // A person with no plan (the Android app's subscribe button lands here)
+    // goes straight to the plan step, never to "No Active Subscription".
+    let live = true
+    fetch(`${API_URL}/api/subscriptions/areas`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then(data => { if (live) router.replace(upgradeLanding(data, subscriptionPage)) })
+    return () => { live = false }
   }, [planSwitch.ready, planSwitch.nationwide, router, searchParams])
 
   const [loading, setLoading] = useState(true)
