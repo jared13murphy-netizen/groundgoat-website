@@ -16,6 +16,8 @@ import { freeTier, freeAccountLine, hasAnyPlan } from '@/lib/freeAccount'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
+import { appPlatform, appReturnUrl } from '@/lib/appOrigin'
+import { planPolls, confirmPlan, appReturnView, checkoutFinished, type CheckoutFacts } from '@/lib/checkoutReturn'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -25,12 +27,18 @@ function AccountContent() {
   const subscriptionSuccess = searchParams.get('subscription') === 'success'
   // Stripe fills {CHECKOUT_SESSION_ID} into the success URL (backend 11/20).
   const checkoutSessionId = subscriptionSuccess ? searchParams.get('session_id') : null
+  // A checkout started in a tab the Android/iPhone app opened (backend adds
+  // &app= to Stripe's return address, 12/20): the app promised "You'll come
+  // right back here", so this page says so and opens the app.
+  const appReturn = subscriptionSuccess ? appPlatform(searchParams.get('app')) : null
   const [user, setUser] = useState<any>(null)
   // Owner 12/13: firm website + phone are required; firms from before that
   // keep full access but are asked for what is missing (list from the server).
   const [firmMissing, setFirmMissing] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null)
+  // What Stripe says about the checkout in ?session_id= (null = none / unknown).
+  const [checkoutFacts, setCheckoutFacts] = useState<CheckoutFacts>(null)
   const [subscriptionData, setSubscriptionData] = useState<any>(null)
   // True for Basic / Premium subscribers — the plans whose day-to-day
   // use happens in the mobile app rather than on the website.
@@ -118,40 +126,36 @@ function AccountContent() {
         return
       }
 
-      // Google Ads purchase conversion (TEDDYco 11/19): ask our backend what
-      // this Checkout actually charged, read from Stripe. Pushes `purchase`
-      // only when money was collected now; a $0 free trial pushes
-      // `start_trial` instead; a plain visit to this page pushes nothing. Not awaited: it must not hold up the page.
-      if (checkoutSessionId && checkoutSessionId.startsWith('cs_')) {
-        fetchWithAuth(`${API_URL}/api/subscriptions/checkout-result?session_id=${encodeURIComponent(checkoutSessionId)}`)
-          .then(r => (r.ok ? r.json() : null))
-          .then(result => { if (result) trackCheckoutResult(result) })
-          .catch(() => {})
+      // Ask Stripe (through our backend) what this Checkout really did, FIRST
+      // (12/20): only a finished checkout is worth waiting for. The page used
+      // to poll 5 times 2 s apart on ?subscription=success alone, so opening
+      // it without paying sat on "Loading..." ~9 s, then said "Your payment
+      // went through". Also feeds the Google Ads purchase conversion
+      // (TEDDYco 11/19): `purchase` only when money was collected now, a $0
+      // free trial pushes `start_trial`, a plain visit pushes nothing.
+      let facts: CheckoutFacts = null
+      if (subscriptionSuccess && checkoutSessionId && checkoutSessionId.startsWith('cs_')) {
+        try {
+          const r = await fetchWithAuth(`${API_URL}/api/subscriptions/checkout-result?session_id=${encodeURIComponent(checkoutSessionId)}`)
+          facts = r.ok ? await r.json() : null
+        } catch { facts = null }
+        if (facts) trackCheckoutResult(facts as any)
+        setCheckoutFacts(facts)
       }
 
-      // Check subscription status for individual users
-      // If returning from Stripe checkout, poll for up to 10 seconds in case webhook hasn't fired yet
-      const maxAttempts = subscriptionSuccess ? 5 : 1
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const subsResponse = await fetchWithAuth(`${API_URL}/api/subscriptions/areas`)
-
-        if (subsResponse.ok) {
-          const subsData = await subsResponse.json()
-          setSubscriptionData(subsData)
-          // A free account (owner 12/17) has a plan even with no rows.
-          const hasActive = hasAnyPlan(subsData)
-          setHasSubscription(hasActive)
-          if (hasActive || !subscriptionSuccess) break
-        } else {
-          setHasSubscription(false)
-          if (!subscriptionSuccess) break
-        }
-
-        // Wait 2 seconds before retrying (only if polling after checkout)
-        if (attempt < maxAttempts - 1) {
-          await new Promise(resolve => setTimeout(resolve, 2000))
-        }
-      }
+      // The plan itself, from the account. A finished checkout waits a few
+      // seconds for Stripe's webhook; anything else is read once.
+      const { areas, hasPlan } = await confirmPlan(planPolls(subscriptionSuccess, facts), {
+        readAreas: async () => {
+          const subsResponse = await fetchWithAuth(`${API_URL}/api/subscriptions/areas`)
+          return subsResponse.ok ? await subsResponse.json() : null
+        },
+        // A free account (owner 12/17) has a plan even with no rows.
+        hasPlan: (a) => hasAnyPlan(a),
+        wait: (ms) => new Promise(resolve => setTimeout(resolve, ms)),
+      })
+      if (areas !== null) setSubscriptionData(areas)
+      setHasSubscription(hasPlan)
     } catch (err) {
       localStorage.removeItem('auth_token')
       localStorage.removeItem('user')
@@ -215,10 +219,78 @@ const handleResendVerification = async () => {
     }
   }
 
+  if (loading && appReturn) {
+    return (
+      <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 pt-24 pb-12">
+        <div className="card max-w-md w-full text-center" data-testid="app-return-confirming">
+          <Loader2 className="text-gg-gray-300 mx-auto mb-4 animate-spin" size={40} />
+          <h1 className="font-display text-xl font-bold text-white">Confirming your plan…</h1>
+        </div>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <div className="text-white">Loading...</div>
+      </div>
+    )
+  }
+
+  if (appReturn) {
+    // "You're all set" only when the account really has a live plan (12/20).
+    const view = appReturnView(false, hasSubscription, checkoutFacts)
+    if (view === 'not_completed') {
+      return (
+        <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 pt-24 pb-12">
+          <div className="card max-w-md w-full text-center" data-testid="app-return-not-completed">
+            <AlertCircle className="text-yellow-500 mx-auto mb-4" size={48} />
+            <h1 className="font-display text-2xl font-bold text-white mb-2">Your payment was not completed</h1>
+            <p className="text-gg-gray-300 mb-6">No plan was added and you were not charged. Pick a plan to try again.</p>
+            <Link href="/signup?step=2" className="btn-primary w-full inline-flex items-center justify-center gap-2">
+              Back to choosing a plan
+            </Link>
+            <a href={appReturnUrl(appReturn)} className="block mt-4 text-sm text-gg-gray-400 hover:text-white">
+              Return to the Ground Goat app
+            </a>
+          </div>
+        </div>
+      )
+    }
+    if (view === 'setting_up') {
+      return (
+        <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 pt-24 pb-12">
+          <div className="card max-w-md w-full text-center" data-testid="app-return-setting-up">
+            <Loader2 className="text-blue-400 mx-auto mb-4 animate-spin" size={40} />
+            <h1 className="font-display text-2xl font-bold text-white mb-2">Your payment went through</h1>
+            <p className="text-gg-gray-300 mb-6">Your plan is still being set up. This usually takes under a minute.</p>
+            <button type="button" onClick={() => window.location.reload()}
+              className="btn-primary w-full inline-flex items-center justify-center gap-2">
+              Check again
+            </button>
+            <a href={appReturnUrl(appReturn)} className="block mt-4 text-sm text-gg-gray-400 hover:text-white">
+              Return to the Ground Goat app
+            </a>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 pt-24 pb-12">
+        <div className="card max-w-md w-full text-center" data-testid="app-return">
+          <CheckCircle className="text-green-500 mx-auto mb-4" size={48} />
+          <h1 className="font-display text-2xl font-bold text-white mb-2">You&apos;re all set</h1>
+          <p className="text-gg-gray-300 mb-6">
+            Your plan is ready. Return to the Ground Goat app to start using it.
+          </p>
+          <a href={appReturnUrl(appReturn)} className="btn-primary w-full inline-flex items-center justify-center gap-2">
+            Return to the Ground Goat app
+          </a>
+          <Link href="/account" className="block mt-4 text-sm text-gg-gray-400 hover:text-white">
+            Stay on the website
+          </Link>
+        </div>
       </div>
     )
   }
@@ -237,10 +309,10 @@ const handleResendVerification = async () => {
             back the instant they pay and the webhook arrives a moment
             later, so this was reachable in production, not just locally.
 
-            Now it reflects the POLL above (which already retries for ~10s):
-            confirmed -> success; still nothing after the poll -> an honest
-            "we're finalising it" message instead of a contradiction; still
-            loading -> nothing. */}
+            Now it reflects the check above: confirmed -> success; Stripe says
+            the checkout finished but no plan yet -> an honest "we're
+            finalising it"; no finished checkout (page opened directly,
+            12/20) -> nothing, and the "choose a plan" card shows. */}
         {subscriptionSuccess && hasSubscription === true && (
           <div className="mb-6 bg-green-500/10 border border-green-500/30 rounded-lg p-4 flex items-center gap-3">
             <CheckCircle className="text-green-500 flex-shrink-0" size={24} />
@@ -258,7 +330,7 @@ const handleResendVerification = async () => {
             </div>
           </div>
         )}
-        {subscriptionSuccess && hasSubscription === false && (
+        {subscriptionSuccess && hasSubscription === false && checkoutFinished(checkoutFacts) && (
           <div className="mb-6 bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 flex items-center gap-3">
             <Loader2 className="text-blue-400 flex-shrink-0 animate-spin" size={24} />
             <div>

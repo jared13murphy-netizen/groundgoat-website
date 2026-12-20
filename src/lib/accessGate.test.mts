@@ -79,7 +79,12 @@ assert.equal(tutorialsRedirect(null), null)
 // tutorials page uses the shared Back rule; /go passes `open` to the app.
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const signin = read('../app/signin/page.tsx')
-assert.ok(signin.indexOf('if (tutorialsDest)') > 0 && signin.indexOf('if (tutorialsDest)') < signin.indexOf("userData.account_type === 'groundgoat_admin'"), 'tutorials first')
+// 12/20: the role branches moved into lib/signinRoute signinLanding, whose
+// FIRST rule is tutorials (unit-tested in signupAudit1220.test.mts).
+const route = read('./signinRoute.ts')
+const body = route.slice(route.indexOf('export function signinLanding'))
+assert.ok(signin.includes('tutorialsDest,') && signin.includes('signinLanding({'), 'sign-in passes tutorials to the landing rule')
+assert.ok(body.indexOf('if (i.tutorialsDest)') > 0 && body.indexOf('if (i.tutorialsDest)') < body.indexOf('STAFF_OR_FIRM.includes'), 'tutorials first')
 assert.ok(read('../app/tutorials/page.tsx').includes('tutorialsBackHref('))
 const go = read('../app/go/page.tsx')
 assert.ok(go.includes("'area', 'open']"), '/go passes open= into the app link')
