@@ -149,10 +149,12 @@ function SignUpContent() {
   // Signed in: /me, for the home state above and whether this person still
   // gets the free trial (`trial_eligible`; missing on older servers).
   const [meForTrial, setMeForTrial] = useState<unknown>(null)
+  // True once the signed-in profile has answered (or there is none to ask).
+  const [meChecked, setMeChecked] = useState(false)
   useEffect(() => {
     if (step < 2 || meForTrial) return
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-    if (!token) return
+    if (!token) { setMeChecked(true); return }
     let live = true
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => (r.ok ? r.json() : null))
@@ -169,6 +171,7 @@ function SignUpContent() {
         if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
+      .finally(() => { if (live) setMeChecked(true) })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
@@ -436,6 +439,10 @@ function SignUpContent() {
   // covered every state. The plan step goes straight to the card page. The
   // step is kept only for an account with no home state, which is picked there.
   const skipConfirm = nationwide && selectedPlan !== 'firm' && homeStateKnown
+  // A signed-in person's home state arrives a moment after the page: until it
+  // does, show the same screen with the button waiting, never a different one.
+  const profilePending = !formData.homeState && !meChecked
+  const skipConfirmLook = skipConfirm || (nationwide && selectedPlan !== 'firm' && profilePending)
 
   // Signed in with no home state on the profile: save the one picked here
   // (PATCH /api/auth/me takes home_state + home_county together and checks
@@ -579,7 +586,7 @@ function SignUpContent() {
     if (selectedPlan === 'firm') {
       return 5
     }
-    return skipConfirm ? 3 : 4
+    return skipConfirmLook ? 3 : 4
   }
 
   // Trial wording follows the server (lib/trialCopy): used the trial -> the
@@ -603,7 +610,7 @@ function SignUpContent() {
     switch (stepNum) {
       case 1: return 'Account'
       case 2: return 'Plan'
-      case 3: return skipConfirm ? 'Payment' : nationwide ? 'Home state' : 'States'
+      case 3: return skipConfirmLook ? 'Payment' : nationwide ? 'Home state' : 'States'
       case 4: return 'Payment'
     }
     return ''
@@ -1542,8 +1549,8 @@ function SignUpContent() {
                 ))}
               </div>
 
-              {skipConfirm && promoBox}
-              {skipConfirm && tc.chargeNotice && (
+              {skipConfirmLook && promoBox}
+              {skipConfirmLook && tc.chargeNotice && (
                 <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
               )}
 
@@ -1568,20 +1575,20 @@ function SignUpContent() {
                   </button>
                   <button
                     onClick={handleContinue}
-                    disabled={!planSwitch.ready || loading}
+                    disabled={!planSwitch.ready || loading || profilePending}
                     className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap max-sm:px-4"
                   >
                     {selectedPlan === 'firm'
                       ? 'Company Info'
                       : !nationwide
                         ? 'Select States'
-                        : !skipConfirm
+                        : !skipConfirmLook
                           ? 'Continue'
                           : tc.button}
                     <ArrowRight size={20} />
                   </button>
                 </div>
-                {skipConfirm && tc.assurance && (
+                {skipConfirmLook && tc.assurance && (
                   <p className="mt-2 text-center text-sm text-gg-gray-300" data-testid="trial-assurance">{tc.assurance}</p>
                 )}
               </div>
