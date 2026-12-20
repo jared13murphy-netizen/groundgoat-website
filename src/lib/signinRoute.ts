@@ -1,0 +1,64 @@
+// Website sign-in decisions (12/20 audit W2, W5). Import-free so node can
+// test it directly; the page computes `noPlan` with lib/upgradeLanding's
+// hasNoPlan (active / trialing / past_due count as a plan; cancelled and
+// expired do not) and lib/freeAccount.
+
+/** What the sign-in button's failure says. `status` = the HTTP answer,
+ *  null = the request never got an answer (no network, blocked, timed out). */
+export function signinErrorText(status: number | null): string {
+  if (status === null) return "We couldn't reach Ground Goat. Check your connection and try again."
+  if (status === 429) return 'Too many tries. Wait a minute, then try again.'
+  if (status === 403) return 'This account is turned off. Email info@groundgoat.com and we will help.'
+  if (status >= 500) return 'Something went wrong on our side. Please try again in a moment.'
+  return 'Incorrect email or password'
+}
+
+/** Signed in, but the profile or plan check could not be read. */
+export const SIGNIN_PROFILE_RETRY = "You're signed in, but we couldn't load your account. Try again."
+
+const STAFF_OR_FIRM = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
+
+export interface SigninLandingInput {
+  accountType: string | null | undefined
+  /** Premium individual (website map), lib/stateAccess isAllowedForExplore. */
+  allowedForExplore: boolean
+  /** ?redirect= after lib/safeRedirect ('' when none or unsafe). */
+  redirect: string
+  /** lib/stateAccess tutorialsRedirect(redirect). */
+  tutorialsDest: string | null
+  /** Individuals only: the plan check answered (false = could not be read). */
+  plansKnown: boolean
+  /** Individuals only: no live plan and no free account. */
+  noPlan: boolean
+}
+
+export type SigninLanding = { go: string; toPlanStep?: boolean } | { retry: true }
+
+// Pages that themselves send a person with no plan to the plan step.
+const PLAN_FLOW = /^\/(upgrade|signup)(\/|\?|$)/
+
+/** Where a person goes after signing in. Every same-site ?redirect= is
+ *  honored (it has already passed lib/safeRedirect), except that a person
+ *  with no plan always reaches the plan step, and the website map (/access)
+ *  only for people who have it. */
+export function signinLanding(i: SigninLandingInput): SigninLanding {
+  if (i.tutorialsDest) return { go: i.tutorialsDest }
+  const r = i.redirect || ''
+  if (STAFF_OR_FIRM.includes(i.accountType || '') || i.allowedForExplore) {
+    return { go: r || '/access' }
+  }
+  if (!i.plansKnown) return { retry: true }
+  if (i.noPlan) {
+    if (r && PLAN_FLOW.test(r)) return { go: r }
+    return { go: '/signup?step=2', toPlanStep: true }
+  }
+  if (r && !/^\/access(\/|\?|$)/.test(r)) return { go: r }
+  return { go: '/account' }
+}
+
+/** The plan step's Back button: back to the account form only for someone
+ *  filling it in now. A signed-in person (no email typed on this page) has
+ *  no account form to go back to; it fails with "already registered". */
+export function planStepBack(hasSession: boolean, typedEmail: string | null | undefined): 'account_form' | 'hidden' {
+  return hasSession && !(typedEmail || '').trim() ? 'hidden' : 'account_form'
+}

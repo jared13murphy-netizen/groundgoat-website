@@ -16,6 +16,7 @@ import { freeTier, freeAccountLine, hasAnyPlan } from '@/lib/freeAccount'
 import { billDate } from '@/lib/billDate'
 import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
+import { appPlatform, appReturnUrl } from '@/lib/appOrigin'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -25,6 +26,10 @@ function AccountContent() {
   const subscriptionSuccess = searchParams.get('subscription') === 'success'
   // Stripe fills {CHECKOUT_SESSION_ID} into the success URL (backend 11/20).
   const checkoutSessionId = subscriptionSuccess ? searchParams.get('session_id') : null
+  // A checkout started in a tab the Android/iPhone app opened (backend adds
+  // &app= to Stripe's return address, 12/20): the app promised "You'll come
+  // right back here", so this page says so and opens the app.
+  const appReturn = subscriptionSuccess ? appPlatform(searchParams.get('app')) : null
   const [user, setUser] = useState<any>(null)
   // Owner 12/13: firm website + phone are required; firms from before that
   // keep full access but are asked for what is missing (list from the server).
@@ -219,6 +224,29 @@ const handleResendVerification = async () => {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <div className="text-white">Loading...</div>
+      </div>
+    )
+  }
+
+  if (appReturn) {
+    return (
+      <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 pt-24 pb-12">
+        <div className="card max-w-md w-full text-center" data-testid="app-return">
+          <CheckCircle className="text-green-500 mx-auto mb-4" size={48} />
+          <h1 className="font-display text-2xl font-bold text-white mb-2">You&apos;re all set</h1>
+          <p className="text-gg-gray-300 mb-6">
+            {hasSubscription === false
+              ? 'Your payment went through. It can take a minute to show in the app.'
+              : 'Your plan is ready.'}{' '}
+            Return to the Ground Goat app to start using it.
+          </p>
+          <a href={appReturnUrl(appReturn)} className="btn-primary w-full inline-flex items-center justify-center gap-2">
+            Return to the Ground Goat app
+          </a>
+          <Link href="/account" className="block mt-4 text-sm text-gg-gray-400 hover:text-white">
+            Stay on the website
+          </Link>
+        </div>
       </div>
     )
   }

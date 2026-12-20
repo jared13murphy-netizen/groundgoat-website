@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, Suspense } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -9,6 +9,10 @@ import { parseApiError } from '@/lib/parseApiError'
 import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
 import { safeRedirect } from '@/lib/safeRedirect'
 import { hasAnyPlan } from '@/lib/freeAccount'
+import { hasNoPlan } from '@/lib/upgradeLanding'
+import { signinErrorText, signinLanding, SIGNIN_PROFILE_RETRY } from '@/lib/signinRoute'
+import { funnelEvent } from '@/lib/funnelEvent'
+import { rememberAppOrigin } from '@/lib/appOrigin'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -16,14 +20,14 @@ function SignInContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const justRegistered = searchParams.get('registered') === 'true'
-  // Map users return to the map deep link they came from (e.g. an old
-  // /listings/<id> link -> /access?listing=<id>). Only /access paths are
-  // honored for the map; everyone else keeps their normal landing page.
-  // /tutorials (the 48-hour email, CONTRACT §8) is honored for EVERY
-  // signed-in person, before the role branches below.
-  // Same-site paths only (lib/safeRedirect); /access and /tutorials below.
+  // ?redirect= is honored for every same-site path (lib/safeRedirect; never
+  // another site), 12/20 — lib/signinRoute decides: a person with no plan
+  // still reaches the plan step, and /access only for people with the
+  // website map. /tutorials (the 48-hour email, CONTRACT §8) for everyone.
   const redirectParam = safeRedirect(searchParams.get('redirect'), '')
-  const mapDest = /^\/access(\?|$)/.test(redirectParam) ? redirectParam : '/access'
+  // Opened by the app (?app=android|ios): remembered for this tab (lib/appOrigin).
+  const appParam = searchParams.get('app')
+  useEffect(() => { rememberAppOrigin(appParam) }, [appParam])
   const tutorialsDest = tutorialsRedirect(redirectParam)
   
   const [showPassword, setShowPassword] = useState(false)
@@ -37,96 +41,114 @@ function SignInContent() {
     password: '',
   })
 
+  // Signed in, but the profile / plan check failed: the stored session
+  // token, so "Try again" finishes the sign-in without the password (12/20:
+  // the page used to do nothing at all).
+  const [pendingToken, setPendingToken] = useState<string | null>(null)
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
     setError('')
+    setPendingToken(null)
+  }
+
+  /** After a good password: read the profile and plans, then go on. */
+  const routeAfterSignIn = async (accessToken: string) => {
+    let userData: any
+    try {
+      const userResponse = await fetch(`${API_URL}/api/auth/me`, {
+        headers: { 'Authorization': `Bearer ${accessToken}` },
+      })
+      if (!userResponse.ok) throw new Error(`me HTTP ${userResponse.status}`)
+      userData = await userResponse.json()
+    } catch {
+      setPendingToken(accessToken)
+      setError(SIGNIN_PROFILE_RETRY)
+      return
+    }
+    localStorage.setItem('user', JSON.stringify(userData))
+
+    const isIndividual = !['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user'].includes(userData.account_type)
+      && !isAllowedForExplore(userData)
+    let plansKnown = true
+    let noPlan = false
+    if (isIndividual && !tutorialsDest) {
+      try {
+        const subsResponse = await fetch(`${API_URL}/api/subscriptions/areas`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        })
+        if (!subsResponse.ok) throw new Error(`areas HTTP ${subsResponse.status}`)
+        const subsData = await subsResponse.json()
+        // Live plan = active / trialing / past_due (lib/upgradeLanding); a
+        // cancelled or expired plan is no plan. Firm/staff unlimited and a
+        // free account (owner 12/17) always have one.
+        noPlan = hasNoPlan(subsData) && !hasAnyPlan(subsData, userData)
+      } catch {
+        plansKnown = false
+      }
+    }
+    const landing = signinLanding({
+      accountType: userData.account_type,
+      allowedForExplore: isAllowedForExplore(userData),
+      redirect: redirectParam,
+      tutorialsDest,
+      plansKnown,
+      noPlan,
+    })
+    if ('retry' in landing) {
+      setPendingToken(accessToken)
+      setError(SIGNIN_PROFILE_RETRY)
+      return
+    }
+    setPendingToken(null)
+    if (landing.toPlanStep) funnelEvent(API_URL, 'signin_sent_to_plan_step', { token: accessToken })
+    router.push(landing.go)
+  }
+
+  const handleRetry = async () => {
+    if (!pendingToken) return
+    setLoading(true)
+    setError('')
+    try { await routeAfterSignIn(pendingToken) } finally { setLoading(false) }
   }
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setError('')
+    setPendingToken(null)
 
+    let response: Response
     try {
-      const response = await fetch(`${API_URL}/api/auth/login`, {
+      response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: formData.email,
+          // The server matches any capitals; spaces trimmed here too.
+          email: formData.email.trim(),
           password: formData.password,
         }),
       })
+    } catch {
+      // No answer at all: a network problem, not a wrong password (12/20).
+      setError(signinErrorText(null))
+      setLoading(false)
+      return
+    }
 
+    try {
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(parseApiError(data, 'Invalid email or password'))
+        setError(signinErrorText(response.status))
+        return
       }
-
       const data = await response.json()
-      
-      // Store tokens
       localStorage.setItem('auth_token', data.access_token)
       if (data.refresh_token) {
         localStorage.setItem('refresh_token', data.refresh_token)
       }
-      
-      // Fetch user to check account type
-      const userResponse = await fetch(`${API_URL}/api/auth/me`, {
-        headers: {
-          'Authorization': `Bearer ${data.access_token}`,
-        },
-      })
-      
-      if (userResponse.ok) {
-        const userData = await userResponse.json()
-        localStorage.setItem('user', JSON.stringify(userData))
-        
-        // Redirect based on account type
-        if (tutorialsDest) {
-          // Back to the tutorials they were sent to sign in for. The page
-          // itself checks the subscription (the server says who may watch).
-          router.push(tutorialsDest)
-        } else if (userData.account_type === 'groundgoat_admin' || userData.account_type === 'groundgoat_sales') {
-          // Admin/Sales - go to access portal
-          router.push(mapDest)
-        } else if (userData.account_type === 'firm_admin' || userData.account_type === 'firm_user') {
-          // Firm users - go to access portal
-          router.push(mapDest)
-        } else if (isAllowedForExplore(userData)) {
-          // Premium subscribers (owner 2026-09-15, item 18) get the
-          // website map for their state(s) (every state once nationwide). Sending them to /account used to
-          // tell them their plan "lives in the app" with no way to the map —
-          // Trevor Frain, 2026-10-22: "takes him to our paywall".
-          router.push(mapDest)
-        } else {
-          // Individual users - check if they have an active subscription
-          const subsResponse = await fetch(`${API_URL}/api/subscriptions/areas`, {
-            headers: {
-              'Authorization': `Bearer ${data.access_token}`,
-            },
-          })
-          
-          if (subsResponse.ok) {
-            const subsData = await subsResponse.json()
-            // A free account (owner 12/17) has no rows but is never sent to a plan page.
-            const hasActiveSubscription = hasAnyPlan(subsData, userData) || (subsData.areas && subsData.areas.length > 0)
-            
-            if (hasActiveSubscription) {
-              router.push('/account')
-            } else {
-              // No subscription - redirect to choose a plan
-              router.push('/signup?step=2')
-            }
-          } else {
-            // If we can't check subscriptions, go to account and let that page handle it
-            router.push('/account')
-          }
-        }
-      }
-      
-    } catch (err: any) {
-      // Never show technical errors to users — always show a friendly login error
-      setError('Incorrect email or password')
+      await routeAfterSignIn(data.access_token)
+    } catch {
+      setError(signinErrorText(500))
     } finally {
       setLoading(false)
     }
@@ -146,7 +168,7 @@ function SignInContent() {
       const response = await fetch(`${API_URL}/api/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: formData.email }),
+        body: JSON.stringify({ email: formData.email.trim() }),
       })
 
       // Always show success to prevent email enumeration
@@ -255,9 +277,23 @@ function SignInContent() {
               </div>
 
               {error && (
-                <p className="text-red-400 text-sm">{error}</p>
+                <p className="text-red-400 text-sm" role="alert">{error}</p>
               )}
 
+              {pendingToken ? (
+                // Signed in, but the account could not be loaded: finish
+                // without asking for the password again.
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  disabled={loading}
+                  className="btn-primary w-full flex items-center justify-center gap-2"
+                  data-testid="signin-retry"
+                >
+                  {loading ? 'Loading your account...' : 'Try again'}
+                  <ArrowRight size={20} />
+                </button>
+              ) : (
               <button
                 type="submit"
                 disabled={loading}
@@ -266,6 +302,7 @@ function SignInContent() {
                 {loading ? 'Signing in...' : 'Sign In'}
                 <ArrowRight size={20} />
               </button>
+              )}
 
               <p className="text-center text-gg-gray-500 text-sm">
                 Don't have an account?{' '}
