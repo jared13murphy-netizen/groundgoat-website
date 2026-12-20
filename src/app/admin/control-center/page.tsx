@@ -1194,7 +1194,10 @@ export default function ControlCenterPage() {
       'IL': 'PI', 'MO': 'NCCPI', 'IA': 'CSR2', 'MN': 'CPI',
       'NE': 'NCCPI', 'IN': 'WAPI', 'SD': 'PI', 'ND': 'PI',
     }
-    return labels[state || ''] || 'Soil'
+    // Every other state (Ohio since 12/17, Kentucky, Wisconsin, ...) is NCCPI,
+    // the backend soil_rating_registry's default.
+    if (!state) return 'Soil'
+    return labels[state.toUpperCase()] || 'NCCPI'
   }
 
   // The Save button is enabled whenever ANY editable field has drifted
