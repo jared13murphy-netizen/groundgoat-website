@@ -1497,25 +1497,38 @@ function SignUpContent() {
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
 
-              <div className="flex gap-4">
-                <button
-                  onClick={() => {
-                    setStep(1)
-                    setCodeSent(false)
-                  }}
-                  className="btn-secondary flex items-center justify-center gap-2"
-                >
-                  <ArrowLeft size={20} />
-                  Back
-                </button>
-                <button
-                  onClick={handleContinue}
-                  disabled={!planSwitch.ready}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {selectedPlan === 'firm' ? 'Company Info' : nationwide ? 'Continue' : 'Select States'}
-                  <ArrowRight size={20} />
-                </button>
+              {/* Always in view at the bottom of the screen (owner 12/19): on a
+                  phone the button used to sit a screen and a half down. */}
+              <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="plan-actions">
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => {
+                      setStep(1)
+                      setCodeSent(false)
+                    }}
+                    className="btn-secondary flex items-center justify-center gap-2"
+                  >
+                    <ArrowLeft size={20} />
+                    Back
+                  </button>
+                  <button
+                    onClick={handleContinue}
+                    disabled={!planSwitch.ready}
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {selectedPlan === 'firm'
+                      ? 'Company Info'
+                      : !nationwide
+                        ? 'Select States'
+                        : trialEligible === false
+                          ? 'Continue'
+                          : tc.button}
+                    <ArrowRight size={20} />
+                  </button>
+                </div>
+                {selectedPlan !== 'firm' && nationwide && tc.assurance && (
+                  <p className="mt-2 text-center text-sm text-gg-gray-300" data-testid="trial-assurance">{tc.assurance}</p>
+                )}
               </div>
             </div>
           )}
@@ -1947,22 +1960,27 @@ function SignUpContent() {
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
 
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setStep(2)}
-                  className="btn-secondary flex items-center justify-center gap-2"
-                >
-                  <ArrowLeft size={20} />
-                  Back
-                </button>
-                <button
-                  onClick={handleContinue}
-                  disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {tc.button}
-                  <ArrowRight size={20} />
-                </button>
+              <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="confirm-actions">
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => setStep(2)}
+                    className="btn-secondary flex items-center justify-center gap-2"
+                  >
+                    <ArrowLeft size={20} />
+                    Back
+                  </button>
+                  <button
+                    onClick={handleContinue}
+                    disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {tc.button}
+                    <ArrowRight size={20} />
+                  </button>
+                </div>
+                {tc.assurance && (
+                  <p className="mt-2 text-center text-sm text-gg-gray-300" data-testid="trial-assurance">{tc.assurance}</p>
+                )}
               </div>
             </div>
           )}
