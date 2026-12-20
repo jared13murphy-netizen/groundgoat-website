@@ -58,14 +58,21 @@ export function avgSoilRatingLabel(
 /** Save-status suffix for a Workshop / land-cover save of a PUBLISHED tract
  *  whose soil rating staff typed (from the auction company). The server
  *  keeps the typed number and returns the calculated one beside it
- *  (soil_rating_kept / calculated_soil_rating), so staff see both. Empty
- *  when nothing was kept. */
+ *  (soil_rating_kept / calculated_soil_rating), so staff see both. With no
+ *  tillable ground the rating is a dash and the typed number is parked
+ *  (held_soil_rating). Empty when nothing was kept. */
 export function keptTypedRatingNote(data: {
   soil_rating_kept?: boolean | null
   soil_rating?: number | null
   calculated_soil_rating?: number | null
   calculated_soil_rating_type?: string | null
+  held_soil_rating?: number | null
 } | null | undefined): string {
+  // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
+  // The typed number stays on file and returns when tillable ground is drawn.
+  if (data?.soil_rating == null && data?.held_soil_rating != null) {
+    return ` · no tillable ground, so no soil rating (typed ${Number(data.held_soil_rating).toFixed(1)} kept on file)`
+  }
   if (!data?.soil_rating_kept || data.soil_rating == null) return ''
   const typed = Number(data.soil_rating).toFixed(1)
   if (data.calculated_soil_rating == null) return ` · kept typed soil rating ${typed}`

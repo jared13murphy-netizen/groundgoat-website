@@ -9,4 +9,6 @@ assert.equal(keptTypedRatingNote({ soil_rating_kept: true, soil_rating: 82, calc
   ' · kept typed soil rating 82.0 (calculated 76.4 CSR2)')
 assert.equal(keptTypedRatingNote({ soil_rating_kept: true, soil_rating: 82, calculated_soil_rating: null }),
   ' · kept typed soil rating 82.0')
-console.log('keptTypedRatingNote: 5 passed')
+assert.equal(keptTypedRatingNote({ soil_rating_kept: true, soil_rating: null, held_soil_rating: 82, calculated_soil_rating: null }),
+  ' · no tillable ground, so no soil rating (typed 82.0 kept on file)')
+console.log('keptTypedRatingNote: 6 passed')
