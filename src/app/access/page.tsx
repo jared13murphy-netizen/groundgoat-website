@@ -322,6 +322,14 @@ function AccessPortalPageInner() {
   // so the map's own wide-bbox completion path never fires.
   const [chatSearchEndSignal, setChatSearchEndSignal] = useState(0)
   const handleChatSearchEnd = () => setChatSearchEndSignal(Date.now())
+  // Once per Goat Search, when it is completely over (12/19 incident fix):
+  // tells the map whether the answer replaced what it shows, so downloads
+  // of an earlier search that were stopped when this one started can be
+  // run again if it did not. A counter, not Date.now(), so two searches in
+  // the same millisecond can never collapse into one signal.
+  const [chatSearchSettled, setChatSearchSettled] = useState<{ nonce: number; tookOverMap: boolean } | null>(null)
+  const handleChatSearchSettled = (tookOverMap: boolean) =>
+    setChatSearchSettled(prev => ({ nonce: (prev?.nonce ?? 0) + 1, tookOverMap }))
   // Surfaces a settled-but-unhelpful outcome from the post-chat-search
   // wide-bbox tract fetch — either zero matches ('info') or the fetch
   // itself failing ('err') — by this point the user already saw a
@@ -1274,6 +1282,7 @@ function AccessPortalPageInner() {
           applyExternalFilters={chatAppliedFilters}
           chatSearchStartSignal={chatSearchStartSignal}
           chatSearchEndSignal={chatSearchEndSignal}
+          chatSearchSettled={chatSearchSettled}
           onChatSearchError={handleChatSearchError}
           ownerParcelsResult={ownerParcelsResult}
           searchActive={!!activeSearchQuery && !compModeOn}
@@ -1759,6 +1768,7 @@ function AccessPortalPageInner() {
           onChatReportResult={handleChatReportResult}
           onSearchStart={handleChatSearchStart}
           onSearchEnd={handleChatSearchEnd}
+          onSearchSettled={handleChatSearchSettled}
           mapSearchError={chatMapError}
           onOwnerParcels={handleOwnerParcels}
           onSearchQueryStart={setActiveSearchQuery}
