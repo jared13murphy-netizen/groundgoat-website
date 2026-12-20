@@ -67,6 +67,15 @@
  * gets its own registry-gated filter UI — the two files must stay in
  * lockstep or web/mobile will disagree about when dots should hide.
  *
+ * LAND TYPES + TILLABLE EVERYWHERE (12/20, backend fix/goat-search-repeat):
+ * GET /api/map/parcel-sale-dots now filters land_types, pct_tillable_min/max
+ * and tillable_acres_min/max in EVERY scope (no state, several states, one
+ * state), limited to the states that have land-type data (/api/regrid/config
+ * parcel_data_states); sold parcels in other states are left out and the
+ * Goat Search reply names them. So those fields no longer hide the dots
+ * anywhere — the map shows what the server returns. Soil rating
+ * (soilRatingMin/Max) keeps the single-registry-state rule below.
+ *
  * Each map has its own local filter-state shape, so each one defines a
  * tiny adapter mapping its own state into ParcelDotsGateInput and calls
  * shouldHideParcelDotsForFilters — same "one builder, one adapter per
@@ -152,10 +161,10 @@ export function shouldHideParcelDotsForFilters(input: ParcelDotsGateInput): bool
   const registryScoped = !!input.parcelDataScope
   return !!(
     statusFilterExcludesSold(input.statuses) ||
+    // Soil rating: still only understood for one registry state.
     (!registryScoped && (input.soilRatingMin || input.soilRatingMax)) ||
-    (!registryScoped && (input.pctTillableMin || input.pctTillableMax)) ||
-    (!registryScoped && (input.tillableAcresMin || input.tillableAcresMax)) ||
-    (!registryScoped && input.landTypes && input.landTypes.length > 0) ||
+    // landTypes / pctTillable / tillableAcres: the server filters dots by
+    // them in every scope now (12/20) — they never hide the layer.
     input.listingType ||
     input.pricePerAcreMin || input.pricePerAcreMax ||
     input.askingPriceMin || input.askingPriceMax ||
