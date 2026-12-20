@@ -34,7 +34,11 @@ import {
   nearestSegmentIndex, simplifyRing, snapPoint, type Pt,
 } from '@/lib/polygonEditing'
 import { addCmEditLayers, removeCmEditLayers } from './cmMapLayers'
-import { tractSessionId } from '@/lib/mapItFlow'
+import { tractSessionId, STATE_NAMES } from '@/lib/mapItFlow'
+import {
+  acresOnFileOf, coverageNote, isSavedAnswer, pickTotals, savedFiguresOf, shouldStartDrawing,
+  type ClassifyAnswerLike, type SavedFigures,
+} from '@/lib/mapItCoverage'
 
 export type TractTool = 'draw' | 'drawtract' | 'cutpoly' | 'cutout' | 'erase' | null
 export type TractMode = 'outline' | 'landtypes'
@@ -81,6 +85,8 @@ export type TractStart =
 export type StaffStart = { kind: 'staff'; key: string }
 
 type PolygonInput = { cls: LandClass; geometry: any }
+/** A classify answer as the editor reads it (coverage fields optional). */
+type ClassifyAnswer = Omit<ClassifyAnswerLike, 'polygons'> & { polygons: PolygonInput[]; engine_covered: boolean }
 
 /**
  * Where a session reads and writes. Map It passes none and every call goes
@@ -97,8 +103,9 @@ export interface TractEditorStorage {
     /** fit the loaded shapes once (clip + no overlaps) before editing */
     needsNormalize: boolean
   }>
-  /** Engine land types for an outline (default: classifyBoundary). */
-  classify?: (boundary: any, state: string | null) => Promise<{ polygons: PolygonInput[]; engine_covered: boolean }>
+  /** Engine land types for an outline (default: classifyBoundary). May
+   *  also carry the classify answer's coverage fields (mapItCoverage.ts). */
+  classify?: (boundary: any, state: string | null) => Promise<ClassifyAnswer>
   /** Soil rating over the tillable pieces (default: previewSoil). Never
    *  called with zero tillable pieces. */
   soil?: (tillable: any[], state: string | null, boundary: any) => Promise<{ rating: number | null; rating_type: string | null }>
@@ -175,6 +182,12 @@ export function useTractEditor({
   /** Bumped when a staff load lands (re-reads the soil line even when the
    *  re-loaded tillable is identical to what was on screen). Map It: 0. */
   const [staffLoadTick, setStaffLoadTick] = useState(0)
+  /** The tract's SAVED land-type figures (classify answered 'saved') and
+   *  the fingerprint of the shapes they belong to. While the shapes on
+   *  screen are exactly those, the totals and soil line show these, so Map
+   *  It matches the tract panel to the hundredth (owner rule: no screen
+   *  differs). Any edit goes back to the live numbers. */
+  const [savedFig, setSavedFig] = useState<(SavedFigures & { print: string }) | null>(null)
   const [savedName, setDefaultNameSaved] = useState('')
   const [, forceHist] = useState(0)
 
@@ -187,6 +200,9 @@ export function useTractEditor({
   const startStateRef = useRef<string | null>(null)
   /** auction tract(s) a boundary start or a saved tract came from. */
   const sourceTractRef = useRef<string[]>([])
+  /** the auction tract a boundary start was opened on (sent to classify so
+   *  the server can answer with its saved land types). */
+  const startTractIdRef = useRef<string | null>(null)
   const modeRef = useRef(mode); modeRef.current = mode
   const toolRef = useRef(tool); toolRef.current = tool
   const drawingRef = useRef(drawing); drawingRef.current = drawing
@@ -336,6 +352,8 @@ export function useTractEditor({
     savedIdRef.current = null; setSavedId(null); classifyingRef.current = null; sourceRef.current = []
     startStateRef.current = null
     sourceTractRef.current = []
+    startTractIdRef.current = null
+    setSavedFig(null)
     refAcresRef.current = null
     setDetail(null); setBoundaryState([]); setShapesState([]); setClassified(false)
     setDefaultNameSaved('')
@@ -395,13 +413,14 @@ export function useTractEditor({
       const rings = geometryToPolys(startBoundary.geometry)
       startStateRef.current = startBoundary.state
       sourceTractRef.current = startBoundary.tractId ? [startBoundary.tractId] : []
+      startTractIdRef.current = startBoundary.tractId || null
       // Owner 11/5: the company's stated acres are THE acres while the
       // outline is unchanged (same rule as Regrid acres for a parcel).
       refAcresRef.current = startBoundary.statedAcres && startBoundary.statedAcres > 0
         ? { regrid: startBoundary.statedAcres, drawn: boundaryAcresOf(rings) } : null
       prewarmRef.current = {
         key: JSON.stringify(polysToGeometry(rings)),
-        p: classifyBoundary(polysToGeometry(rings) as any, startBoundary.state).catch(() => null),
+        p: classifyBoundary(polysToGeometry(rings) as any, startBoundary.state, startTractIdRef.current).catch(() => null),
       }
       boundaryRef.current = rings; shapesRef.current = []; classifiedRef.current = false
       setBoundaryState(rings)
@@ -519,20 +538,36 @@ export function useTractEditor({
       try {
         const warm = prewarmRef.current
         const classify = storageRef.current?.classify
-        const fresh: Pick<Awaited<ReturnType<typeof classifyBoundary>>, 'polygons' | 'engine_covered'> = classify
+        const fresh: ClassifyAnswer = classify
           ? await classify(geom, state)
           : (warm && warm.key === JSON.stringify(geom) ? await warm.p : null)
-            ?? await classifyBoundary(geom, state)
-        // Still normalise: the engine's classes are disjoint, but the
-        // user may already have drawn shapes of their own over them.
-        // (An adapter's blank answer has nothing to fit.)
-        const res = classify && !fresh.polygons.length ? { polygons: [] } : await normalizeGeometry(
-          geom, fresh.polygons.map((p) => ({ cls: p.cls, geometry: p.geometry })))
-        if (!fresh.engine_covered) {
-          setError('Part of this boundary is outside the mapped area — '
-                 + 'the land types there have not been filled in.')
+            ?? await classifyBoundary(geom, state, startTractIdRef.current)
+        let loaded: Shape[]
+        let figs: SavedFigures | null = null
+        if (isSavedAnswer(fresh)) {
+          // The tract's SAVED land types (owner rule: Map It, the tract
+          // panel and the reports never differ). Opened exactly as saved:
+          // they were fitted when saved, and simplifying or tidying them
+          // would move the acres off the panel's.
+          loaded = explodeShapes(fresh.polygons as any)
+          figs = savedFiguresOf(fresh)
+        } else {
+          // Still normalise: the engine's classes are disjoint, but the
+          // user may already have drawn shapes of their own over them.
+          // (An adapter's blank answer has nothing to fit.)
+          const res = classify && !fresh.polygons.length ? { polygons: [] } : await normalizeGeometry(
+            geom, fresh.polygons.map((p) => ({ cls: p.cls, geometry: p.geometry })))
+          loaded = await autoTidy(geom, simplifyShapes(explodeShapes(res.polygons as any)))
+          // Acres on file but no shapes and nothing on the map: the totals
+          // show the tract's own acres (the panel's) until a first shape.
+          if (!loaded.length) figs = acresOnFileOf(fresh)
         }
-        const loaded = await autoTidy(geom, simplifyShapes(explodeShapes(res.polygons as any)))
+        // Ground with no land-type map is not an error (owner 12/20): a
+        // calm note, and straight into drawing when nothing came back.
+        const st = (fresh.state || state || '').toUpperCase()
+        const note = coverageNote(fresh, STATE_NAMES[st] || null)
+        if (note) setNotice(note)
+        setSavedFig(figs ? { ...figs, print: fingerprint(loaded, boundaryRef.current) } : null)
         // Refs updated eagerly: save() reads them straight after the await,
         // before React has re-rendered.
         shapesRef.current = loaded; classifiedRef.current = true
@@ -544,6 +579,11 @@ export function useTractEditor({
         setSelectedId(loaded.length
           ? loaded.reduce((a, b) => (shapeAcres(b) > shapeAcres(a) ? b : a)).id
           : null)
+        // Nothing mapped here: open with Add Polygon armed, the tools ready
+        // (only on the Land Types step; a save that classifies does not).
+        if (!loaded.length && shouldStartDrawing(fresh) && modeRef.current === 'landtypes') {
+          setTool('draw'); setDrawing(true); setDraft([]); setCutPts([])
+        }
       } catch (e: any) {
         setError(e?.message || 'Could not fit the land types to that boundary.')
       } finally { setBusy(null); classifyingRef.current = null }
@@ -987,8 +1027,16 @@ export function useTractEditor({
     () => shapes.filter((sh) => sh.cls === 'tillable')
       .map((sh) => sh.polys.flat().flat().map((pt) => pt.join(',')).join(';')).join('|'),
     [shapes])
+  /** The shapes on screen are still the tract's saved ones, untouched. */
+  const showingSaved = useMemo(
+    () => !!savedFig && fingerprint(shapes, boundary) === savedFig.print,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [savedFig, shapes, boundary])
   useEffect(() => {
     if (!enabled || mode !== 'landtypes') { setSoil(null); return }
+    // Saved land types untouched: the tract's own saved rating, the one the
+    // tract panel prints (the live preview may use another rating method).
+    if (showingSaved && savedFig) { setSoil(savedFig.soil); setSoilBusy(false); return }
     const tillable = shapes.filter((sh) => sh.cls === 'tillable')
       .map((sh) => polysToGeometry(sh.polys)).filter(Boolean)
     if (!tillable.length) { setSoil(null); return }
@@ -1010,14 +1058,14 @@ export function useTractEditor({
     }, 700)
     return () => { cancelled = true; clearTimeout(t); setSoilBusy(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, tillableKey, mode, detail?.boundary, staffLoadTick])
+  }, [enabled, tillableKey, mode, detail?.boundary, staffLoadTick, showingSaved, savedFig])
 
   const totals = useMemo(() => {
     const t: Record<string, number> = {}
     for (const c of LAND_CLASSES) t[c] = 0
     for (const s of shapes) t[s.cls] += shapeAcres(s)
-    return t
-  }, [shapes])
+    return pickTotals(t, savedFig, showingSaved)
+  }, [shapes, savedFig, showingSaved])
   const boundaryAcres = useMemo(() => {
     const local = boundaryAcresOf(boundary)
     const ref = refAcresRef.current
