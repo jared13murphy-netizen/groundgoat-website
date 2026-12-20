@@ -49,6 +49,12 @@ assert.ok(su.includes("if (!formData.homeCounty) return 'Please select your home
 const step3 = su.slice(su.indexOf("{step === 3 && gate === 'ok' && selectedPlan !== 'firm' && ("))
 assert.ok(step3.indexOf('{nationwide ? (') < step3.indexOf('Select Your States'))
 assert.ok(su.includes('open={!nationwide && !!upsellFor}'))
-assert.ok(su.includes("nationwide ? 'Continue' : 'Select States'"))
+// 12/20: no "Confirm your plan" step. The plan step goes straight to checkout
+// when the home state is known; "Select States" only with the switch off.
+assert.ok(su.includes("const skipConfirm = nationwide && selectedPlan !== 'firm' && homeStateKnown"))
+assert.ok(/: !nationwide\s*\? 'Select States'\s*: !skipConfirm\s*\? 'Continue'\s*: tc\.button/.test(su))
+assert.ok(/if \(skipConfirm\) \{[\s\S]{0,260}setStep\(4\)\s*await handleRegistration\(\)/.test(su))
+assert.ok(!su.includes('Confirm your plan'))
+assert.ok(su.includes('{skipConfirm && promoBox}'))
 assert.ok(read('../app/admin/users/page.tsx').includes("? 'Every state'"))
 console.log('planWording1217 ok')
