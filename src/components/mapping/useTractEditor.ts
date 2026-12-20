@@ -36,7 +36,7 @@ import {
 import { addCmEditLayers, removeCmEditLayers } from './cmMapLayers'
 import { tractSessionId, STATE_NAMES } from '@/lib/mapItFlow'
 import {
-  coverageNote, isSavedAnswer, pickTotals, savedFiguresOf, shouldStartDrawing,
+  acresOnFileOf, coverageNote, isSavedAnswer, pickTotals, savedFiguresOf, shouldStartDrawing,
   type ClassifyAnswerLike, type SavedFigures,
 } from '@/lib/mapItCoverage'
 
@@ -558,6 +558,9 @@ export function useTractEditor({
           const res = classify && !fresh.polygons.length ? { polygons: [] } : await normalizeGeometry(
             geom, fresh.polygons.map((p) => ({ cls: p.cls, geometry: p.geometry })))
           loaded = await autoTidy(geom, simplifyShapes(explodeShapes(res.polygons as any)))
+          // Acres on file but no shapes and nothing on the map: the totals
+          // show the tract's own acres (the panel's) until a first shape.
+          if (!loaded.length) figs = acresOnFileOf(fresh)
         }
         // Ground with no land-type map is not an error (owner 12/20): a
         // calm note, and straight into drawing when nothing came back.

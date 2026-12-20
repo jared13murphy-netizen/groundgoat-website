@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   coverageOf, coverageNote, shouldStartDrawing, savedFiguresOf, pickTotals, isSavedAnswer,
+  acresOnFileOf, acresOnFileNote,
 } from './mapItCoverage.ts'
 
 const sq = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }
@@ -110,5 +111,31 @@ for (const note of [coverageNote(sdNew), coverageNote(sdOld), coverageNote(tiles
   assert.ok(note && !/core|regrid|ssurgo|esri|engine|error/i.test(note), note!)
 }
 assert.ok(!/\bcore\b/i.test(lib))
+
+// ── acres on file, no shapes, nothing on the map (sandbox 2180af47) ──
+// Panel: "16.86 ac tillable". Map It used to total 0.00 ac.
+const onFile = { polygons: [], source: 'none', engine_covered: false, coverage: 'none',
+  state: 'SD', state_name: 'South Dakota', state_mapped: false,
+  saved: { source: 'acres', shapes: false, soil_rating: null, soil_rating_type: null,
+           acres: { tillable: 16.86, pasture: 0, timber: 0, water: 0, other: 0 } } }
+const of = acresOnFileOf(onFile)!
+assert.equal(of.acres.tillable, 16.86)
+assert.equal(of.soil, null)                                     // no rating on file: a dash
+assert.equal(coverageNote(onFile),
+  "This tract has 16.86 tillable acres on file, but no land-type shapes drawn yet. Draw them here and we'll total the acres.")
+assert.equal(shouldStartDrawing(onFile), true)
+assert.equal(savedFiguresOf(onFile), null)                      // not a saved-shapes answer
+const zero = { tillable: 0, pasture: 0, timber: 0, water: 0, other: 0 }
+assert.equal(pickTotals(zero, of, true).tillable, 16.86)       // until the first shape
+assert.equal(pickTotals({ ...zero, tillable: 4.2 }, of, false).tillable, 4.2)
+assert.equal(acresOnFileNote({ acres: { tillable: 16.86, pasture: 0, timber: 1.5, water: 0, other: 0 }, soil: null }),
+  "This tract has 16.86 tillable and 1.50 timber acres on file, but no land-type shapes drawn yet. Draw them here and we'll total the acres.")
+// the map's shapes win when it has some; no acres on file = nothing
+assert.equal(acresOnFileOf({ ...onFile, polygons: [poly] }), null)
+assert.equal(acresOnFileOf({ ...onFile, saved: { ...onFile.saved, acres: zero } }), null)
+assert.equal(acresOnFileOf({ ...onFile, saved: { ...onFile.saved, shapes: true } }), null)
+assert.equal(acresOnFileOf(sdNew), null)
+assert.ok(!/core|regrid|ssurgo|esri|engine|error/i.test(coverageNote(onFile)!))
+assert.match(hook, /if \(!loaded\.length\) figs = acresOnFileOf\(fresh\)/)
 
 console.log('PASS Map It: saved land types first, calm note for unmapped ground')

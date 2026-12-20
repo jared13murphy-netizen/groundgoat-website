@@ -839,7 +839,7 @@ export function classifyBoundary(boundary: any, state?: string | null, tractId?:
   return j<{ polygons: { cls: LandClass; acres?: number; geometry: any }[]
              source: string; engine_covered: boolean; state: string | null
              coverage?: 'full' | 'part' | 'none'; state_name?: string | null; state_mapped?: boolean
-             saved?: { source?: string; acres: Record<string, number>
+             saved?: { source?: string; shapes?: boolean; acres: Record<string, number>
                        soil_rating: number | null; soil_rating_type: string | null } }>(
     '/api/mapping/geometry/classify', {
       method: 'POST',

@@ -38,6 +38,8 @@ export interface ClassifyAnswerLike {
   state_name?: string | null
   state_mapped?: boolean | null
   saved?: {
+    /** false = acres on file for the tract but no land-type shapes saved */
+    shapes?: boolean | null
     acres?: Record<string, unknown> | null
     soil_rating?: unknown
     soil_rating_type?: string | null
@@ -76,6 +78,8 @@ export function coverageNote(
   fallbackStateName?: string | null,
 ): string | null {
   if (!r || isSavedAnswer(r)) return null
+  const onFile = acresOnFileOf(r)
+  if (onFile) return acresOnFileNote(onFile)
   const cov = coverageOf(r)
   if (cov === 'full') return null
   if (cov === 'part') {
@@ -94,6 +98,7 @@ export function coverageNote(
  *  ground is mapped (never for a saved answer, even an empty one). */
 export function shouldStartDrawing(r: ClassifyAnswerLike | null | undefined): boolean {
   if (!r || isSavedAnswer(r)) return false
+  if (acresOnFileOf(r)) return true
   return coverageOf(r) === 'none' && (r.polygons?.length ?? 0) === 0
 }
 
@@ -102,13 +107,39 @@ export function shouldStartDrawing(r: ClassifyAnswerLike | null | undefined): bo
  *  rating (owner 12/10: a dash, never a whole-tract number). */
 export function savedFiguresOf(r: ClassifyAnswerLike | null | undefined): SavedFigures | null {
   if (!isSavedAnswer(r) || !r!.saved || !r!.saved.acres) return null
+  return figuresOf(r!)
+}
+
+function figuresOf(r: ClassifyAnswerLike): SavedFigures {
   const acres: Record<string, number> = {}
-  for (const c of LAND_CLASS_KEYS) acres[c] = num(r!.saved.acres[c]) ?? 0
-  const rating = num(r!.saved.soil_rating)
+  for (const c of LAND_CLASS_KEYS) acres[c] = num(r.saved!.acres![c]) ?? 0
+  const rating = num(r.saved!.soil_rating)
   const soil = rating != null && acres.tillable > 0
-    ? { rating, rating_type: r!.saved.soil_rating_type || null }
+    ? { rating, rating_type: r.saved!.soil_rating_type || null }
     : null
   return { acres, soil }
+}
+
+/** Acres on file but no land-type shapes saved, and the map had nothing
+ *  either (server: `saved.shapes === false`, `polygons` empty). The totals
+ *  then show the tract's own acres, the panel's numbers, until the person
+ *  draws a first shape (sandbox 2180af47: "16.86 ac tillable" on the panel,
+ *  0.00 ac in Map It). Null otherwise. */
+export function acresOnFileOf(r: ClassifyAnswerLike | null | undefined): SavedFigures | null {
+  if (!r || isSavedAnswer(r) || !r.saved || r.saved.shapes !== false || !r.saved.acres) return null
+  if ((r.polygons?.length ?? 0) > 0) return null
+  const f = figuresOf(r)
+  return LAND_CLASS_KEYS.some((c) => f.acres[c] > 0) ? f : null
+}
+
+/** "This tract has 16.86 tillable acres on file, but no land-type shapes
+ *  drawn yet. Draw them here and we'll total the acres." */
+export function acresOnFileNote(f: SavedFigures): string {
+  const parts = LAND_CLASS_KEYS.filter((c) => f.acres[c] > 0).map((c) => `${f.acres[c].toFixed(2)} ${c}`)
+  const list = parts.length <= 1 ? parts.join('')
+    : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return `This tract has ${list} acres on file, but no land-type shapes drawn yet. `
+       + "Draw them here and we'll total the acres."
 }
 
 /** Totals for the Land Types row: the saved figures while the shapes are
