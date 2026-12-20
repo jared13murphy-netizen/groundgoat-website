@@ -39,6 +39,7 @@ import { polygonAcres, toRings, multiPolygonAcres } from '@/lib/polygonGeometry'
 import { landCoverTargetOf, oldWorkshopRequested } from '@/lib/staffLandCover'
 import StaffLandCoverEditor from './StaffLandCoverEditor'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { keptTypedRatingNote } from '@/lib/soilRatingLabel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -1455,10 +1456,14 @@ function LegacyTillableCluWorkshop({
         return
       }
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
+      // A soil rating staff typed (from the auction company) is never
+      // overwritten by the Workshop: the server keeps it and returns the
+      // calculated number beside it, so staff see both.
+      const keptTyped = keptTypedRatingNote(data)
       setStatus(
-        data.manual_polygon_count
+        (data.manual_polygon_count
           ? `✓ Saved ${data.manual_polygon_count} drawn field${data.manual_polygon_count === 1 ? '' : 's'} · ${data.tillable_acres ?? '?'} tillable ac`
-          : `✓ Saved ${data.tillable_clu_count} CLUs · ${data.tillable_acres ?? '?'} tillable ac`,
+          : `✓ Saved ${data.tillable_clu_count} CLUs · ${data.tillable_acres ?? '?'} tillable ac`) + keptTyped,
       )
       // Persisted → this is the new baseline, so Save re-disables itself
       // until the admin changes something again.

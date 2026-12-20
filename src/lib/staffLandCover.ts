@@ -118,21 +118,26 @@ export function pointInPolys(pt: Pt, polys: Pt[][][]): boolean {
   })
 }
 
-/** Same planar formula as polygonGeometry.polygonAcres (open or closed ring). */
+/** Same WGS84 formula as polygonGeometry.polygonAcres (open or closed ring),
+ *  matching the server's ST_Area(geography) / 4046.8564224. Kept here, not
+ *  imported, because this file has no runtime imports (plain-Node test);
+ *  polygonAcres.test.ts proves the two give the same acres. */
 export function ringAcres(ring: Pt[]): number {
   const pts = openRing(ring)
   const n = pts.length
   if (n < 3) return 0
   const meanLat = pts.reduce((s, p) => s + p[1], 0) / n
-  const mLat = 111320.0
-  const mLng = 111320.0 * Math.cos((meanLat * Math.PI) / 180)
+  const phi = (meanLat * Math.PI) / 180
+  const w = 1 - 0.00669437999014 * Math.sin(phi) ** 2
+  const mLat = ((6378137.0 * (1 - 0.00669437999014)) / Math.pow(w, 1.5)) * (Math.PI / 180)
+  const mLng = (6378137.0 / Math.sqrt(w)) * Math.cos(phi) * (Math.PI / 180)
   let a = 0
   for (let i = 0; i < n; i++) {
     const [x1, y1] = pts[i]
     const [x2, y2] = pts[(i + 1) % n]
     a += x1 * mLng * y2 * mLat - x2 * mLng * y1 * mLat
   }
-  return Math.abs(a) / 2 / 4046.86
+  return Math.abs(a) / 2 / 4046.8564224
 }
 
 /** Outer rings minus their holes. */
