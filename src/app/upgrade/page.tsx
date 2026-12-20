@@ -1,6 +1,8 @@
 'use client'
 
-import { upgradeLanding } from '@/lib/upgradeLanding'
+import { upgradeRoute } from '@/lib/upgradeLanding'
+import { appOrigin, rememberAppOrigin } from '@/lib/appOrigin'
+import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -32,30 +34,57 @@ function UpgradePageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
-  // Nationwide plans (server switch ON, CONTRACT W1): there is no state to
-  // unlock, so old links from the app (/upgrade?state=…) go to the
-  // Subscription page with the every-state message (signed in) or sign-up
-  // (signed out).
+  // Where this person goes (lib/upgradeLanding upgradeRoute, 12/20): signed
+  // out -> /signin and back here; no plan -> the plan step, whatever the plan
+  // switch says (or if it could not be read); a plan -> the Subscription page
+  // with the every-state message, unless the server really said the switch is
+  // OFF (only then the old per-state page below).
   const planSwitch = usePlanSwitch()
+  const appParam = searchParams.get('app')
+  useEffect(() => { rememberAppOrigin(appParam) }, [appParam])
+  const [routeAreas, setRouteAreas] = useState<{ known: boolean; data: unknown; signedIn: boolean }>(
+    { known: false, data: null, signedIn: true },
+  )
   useEffect(() => {
-    if (!planSwitch.ready || !planSwitch.nationwide) return
     const token = localStorage.getItem('auth_token')
-    if (!token) { router.replace('/signup'); return }
+    if (!token) { setRouteAreas({ known: true, data: null, signedIn: false }); return }
+    let live = true
+    const load = async () => {
+      // One retry: a phone that just opened this tab from the app may still
+      // be waking its network.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await fetch(`${API_URL}/api/subscriptions/areas`, { headers: { Authorization: `Bearer ${token}` } })
+          if (r.status === 401) { if (live) setRouteAreas({ known: true, data: null, signedIn: false }); return }
+          if (r.ok) { const data = await r.json(); if (live) setRouteAreas({ known: true, data, signedIn: true }); return }
+        } catch { /* retried below */ }
+        await new Promise(res => setTimeout(res, 1500))
+      }
+      if (live) setRouteAreas({ known: true, data: null, signedIn: true })
+    }
+    load()
+    return () => { live = false }
+  }, [])
+  const rawState = (searchParams.get('state') || '').trim()
+  const full = rawState ? getStateFullName(rawState) : ''
+  const validState = !!full && Object.prototype.hasOwnProperty.call(STATE_ABBREVIATIONS, full)
+  const query = searchParams.toString()
+  const route = upgradeRoute({
+    signedIn: routeAreas.signedIn,
+    areasKnown: routeAreas.known,
+    areas: routeAreas.data,
+    switchReady: planSwitch.ready,
+    switchKnown: planSwitch.known,
+    nationwide: planSwitch.nationwide,
+    selfPath: `/upgrade${query ? `?${query}` : ''}`,
     // Same landing as the app's ?add= links: the Subscription page says the
     // plan already includes every U.S. state (never a silent redirect).
-    const raw = (searchParams.get('state') || '').trim()
-    const full = raw ? getStateFullName(raw) : ''
-    const valid = !!full && Object.prototype.hasOwnProperty.call(STATE_ABBREVIATIONS, full)
-    const subscriptionPage = valid ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1'
-    // A person with no plan (the Android app's subscribe button lands here)
-    // goes straight to the plan step, never to "No Active Subscription".
-    let live = true
-    fetch(`${API_URL}/api/subscriptions/areas`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then(data => { if (live) router.replace(upgradeLanding(data, subscriptionPage)) })
-    return () => { live = false }
-  }, [planSwitch.ready, planSwitch.nationwide, router, searchParams])
+    subscriptionPage: validState ? `/account/subscription?add=${encodeURIComponent(full)}` : '/account/subscription?addState=1',
+  })
+  useEffect(() => {
+    if (route === 'wait' || route === 'stay') return
+    router.replace(route)
+  }, [route, router])
 
   const [loading, setLoading] = useState(true)
   const [areasData, setAreasData] = useState<AreasResponse | null>(null)
@@ -246,6 +275,7 @@ function UpgradePageContent() {
           state: getStateAbbreviation(selectedState),
           county: null,
           billing_cycle: billingCycle,
+          app_origin: appOrigin(),  // a tab the app opened (12/20)
         })
       })
       if (!response.ok) {
@@ -255,6 +285,7 @@ function UpgradePageContent() {
       }
       const data = await response.json()
       if (data.checkout_url) {
+        funnelEvent(API_URL, 'stripe_redirect_started', { token, detail: 'upgrade page' })
         window.location.href = data.checkout_url
       } else {
         router.push('/account/areas')
@@ -277,7 +308,7 @@ function UpgradePageContent() {
     router.push(`/signup?redirect=${returnUrl}`)
   }
 
-  if (loading || !planSwitch.ready || planSwitch.nationwide) {
+  if (loading || route !== 'stay') {
     return (
       <div className="min-h-screen bg-gg-black flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-gg-pink" />

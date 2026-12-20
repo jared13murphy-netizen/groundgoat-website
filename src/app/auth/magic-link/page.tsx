@@ -4,6 +4,8 @@ import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { safeRedirect } from '@/lib/safeRedirect'
+import { rememberAppOrigin, appPlatform } from '@/lib/appOrigin'
+import { magicLinkProblem } from '@/lib/magicLinkProblem'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -18,6 +20,11 @@ function MagicLinkContent() {
   // Same-site paths only (lib/safeRedirect): ?redirect=//evil.example once
   // sent a signed-in user off-site.
   const redirect = safeRedirect(searchParams.get('redirect'), '/account/areas')
+
+  // Opened by the app (&app=android|ios, backend CONTRACT §3): remembered
+  // for this tab so a checkout finished here offers the way back.
+  const fromApp = appPlatform(searchParams.get('app'))
+  useEffect(() => { rememberAppOrigin(fromApp) }, [fromApp])
 
   const [status, setStatus] = useState<'loading' | 'error'>('loading')
   const [error, setError] = useState('')
@@ -40,12 +47,17 @@ function MagicLinkContent() {
 
     const exchangeToken = async () => {
       try {
-        const response = await fetch(
-          `${API_URL}/api/auth/exchange-magic-link?token=${encodeURIComponent(token)}`
-        )
+        let response: Response
+        try {
+          response = await fetch(
+            `${API_URL}/api/auth/exchange-magic-link?token=${encodeURIComponent(token)}`
+          )
+        } catch {
+          throw new Error('network')
+        }
 
         if (!response.ok) {
-          const data = await response.json()
+          const data = await response.json().catch(() => ({}))
           throw new Error(data.detail || 'Failed to authenticate')
         }
 
@@ -87,6 +99,12 @@ function MagicLinkContent() {
   }, [token, redirect, router])
 
   if (status === 'error') {
+    // 12/20: the old words told everyone to "generate a new one from the
+    // app", which is wrong for a website sign-up or a reminder email. The
+    // way forward that works for both: sign in (a person with no plan is
+    // taken on to the plan step), then back to where the link was going.
+    const problem = magicLinkProblem(error, !!fromApp)
+    const signInHref = `/signin?redirect=${encodeURIComponent(redirect)}`
     return (
       <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center px-4">
         <div className="max-w-md w-full text-center">
@@ -96,20 +114,25 @@ function MagicLinkContent() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Link Expired</h1>
-            <p className="text-gray-400 mb-6">
-              {error === 'This magic link has already been used'
-                ? 'This link has already been used. Please generate a new one from the app.'
-                : error === 'This magic link has expired'
-                ? 'This link has expired. Please generate a new one from the app.'
-                : 'This link is no longer valid. Please try again from the app or sign in manually.'}
-            </p>
-            <Link
-              href="/signin"
-              className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
-            >
-              Sign In Manually
-            </Link>
+            <h1 className="text-2xl font-bold text-white mb-2">{problem.title}</h1>
+            <p className="text-gray-400 mb-6">{problem.body}</p>
+            {problem.retry ? (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
+              >
+                Try again
+              </button>
+            ) : (
+              <Link
+                href={signInHref}
+                className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
+              >
+                Sign In
+              </Link>
+            )}
+            {problem.appHint && <p className="text-gray-500 text-sm mt-4">{problem.appHint}</p>}
           </div>
         </div>
       </div>

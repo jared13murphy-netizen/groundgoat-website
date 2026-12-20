@@ -20,6 +20,9 @@ import { firstTouchForSignup } from '@/lib/firstTouch'
 import { firmWebsiteProblem, firmPhoneProblem } from '@/lib/firmWebsite'
 import { signupPlanParam, signupStartStep } from '@/lib/planParam'
 import { homeStateCode } from '@/lib/homeState'
+import { funnelEvent } from '@/lib/funnelEvent'
+import { appOrigin } from '@/lib/appOrigin'
+import { planStepBack } from '@/lib/signinRoute'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -126,6 +129,14 @@ function SignUpContent() {
   }, [planSwitch.ready, planSwitch.known, plansRetriesLeft, reloadPlans])
   const firmPricing = planSwitch.firm
   const firmPerUser = firmPricing.perUser
+  // Signed in already with no account details on this form (sent here from
+  // /signin, the app, a reminder email): the plan step's Back must not
+  // return to the account form, which then fails with "already registered"
+  // (12/20). Read after mount (localStorage), never during the first render.
+  const [hasSession, setHasSession] = useState(false)
+  useEffect(() => {
+    try { setHasSession(!!localStorage.getItem('auth_token')) } catch { setHasSession(false) }
+  }, [step])
   // Signed in already (sent here from /signin or "Choose a Plan"): the home
   // state on their profile, for a nationwide checkout.
   const [profileHomeState, setProfileHomeState] = useState<string | null>(null)
@@ -734,10 +745,36 @@ function SignUpContent() {
     }
   }
 
+  // Funnel log (12/20): where a sign-up stopped, without ever asking them.
+  // A new sign-up has no account yet at the plan step: the verified email +
+  // its verification token let the server file the row under them.
+  // Someone typing a new account in never borrows a session left in this
+  // browser by another account (token null = the not-signed-in endpoint).
+  const funnelOpts = (detail?: string) => ({
+    detail,
+    token: formData.email.trim() ? null : undefined,
+    email: formData.email.trim() || null,
+    verificationToken,
+  })
+  const planStepLogged = useRef(false)
+  const plansFailLogged = useRef(false)
+  useEffect(() => {
+    if (step === 2 && gate === 'ok' && !planStepLogged.current) {
+      planStepLogged.current = true
+      funnelEvent(API_URL, 'plan_screen_viewed', funnelOpts('signup plan step'))
+    }
+    if ((step === 2 || step === 3) && gate === 'failed' && !plansFailLogged.current) {
+      plansFailLogged.current = true
+      funnelEvent(API_URL, 'plans_load_failed', funnelOpts())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, gate])
+
   const handleContinue = async () => {
     // Plan, summary and checkout wait until the server's switch is read, so
     // what is shown is what the server bills (same rule as /upgrade).
     if (step >= 2 && gate !== 'ok') return
+    if (step === 2) funnelEvent(API_URL, 'subscribe_tapped', funnelOpts(`${selectedPlan} ${billingCycle}`))
     if (step === 1) {
       if (!codeSent) {
         const validationError = validateStep1()
@@ -897,6 +934,7 @@ function SignUpContent() {
       if (response.ok) {
         const data = await response.json()
         if (data.checkout_url) {
+          funnelEvent(API_URL, 'stripe_redirect_started', funnelOpts('firm'))
           window.location.href = data.checkout_url
           return
         }
@@ -1051,12 +1089,16 @@ function SignUpContent() {
               county: null,
             })),
             promo_code: promoValidation?.valid ? promoCode.trim().toUpperCase() : null,
+            // A tab the app opened (12/20): Stripe returns to "You're all set"
+            // with a button back to the app.
+            app_origin: appOrigin(),
           }),
         })
 
         if (checkoutResponse.ok) {
           const checkoutData = await checkoutResponse.json()
           if (checkoutData.checkout_url) {
+            funnelEvent(API_URL, 'stripe_redirect_started', { token: accessToken, detail: `${selectedPlan} ${billingCycle}` })
             window.location.href = checkoutData.checkout_url
             return
           } else {
@@ -1563,17 +1605,22 @@ function SignUpContent() {
                   phone the button used to sit a screen and a half down. */}
               <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="plan-actions">
                 <div className="flex gap-4">
-                  <button
-                    onClick={() => {
-                      setStep(1)
-                      setCodeSent(false)
-                    }}
-                    aria-label="Back"
-                    className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
-                  >
-                    <ArrowLeft size={20} />
-                    <span className="max-sm:hidden">Back</span>
-                  </button>
+                  {/* Back goes to the account form only for someone filling
+                      it in now; a signed-in person has no form to go back
+                      to (lib/signinRoute planStepBack, 12/20). */}
+                  {planStepBack(hasSession, formData.email) === 'account_form' && (
+                    <button
+                      onClick={() => {
+                        setStep(1)
+                        setCodeSent(false)
+                      }}
+                      aria-label="Back"
+                      className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
+                    >
+                      <ArrowLeft size={20} />
+                      <span className="max-sm:hidden">Back</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleContinue}
                     disabled={!planSwitch.ready || loading || profilePending}

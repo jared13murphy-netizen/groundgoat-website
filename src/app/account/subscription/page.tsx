@@ -1,5 +1,7 @@
 'use client'
 
+import { appOrigin } from '@/lib/appOrigin'
+import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, useRef } from 'react'
 import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/trialCancel'
 import fetchWithAuth from '@/lib/fetchWithAuth'
@@ -427,12 +429,14 @@ export default function SubscriptionPage() {
           additional_areas: sellNationwide ? [] : states.slice(1).map((st) => ({ state: st })),
           billing_cycle: upgradeRoute?.billing_cycle === 'monthly' ? 'monthly' : 'annual',
           is_upgrade: true,
+          app_origin: appOrigin(),  // a tab the app opened: Stripe returns to the way back (12/20)
         }),
       }, PAYMENT_TIMEOUT_MS)
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
       }
+      funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
       setError(err.message || 'Could not start checkout. Please try again.')
@@ -461,12 +465,14 @@ export default function SubscriptionPage() {
           additional_areas: states.slice(1).map((st) => ({ state: st })),
           billing_cycle: areas.find((a: any) => a.status === 'active' || a.status === 'trialing')?.billing_cycle === 'monthly' ? 'monthly' : 'annual',
           is_upgrade: true,
+          app_origin: appOrigin(),  // a tab the app opened: Stripe returns to the way back (12/20)
         }),
       }, PAYMENT_TIMEOUT_MS)
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
       }
+      funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
       setError(err.message || 'Could not start checkout. Please try again.')
