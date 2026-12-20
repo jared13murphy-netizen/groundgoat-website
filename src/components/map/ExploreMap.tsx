@@ -140,6 +140,7 @@ import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
+import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1736,6 +1737,11 @@ interface ExploreMapProps {
       so analytics responses (which never apply filters and never run
       the wide-bbox query) can still stop the loading animation. */
   chatSearchEndSignal?: number
+  /** Once per Goat Search, when it is completely over (answer, error or
+      Stop). tookOverMap = its answer replaced what the map shows. When it
+      did NOT, downloads of the earlier search that were stopped the moment
+      this one was sent are run again (12/19 incident fix). */
+  chatSearchSettled?: { nonce: number; tookOverMap: boolean } | null
   /** Fires when the post-chat-search wide-bbox tract fetch settles with
       no usable result — either zero matches (kind 'info') or the fetch
       itself failing (kind 'err') — after the chat-filter call itself
@@ -1965,7 +1971,7 @@ function tractProjectIds(t: PortfolioTract): string[] {
   return t.projects?.length ? t.projects.map(p => p.id) : (t.project_id ? [t.project_id] : [])
 }
 
-export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, onZoomToLocationDone, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onMailingsActiveChange, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
+export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, homeCounty, allowedStates, portalMode = false, externalFilterOpen, onFindParcelComparables, onActiveFilterCountChange, onFilterOpenChange, onViewListing, onTractSelected, onLandDetailOpen, externalTractSelection, onToggleReport, onDragToReport, onDragToReportStart, onView3DTerrain, isInReport, reportIds, reportRows, focusReportRow, onFiltersApplied, zoomToLocation, onZoomToLocationDone, zoomToBoundsSignal, pinnedTractPolygon, subjectTractId, subjectTractLocation, resetFiltersSignal, applyExternalFilters, chatSearchStartSignal, chatSearchEndSignal, chatSearchSettled, onChatSearchError, ownerParcelsResult, searchActive = false, onShowOwnedGround, comparableVisibleIds, neighborParcels, neighborsLoading, sharedPin, sharedArea, onOpenGoatSearch, utilitiesToggleSignal, mailingsOpenSignal, mailingsResumeId, onMailingsActiveChange, onUtilitiesActiveChange, onMappingModeChange, onOpenSavedReport, onOpenReportPanel, mapItTractRequest, onMapItAccessChange }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const stateMarkersRef = useRef<maplibregl.Marker[]>([])
@@ -2065,11 +2071,39 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }
   }
 
+  // ── Map downloads a Goat Search starts (owner incident 12/19) ───────
+  // An Android phone sent "Farmland" 11 times; each answer wiped the map
+  // and downloaded every farm tract again (7.8 MB each), and every one of
+  // those downloads ran to the end only to be thrown away by the next.
+  // These slots hold the running download so a newer search or a clear
+  // STOPS it instead: the chat wide-bbox tract download, and the sold-
+  // parcel dots download (fetchDurableDotsForBounds — each new dots
+  // request already made the previous one's answer useless).
+  const chatTractsSlotRef = useRef(createAbortSlot())
+  const durableDotsSlotRef = useRef(createAbortSlot())
+  // What the stop at search start cut short (see restoreAfterInterrupt).
+  const chatInterruptRef = useRef<SearchInterrupt<NonNullable<ExploreMapProps['applyExternalFilters']>> | null>(null)
+  // The chat request whose tract download is running / last ran.
+  const lastChatApplyRef = useRef<ExploreMapProps['applyExternalFilters']>(null)
+  // Set just before bumping chatRestoreNonce: the chat-apply effect then
+  // re-runs THIS request quietly (no toasts, camera stays put).
+  const chatRestorePendingRef = useRef<ExploreMapProps['applyExternalFilters']>(null)
+  const [chatRestoreNonce, setChatRestoreNonce] = useState(0)
+
   // Start the animation the moment the user submits a chat query —
   // fires BEFORE the chat-filter response arrives (which can take 1-2s)
   // so the user sees feedback immediately.
   useEffect(() => {
     if (chatSearchStartSignal && chatSearchStartSignal > 0) {
+      // A new search was sent: stop the previous search's downloads now
+      // rather than let them finish and be thrown away when this answer
+      // lands. Remembered, so they can be run again if this search ends
+      // without replacing the map (chatSearchSettled below).
+      const stoppedTracts = chatTractsSlotRef.current.abort()
+      const stoppedDots = durableDotsSlotRef.current.abort()
+      chatInterruptRef.current = (stoppedTracts || stoppedDots)
+        ? { apply: stoppedTracts ? (lastChatApplyRef.current ?? null) : null, dots: stoppedDots, tractsGen: tractsGenRef.current }
+        : null
       chatSearchStartedAtRef.current = Date.now()
       setChatSearching(true)
       // Clear any "large search" copy left over from a previous search
@@ -2087,6 +2121,36 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatSearchEndSignal])
+  // The search is over. If it did not replace the map, bring back what its
+  // start stopped. Waits one tick so a reset this same answer caused (an
+  // analytics answer resets chat filters via resetFiltersSignal) has run
+  // and moved tractsGenRef on — then nothing is brought back.
+  useEffect(() => {
+    if (!chatSearchSettled) return
+    const interrupt = chatInterruptRef.current
+    chatInterruptRef.current = null
+    if (!interrupt) return
+    const tookOverMap = chatSearchSettled.tookOverMap
+    const t = setTimeout(() => {
+      const what = restoreAfterInterrupt(interrupt, { tookOverMap, tractsGen: tractsGenRef.current })
+      if (what === 'tracts' && interrupt.apply) {
+        chatRestorePendingRef.current = interrupt.apply
+        setChatRestoreNonce(n => n + 1)
+      } else if (what === 'dots') {
+        const map = mapRef.current
+        if (!map) return
+        const vb = map.getBounds()
+        const padLat = (vb.getNorth() - vb.getSouth()) * 0.25 || 0.1
+        const padLng = (vb.getEast() - vb.getWest()) * 0.25 || 0.1
+        fetchDurableDotsForBounds({
+          south: vb.getSouth() - padLat, north: vb.getNorth() + padLat,
+          west: vb.getWest() - padLng, east: vb.getEast() + padLng,
+        })
+      }
+    }, 0)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSearchSettled?.nonce])
 
   // Owner "show on map" chat search: chip text shown while the
   // owner's parcel dots are on the map. Cleared by the X button (which
@@ -4837,13 +4901,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // dance, which fired hundreds of API calls and made the camera lurch
   // mid-search.
   useEffect(() => {
-    if (!applyExternalFilters) return
-    const { filters: incoming, clearUnspecified, preserveCamera } = applyExternalFilters
+    // restoring = re-running a request whose download a newer search
+    // stopped, because that newer search ended without replacing the map
+    // (see chatSearchSettled). Same request, so the filters are already in
+    // place; it only downloads again, quietly, with the camera left alone.
+    const restoring = chatRestorePendingRef.current
+    chatRestorePendingRef.current = null
+    const request = restoring ?? applyExternalFilters
+    if (!request) return
+    // A new chat request (or a restore) owns the map now; nothing older is
+    // left to bring back.
+    chatInterruptRef.current = null
+    lastChatApplyRef.current = request
+    const { filters: incoming, clearUnspecified, preserveCamera } = request
 
     // A regular filter search superseded any owner-parcels dots from a
     // prior "show me X's parcels" query — clear them so stale purple dots
     // don't linger under an unrelated result set.
-    clearOwnerParcels()
+    if (!restoring) clearOwnerParcels()
 
     const base = clearUnspecified ? modeInitialFilters : filtersRef.current
     // If this chat filter set changes the state selection without itself
@@ -4864,7 +4939,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       ...(incoming.tillableAcresMax === undefined ? { tillableAcresMax: '' } : {}),
       ...(incoming.landTypes === undefined ? { landTypes: [] } : {}),
     } : {}
-    const nextFilters = { ...base, ...registryGatedReset, ...incoming }
+    const nextFilters = restoring ? filtersRef.current : { ...base, ...registryGatedReset, ...incoming }
     // GAP FIX (2026-08-16, live-verified): on an ADDITIVE turn
     // (clearUnspecified=false), the backend's includeParcelDots reflects
     // ONLY this turn's own delta tool_args — /api/map/chat-filter is
@@ -4886,20 +4961,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // fallback below, so a still-active non-expressible field from an
     // earlier turn can still force dots hidden even though this turn's
     // own delta never mentioned it.
-    if (!clearUnspecified && nextFilters.includeParcelDots === true) {
+    if (!restoring && !clearUnspecified && nextFilters.includeParcelDots === true) {
       const stillUnrepresentable = shouldHideParcelDotsForFilters({
         ...nextFilters,
         parcelDataScope: resolveParcelDataScope(nextFilters.stateFilter, regridConfig?.parcel_data_states),
       })
       if (stillUnrepresentable) nextFilters.includeParcelDots = false
     }
-    setFilters(nextFilters)
-    filtersRef.current = nextFilters
-    // Chat commits instantly (out of scope for Apply-atomic — see task
-    // spec) — but indicators still key off appliedFilters, so commit it
-    // here too or count bubbles/Filter-button dot would silently lag a
-    // chat search until the next manual Apply.
-    setAppliedFilters(nextFilters)
+    if (!restoring) {
+      setFilters(nextFilters)
+      filtersRef.current = nextFilters
+      // Chat commits instantly (out of scope for Apply-atomic — see task
+      // spec) — but indicators still key off appliedFilters, so commit it
+      // here too or count bubbles/Filter-button dot would silently lag a
+      // chat search until the next manual Apply.
+      setAppliedFilters(nextFilters)
+    }
 
     // Clear current tract markers / cache so the new results render fresh
     loadedCellsRef.current = new Set()
@@ -5064,10 +5141,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
     const url = `${API_URL}/api/map/tracts?min_lat=${qSouth}&max_lat=${qNorth}&min_lng=${qWest}&max_lng=${qEast}&include_polygons=true${extra ? '&' + extra : ''}`
 
-    const ac = new AbortController()
+    // Held in chatTractsSlotRef so the next search can stop it the moment
+    // it is sent (and next() stops any download still running from before).
+    const ac = chatTractsSlotRef.current.next()
     fetchWithAuth(url, { signal: ac.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: MapTractsResponse) => {
+        // Stopped (a newer search was sent, or a clear) — drop it.
+        if (ac.signal.aborted) return
         // A newer reset (another chat search, a manual filter-panel
         // action, comp-mode toggle, etc.) superseded this fetch while it
         // was in flight — tractMapRef / loadedCellsRef now belong to that
@@ -5129,8 +5210,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             if (minLat === maxLat) { minLat -= 0.05; maxLat += 0.05 }
             if (minLng === maxLng) { minLng -= 0.05; maxLng += 0.05 }
             // preserveCamera (Find Comps): never move the camera — the
-            // caller is about to zoom to the subject tract itself.
-            if (!preserveCamera) {
+            // caller is about to zoom to the subject tract itself. A
+            // restore never moves it either: the user has been looking at
+            // this map since.
+            if (!preserveCamera && !restoring) {
               map.fitBounds([[minLng, minLat], [maxLng, maxLat]], {
                 padding: 100, duration: 900, maxZoom: 12,
               })
@@ -5162,7 +5245,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           // because coverage is partial today, not because the search
           // itself did anything wrong.
           const askedSellerOrBuyer = !!(nextFilters.seller || nextFilters.buyer)
-          if (Object.keys(incoming || {}).length > 0) onChatSearchError?.(
+          // A restore stays quiet: the toast on screen is about the newer
+          // search the user just ran.
+          if (!restoring && Object.keys(incoming || {}).length > 0) onChatSearchError?.(
             askedSellerOrBuyer
               ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
               : 'No tracts matched that search.',
@@ -5179,8 +5264,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // comp report, leaving comp mode: clearActiveSearch → {} filters).
         // No search ran then, so a transient load failure must never say
         // "Search worked…" — the viewport cell-loader refills on its own.
-        const wasASearch = Object.keys(incoming || {}).length > 0
-        if (e.name !== 'AbortError' && myGen === tractsGenRef.current) {
+        const wasASearch = Object.keys(incoming || {}).length > 0 && !restoring
+        if (e.name !== 'AbortError' && !ac.signal.aborted && myGen === tractsGenRef.current) {
           console.error('chat search load:', e)
           if (wasASearch) onChatSearchError?.('Search worked but the map couldn\'t load results — try again.', 'err')
         }
@@ -5207,12 +5292,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // fetch's own settle, same as before that commit; dots still
         // fetch in parallel/background (see above) and simply appear
         // whenever they land.
-        if (myGen === tractsGenRef.current) stopChatSearchingSoon()
+        // Stopped because a NEWER search was sent: that search owns the
+        // overlay now, so this one must not turn it off.
+        chatTractsSlotRef.current.done(ac)
+        if (myGen === tractsGenRef.current && !ac.signal.aborted) stopChatSearchingSoon()
       })
 
     return () => ac.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applyExternalFilters?.nonce])
+  }, [applyExternalFilters?.nonce, chatRestoreNonce])
 
   // Zoom to location from parent (portal mode).
   // Depends on mapLoaded because mapRef.current is only assigned inside the
@@ -9054,6 +9142,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       return
     }
     const gen = ++durableDotsGenRef.current
+    // The bump above already made any older dots request's answer useless —
+    // stop that download instead of letting it run to the end (12/19). Our
+    // own signal switches off fetchWithAuth's 20 s timeout, so arm the same
+    // 20 s here.
+    const dotsAc = durableDotsSlotRef.current.next()
+    const dotsTimer = setTimeout(() => { try { dotsAc.abort() } catch {/* settled */} }, 20_000)
     // Balanced increment/decrement guard for the in-flight counter that drives
     // the "Loading Ground" badge. Set true only once the increment below runs,
     // so a throw before it can't cause a spurious decrement in the finally.
@@ -9102,10 +9196,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       durableDotsInflightRef.current += 1
       counted = true
       setDotsLoading(true)
-      const res = await fetchWithAuth(`${API_URL}/api/map/parcel-sale-dots?${qs.toString()}`)
+      const res = await fetchWithAuth(`${API_URL}/api/map/parcel-sale-dots?${qs.toString()}`, { signal: dotsAc.signal })
       if (!res.ok) return
       const data = await res.json()
-      if (gen !== durableDotsGenRef.current) return // stale — a newer fetch OR filter change superseded this one
+      if (gen !== durableDotsGenRef.current || dotsAc.signal.aborted) return // stale — a newer fetch OR filter change superseded this one
       const dots: any[] = data?.dots || []
       const filtered = dots.filter(d => {
         if (d.lat == null || d.lng == null) return false
@@ -9150,8 +9244,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // feature set to the GL source — see its definition above for why
       // a raw setData here would miss the comp-map coincident-dot fold.
       recomputeCoincidentDeeds()
-    } catch {/* transient fetch failure — next moveend (or the caller) retries */}
+    } catch {/* transient fetch failure or stopped — next moveend (or the caller) retries */}
     finally {
+      clearTimeout(dotsTimer)
+      durableDotsSlotRef.current.done(dotsAc)
       // Clear the "Loading Ground" badge off the IN-FLIGHT COUNTER, not the
       // fetch generation. The old clear was gen-gated (`gen === current`), so a
       // superseded fetch skipped it entirely and relied on its replacement to

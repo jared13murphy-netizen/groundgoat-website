@@ -15,6 +15,7 @@ import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
+import { beginGoatSearch, chatFilterBody, createSearchLock } from '@/lib/goatSearchLock'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -67,6 +68,12 @@ interface MapChatPanelProps {
       never gets applied_filters and would otherwise leave the loading
       animation running forever). */
   onSearchEnd?: () => void
+  /** Fired once per search when it is completely over (answer, error, or
+      Stop) — `tookOverMap` is true when its answer replaced what the map
+      shows (a filter result, or an owner's parcels). The map uses it to
+      bring back an earlier search's downloads that were stopped when this
+      one started, if this one did not replace them (12/19 incident fix). */
+  onSearchSettled?: (tookOverMap: boolean) => void
   /** Set by the parent (a fresh object each time, per the nonce) when
       the map's post-chat-search wide-bbox tract fetch fails. By this
       point the user already saw the "Filters applied" success toast,
@@ -214,7 +221,7 @@ function SearchSpinner({ dotClassName = 'bg-white' }: { dotClassName?: string })
   )
 }
 
-export default function MapChatPanel({ allowedStates, onApplyFilters, onChatReportResult, currentFilters, hasActiveFilters, onSearchStart, onSearchEnd, mapSearchError, onOwnerParcels, onSearchQueryStart, activeSearchQuery, clearActiveSearch, addAllToReport = null, openSignal, hidden = false }: MapChatPanelProps) {
+export default function MapChatPanel({ allowedStates, onApplyFilters, onChatReportResult, currentFilters, hasActiveFilters, onSearchStart, onSearchEnd, onSearchSettled, mapSearchError, onOwnerParcels, onSearchQueryStart, activeSearchQuery, clearActiveSearch, addAllToReport = null, openSignal, hidden = false }: MapChatPanelProps) {
   // Keep the result bar over the visible map, never on a right-docked panel's buttons (owner 11/17).
   const rightInset = useRightPanelInset()
   const [open, setOpen] = useState(false)
@@ -235,18 +242,34 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
   // retrying after the user hit stop is exactly the "it kept trying and
   // wouldn't stop" behaviour we're fixing.
   const userCanceledRef = useRef(false)
+  // ── One search at a time (owner incident 12/19) ─────────────────────
+  // `loading` is React state: it only reads true after the next render, so
+  // every trigger that lands before that render (a double-click, Enter
+  // pressed twice, Enter + a click) used to start its own search. An
+  // Android phone sent "Farmland" 11 times in under half a second that way
+  // and every answer wiped and re-downloaded the map. This lock is a plain
+  // object behind a ref: taken synchronously the moment a search is sent,
+  // let go when its answer or error comes back (or Stop is pressed). Every
+  // trigger goes through submit(), and submit() goes through this lock.
+  const searchLockRef = useRef(createSearchLock())
 
   const cancelSearch = useCallback(() => {
     if (!searchAbortRef.current) return
     userCanceledRef.current = true
     try { searchAbortRef.current.abort() } catch {/* already settled */}
     searchAbortRef.current = null
+    // The aborted request can no longer change anything (submit checks it
+    // still holds the lock before touching the map), so a new search may
+    // start right away.
+    const held = searchLockRef.current.held()
+    if (held) searchLockRef.current.release(held)
     setLoading(false)
     // Stop the map's loading animation too — otherwise the "Loading
     // Ground" indicator would spin forever after a cancel.
     onSearchEnd?.()
+    onSearchSettled?.(false)
     setToast({ kind: 'info', text: 'Search canceled' })
-  }, [onSearchEnd])
+  }, [onSearchEnd, onSearchSettled])
   /** Most recent confirmation/caveat/error to show inline. 'ok' toasts
       auto-clear on a short, message-length-scaled timer; 'info'/'err'
       toasts are sticky (dismissed via the X, a new search, or Clear
@@ -457,7 +480,16 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
 
   const submit = async (raw: string) => {
     const text = raw.trim()
-    if (!text || loading) return
+    // Synchronous gate — see searchLockRef. Null = empty text or a search is
+    // already running; either way this trigger does nothing.
+    const searchId = beginGoatSearch(searchLockRef.current, text)
+    if (!searchId) return
+    // Still this search's turn? False once Stop was pressed (and maybe a new
+    // search started) — a stale answer must never touch the map or the toast.
+    const isMine = () => searchLockRef.current.isCurrent(searchId)
+    // This search's answer replaced what the map shows (filter result or an
+    // owner's parcels) — reported to the map through onSearchSettled.
+    let tookOverMap = false
     setLoading(true)
     clearToastTimer()
     setToast(null)
@@ -521,15 +553,14 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
           method: 'POST',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: text,
-            // Per user spec 2026-05-08: every new search is FRESH, not a
-            // refinement of the previous results. Sending {} means the
-            // LLM has no prior-filter context to inherit — queries like
-            // "Steffes Dec 2025 auctions" don't get intersected with a
-            // previous "Iowa CSR2 70+" filter.
-            current_filters: {},
-          }),
+          // Per user spec 2026-05-08: every new search is FRESH, not a
+          // refinement of the previous results — chatFilterBody always
+          // sends current_filters {}, so queries like "Steffes Dec 2025
+          // auctions" don't get intersected with a previous "Iowa CSR2 70+"
+          // filter. search_id is the SAME on the silent retry below, so the
+          // server answers a repeat with the first answer instead of
+          // running (and logging) the search twice.
+          body: JSON.stringify(chatFilterBody(text, searchId, 'web')),
         },
         timeoutMs,
       ).finally(() => clearTimeout(timer))
@@ -543,7 +574,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         // USER CANCEL: never retry. Without this the silent retry below
         // would immediately fire a second request after the user hit Stop —
         // exactly the "it kept trying and wouldn't stop" behaviour reported.
-        if (userCanceledRef.current) return
+        if (userCanceledRef.current || !isMine()) return
         const elapsed = Date.now() - attemptStart
         if (elapsed < FAST_FAIL_THRESHOLD_MS) {
           // Silent retry — spinner (loading state) stays up, no toast yet.
@@ -560,6 +591,8 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         }
       }
       const body = await res.json().catch(() => ({} as any))
+      // Stopped while the answer was on its way — drop it.
+      if (!isMine()) return
       if (!res.ok) {
         // Never surface raw `detail` here — historically that's a Python
         // exception string, not something a farmer should see. Show a
@@ -600,6 +633,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         // state untouched too (see ExploreMap.tsx).
         onOwnerParcels?.(orp, body.reply || '')
         if (!isEmpty) {
+          tookOverMap = true
           onSearchQueryStart?.(text)
         }
         setInput('')
@@ -642,6 +676,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         if (af && Object.keys(af).length > 0) {
           onApplyFilters(af, !!body.clear_unspecified)
           handedOffToMapFetch = true
+          tookOverMap = true
           onSearchQueryStart?.(text)
         }
         setInput('')
@@ -664,23 +699,29 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       // A user cancel surfaces here as an AbortError. That's not a failure —
       // cancelSearch already cleared the spinner and showed "Search
       // canceled", so showing the red error toast on top would be wrong.
-      if (userCanceledRef.current) return
+      if (userCanceledRef.current || !isMine()) return
       console.error('chat-filter request failed:', e)
       setToast({ kind: 'err', text: 'Goat Search hit a snag — try again in a moment.' })
       scheduleToastDismiss('err', 'Goat Search hit a snag — try again in a moment.')
     } finally {
-      // This request is no longer in flight — drop the controller so a later
-      // Stop press can't abort an already-finished search.
-      searchAbortRef.current = null
-      setLoading(false)
-      // Tell the map the search is done — UNLESS we just handed off to
-      // ExploreMap's own wide-bbox fetch, which owns stopping the
-      // animation itself once THAT request actually completes (success
-      // or failure). Firing it here too would race ahead of that fetch
-      // and re-arm the normal cell-loader mid-search (see the note on
-      // `handedOffToMapFetch` above).
-      // cancelSearch already fired onSearchEnd; don't double-fire.
-      if (!handedOffToMapFetch && !userCanceledRef.current) onSearchEnd?.()
+      // Stop already finished this search (spinner, lock, map signals) and a
+      // newer one may own all of them now — touch nothing.
+      if (isMine()) {
+        // This request is no longer in flight — drop the controller so a later
+        // Stop press can't abort an already-finished search.
+        if (searchAbortRef.current === controller) searchAbortRef.current = null
+        searchLockRef.current.release(searchId)
+        setLoading(false)
+        // Tell the map the search is done — UNLESS we just handed off to
+        // ExploreMap's own wide-bbox fetch, which owns stopping the
+        // animation itself once THAT request actually completes (success
+        // or failure). Firing it here too would race ahead of that fetch
+        // and re-arm the normal cell-loader mid-search (see the note on
+        // `handedOffToMapFetch` above).
+        // cancelSearch already fired onSearchEnd; don't double-fire.
+        if (!handedOffToMapFetch && !userCanceledRef.current) onSearchEnd?.()
+        if (!userCanceledRef.current) onSearchSettled?.(tookOverMap)
+      }
     }
   }
 

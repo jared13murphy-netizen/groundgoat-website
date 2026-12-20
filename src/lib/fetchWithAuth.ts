@@ -157,6 +157,10 @@ async function fetchWithTransientRetry(
       // Network drop / timeout abort mid-deploy — retry, don't bubble up to
       // the caller's catch (which redirects to /signin).
       lastError = error
+      // The CALLER stopped this request (a newer Goat Search, a clear): it
+      // is not a blip — never retry it (that kept a stopped download
+      // "in flight" ~7 s of back-off for nothing).
+      if (init.signal?.aborted) throw error
       if (attempt < RETRY_BACKOFF_MS.length) {
         await sleep(RETRY_BACKOFF_MS[attempt])
         continue
