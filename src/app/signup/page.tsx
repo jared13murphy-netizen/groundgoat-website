@@ -10,6 +10,7 @@ import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/pay
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
+import { isUsPhone } from '@/lib/usPhone'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -399,7 +400,7 @@ function SignUpContent() {
     if (!formData.firstName.trim()) return 'First name is required'
     if (!formData.lastName.trim()) return 'Last name is required'
     if (!formData.phone.trim()) return 'Phone number is required'
-    if (formData.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) return 'Please enter a 10-digit phone number'
+    if (!isUsPhone(formData.phone)) return 'Please enter a valid 10-digit phone number'
     if (!formData.email.trim()) return 'Email is required'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) return 'Invalid email address'
     if (formData.password.length < 8) return 'Password must be at least 8 characters'
@@ -535,7 +536,7 @@ function SignUpContent() {
       setError('Last name is required')
       return
     }
-    if (newMember.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) {
+    if (!isUsPhone(newMember.phone)) {
       setError('A 10-digit cell phone number is required for every user')
       return
     }
