@@ -1506,15 +1506,16 @@ function SignUpContent() {
                       setStep(1)
                       setCodeSent(false)
                     }}
-                    className="btn-secondary flex items-center justify-center gap-2"
+                    aria-label="Back"
+                    className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
                   >
                     <ArrowLeft size={20} />
-                    Back
+                    <span className="max-sm:hidden">Back</span>
                   </button>
                   <button
                     onClick={handleContinue}
                     disabled={!planSwitch.ready}
-                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap max-sm:px-4"
                   >
                     {selectedPlan === 'firm'
                       ? 'Company Info'
@@ -1964,15 +1965,16 @@ function SignUpContent() {
                 <div className="flex gap-4">
                   <button
                     onClick={() => setStep(2)}
-                    className="btn-secondary flex items-center justify-center gap-2"
+                    aria-label="Back"
+                    className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
                   >
                     <ArrowLeft size={20} />
-                    Back
+                    <span className="max-sm:hidden">Back</span>
                   </button>
                   <button
                     onClick={handleContinue}
                     disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
-                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap max-sm:px-4"
                   >
                     {tc.button}
                     <ArrowRight size={20} />
