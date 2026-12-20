@@ -26,6 +26,7 @@
 
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
 import { fmtSaleDate } from '@/lib/calendarDate'
+import { assessorRows, type AssessorRows } from '@/lib/assessorRows'
 import {
   parcelFigures, figDisplay, figShown, perRatingLabel,
   compositionText as figCompositionText, ratingText as figRatingText,
@@ -181,6 +182,9 @@ export interface ParcelDetailFields {
   taxableAcres: number | null
   taxamt: number | null
   taxyear: string | number | null
+  /** Taxable Acres + Property Tax rows as the server resolved them
+   *  (assessor_fields), or today's gisacre/taxamt/taxyear on an older server. */
+  assessor: AssessorRows
   landval: number | null
   improvval: number | null
   buildings: number | null
@@ -309,6 +313,9 @@ export function deriveParcelDetail(
   // one must be the county figure only, never the mapped fallback.
   const taxableAcres = record?.gisacre ?? null
   const taxyear = record?.taxyear ?? null
+  // Owner 12/20: the server resolves the county's assessor acres and the
+  // newest billed tax (assessor_fields); the panel only displays them.
+  const assessor = assessorRows(record)
   const landval = record?.landval ?? null
   const improvval = record?.improvval ?? null
   const buildings = record?.ll_bldg_count ?? null
@@ -323,7 +330,7 @@ export function deriveParcelDetail(
   const hasSoilRatingRow = remeasuring || (soilRating != null && soilRatingType != null)
   const hasLastSale = !!(figShown(figDisplay(fig, 'sale_date')) || figShown(figDisplay(fig, 'price')) || saleType || lastTransferDate || previousOwner)
   const hasProperty = !!(deeded || usedesc || zoning)
-  const hasAssessed = !!(fmtTaxableAcres(taxableAcres) || fmtMoney(parval) || fmtMoney(landval) || fmtMoney(improvval) || fmtMoney(taxamt))
+  const hasAssessed = !!(assessor.taxableAcres || fmtMoney(parval) || fmtMoney(landval) || fmtMoney(improvval) || assessor.taxValue)
   const hasBuildings = !!(buildings || bldgSqft || yearbuilt)
 
   const mailStreet = (record?.mailadd ?? '').toString().trim()
@@ -346,7 +353,7 @@ export function deriveParcelDetail(
     ratingLabel, soilRating, soilRatingType, tillableAcres, pctTillable,
     pastureAcres, timberAcres, pctTimber, dominantLandcover, backfillStatus,
     saledate, saleType, previousOwner, lastTransferDate, deeded, usedesc, zoning,
-    parval, landval, improvval, taxableAcres, taxamt, taxyear, buildings, bldgSqft, yearbuilt,
+    parval, landval, improvval, taxableAcres, taxamt, taxyear, assessor, buildings, bldgSqft, yearbuilt,
     mailStreet, mailCityLine,
     hasLandComposition, hasSoilRatingRow, hasLastSale, hasProperty, hasAssessed, hasBuildings, hasMailing,
     figures: fig, remeasuring,
@@ -559,14 +566,11 @@ export function ParcelDetailSections({ d, afterSoilRating, hideComposition = fal
           {fmtMoney(d.parval) && <DetailRow label="Total" value={fmtMoney(d.parval)!} />}
           {fmtMoney(d.landval) && <DetailRow label="Land" value={fmtMoney(d.landval)!} />}
           {fmtMoney(d.improvval) && <DetailRow label="Improvements" value={fmtMoney(d.improvval)!} />}
-          {fmtTaxableAcres(d.taxableAcres) && (
-            <DetailRow label="Taxable Acres" value={fmtTaxableAcres(d.taxableAcres)!} />
+          {d.assessor.taxableAcres && (
+            <DetailRow label="Taxable Acres" value={d.assessor.taxableAcres} />
           )}
-          {fmtMoneyCents(d.taxamt) && (
-            <DetailRow
-              label={d.taxyear ? `Property Tax (${d.taxyear})` : 'Property Tax'}
-              value={fmtMoneyCents(d.taxamt)!}
-            />
+          {d.assessor.taxLabel && d.assessor.taxValue && (
+            <DetailRow label={d.assessor.taxLabel} value={d.assessor.taxValue} />
           )}
         </Section>
       )}
