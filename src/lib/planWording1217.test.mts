@@ -52,7 +52,7 @@ assert.ok(su.includes('open={!nationwide && !!upsellFor}'))
 // 12/20: no "Confirm your plan" step. The plan step goes straight to checkout
 // when the home state is known; "Select States" only with the switch off.
 assert.ok(su.includes("const skipConfirm = nationwide && selectedPlan !== 'firm' && homeStateKnown"))
-assert.ok(/: !nationwide\s*\? 'Select States'\s*: !skipConfirm\s*\? 'Continue'\s*: tc\.button/.test(su))
+assert.ok(/: !nationwide\s*\? 'Select States'\s*: !skipConfirmLook\s*\? 'Continue'\s*: tc\.button/.test(su))
 assert.ok(/if \(skipConfirm\) \{[\s\S]{0,260}setStep\(4\)\s*await handleRegistration\(\)/.test(su))
 assert.ok(!su.includes('Confirm your plan'))
 assert.ok(su.includes('{skipConfirmLook && promoBox}'))
