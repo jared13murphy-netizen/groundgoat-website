@@ -820,13 +820,13 @@ function SignUpContent() {
                     type="text"
                     value={promoCode}
                     onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoValidation(null) }}
-                    className="flex-1 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none uppercase"
+                    className="flex-1 min-w-0 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none uppercase"
                     placeholder="Enter promo code (optional)"
                   />
                   <button
                     onClick={validatePromoCode}
                     disabled={validatingPromo || !promoCode.trim()}
-                    className="btn-secondary px-6 disabled:opacity-50"
+                    className="btn-secondary px-6 max-sm:px-4 shrink-0 disabled:opacity-50"
                   >
                     {validatingPromo ? 'Checking...' : 'Apply'}
                   </button>
