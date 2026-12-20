@@ -80,3 +80,17 @@ export function keptTypedRatingNote(data: {
   const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
   return ` · kept typed soil rating ${typed} (calculated ${calc}${type})`
 }
+
+/** One soil map unit's rating line in the tract panels' "Soil & Land Data"
+ *  table: the per-soil state rating the server weighted the tract's rating
+ *  from (unit.state_rating), under the label the server names for it
+ *  (soil-data `rating_label`, e.g. "South Dakota PI", the same words the
+ *  reports print). Never a hard-coded "NCCPI". An unrated soil is a dash. */
+export function soilUnitRatingText(
+  unit: { state_rating?: number | null; state_rating_type?: string | null } | null | undefined,
+  ratingLabel?: string | null,
+): string {
+  const label = ratingLabel || unit?.state_rating_type || 'Soil rating'
+  const v = unit?.state_rating
+  return `${label}: ${v != null && Number.isFinite(Number(v)) ? Number(v).toFixed(1) : '–'}`
+}
