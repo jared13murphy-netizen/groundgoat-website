@@ -13,7 +13,6 @@ const ANDROID_PACKAGE = 'com.groundgoat.app'
 const ANDROID_SCHEME = 'landresult'
 // iOS custom scheme (ios Info.plist CFBundleURLTypes; same as /go uses).
 const IOS_SCHEME = 'com.landresult.landresult'
-const FALLBACK = 'https://www.groundgoat.com/account'
 
 export function appPlatform(v: unknown): AppPlatform | null {
   return v === 'android' || v === 'ios' ? v : null
@@ -33,12 +32,16 @@ export function appOrigin(): AppPlatform | null {
 }
 
 /** The link the "Return to the Ground Goat app" button opens. Android: an
- *  intent link (Chrome opens the app by package, and the website account
- *  page if the app is gone). iOS: the app's own scheme. */
-export function appReturnUrl(p: AppPlatform): string {
+ *  intent link (Chrome opens the app by package, and this site's account
+ *  page if the app is gone). iOS: the app's own scheme.
+ *  `siteOrigin` = the site the page is on (sandbox stays on sandbox, 12/20);
+ *  defaults to this window's origin. */
+export function appReturnUrl(p: AppPlatform, siteOrigin?: string): string {
   if (p === 'android') {
+    const origin = (siteOrigin ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')
+    const fallback = `${origin}/account`
     return `intent://go?open=subscribed#Intent;scheme=${ANDROID_SCHEME};package=${ANDROID_PACKAGE};` +
-      `S.browser_fallback_url=${encodeURIComponent(FALLBACK)};end`
+      `S.browser_fallback_url=${encodeURIComponent(fallback)};end`
   }
   return `${IOS_SCHEME}://go?open=subscribed`
 }
