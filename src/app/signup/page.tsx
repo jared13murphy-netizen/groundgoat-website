@@ -10,6 +10,7 @@ import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/pay
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
+import { isUsPhone } from '@/lib/usPhone'
 import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
@@ -149,10 +150,12 @@ function SignUpContent() {
   // Signed in: /me, for the home state above and whether this person still
   // gets the free trial (`trial_eligible`; missing on older servers).
   const [meForTrial, setMeForTrial] = useState<unknown>(null)
+  // True once the signed-in profile has answered (or there is none to ask).
+  const [meChecked, setMeChecked] = useState(false)
   useEffect(() => {
     if (step < 2 || meForTrial) return
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-    if (!token) return
+    if (!token) { setMeChecked(true); return }
     let live = true
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => (r.ok ? r.json() : null))
@@ -169,6 +172,7 @@ function SignUpContent() {
         if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
+      .finally(() => { if (live) setMeChecked(true) })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
@@ -396,7 +400,7 @@ function SignUpContent() {
     if (!formData.firstName.trim()) return 'First name is required'
     if (!formData.lastName.trim()) return 'Last name is required'
     if (!formData.phone.trim()) return 'Phone number is required'
-    if (formData.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) return 'Please enter a 10-digit phone number'
+    if (!isUsPhone(formData.phone)) return 'Please enter a valid 10-digit phone number'
     if (!formData.email.trim()) return 'Email is required'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) return 'Invalid email address'
     if (formData.password.length < 8) return 'Password must be at least 8 characters'
@@ -432,6 +436,14 @@ function SignUpContent() {
     return ''
   })()
   const homeStateKnown = !!(formData.homeState || profileHomeState)
+  // Owner 12/20: the plan-confirm step had no job once every plan
+  // covered every state. The plan step goes straight to the card page. The
+  // step is kept only for an account with no home state, which is picked there.
+  const skipConfirm = nationwide && selectedPlan !== 'firm' && homeStateKnown
+  // A signed-in person's home state arrives a moment after the page: until it
+  // does, show the same screen with the button waiting, never a different one.
+  const profilePending = !formData.homeState && !meChecked
+  const skipConfirmLook = skipConfirm || (nationwide && selectedPlan !== 'firm' && profilePending)
 
   // Signed in with no home state on the profile: save the one picked here
   // (PATCH /api/auth/me takes home_state + home_county together and checks
@@ -524,7 +536,7 @@ function SignUpContent() {
       setError('Last name is required')
       return
     }
-    if (newMember.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) {
+    if (!isUsPhone(newMember.phone)) {
       setError('A 10-digit cell phone number is required for every user')
       return
     }
@@ -575,7 +587,7 @@ function SignUpContent() {
     if (selectedPlan === 'firm') {
       return 5
     }
-    return 4
+    return skipConfirmLook ? 3 : 4
   }
 
   // Trial wording follows the server (lib/trialCopy): used the trial -> the
@@ -599,7 +611,7 @@ function SignUpContent() {
     switch (stepNum) {
       case 1: return 'Account'
       case 2: return 'Plan'
-      case 3: return nationwide ? 'Confirm' : 'States'
+      case 3: return skipConfirmLook ? 'Payment' : nationwide ? 'Home state' : 'States'
       case 4: return 'Payment'
     }
     return ''
@@ -742,8 +754,14 @@ function SignUpContent() {
         await verifyCode()
       }
     } else if (step === 2) {
-      if (selectedPlan === 'firm') {
-        setStep(3)
+      if (skipConfirm) {
+        const validationError = validateStep3()
+        if (validationError) {
+          setError(validationError)
+          return
+        }
+        setStep(4)
+        await handleRegistration()
       } else {
         setStep(3)
       }
@@ -793,6 +811,45 @@ function SignUpContent() {
       setValidatingPromo(false)
     }
   }
+
+  // One promo-code box, shown on the plan step (or the home-state step).
+  const promoBox = (
+              <div className="card">
+                <h3 className="text-lg font-semibold text-white mb-4">Promo Code</h3>
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={promoCode}
+                    onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoValidation(null) }}
+                    className="flex-1 min-w-0 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none uppercase"
+                    placeholder="Enter promo code (optional)"
+                  />
+                  <button
+                    onClick={validatePromoCode}
+                    disabled={validatingPromo || !promoCode.trim()}
+                    className="btn-secondary px-6 max-sm:px-4 shrink-0 disabled:opacity-50"
+                  >
+                    {validatingPromo ? 'Checking...' : 'Apply'}
+                  </button>
+                </div>
+                {promoValidation?.valid && (
+                  <div className="mt-3 flex items-center gap-2 text-green-400 text-sm">
+                    <span>✓</span>
+                    <span>
+                      {promoValidation.description || (
+                        promoValidation.discount_type === 'percent_off'
+                          ? `${promoValidation.discount_value}% off applied!`
+                          : `$${promoValidation.discount_value} off applied!`
+                      )}
+                    </span>
+                  </div>
+                )}
+                {promoValidation && !promoValidation.valid && (
+                  <p className="mt-3 text-red-400 text-sm">{promoValidation.error || 'Invalid promo code'}</p>
+                )}
+              </div>
+  )
+
 
   const handleFirmRegistration = async () => {
     setLoading(true)
@@ -1018,7 +1075,7 @@ function SignUpContent() {
       console.error('Registration error:', err)
       reportPaymentError(API_URL, typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null, err)
       setError(paymentErrorText(err))
-      setStep(3)
+      setStep(skipConfirm ? 2 : 3)
     } finally {
       setLoading(false)
     }
@@ -1046,7 +1103,7 @@ function SignUpContent() {
             {step === 1 && codeSent && 'Enter the verification code sent to your email'}
             {step === 2 && 'Choose your subscription plan'}
             {step === 3 && selectedPlan === 'firm' && 'Tell us about your company'}
-            {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Confirm your plan' : 'Select your states')}
+            {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Choose your home state' : 'Select your states')}
             {step === 4 && selectedPlan === 'firm' && 'Add your team members'}
             {step === 4 && selectedPlan !== 'firm' && 'Setting up your account...'}
             {step === 5 && 'Setting up your account...'}
@@ -1425,7 +1482,7 @@ function SignUpContent() {
                 {Object.entries(PLANS).map(([key, p]) => (
                   <button
                     key={key}
-                    onClick={() => setSelectedPlan(key as keyof typeof PLANS)}
+                    onClick={() => { setSelectedPlan(key as keyof typeof PLANS); setPromoValidation(null) }}
                     className={`w-full text-left bg-gg-gray-800 rounded-2xl p-6 transition-all duration-200 ${
                       selectedPlan === key
                         ? 'border-2 border-white shadow-[0_0_25px_rgba(245,140,222,0.5)]'
@@ -1493,29 +1550,48 @@ function SignUpContent() {
                 ))}
               </div>
 
+              {skipConfirmLook && promoBox}
+              {skipConfirmLook && tc.chargeNotice && (
+                <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
+              )}
+
               {error && (
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
 
-              <div className="flex gap-4">
-                <button
-                  onClick={() => {
-                    setStep(1)
-                    setCodeSent(false)
-                  }}
-                  className="btn-secondary flex items-center justify-center gap-2"
-                >
-                  <ArrowLeft size={20} />
-                  Back
-                </button>
-                <button
-                  onClick={handleContinue}
-                  disabled={!planSwitch.ready}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {selectedPlan === 'firm' ? 'Company Info' : nationwide ? 'Continue' : 'Select States'}
-                  <ArrowRight size={20} />
-                </button>
+              {/* Always in view at the bottom of the screen (owner 12/19): on a
+                  phone the button used to sit a screen and a half down. */}
+              <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="plan-actions">
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => {
+                      setStep(1)
+                      setCodeSent(false)
+                    }}
+                    aria-label="Back"
+                    className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
+                  >
+                    <ArrowLeft size={20} />
+                    <span className="max-sm:hidden">Back</span>
+                  </button>
+                  <button
+                    onClick={handleContinue}
+                    disabled={!planSwitch.ready || loading || profilePending}
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap max-sm:px-4"
+                  >
+                    {selectedPlan === 'firm'
+                      ? 'Company Info'
+                      : !nationwide
+                        ? 'Select States'
+                        : !skipConfirmLook
+                          ? 'Continue'
+                          : tc.button}
+                    <ArrowRight size={20} />
+                  </button>
+                </div>
+                {skipConfirmLook && tc.assurance && (
+                  <p className="mt-2 text-center text-sm text-gg-gray-300" data-testid="trial-assurance">{tc.assurance}</p>
+                )}
               </div>
             </div>
           )}
@@ -1904,41 +1980,7 @@ function SignUpContent() {
               </div>
               )}
 
-              {/* Promo Code */}
-              <div className="card">
-                <h3 className="text-lg font-semibold text-white mb-4">Promo Code</h3>
-                <div className="flex gap-3">
-                  <input
-                    type="text"
-                    value={promoCode}
-                    onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoValidation(null) }}
-                    className="flex-1 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none uppercase"
-                    placeholder="Enter promo code (optional)"
-                  />
-                  <button
-                    onClick={validatePromoCode}
-                    disabled={validatingPromo || !promoCode.trim()}
-                    className="btn-secondary px-6 disabled:opacity-50"
-                  >
-                    {validatingPromo ? 'Checking...' : 'Apply'}
-                  </button>
-                </div>
-                {promoValidation?.valid && (
-                  <div className="mt-3 flex items-center gap-2 text-green-400 text-sm">
-                    <span>✓</span>
-                    <span>
-                      {promoValidation.description || (
-                        promoValidation.discount_type === 'percent_off'
-                          ? `${promoValidation.discount_value}% off applied!`
-                          : `$${promoValidation.discount_value} off applied!`
-                      )}
-                    </span>
-                  </div>
-                )}
-                {promoValidation && !promoValidation.valid && (
-                  <p className="mt-3 text-red-400 text-sm">{promoValidation.error || 'Invalid promo code'}</p>
-                )}
-              </div>
+              {promoBox}
 
               {tc.chargeNotice && (
                 <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
@@ -1947,22 +1989,28 @@ function SignUpContent() {
                 <p className="text-red-400 text-sm text-center">{error}</p>
               )}
 
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setStep(2)}
-                  className="btn-secondary flex items-center justify-center gap-2"
-                >
-                  <ArrowLeft size={20} />
-                  Back
-                </button>
-                <button
-                  onClick={handleContinue}
-                  disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {tc.button}
-                  <ArrowRight size={20} />
-                </button>
+              <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="confirm-actions">
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => setStep(2)}
+                    aria-label="Back"
+                    className="btn-secondary flex items-center justify-center gap-2 max-sm:px-4"
+                  >
+                    <ArrowLeft size={20} />
+                    <span className="max-sm:hidden">Back</span>
+                  </button>
+                  <button
+                    onClick={handleContinue}
+                    disabled={!planSwitch.ready || (nationwide ? !homeStateAbbr : selectedAreas.length === 0)}
+                    className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap max-sm:px-4"
+                  >
+                    {tc.button}
+                    <ArrowRight size={20} />
+                  </button>
+                </div>
+                {tc.assurance && (
+                  <p className="mt-2 text-center text-sm text-gg-gray-300" data-testid="trial-assurance">{tc.assurance}</p>
+                )}
               </div>
             </div>
           )}
@@ -2235,7 +2283,7 @@ function SignUpContent() {
                 <div className="mt-6">
                   <p className="text-red-400 text-sm mb-4">{error}</p>
                   <button
-                    onClick={() => setStep(selectedPlan === 'firm' ? 4 : 3)}
+                    onClick={() => setStep(selectedPlan === 'firm' ? 4 : skipConfirm ? 2 : 3)}
                     className="btn-secondary"
                   >
                     Try Again

@@ -17,11 +17,13 @@ for (const e of [null, true] as const) {
   assert.equal(c.priceLabel, 'After 30 days free')
   assert.equal(c.cardNote, 'Start with a 30-day free trial')
   assert.equal(c.chargeNotice, null)
+  assert.equal(c.assurance, '$0 today. Nothing is charged for 30 days. Cancel anytime.')
 }
 // Used trial: charged today, with the amount; never "free".
 const used = trialCopy(false, '$799.99/yr')
 assert.ok(used.chargeNotice!.includes('$799.99/yr') && used.chargeNotice!.includes('today'))
 assert.equal(used.button, 'Pay $799.99/yr now')
+assert.equal(used.assurance, null, 'never "$0 today" to someone who is charged today')
 for (const v of Object.values(used)) assert.ok(!/free(?! trial)/i.test(String(v)) || /used your free trial/.test(String(v)), `no free promise: ${v}`)
 
 const signup = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')

@@ -27,6 +27,8 @@ export interface TrialCopy {
   button: string
   /** Plain sentence shown above the button when charged today; else null. */
   chargeNotice: string | null
+  /** Line right below the button while the trial applies (owner 12/19); else null. */
+  assurance: string | null
 }
 
 /** `amount` = what is charged (e.g. "$59.99/mo" or "$799.99"). */
@@ -38,6 +40,7 @@ export function trialCopy(eligible: TrialEligible, amount: string, trialDays = 3
       priceLabel: 'Charged today',
       button: `Pay ${amount} now`,
       chargeNotice: `You have already used your free trial. Your card is charged ${amount} today.`,
+      assurance: null,
     }
   }
   return {
@@ -46,5 +49,6 @@ export function trialCopy(eligible: TrialEligible, amount: string, trialDays = 3
     priceLabel: `After ${trialDays} days free`,
     button: `Start My ${trialDays} Days Free`,
     chargeNotice: null,
+    assurance: `$0 today. Nothing is charged for ${trialDays} days. Cancel anytime.`,
   }
 }
