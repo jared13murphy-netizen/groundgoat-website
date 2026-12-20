@@ -54,3 +54,22 @@ export function avgSoilRatingLabel(
 ): string {
   return 'Avg ' + soilRatingLabel(rec, tracts)
 }
+
+/** Save-status suffix for a Workshop / land-cover save of a PUBLISHED tract
+ *  whose soil rating staff typed (from the auction company). The server
+ *  keeps the typed number and returns the calculated one beside it
+ *  (soil_rating_kept / calculated_soil_rating), so staff see both. Empty
+ *  when nothing was kept. */
+export function keptTypedRatingNote(data: {
+  soil_rating_kept?: boolean | null
+  soil_rating?: number | null
+  calculated_soil_rating?: number | null
+  calculated_soil_rating_type?: string | null
+} | null | undefined): string {
+  if (!data?.soil_rating_kept || data.soil_rating == null) return ''
+  const typed = Number(data.soil_rating).toFixed(1)
+  if (data.calculated_soil_rating == null) return ` · kept typed soil rating ${typed}`
+  const calc = Number(data.calculated_soil_rating).toFixed(1)
+  const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
+  return ` · kept typed soil rating ${typed} (calculated ${calc}${type})`
+}
