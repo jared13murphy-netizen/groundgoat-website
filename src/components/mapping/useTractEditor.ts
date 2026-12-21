@@ -409,7 +409,8 @@ export function useTractEditor({
       setDetail(d)
       refAcresRef.current = (d.parcel?.acres_of_record > 0 && d.parcel?.acres_drawn > 0)
         ? { regrid: Number(d.parcel.acres_of_record), drawn: Number(d.parcel.acres_drawn) } : null
-      membersRef.current = new Map(d.parcel?.ll_uuid ? [[String(d.parcel.ll_uuid), memberAcresOf(d)]] : [])
+      const firstKey = d.parcel?.ll_uuid || d.parcel?.regrid_uuid ? memberKey(String(d.parcel?.ll_uuid || ''), d.parcel) : ''
+      membersRef.current = new Map(firstKey ? [[firstKey, memberAcresOf(d)]] : [])
       membersTouchedRef.current = false
       // Warm the engine for this outline in the background so the Land
       // Types step is instant when the outline is left as is. Discarded
@@ -811,7 +812,7 @@ export function useTractEditor({
       const d = await fetchParcel(clicked, { engine: false })
       // Keep every parcel under its ll_uuid (the first parcel's key and the
       // server's lookup key), never the tile path the click carried.
-      const id = memberKey(clicked, d?.parcel)
+      const id = memberKey(clicked, d?.parcel, membersRef.current)
       const step = toggleMember(membersRef.current, id, memberAcresOf(d))
       if (step.op === 'refuse') { setError(step.message); return }
       if (!d?.boundary) { setError('That parcel has no outline to add.'); return }

@@ -54,6 +54,19 @@ assert.deepEqual(Array.from(farm.keys()), [U1, U2, U3])
 const bar3 = recordedAcresFor(farm, 174.87)
 assert.ok(bar3 && Math.abs(bar3.regrid - 174.72) < 1e-9, 'toolbar shows the recorded sum the server saves')
 assert.equal(toggleMember(farm, memberKey('/us/ia/butler/1', { ll_uuid: U1 }), rec(80.02, 80.1)).op, 'remove')
+
+// 12/21 (sandbox): the first parcel came back under its Explore id when Map
+// It opened it and under its national id when clicked on the map; keyed by
+// ll_uuid a second click ADDED it again (4 parcels). regrid_uuid is the one
+// id either way, and a member saved under an older id is still found.
+const EXPLORE = '7ec525b2-09be-4590-bc92-152b319dca9f', NAT = 'c37b5cdd-7790-5a72-b608-f4514be687b8'
+const seedKey = memberKey(EXPLORE, { ll_uuid: EXPLORE, regrid_uuid: NAT })
+assert.equal(seedKey, NAT)
+const seeded = new Map<string, MemberAcres>([[seedKey, rec(98.06, 98.1)]])
+assert.equal(toggleMember(seeded, memberKey('/us/ia/butler/west-point/3574', { ll_uuid: NAT, regrid_uuid: NAT }, seeded), rec(98.06, 98.1)).op, 'remove')
+const saved = new Map<string, MemberAcres>([[EXPLORE, rec(null, null)]])
+assert.equal(memberKey('/us/ia/butler/west-point/3574', { ll_uuid: NAT, regrid_uuid: NAT }, saved), NAT, 'not held under that id')
+assert.equal(memberKey(EXPLORE, { ll_uuid: EXPLORE, regrid_uuid: NAT }, saved), EXPLORE, 'held under its saved id: that key, so it is taken out')
 assert.match(addParcelsNotice({ op: 'add', count: 41, acres: 5000, piecesBefore: 1, piecesAfter: 1 }), /a lot of ground/)
 assert.match(addParcelsNotice({ op: 'add', count: 3, acres: 12000, piecesBefore: 1, piecesAfter: 1 }), /a lot of ground/)
 assert.match(addParcelsNotice({ op: 'remove', count: 1, acres: 80, piecesBefore: 1, piecesAfter: 1 }), /^Parcel taken out\. 1 parcel · 80\.00 ac\.$/)
@@ -65,7 +78,8 @@ assert.match(bar, /'Add parcels'/)
 const ed = readFileSync(new URL('../components/mapping/useTractEditor.ts', import.meta.url), 'utf8')
 assert.match(ed, /membersTouchedRef\.current\s*\?\s*Array\.from\(membersRef\.current\.keys\(\)\)/)
 assert.match(ed, /if \(addingRef\.current\) return/, 'no corner added while picking parcels')
-assert.match(ed, /const id = memberKey\(clicked, d\?\.parcel\)/, 'members keyed by ll_uuid after the lookup')
+assert.match(ed, /const id = memberKey\(clicked, d\?\.parcel, membersRef\.current\)/, 'members keyed by the stable id after the lookup')
+assert.match(ed, /const firstKey = .*memberKey\(/, 'the first parcel is keyed the same way')
 assert.match(ed, /toggleMember\(membersRef\.current, id, /)
 const panel = readFileSync(new URL('../components/reports/ReportsPanel.tsx', import.meta.url), 'utf8')
 assert.match(panel, /'elevation_3d', 'plat_map'\]/)

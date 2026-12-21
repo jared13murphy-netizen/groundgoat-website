@@ -46,6 +46,8 @@ export const SEARCH_DOT = '#2563eb'     // blue search dots, per spec
 
 export interface ParcelSummary {
   ll_uuid: string
+  /** The parcel's national id: the same however it was looked up (12/21). */
+  regrid_uuid?: string | null
   parcelnumb: string | null
   owner: string | null
   county: string | null

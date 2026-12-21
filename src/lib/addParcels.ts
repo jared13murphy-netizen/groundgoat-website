@@ -47,15 +47,24 @@ export function recordedAcresFor(members: Map<string, MemberAcres>, measured: nu
   return Math.abs(drawn - measured) <= 0.01 * drawn ? { regrid, drawn: measured } : null
 }
 
-/** The key a parcel is kept under in the tract: its Regrid ll_uuid, the
- *  same key the first parcel uses and the server looks the parcel up by.
- *  A map click hands over whatever the tile carries (often the parcel's
- *  path, '/us/ia/butler/...'); keyed by that, the server could not find
- *  the parcel on save and fell back to drawn acres, so the bar and the
- *  saved tract / reports disagreed (12/21: 174.72 vs 174.87 ac). */
-export function memberKey(clicked: string, parcel: { ll_uuid?: unknown } | null | undefined): string {
-  const u = parcel?.ll_uuid
-  return u != null && String(u).trim() ? String(u).trim() : String(clicked)
+/** The key a parcel is kept under in the tract: its national id
+ *  (`regrid_uuid`), which is the same however the parcel was looked up.
+ *  `ll_uuid` is the id it was ASKED by — the Explore id when Map It opened
+ *  it, the national id when it was clicked on the map — so keyed by that the
+ *  first parcel could be added a second time (12/21). Before 12/21 a click
+ *  was even kept under the tile path ('/us/ia/butler/...'), which the server
+ *  could not find on save, so the saved tract and its reports fell back to
+ *  the drawn area (174.72 vs 174.87 ac).
+ *  When `members` is given and already holds the parcel under any of its
+ *  ids (a saved tract keeps the ids it was saved with), that key is used, so
+ *  a second click always takes it out. */
+export function memberKey(clicked: string, parcel: { ll_uuid?: unknown; regrid_uuid?: unknown } | null | undefined,
+                          members?: Map<string, unknown>): string {
+  const ids = [parcel?.regrid_uuid, parcel?.ll_uuid, clicked]
+    .map((u) => (u != null ? String(u).trim() : ''))
+    .filter(Boolean)
+  if (members) for (const id of ids) if (members.has(id)) return id
+  return ids[0] || String(clicked)
 }
 
 /** How many outline pieces a GeoJSON Polygon / MultiPolygon has. */
