@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   PLAN_FILTERS, userListQuery, centralToday, quickPickRange, activeQuickPick,
-  nextPaymentCell, summaryLine, type UserListFilters,
+  nextPaymentCell, summaryLine, priceCell, daysUntil, OWN_LIVE_KINDS, type UserListFilters,
 } from './manageUsersFilters.ts'
 import { billDate, BUSINESS_TIME_ZONE } from './billDate.ts'
 
@@ -71,13 +71,51 @@ assert.equal(summaryLine({ users: 302, upcoming_payments: 0, known_amount_total:
   '302 of 302 users · no upcoming payments · 2 past due')
 assert.equal(summaryLine(null, 5), '')
 
+// One answer per row (owner 12/21): Price never contradicts Next payment.
+const np = (kind: string, amount: number | null = 10) =>
+  ({ kind, date: '2027-01-05', amount, source: 'stripe', billing_cycle: 'monthly' }) as Parameters<typeof priceCell>[0]
+assert.deepEqual(priceCell(np('past_due'), 0), { text: 'Not paid', tone: 'bad' })
+assert.deepEqual(priceCell(np('past_due'), 25), { text: 'Not paid', tone: 'bad' })
+assert.deepEqual(priceCell(np('trial_ends'), 0), { text: 'Trial', tone: 'warn' })
+assert.deepEqual(priceCell(np('firm_pays'), 0), { text: 'Firm pays', tone: 'muted' })
+assert.deepEqual(priceCell(np('free'), 0), { text: 'Free', tone: 'muted' })
+assert.deepEqual(priceCell(np('staff'), 0), { text: '–', tone: 'muted' })
+assert.deepEqual(priceCell(np('none'), 0), { text: '–', tone: 'muted' })
+assert.deepEqual(priceCell(np('not_billed'), 0), { text: 'Not billed', tone: 'muted' })
+assert.deepEqual(priceCell(np('charge'), 24.99), { text: '$24.99/mo', tone: 'normal' })
+assert.deepEqual(priceCell(np('charge'), 0), { text: '$0', tone: 'warn' })
+assert.deepEqual(priceCell(np('ends'), 24.99), { text: '$24.99/mo', tone: 'normal' })
+assert.deepEqual(priceCell(np('ends'), 0), { text: '–', tone: 'muted' })
+assert.deepEqual(priceCell(null, 50), { text: '–', tone: 'muted' })
+// Every kind the Next payment cell knows gets a Price answer that agrees with it.
+for (const k of ['charge', 'trial_ends', 'past_due', 'ends', 'not_billed', 'firm_pays', 'free', 'staff', 'none']) {
+  const c = nextPaymentCell(np(k), billDate), p = priceCell(np(k), 30)
+  if (c.tone === 'bad') assert.equal(p.tone, 'bad', k)
+  if (c.main === 'No payment' && k !== 'ends') assert.ok(!p.text.includes('$'), `${k}: no price when nothing is billed`)
+}
+assert.deepEqual(OWN_LIVE_KINDS, ['charge', 'trial_ends', 'past_due', 'ends'])
+// Trial days count whole US Central days: 03:00 UTC Jan 1 is still Dec 31 in Chicago.
+assert.equal(daysUntil('2027-01-05', newYearsEveCT, TZ), 5)
+assert.equal(daysUntil('2026-12-31', newYearsEveCT, TZ), 0)
+assert.equal(daysUntil('2026-12-30', newYearsEveCT, TZ), -1)
+
 // The screen uses these, the server does the filtering (no local re-filter),
 // and the new buttons are solid fills.
 const page = readFileSync(new URL('../app/admin/users/page.tsx', import.meta.url), 'utf8')
 for (const needle of ['userListQuery(', 'quickPickRange(', 'nextPaymentCell(user.next_payment, billDate)', 'BUSINESS_TIME_ZONE', 'summaryLine(',
   'PLAN_FILTERS', 'data-testid="plan-filter"', 'data-testid="next-payment-from"',
-  'data-testid="next-payment-to"', 'data-testid="list-summary"', 'Next payment'])
+  'data-testid="next-payment-to"', 'data-testid="list-summary"', 'Next payment',
+  'priceCell(user.next_payment, user.total_monthly)', 'OWN_LIVE_KINDS.includes(np.kind)', 'getBillingLine(user)'])
   assert.ok(page.includes(needle), `page: ${needle}`)
 assert.ok(!page.includes('const filteredUsers = users.filter('), 'filtering is on the server now')
+// The old Sub / Billing columns read the first row even when it had ended
+// ("No Sub" beside a past-due plan); they are gone, and nothing on the row
+// reads the raw status or count any more.
+for (const gone of ['No Sub', 'getSubscriptionStatusBadge', 'user.subscription_status', 'user.subscription_count', '>Sub</th>', '>Billing</th>', 'Referred By</th>'])
+  assert.ok(!page.includes(gone), `page still has: ${gone}`)
+// Ten columns (nine without Actions), and every row spans them all.
+const heads = (page.slice(page.indexOf('<thead>'), page.indexOf('</thead>')).match(/<th /g) || []).length
+assert.equal(heads, 10)
+assert.equal((page.match(/colSpan=\{canEdit \? 10 : 9\}/g) || []).length, 2)
 assert.ok(!/bg-gg-pink\/\d+[^"]*border/.test(page), 'no tinted fill + outline buttons')
 console.log('PASS manage users filters')

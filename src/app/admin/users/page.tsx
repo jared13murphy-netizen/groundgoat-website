@@ -14,6 +14,7 @@ import FreeAccountControl from '@/components/admin/FreeAccountControl'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import {
   PLAN_FILTERS, QUICK_PICKS, userListQuery, quickPickRange, activeQuickPick, nextPaymentCell, summaryLine,
+  priceCell, daysUntil, OWN_LIVE_KINDS,
   type PlanFilter, type PlanGroup, type NextPayment, type ListSummary,
 } from '@/lib/manageUsersFilters'
 
@@ -629,22 +630,6 @@ export default function AdminUsersPage() {
     return <span className={`px-2 py-1 rounded-full text-xs font-medium ${badge.class}`}>{badge.label}</span>
   }
 
-  const getSubscriptionStatusBadge = (status: string | null, count: number) => {
-    if (count === 0) {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-500/20 text-gray-400">No Sub</span>
-    }
-    if (status === 'active') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400">Active</span>
-    }
-    if (status === 'trialing') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400">trialing</span>
-    }
-    if (status === 'cancelled') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400">Cancelled</span>
-    }
-    return <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-500/20 text-gray-400">{status || 'Unknown'}</span>
-  }
-
   const getPaymentSourceBadge = (source: string | null) => {
     if (source === 'stripe') {
       return <span className="px-2 py-1 rounded-full text-xs font-medium bg-purple-500/20 text-purple-400">Stripe</span>
@@ -753,25 +738,34 @@ export default function AdminUsersPage() {
       )
     }
     if (freeAccountMarker(user)) return null
+    // Never "None" for a user the server puts on a plan (the Plan filter
+    // would count them there).
+    if (group && group !== 'none') {
+      return <span className="text-white text-xs">{user.plan_group_label || group}</span>
+    }
     // A firm member whose firm stopped paying is no longer on a plan (this
     // used to read "Firm (managed)" for them too).
     return <span className="text-gg-gray-500 text-xs">None</span>
   }
 
-  // Signup source badge next to the Sub cell. Reuses subscriptions[0]'s
-  // payment_method, which the backend derives from concrete evidence on
-  // the row (stripe_subscription_id / apple_original_transaction_id)
-  // rather than users.payment_source, since the two can disagree (an
-  // account created one way can carry a subscription paid the other way).
-  // A firm_user shows a plain label instead of guessing Stripe/Apple —
-  // they don't hold the billing relationship, their firm admin does.
-  const getSourceCell = (user: User) => {
+  // How the user's own live plan is paid (Stripe / Apple, monthly / annual),
+  // shown under the Plan name. It replaces the old "Sub" and "Billing"
+  // columns (owner 12/21): those read the first row even when it had ended
+  // (an "ended" badge next to a past-due plan), so a row could give two answers.
+  // Reads subscriptions[0]'s payment_method, which the backend derives from
+  // the row's own Stripe / Apple ids. Ended plans and firm members (the firm
+  // pays) show nothing here; their Next payment cell says why.
+  const getBillingLine = (user: User) => {
     const sub = user.subscriptions[0]
-    if (sub) return getPaymentSourceBadge(sub.payment_method)
-    if (user.account_type === 'firm_user') {
-      return <span className="text-gg-gray-600 text-[10px]" title="Billed via the firm admin's subscription">Firm-managed</span>
-    }
-    return <span className="text-gray-600">–</span>
+    const kind = user.next_payment?.kind
+    if (!sub || !kind || !OWN_LIVE_KINDS.includes(kind)) return null
+    const cycle = sub.billing_cycle === 'annual' ? 'Annual' : 'Monthly'
+    return (
+      <div className="flex items-center gap-1 mt-0.5">
+        {getPaymentSourceBadge(sub.payment_method)}
+        <span className={`text-[10px] ${sub.billing_cycle === 'annual' ? 'text-purple-400' : 'text-blue-400'}`}>{cycle}</span>
+      </div>
+    )
   }
 
   // Renewal / sign-up days: the site's one date helper (US Central).
@@ -1016,10 +1010,8 @@ export default function AdminUsersPage() {
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">User</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Type</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Plan</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Status</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Sub</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Account</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Price</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Billing</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">
                     <button
                       onClick={() => {
@@ -1035,17 +1027,15 @@ export default function AdminUsersPage() {
                     </button>
                   </th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Promo / Trial</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Last Active</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Activity (30d)</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Joined</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Referred By</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs" title="Last active, then days active and requests in the last 30 days">Activity</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs" title="Join date, then who referred them">Joined</th>
                   {canEdit && <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {sortedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 14 : 13} className="text-center py-8 text-gg-gray-400">
+                    <td colSpan={canEdit ? 10 : 9} className="text-center py-8 text-gg-gray-400">
                       No users found
                     </td>
                   </tr>
@@ -1056,7 +1046,7 @@ export default function AdminUsersPage() {
                         <td className="py-2 px-2">
                           <div>
                             <p className="text-white font-medium text-xs">{user.first_name} {user.last_name}</p>
-                            <p className="text-gg-gray-500 text-[10px]">{user.email}</p>
+                            <p className="text-gg-gray-500 text-[10px] max-w-[190px] break-all">{user.email}</p>
                             {/* Owner 11/2: phone on the card next to the email. */}
                             <p className="text-gg-gray-500 text-[10px]">{user.phone || 'No phone'}</p>
                             <Link href={`/admin/users/${user.id}`} className="text-gg-pink text-[10px] hover:underline">View</Link>
@@ -1175,6 +1165,14 @@ export default function AdminUsersPage() {
                         </td>
                         <td className="py-2 px-2">
                           {getPlanCell(user)}
+                          {getBillingLine(user)}
+                          <button
+                            onClick={() => toggleExpand(user.id)}
+                            className="text-gg-pink text-[10px] hover:underline mt-0.5"
+                            data-testid={`billing-details-${user.id}`}
+                          >
+                            Billing details{user.subscriptions.length > 0 ? ` (${user.subscriptions.length})` : ''}
+                          </button>
                         </td>
                         <td className="py-2 px-2">
                           {editingUser === user.id ? (
@@ -1197,41 +1195,17 @@ export default function AdminUsersPage() {
                             </div>
                           )}
                         </td>
-                        <td className="py-2 px-2">
-                          <button onClick={() => toggleExpand(user.id)} className="flex items-center gap-1">
-                            {getSubscriptionStatusBadge(user.subscription_status, user.subscription_count)}
-                            {user.subscription_count > 0 && <span className="text-gg-gray-400 text-[10px] ml-1">({user.subscription_count})</span>}
-                          </button>
-                          <div className="mt-1">{getSourceCell(user)}</div>
-                        </td>
-                        <td className="py-2 px-2">
-                          {/* total_monthly is always a monthly-equivalent now (backend
-                              divides every annual row by 12 — owner correction
-                              2026-08-16: annual rows store the FULL ANNUAL total, for
-                              every plan type, not just basic_state/premium_state). It
-                              used to pair the raw per-row price with a suffix keyed off
-                              subscriptions[0].billing_cycle, which mislabeled any user
-                              whose rows didn't all share one cycle. Always "/mo" now — the
-                              value is unconditionally monthly, so the label always matches it. */}
-                          {user.total_monthly > 0 ? (
-                            <span className="text-green-400 text-xs">{formatCurrency(user.total_monthly)}/mo</span>
-                          ) : user.subscription_count > 0 ? (
-                            <span className="text-orange-400 text-xs">$0</span>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2">
-                          {user.subscriptions.length > 0 ? (
-                            <div>
-                              <span className={`text-xs ${user.subscriptions[0].billing_cycle === 'annual' ? 'text-purple-400' : 'text-blue-400'}`}>{user.subscriptions[0].billing_cycle === 'annual' ? 'Annual' : 'Monthly'}</span>
-                              {user.subscriptions[0].current_period_end && (
-                                <div className={`text-[10px] ${new Date(user.subscriptions[0].current_period_end) < new Date() ? 'text-red-400' : 'text-gg-gray-500'}`}>{formatDate(user.subscriptions[0].current_period_end)}</div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          )}
+                        <td className="py-2 px-2 whitespace-nowrap" data-testid={`price-${user.id}`}>
+                          {/* Monthly figure for charged rows (annual / 12), from the
+                              same next payment as the Next payment cell, so the two
+                              never disagree (owner 12/21). */}
+                          {(() => {
+                            const p = priceCell(user.next_payment, user.total_monthly)
+                            const cls = p.tone === 'bad' ? 'text-red-400 font-semibold'
+                              : p.tone === 'warn' ? 'text-orange-400'
+                              : p.tone === 'muted' ? 'text-gg-gray-500' : 'text-green-400'
+                            return <span className={`text-xs ${cls}`}>{p.text}</span>
+                          })()}
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap" data-testid={`next-payment-${user.id}`}>
                           {(() => {
@@ -1248,15 +1222,25 @@ export default function AdminUsersPage() {
                           })()}
                         </td>
                         <td className="py-2 px-2">
-                          {user.subscriptions.length > 0 && user.subscriptions[0].promo_code ? (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/20 text-pink-400">{user.subscriptions[0].promo_code}</span>
-                          ) : null}
-                          {user.subscription_status === 'trialing' && user.subscriptions.length > 0 && user.subscriptions[0].current_period_end && Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) > 0 ? (
-                            <span className={`text-[10px] font-medium ${Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) <= 7 ? 'text-red-400' : Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) <= 14 ? 'text-yellow-400' : 'text-green-400'}`}>{' '}{Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000)}d trial</span>
-                          ) : null}
-                          {!(user.subscriptions.length > 0 && user.subscriptions[0].promo_code) && user.subscription_status !== 'trialing' ? (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          ) : null}
+                          {(() => {
+                            // Trial days and promo come from the same next payment as
+                            // the Next payment cell (owner 12/21: one answer per row).
+                            const np = user.next_payment
+                            const live = !!np && OWN_LIVE_KINDS.includes(np.kind)
+                            const promo = live ? user.subscriptions[0]?.promo_code : null
+                            const days = np?.kind === 'trial_ends' && np.date ? daysUntil(np.date, new Date(), BUSINESS_TIME_ZONE) : null
+                            if (!promo && days == null) return <span className="text-gg-gray-500 text-xs">–</span>
+                            return (
+                              <div>
+                                {promo && <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/20 text-pink-400">{promo}</span>}
+                                {days != null && (
+                                  <div className={`text-[10px] font-medium ${days <= 7 ? 'text-red-400' : days <= 14 ? 'text-yellow-400' : 'text-green-400'}`}>
+                                    {days <= 0 ? 'Trial ends today' : `${days}d trial left`}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-2 px-2 text-xs">
                           {user.usage?.last_active_at ? (
@@ -1276,25 +1260,26 @@ export default function AdminUsersPage() {
                             // before we measured", not "never used it".
                             <span className="text-gg-gray-600" title="No activity recorded (tracking began Jun 7, 2026)">—</span>
                           )}
+                          {/* Last 30 days under last active (was its own column;
+                              merged so the table fits a 1,280 px laptop). */}
+                          <div className="text-[10px]" title="Last 30 days">
+                            {user.usage && user.usage.requests_30 > 0 ? (
+                              <span className="text-gg-gray-400">
+                                {user.usage.active_days_30}d
+                                <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>
+                              </span>
+                            ) : (
+                              <span className="text-gg-gray-600">—</span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-2 px-2 text-xs">
-                          {user.usage && user.usage.requests_30 > 0 ? (
-                            <span className="text-gg-gray-300">
-                              {user.usage.active_days_30}d
-                              <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>
-                            </span>
-                          ) : (
-                            <span className="text-gg-gray-600">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2 text-gg-gray-400 text-xs">{formatDate(user.created_at)}</td>
-                        <td className="py-2 px-2">
-                          {user.referred_by ? (
-                            <span className="text-gg-gray-300 text-xs">{user.referred_by.first_name} {user.referred_by.last_name}</span>
-                          ) : user.sales_rep ? (
-                            <span className="text-gg-gray-300 text-xs">{user.sales_rep.first_name} {user.sales_rep.last_name}</span>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
+                        <td className="py-2 px-2 text-xs whitespace-nowrap">
+                          <span className="text-gg-gray-400">{formatDate(user.created_at)}</span>
+                          {/* Referred by under the join date (was its own column). */}
+                          {(user.referred_by || user.sales_rep) && (
+                            <div className="text-gg-gray-300 text-[10px]" title="Referred by">
+                              by {(user.referred_by || user.sales_rep)!.first_name} {(user.referred_by || user.sales_rep)!.last_name}
+                            </div>
                           )}
                         </td>
                         {canEdit && (
@@ -1343,7 +1328,7 @@ export default function AdminUsersPage() {
                       {/* Expanded Subscription + Payment Details */}
                       {expandedUser === user.id && (
                         <tr key={`${user.id}-subs`} className="bg-gg-gray-800/30">
-                          <td colSpan={canEdit ? 14 : 13} className="py-3 px-8">
+                          <td colSpan={canEdit ? 10 : 9} className="py-3 px-8">
                             <div className="text-sm space-y-4">
                               {canEdit && (
                                 <div className="bg-gg-gray-800 rounded-lg p-4">

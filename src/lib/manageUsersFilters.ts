@@ -118,6 +118,13 @@ export function activeQuickPick(from: string, to: string, now: Date, timeZone: s
   return null
 }
 
+/** Whole days from today (US Central) to a 'YYYY-MM-DD' day; 0 = today. */
+export function daysUntil(day: string, now: Date, timeZone: string): number {
+  const [y, m, d] = centralToday(now, timeZone)
+  const [ty, tm, td] = day.slice(0, 10).split('-').map(Number)
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000)
+}
+
 // ── Wording ──────────────────────────────────────────────────────────────
 
 export function money(v: number): string {
@@ -151,6 +158,30 @@ export function nextPaymentCell(np: NextPayment | null | undefined, billDate: Da
       return { main: 'No payment', sub: 'Staff', tone: 'muted' }
     default:
       return { main: '–', sub: null, tone: 'muted' }
+  }
+}
+
+/** Kinds where the user's own plan is live (so its promo code still applies). */
+export const OWN_LIVE_KINDS: NextPaymentKind[] = ['charge', 'trial_ends', 'past_due', 'ends']
+
+/** The Price cell. Built from the same next payment the Next payment cell
+ * uses (owner 12/21: one answer per row), so a past-due, trial, firm, free
+ * or staff user can never show a price that says otherwise.
+ * totalMonthly = the server's monthly figure for active (charged) rows. */
+export function priceCell(np: NextPayment | null | undefined, totalMonthly: number): {
+  text: string; tone: 'normal' | 'muted' | 'warn' | 'bad'
+} {
+  switch (np?.kind) {
+    case 'past_due': return { text: 'Not paid', tone: 'bad' }
+    case 'trial_ends': return { text: 'Trial', tone: 'warn' }
+    case 'firm_pays': return { text: 'Firm pays', tone: 'muted' }
+    case 'free': return { text: 'Free', tone: 'muted' }
+    case 'not_billed': return { text: 'Not billed', tone: 'muted' }
+    case 'charge':
+    case 'ends':
+      if (totalMonthly > 0) return { text: `${money(totalMonthly)}/mo`, tone: 'normal' }
+      return np.kind === 'charge' ? { text: '$0', tone: 'warn' } : { text: '–', tone: 'muted' }
+    default: return { text: '–', tone: 'muted' }
   }
 }
 
