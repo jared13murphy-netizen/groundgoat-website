@@ -26,7 +26,7 @@
  * null in chosen, default to the more-trusted source per field:
  *   acres        → scraped (auctioneer is authoritative on tract size)
  *   tillable     → computed (no auctioneer measures tillable polygons)
- *   soil_rating  → computed (SSURGO area-weighted beats point lookups)
+ *   soil_rating  → the auction company's (scraped) when present, else computed (owner 12/20)
  *
  * Backwards compat: if `scraped` / `computed` keys aren't present (old
  * staging row format), this component renders a single "Original data"
@@ -34,6 +34,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { stagedSoilPick } from '@/lib/soilRatingLabel'
 import { Check } from 'lucide-react'
 import LandTypeButtons from '@/components/admin/LandTypeButtons'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
@@ -423,7 +424,11 @@ export default function TractDataCompare({
   const defaultFor = (field: keyof Chosen): 'scraped' | 'computed' => {
     if (field === 'acres') return 'scraped'         // auctioneer is authoritative on size
     if (field === 'tillable_acres') return 'computed' // no auctioneer measures this
-    if (field === 'soil_rating') return 'computed'    // SSURGO area-weighted is better
+    // Owner 12/20: the auction company's soil rating when we have one, else
+    // ours (backend soil_rating_source.pick_staged_soil — what Verify publishes).
+    if (field === 'soil_rating') {
+      return stagedSoilPick(scraped?.soil_rating, computed?.soil_rating, null) === 'scraped' ? 'scraped' : 'computed'
+    }
     return 'scraped'
   }
 
@@ -453,8 +458,15 @@ export default function TractDataCompare({
     // when computed is null/undefined the "Computed: —" card was being
     // highlighted even though no value had been saved, making it look like null
     // was selected when no save had ever fired.
-    const picked = local[field] || (computedRaw != null ? defaultFor(field) : 'scraped')
-    const isDefault = !local[field]
+    // The auction company's soil rating cannot be replaced by our calculation
+    // (owner 12/20; Verify publishes it whatever is picked here): only a
+    // hand-typed number overrides it.
+    const companyLocked = f === 'soil_rating'
+      && stagedSoilPick(scraped?.soil_rating, computed?.soil_rating, local.soil_rating) === 'scraped'
+      && scraped?.soil_rating != null
+    const picked = companyLocked ? 'scraped'
+      : (local[field] || (computedRaw != null ? defaultFor(field) : 'scraped'))
+    const isDefault = companyLocked || !local[field]
     // A non-empty hand-typed value WINS — neither source is then highlighted.
     const hasManual = (manualDraft[f] ?? '').trim() !== ''
     const scrapedActive = !hasManual && picked === 'scraped'
@@ -480,10 +492,13 @@ export default function TractDataCompare({
               {isDefault && scrapedActive && <span className={defaultCls(true)}>(default)</span>}
             </span>
           </label>
-          <label className={`col-span-5 flex items-center gap-2 px-2 py-1 rounded cursor-pointer text-xs ${dim} ${cardCls(computedActive)}`}>
+          <label
+            title={companyLocked ? "The auction company's number is used. Hand-type a number below to change it." : undefined}
+            className={`col-span-5 flex items-center gap-2 px-2 py-1 rounded text-xs ${companyLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${dim} ${cardCls(computedActive)}`}>
             <input type="radio" name={`${field}-${tractNumber ?? 'x'}`} checked={computedActive}
-              onClick={() => { setManualDraft((p) => ({ ...p, [f]: '' })); pick(field, 'computed') }}
-              className="cursor-pointer accent-gg-pink" />
+              disabled={companyLocked}
+              onClick={() => { if (companyLocked) return; setManualDraft((p) => ({ ...p, [f]: '' })); pick(field, 'computed') }}
+              className={`${companyLocked ? 'cursor-not-allowed' : 'cursor-pointer'} accent-gg-pink`} />
             <span>
               <span className={prefixCls(computedActive)}>{computedLabel}: </span>
               <span className={valueCls(computedActive)}>{computedVal}</span>

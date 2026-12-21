@@ -67,18 +67,40 @@ export function keptTypedRatingNote(data: {
   calculated_soil_rating?: number | null
   calculated_soil_rating_type?: string | null
   held_soil_rating?: number | null
+  soil_rating_source?: string | null
 } | null | undefined): string {
+  // Whose number was kept: staff typed it, or it is the auction company's
+  // (soil_rating_source 'scraped' — stated in the listing; owner 12/20).
+  const who = data?.soil_rating_source === 'scraped' ? "the auction company's" : 'typed'
   // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
   // The typed number stays on file and returns when tillable ground is drawn.
   if (data?.soil_rating == null && data?.held_soil_rating != null) {
-    return ` · no tillable ground, so no soil rating (typed ${Number(data.held_soil_rating).toFixed(1)} kept on file)`
+    return ` · no tillable ground, so no soil rating (${who} ${Number(data.held_soil_rating).toFixed(1)} kept on file)`
   }
   if (!data?.soil_rating_kept || data.soil_rating == null) return ''
   const typed = Number(data.soil_rating).toFixed(1)
-  if (data.calculated_soil_rating == null) return ` · kept typed soil rating ${typed}`
+  if (data.calculated_soil_rating == null) return ` · kept ${who} soil rating ${typed}`
   const calc = Number(data.calculated_soil_rating).toFixed(1)
   const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
-  return ` · kept typed soil rating ${typed} (calculated ${calc}${type})`
+  return ` · kept ${who} soil rating ${typed} (calculated ${calc}${type})`
+}
+
+/** The staged soil rating Verify publishes (backend
+ *  soil_rating_source.pick_staged_soil), so the staging screen highlights
+ *  what will actually go live. Owner 12/20: the auction company's number
+ *  when we have it, else our calculation; a hand-typed number wins; an
+ *  explicit "scraped" pick is honoured even when empty. */
+export function stagedSoilPick(
+  scrapedRating: number | null | undefined,
+  computedRating: number | null | undefined,
+  chosen: 'scraped' | 'computed' | null | undefined,
+  manualRating?: number | null,
+): 'manual' | 'scraped' | 'computed' | null {
+  if (manualRating != null) return 'manual'
+  if (chosen === 'scraped') return 'scraped'
+  if (scrapedRating != null) return 'scraped'
+  if (computedRating != null) return 'computed'
+  return null
 }
 
 /** One soil map unit's rating line in the tract panels' "Soil & Land Data"
