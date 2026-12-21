@@ -79,7 +79,7 @@ import {
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
-import { bboxOf } from '@/lib/cmShapes'
+import { bboxOf, LYR_VERTS } from '@/lib/cmShapes'
 import { deriveParcelDetail, ParcelDetailSections, LandTypeBadges, PARCEL_DISCLAIMER_TEXT, titleCase } from './parcelDetailFields'
 import { countyCentroids } from '@/data/countyCentroids'
 import { getCountiesForState } from '@/data/counties'
@@ -4296,6 +4296,31 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       try { map.off('click', onPick); map.getCanvas().style.cursor = '' } catch { /* map torn down */ }
     }
   }, [chooseArmed])
+  // Add parcels (owner 12/21): while on, a click on a parcel adds it to
+  // the tract (or takes it out if it is already in). Same parcel layers
+  // and the same id pick as Choose Parcel.
+  const addingParcels = !!mappingMode && tractEditor.adding
+  useEffect(() => {
+    const map = mapRef.current
+    if (!addingParcels || !map) return
+    const hint = 'Zoom in until parcel lines show, then click a parcel'
+    const onPick = (e: maplibregl.MapMouseEvent) => {
+      const ed = tractEditorRef.current
+      if (!ed || ed.mode !== 'outline' || ed.drawing) return
+      // A corner handle is for dragging, never a parcel pick.
+      if (map.getLayer(LYR_VERTS) && map.queryRenderedFeatures(e.point, { layers: [LYR_VERTS] }).length) return
+      const fillIds = [...['mapit-search-fill', 'mapit-search-dots'].filter((l) => map.getLayer(l)), ...parcelLayers(map, 'fill')]
+      const feats = fillIds.length ? map.queryRenderedFeatures(e.point, { layers: fillIds }) : []
+      const id = chosenParcelId(feats[0]?.properties as any)
+      if (!id) { showZoomToast(hint); return }
+      void ed.toggleParcel(String(id))
+    }
+    map.on('click', onPick)
+    map.getCanvas().style.cursor = 'copy'
+    return () => {
+      try { map.off('click', onPick); map.getCanvas().style.cursor = '' } catch { /* map torn down */ }
+    }
+  }, [addingParcels]) // eslint-disable-line react-hooks/exhaustive-deps
   const tractEditorRef = useRef<typeof tractEditor | null>(null)
   tractEditorRef.current = tractEditor
   // While mapping, the other panels stay out of the way.
@@ -13012,8 +13037,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           canUseReports={Boolean(canUseReports)}
           choosing={chooseArmed}
           onToggleChoose={() => {
-            if (!chooseArmed) tractEditor.cancelDraft()
+            if (!chooseArmed) { tractEditor.cancelDraft(); if (tractEditor.adding) tractEditor.setAdding(false) }
             setChooseArmed(v => !v)
+          }}
+          onToggleAdding={() => {
+            if (!tractEditor.adding) { tractEditor.cancelDraft(); setChooseArmed(false) }
+            tractEditor.setAdding(!tractEditor.adding)
           }} />
         </div>
       )}

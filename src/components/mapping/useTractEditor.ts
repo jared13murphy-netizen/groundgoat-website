@@ -20,10 +20,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type maplibregl from 'maplibre-gl'
 import {
   CLASS_COLOR, LAND_CLASSES, classifyBoundary, combineGeometry, fetchParcel, fitTracts, getSavedParcel,
-  normalizeGeometry, parcelsUnder, previewSoil, saveParcel, splitGeometry, updateParcel,
+  mergeParcels, normalizeGeometry, parcelsUnder, previewSoil, saveParcel, splitGeometry, updateParcel,
   type LandClass, type ParcelDetail,
 } from '@/lib/configurableMapping'
 import { savedTractNeedsEngine } from '@/lib/savedTractLandTypes'
+import { addParcelsNotice, recordedAcresFor, toggleMember, type MemberAcres } from '@/lib/addParcels'
 import { landCoverPayload } from '@/lib/staffLandCover'
 import {
   SRC, LYR_VERTS, LYR_FILL, nextId, geometryToPolys, explodeShapes, simplifyShapes, simplifyShapeKeepAcres, simplifyShapeMore, autoTidyShapes, stripInsertedVertices,
@@ -142,7 +143,13 @@ interface Params {
   onPlainClick?: (e: { lngLat: { lng: number; lat: number }; point: { x: number; y: number } }) => boolean
 }
 
-type Snap = { boundary: Pt[][][]; shapes: Shape[]; classified: boolean }
+type Snap = {
+  boundary: Pt[][][]; shapes: Shape[]; classified: boolean
+  /** Add parcels: the tract's parcels and the recorded-acres pick at the
+   *  time (so Undo / Redo put both back with the outline). */
+  members?: [string, MemberAcres][]; membersTouched?: boolean
+  refAcres?: { regrid: number; drawn: number } | null
+}
 type Hist =
   | { kind: 'shapes'; prev: Shape[] }
   | { kind: 'tract'; prev: Snap }
@@ -229,6 +236,14 @@ export function useTractEditor({
   // of the record's own measured area), the bar shows the recorded Regrid
   // acres; reshape it and the measured area takes over.
   const refAcresRef = useRef<{ regrid: number; drawn: number } | null>(null)
+  /** Add parcels (owner 12/21): the parcels the tract is made of, and
+   *  whether Add parcels changed them (then they are what is saved as the
+   *  tract's source parcels). */
+  const membersRef = useRef<Map<string, MemberAcres>>(new Map())
+  const membersTouchedRef = useRef(false)
+  const [adding, setAddingState] = useState(false)
+  const addingRef = useRef(adding); addingRef.current = adding
+  const togglingRef = useRef(false)
 
   const histRef = useRef<Hist[]>([])
   const redoRef = useRef<Hist[]>([])
@@ -265,7 +280,9 @@ export function useTractEditor({
   const snapshotTract = useCallback(() => {
     pushHist({
       kind: 'tract',
-      prev: { boundary: boundaryRef.current, shapes: shapesRef.current, classified: classifiedRef.current },
+      prev: { boundary: boundaryRef.current, shapes: shapesRef.current, classified: classifiedRef.current,
+              members: Array.from(membersRef.current.entries()), membersTouched: membersTouchedRef.current,
+              refAcres: refAcresRef.current },
     })
   }, [pushHist])
   const snapshotDraft = useCallback(() => {
@@ -288,15 +305,23 @@ export function useTractEditor({
     setShapesState(fn)
   }, [snapshotShapes])
 
+  const tractSnap = (): Snap => ({
+    boundary: boundaryRef.current, shapes: shapesRef.current, classified: classifiedRef.current,
+    members: Array.from(membersRef.current.entries()), membersTouched: membersTouchedRef.current, refAcres: refAcresRef.current,
+  })
+  const restoreTract = (p: Snap) => {
+    if (p.members) { membersRef.current = new Map(p.members); membersTouchedRef.current = !!p.membersTouched }
+    if (p.refAcres !== undefined) refAcresRef.current = p.refAcres
+    setBoundaryState(p.boundary); setShapesState(p.shapes); setClassified(p.classified)
+  }
   const undo = useCallback(() => {
     const e = histRef.current.pop(); if (!e) return
     if (e.kind === 'shapes') {
       redoRef.current.push({ kind: 'shapes', prev: clone(shapesRef.current) })
       setShapesState(e.prev)
     } else if (e.kind === 'tract') {
-      redoRef.current.push({ kind: 'tract', prev: clone({
-        boundary: boundaryRef.current, shapes: shapesRef.current, classified: classifiedRef.current }) })
-      setBoundaryState(e.prev.boundary); setShapesState(e.prev.shapes); setClassified(e.prev.classified)
+      redoRef.current.push({ kind: 'tract', prev: clone(tractSnap()) })
+      restoreTract(e.prev)
     } else {
       redoRef.current.push({ kind: 'draft', prev: clone(draftRef.current) })
       setDraft(e.prev)
@@ -309,9 +334,8 @@ export function useTractEditor({
       histRef.current.push({ kind: 'shapes', prev: clone(shapesRef.current) })
       setShapesState(e.prev)
     } else if (e.kind === 'tract') {
-      histRef.current.push({ kind: 'tract', prev: clone({
-        boundary: boundaryRef.current, shapes: shapesRef.current, classified: classifiedRef.current }) })
-      setBoundaryState(e.prev.boundary); setShapesState(e.prev.shapes); setClassified(e.prev.classified)
+      histRef.current.push({ kind: 'tract', prev: clone(tractSnap()) })
+      restoreTract(e.prev)
     } else {
       histRef.current.push({ kind: 'draft', prev: clone(draftRef.current) })
       setDraft(e.prev)
@@ -355,6 +379,7 @@ export function useTractEditor({
     startTractIdRef.current = null
     setSavedFig(null)
     refAcresRef.current = null
+    membersRef.current = new Map(); membersTouchedRef.current = false; setAddingState(false); togglingRef.current = false
     setDetail(null); setBoundaryState([]); setShapesState([]); setClassified(false)
     setDefaultNameSaved('')
     setModeState(lockOutlineRef.current ? 'landtypes' : 'outline'); setTool(null); setDrawing(false); setDraft([]); setCutPts([])
@@ -384,6 +409,8 @@ export function useTractEditor({
       setDetail(d)
       refAcresRef.current = (d.parcel?.acres_of_record > 0 && d.parcel?.acres_drawn > 0)
         ? { regrid: Number(d.parcel.acres_of_record), drawn: Number(d.parcel.acres_drawn) } : null
+      membersRef.current = new Map(d.parcel?.ll_uuid ? [[String(d.parcel.ll_uuid), memberAcresOf(d)]] : [])
+      membersTouchedRef.current = false
       // Warm the engine for this outline in the background so the Land
       // Types step is instant when the outline is left as is. Discarded
       // by ensureClassified if the boundary changed in the meantime.
@@ -492,6 +519,7 @@ export function useTractEditor({
         }
         savedIdRef.current = t.id; setSavedId(t.id)
         sourceRef.current = t.source_ll_uuids || []
+        membersRef.current = new Map((t.source_ll_uuids || []).map((u: string) => [String(u), { regrid: null, drawn: null }]))
         sourceTractRef.current = Array.isArray((t.stats as any)?.source_tract_ids) ? (t.stats as any).source_tract_ids : []
         refAcresRef.current = ((t.stats?.acres_source === 'regrid' || (t.stats as any)?.acres_source === 'listing') && t.stats?.acres > 0 && t.stats?.acres_drawn > 0)
           ? { regrid: Number(t.stats.acres), drawn: Number(t.stats.acres_drawn) } : null
@@ -762,6 +790,51 @@ export function useTractEditor({
   /** Back to the engine's land types for the current outline. No API
    *  call when the engine polygons are already loaded with the parcel;
    *  otherwise re-classifies. */
+  // ── Add parcels (owner 12/21) ────────────────────────────────────
+  const setAdding = useCallback((on: boolean) => {
+    setAddingState(on); setNotice(null); setError(null)
+    if (on) setNotice('Click parcels to add them to the tract. Click one again to take it out.')
+  }, [setError])
+
+  // Add parcels belongs to the Outline step: off for Land Types / drawing.
+  useEffect(() => { if (mode !== 'outline' || drawing) setAddingState(false) }, [mode, drawing])
+
+  /** Add parcel `llUuid` to the tract, or take it out if it is already in.
+   *  The outline on screen (hand edits included) is the base. */
+  const toggleParcel = useCallback(async (llUuid: string) => {
+    if (!llUuid || togglingRef.current || modeRef.current !== 'outline' || drawingRef.current) return
+    const id = String(llUuid)
+    togglingRef.current = true
+    const removing = membersRef.current.has(id)
+    setBusy(removing ? 'Taking the parcel out…' : 'Adding the parcel…'); setError(null)
+    try {
+      const d = await fetchParcel(id, { engine: false })
+      const step = toggleMember(membersRef.current, id, memberAcresOf(d))
+      if (step.op === 'refuse') { setError(step.message); return }
+      if (!d?.boundary) { setError('That parcel has no outline to add.'); return }
+      const base = polysToGeometry(boundaryRef.current)
+      const piecesBefore = boundaryRef.current.length
+      if (step.op === 'remove' && !base) return
+      const r = await mergeParcels(base, step.op === 'add' ? [d.boundary] : [], step.op === 'remove' ? [d.boundary] : [])
+      const rings = geometryToPolys(r.geometry)
+      if (!rings.length) { setError('Nothing would be left of the tract.'); return }
+      snapshotTract()
+      membersRef.current = step.members; membersTouchedRef.current = true
+      const measured = boundaryAcresOf(rings)
+      refAcresRef.current = recordedAcresFor(step.members, measured)
+      if (!detailRef.current && !startStateRef.current && d.parcel?.state) startStateRef.current = String(d.parcel.state)
+      boundaryRef.current = rings
+      setBoundaryState(rings)
+      reclassifyOnBoundaryEdit()
+      const shown = refAcresRef.current ? refAcresRef.current.regrid : measured
+      setNotice(addParcelsNotice({ op: step.op, count: step.members.size, acres: shown, piecesBefore, piecesAfter: rings.length }))
+    } catch (e: any) {
+      setError(e?.message || 'That parcel could not be added. Please try again.')
+    } finally {
+      togglingRef.current = false; setBusy(null)
+    }
+  }, [reclassifyOnBoundaryEdit, setBusy, setError, snapshotTract])
+
   const startOver = useCallback(() => {
     const again = storageRef.current?.startOver
     if (again) {
@@ -1148,7 +1221,9 @@ export function useTractEditor({
         polygons: shapesRef.current
           .map((s) => ({ cls: s.cls, geometry: polysToGeometry(s.polys) }))
           .filter((p) => p.geometry) as any,
-        source_ll_uuids: detailRef.current?.parcel?.ll_uuid
+        source_ll_uuids: membersTouchedRef.current
+          ? Array.from(membersRef.current.keys())
+          : detailRef.current?.parcel?.ll_uuid
           ? [String(detailRef.current.parcel.ll_uuid)]
           : sourceRef.current,
         source_tract_ids: sourceTractRef.current,
@@ -1527,6 +1602,8 @@ export function useTractEditor({
       if (modeRef.current !== 'outline') return
       // While drawing a ring, a click on the old outline is a new point.
       if (drawingRef.current) return
+      // Add parcels on: a click is a parcel pick, not a new corner.
+      if (addingRef.current) return
       e.preventDefault()
       const pt = [e.lngLat.lng, e.lngLat.lat] as Pt
       snapshotTract()
@@ -1694,6 +1771,7 @@ export function useTractEditor({
     mode, tool, drawing, draft, selectedId, drawClass,
     shapes, boundary, detail, classified,
     totals, boundaryAcres, soil, soilBusy, holesOnSelected, defaultName,
+    adding, parcelCount: membersRef.current.size,
     canUndo: histRef.current.length > 0,
     canRedo: redoRef.current.length > 0,
     hasEngineStart: !!detail?.polygons?.length,
@@ -1701,7 +1779,7 @@ export function useTractEditor({
     setMode, setDrawClass, startDrawTract, startDrawPolygon, startCutOut, toggleCut, toggleErase,
     deleteSelected, fillHoles, simplify, clearPolygons, startOver, snapToParcel,
     finishDraft, cancelDraft, undo, redo, save, loadParcel,
-    addGeometry, deleteShapes,
+    addGeometry, deleteShapes, setAdding, toggleParcel,
     clearMessages: () => { setNotice(null); setError(null) },
   }
 }
@@ -1713,4 +1791,11 @@ export type TractEditor = ReturnType<typeof useTractEditor>
 function sameBoundaryAsParcel(boundary: Pt[][][], d: ParcelDetail): boolean {
   const orig = geometryToPolys(d.boundary)
   return JSON.stringify(orig) === JSON.stringify(boundary)
+}
+
+/** A parcel's recorded acres + the acres its own outline measures. */
+function memberAcresOf(d: ParcelDetail | null | undefined): MemberAcres {
+  const p: any = d?.parcel || {}
+  const regrid = Number(p.acres_of_record), drawn = Number(p.acres_drawn)
+  return { regrid: regrid > 0 ? regrid : null, drawn: drawn > 0 ? drawn : null }
 }
