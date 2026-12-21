@@ -11,6 +11,8 @@ import { planLandingContent, type PlanHighlight } from '@/config/planLanding'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmPriceDisplay, firmRates, statePlanPriceNote, type PlanSwitch } from '@/lib/planSwitch'
 import { PromoVideoSection } from '@/components/PromoVideo'
+import { DEMO_BOOKING_URL } from '@/lib/links'
+import { funnelEvent } from '@/lib/funnelEvent'
 import type { PlanKey } from '@/config/pricing'
 
 const ICONS: Record<PlanHighlight['icon'], typeof Bell> = {
@@ -22,6 +24,31 @@ const ICONS: Record<PlanHighlight['icon'], typeof Bell> = {
 // Ad / referral parameters ride along into signup, so a visitor who came from
 // an ad or a referral link keeps that credit when they continue.
 const PASS_THROUGH = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
+
+/** "Schedule a demo" (owner 12/21, Management Firm page): a plain link to
+ *  the owner's Calendly page in a new tab. No Calendly script on our page
+ *  (fast, no third-party cookies, nothing for the privacy policy). The tap
+ *  goes in our own funnel log as demo_link_clicked with the page and spot.
+ *  Solid gray = secondary to the pink Start Subscription button. */
+function DemoLink({ page, spot }: { page: string; spot: 'top' | 'price' }) {
+  const log = () => funnelEvent(API_URL, 'demo_link_clicked', { detail: `${page} ${spot}` })
+  return (
+    <a
+      href={DEMO_BOOKING_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={log}
+      onAuxClick={(e) => { if (e.button === 1) log() }}
+      className="btn-solid-secondary inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gg-pink focus-visible:ring-offset-2 focus-visible:ring-offset-gg-black"
+    >
+      <Calendar size={18} aria-hidden="true" />
+      Schedule a demo
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  )
+}
 
 /** The signup link that continues this plan (step 1 = account, then the plan
  *  is already chosen). The firm's cycle rides along once it has one (per-user
@@ -141,6 +168,12 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
           <p className="text-base md:text-xl text-gg-gray-300">
             <b className="text-white">{FREE_LABEL}</b>, then {thenLine}. Cancel anytime.
           </p>
+          {isFirm && (
+            <div className="mt-6 flex flex-col items-center gap-2">
+              <DemoLink page={c.slug} spot="top" />
+              <p className="text-sm text-gg-gray-400">A 30-minute Zoom call with our team</p>
+            </div>
+          )}
           {c.appOnly && (
             <p className="mt-3 inline-flex items-center gap-2 text-gg-gray-300 text-sm">
               <Smartphone size={16} className="text-gg-pink" /> In the Ground Goat app for iPhone and Android
@@ -251,6 +284,12 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
               Nothing is charged for 30 days · {billedLine} · Cancel anytime
             </p>
           </div>
+          {isFirm && (
+            <div className="mt-8 flex flex-col items-center gap-3 text-center">
+              <p className="text-gg-gray-300">Want to see it first?</p>
+              <DemoLink page={c.slug} spot="price" />
+            </div>
+          )}
           {/* No user limit with per-user pricing: nothing to ask us for. */}
           <p className="text-center mt-6">
             <a href="/#pricing" className="text-gg-gray-400 hover:text-gg-pink text-sm transition-colors">Compare all plans</a>
