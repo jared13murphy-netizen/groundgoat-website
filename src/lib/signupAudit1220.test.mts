@@ -32,8 +32,9 @@ const API = 'https://api.example'
   assert.equal(funnelRequest(API, 'stripe_redirect_started', { token: null }), null)
   assert.equal(funnelRequest(API, 'magic_link_used', { token: 'jwt' }), null)
   assert.equal(JSON.parse(funnelRequest(API, 'subscribe_tapped', { token: 'j', detail: 'x'.repeat(900) })!.init.body).detail.length, 300)
-  assert.deepEqual([...FUNNEL_EVENTS].sort(), ['plan_screen_viewed', 'plans_load_failed', 'signin_sent_to_plan_step',
-    'stripe_redirect_started', 'subscribe_tapped'])
+  assert.deepEqual([...FUNNEL_EVENTS].sort(), ['code_entered_wrong', 'code_resend_tapped', 'code_screen_left',
+    'code_screen_resumed', 'code_screen_shown', 'demo_link_clicked', 'plan_screen_viewed', 'plans_load_failed', 'signin_sent_to_plan_step',
+    'stripe_redirect_started', 'subscribe_tapped'])   // demo_link + code_* added 12/21
   const signup = page('signup/page.tsx')
   for (const ev of ['plan_screen_viewed', 'plans_load_failed', 'subscribe_tapped', 'stripe_redirect_started']) {
     assert.ok(signup.includes(`'${ev}'`), `signup sends ${ev}`)
