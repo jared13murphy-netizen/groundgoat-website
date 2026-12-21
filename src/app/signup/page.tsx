@@ -23,6 +23,7 @@ import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack } from '@/lib/signinRoute'
+import { saveResume, loadResume, clearResume, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -224,10 +225,20 @@ function SignUpContent() {
   const [referrerInfo, setReferrerInfo] = useState<ReferrerInfo | null>(null)
   
   // Verification code state
-  const [verificationCode, setVerificationCode] = useState(['', '', '', '', '', ''])
+  const [verificationCode, setVerificationCode] = useState('')
   const [codeSent, setCodeSent] = useState(false)
   const [resendCountdown, setResendCountdown] = useState(0)
-  const codeInputRefs = useRef<(HTMLInputElement | null)[]>([])
+  const codeInputRef = useRef<HTMLInputElement | null>(null)
+  // 12/21: the code step survives a reload. send-code's resume token (kept
+  // with the email in this browser, lib/signupResume) lets the page come back
+  // to the code box, re-send without the password, and hear when the
+  // email's link was tapped. `codeResumed` = this page load came back to it.
+  const [resumeToken, setResumeToken] = useState<string | null>(null)
+  const [codeResumed, setCodeResumed] = useState(false)
+  const [signupEnded, setSignupEnded] = useState(false)
+  // A county to put back once its state's county list has loaded (the
+  // state change below empties the county).
+  const pendingHomeCounty = useRef<string | null>(null)
   
   // Territory selection state
   const [availableStates, setAvailableStates] = useState<string[]>([])
@@ -319,7 +330,9 @@ function SignUpContent() {
       // source, GET /api/geo/counties) replaces it the moment it answers.
       const state = formData.homeState
       setHomeCounties(getCountiesForState(state))
-      setFormData(prev => ({ ...prev, homeCounty: '' }))
+      const keep = pendingHomeCounty.current
+      pendingHomeCounty.current = null
+      setFormData(prev => ({ ...prev, homeCounty: keep || '' }))
       let live = true
       fetch(`${API_URL}/api/geo/counties?state=${encodeURIComponent(getStateAbbreviation(state))}`)
         .then(r => (r.ok ? r.json() : null))
@@ -378,33 +391,9 @@ function SignUpContent() {
     setError('')
   }
 
-  const handleCodeChange = (index: number, value: string) => {
-    if (value.length > 1) {
-      const digits = value.replace(/\D/g, '').slice(0, 6).split('')
-      const newCode = [...verificationCode]
-      digits.forEach((digit, i) => {
-        if (index + i < 6) {
-          newCode[index + i] = digit
-        }
-      })
-      setVerificationCode(newCode)
-      const nextIndex = Math.min(index + digits.length, 5)
-      codeInputRefs.current[nextIndex]?.focus()
-    } else {
-      const newCode = [...verificationCode]
-      newCode[index] = value.replace(/\D/g, '')
-      setVerificationCode(newCode)
-      if (value && index < 5) {
-        codeInputRefs.current[index + 1]?.focus()
-      }
-    }
+  const handleCodeChange = (value: string) => {
+    setVerificationCode(cleanCode(value))
     setError('')
-  }
-
-  const handleCodeKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !verificationCode[index] && index > 0) {
-      codeInputRefs.current[index - 1]?.focus()
-    }
   }
 
   const validateStep1 = () => {
@@ -642,16 +631,34 @@ function SignUpContent() {
           email: trimmedEmail,
           first_name: formData.firstName,
           last_name: formData.lastName,
-              phone: formData.phone.trim(),
+          phone: formData.phone.trim(),
           password: formData.password,
           referral_code: referralCode,
+          // 12/21: the rest of the form is saved with the pending sign-up
+          // (never shown back), so a reloaded page can come back to the
+          // code box and the email's link can make the account.
+          home_state: getStateAbbreviation(formData.homeState),
+          home_county: formData.homeCounty,
+          terms_accepted: agreedToTerms,
+          privacy_accepted: agreedToPrivacy,
+          timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return undefined } })(),
+          client: 'web',
+          plan: selectedPlan,
+          ...adClickForSignup(),
+          ...firstTouchForSignup(),
         }),
       })
 
       if (response.ok) {
+        const data = await response.json().catch(() => ({}))
+        const rt = typeof data.resume_token === 'string' ? data.resume_token : null
+        setResumeToken(rt)
+        if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan })
+        setCodeResumed(false)
+        setSignupEnded(false)
         setCodeSent(true)
         setResendCountdown(60)
-        setVerificationCode(['', '', '', '', '', ''])
+        setVerificationCode('')
       } else {
         const data = await response.json()
         throw new Error(parseApiError(data, 'Failed to send verification code'))
@@ -663,8 +670,42 @@ function SignUpContent() {
     }
   }
 
-  const verifyCode = async () => {
-    const code = verificationCode.join('')
+  // Resend: without the password when this page holds a resume token (a
+  // reloaded page no longer has the form); the old way otherwise.
+  const resendCode = async () => {
+    funnelEvent(API_URL, 'code_resend_tapped', codeFunnelOpts())
+    if (!resumeToken || formData.password) return sendVerificationCode()
+    setLoading(true)
+    setError('')
+    try {
+      const response = await fetch(`${API_URL}/api/auth/resend-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(parseApiError(data, 'Failed to send verification code'))
+      setResendCountdown(60)
+      setVerificationCode('')
+    } catch (err: any) {
+      setError(err.message || 'Failed to send verification code')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // The code screen's funnel rows: filed under the email with this
+  // browser's resume token; the detail says phone / computer and which
+  // app's built-in browser, if any (a label, never the User-Agent).
+  const codeFunnelOpts = (extra?: string) => ({
+    token: null,
+    email: formData.email.trim() || null,
+    resumeToken,
+    detail: codeScreenDetail(typeof navigator !== 'undefined' ? navigator.userAgent : '', extra),
+  })
+
+  const verifyCode = async (typed?: string) => {
+    const code = cleanCode(typed ?? verificationCode)
     if (code.length !== 6) {
       setError('Please enter the complete 6-digit code')
       return
@@ -678,7 +719,7 @@ function SignUpContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: formData.email,
+          email: formData.email.trim().toLowerCase(),
           code: code,
         }),
       })
@@ -686,6 +727,19 @@ function SignUpContent() {
       if (response.ok) {
         const data = await response.json()
         setVerificationToken(data.verification_token)
+        clearResume()
+        // A page that came back after a reload has only the email: the rest
+        // comes from the sign-up (the password stays on the server).
+        if (!formData.password) {
+          if (data.home_county) pendingHomeCounty.current = data.home_county
+          setFormData(prev => ({
+            ...prev,
+            firstName: prev.firstName || data.first_name || '',
+            lastName: prev.lastName || data.last_name || '',
+            phone: prev.phone || data.phone || '',
+            homeState: prev.homeState || (data.home_state ? getStateFullName(data.home_state) : ''),
+          }))
+        }
         
         // Check if Ground Goat employee - register immediately and skip subscription
         if (formData.email.toLowerCase().endsWith('@groundgoat.com')) {
@@ -697,8 +751,8 @@ function SignUpContent() {
               first_name: formData.firstName,
               last_name: formData.lastName,
               phone: formData.phone.trim(),
-              email: formData.email,
-              password: formData.password,
+              email: formData.email.trim().toLowerCase(),
+              password: formData.password || undefined,
               home_state: getStateAbbreviation(formData.homeState),
               home_county: formData.homeCounty,
               referral_code: referralCode,  // Pass referral code
@@ -735,7 +789,8 @@ function SignUpContent() {
         
         setStep(2)
       } else {
-        const data = await response.json()
+        const data = await response.json().catch(() => ({}))
+        if (response.status === 400) funnelEvent(API_URL, 'code_entered_wrong', codeFunnelOpts())
         throw new Error(parseApiError(data, 'Invalid verification code'))
       }
     } catch (err: any) {
@@ -743,6 +798,155 @@ function SignUpContent() {
     } finally {
       setLoading(false)
     }
+  }
+
+  // The email's link was tapped (here or in any other browser) and made the
+  // account: carry on signed in, at the plan step, as a person sent here
+  // from Sign In is (the form is emptied so checkout uses the session).
+  const continueSignedIn = async (accessToken: string, refreshToken?: string | null) => {
+    const email = formData.email.trim().toLowerCase()
+    localStorage.setItem('auth_token', accessToken)
+    if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
+    clearResume()
+    try {
+      const r = await fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
+      if (r.ok) localStorage.setItem('user', JSON.stringify(await r.json()))
+    } catch { /* the plan step reads it again */ }
+    if (email.endsWith('@groundgoat.com')) { router.push('/account?welcome=true'); return }
+    setFormData({ firstName: '', lastName: '', phone: '', email: '', password: '', confirmPassword: '', homeState: '', homeCounty: '' })
+    setVerificationToken(null)
+    setResumeToken(null)
+    setCodeSent(false)
+    setError('')
+    setStep(2)
+  }
+
+  // Back at the sign-up page after a reload, a discarded tab, or later on
+  // this device: straight to the code box for the email it was sent to.
+  useEffect(() => {
+    if (initialStep !== 1 || cancelled) return
+    const r = loadResume()
+    if (!r) return
+    setFormData(prev => ({ ...prev, email: r.email, firstName: prev.firstName || r.firstName }))
+    if (r.plan && r.plan in PLANS) setSelectedPlan(r.plan as keyof typeof PLANS)
+    setResumeToken(r.resumeToken)
+    setCodeResumed(true)
+    setCodeSent(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const onCodeScreen = step === 1 && codeSent
+
+  // The long form turns into the short code card. Without this the phone is
+  // left where the Send button was, which is now the footer, and the code
+  // box is off screen above (seen 12/21 on the live site). Same after a
+  // reload, where the browser puts back the old scroll position.
+  useEffect(() => {
+    if (!onCodeScreen) return
+    const toTop = () => window.scrollTo({ top: 0, behavior: 'auto' })
+    toTop()
+    const t = window.setTimeout(toTop, 150)
+    return () => window.clearTimeout(t)
+  }, [onCodeScreen])
+
+  const codeScreenLogged = useRef('')
+  useEffect(() => {
+    if (!onCodeScreen) return
+    const key = `${formData.email}|${resumeToken}|${codeResumed}`
+    if (codeScreenLogged.current === key) return
+    codeScreenLogged.current = key
+    funnelEvent(API_URL, codeResumed ? 'code_screen_resumed' : 'code_screen_shown', codeFunnelOpts())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onCodeScreen, resumeToken, codeResumed])
+
+  // Best effort: the page was hidden or closed with the code box open
+  // (gone to the mail app). At most 3 a page load.
+  const leftLogged = useRef(0)
+  useEffect(() => {
+    if (!onCodeScreen) return
+    let hidden = false
+    const left = () => {
+      if (hidden || leftLogged.current >= 3) return
+      hidden = true
+      leftLogged.current += 1
+      funnelEvent(API_URL, 'code_screen_left', codeFunnelOpts())
+    }
+    const onVis = () => { if (document.visibilityState === 'hidden') left(); else hidden = false }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', left)
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', left) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onCodeScreen, resumeToken])
+
+  // Was the email's link tapped? Ask every few seconds while the page is in
+  // front, and at once when it comes back (from the mail app, the back /
+  // forward cache, or another tab of this browser signing in).
+  const checkingStatus = useRef(false)
+  useEffect(() => {
+    if (!onCodeScreen || !resumeToken) return
+    let live = true
+    const check = async () => {
+      if (!live || checkingStatus.current || document.visibilityState === 'hidden') return
+      checkingStatus.current = true
+      try {
+        const r = await fetch(`${API_URL}/api/auth/signup-status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
+        })
+        if (!r.ok || !live) return
+        const d = await r.json()
+        if (d.status === 'verified' && d.access_token) {
+          await continueSignedIn(d.access_token, d.refresh_token)
+        } else if (d.status === 'ended') {
+          const tok = localStorage.getItem('auth_token')
+          if (tok) { await continueSignedIn(tok, localStorage.getItem('refresh_token')); return }
+          clearResume()
+          setSignupEnded(true)
+        }
+      } catch {
+        // offline for a moment: the next check tries again
+      } finally {
+        checkingStatus.current = false
+      }
+    }
+    const t = window.setInterval(check, STATUS_POLL_MS)
+    const onBack = () => { if (document.visibilityState !== 'hidden') check() }
+    document.addEventListener('visibilitychange', onBack)
+    window.addEventListener('focus', onBack)
+    window.addEventListener('pageshow', onBack)
+    check()
+    return () => {
+      live = false
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', onBack)
+      window.removeEventListener('focus', onBack)
+      window.removeEventListener('pageshow', onBack)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onCodeScreen, resumeToken])
+
+  // The code box scrolls to the top of what is visible when focused, so on
+  // a small phone with the keyboard open "Verify" and "Resend code" stay in
+  // view below it.
+  const scrollCodeIntoView = () => {
+    const el = codeInputRef.current
+    if (!el) return
+    window.setTimeout(() => {
+      const top = el.getBoundingClientRect().top + window.scrollY - 96
+      window.scrollTo({ top: Math.max(0, top), behavior: 'auto' })
+    }, 350)
+  }
+
+  // "Use a different email": forget this sign-up and edit the form.
+  const useDifferentEmail = () => {
+    clearResume()
+    setResumeToken(null)
+    setCodeResumed(false)
+    setSignupEnded(false)
+    setCodeSent(false)
+    setVerificationCode('')
+    setError('')
   }
 
   // Funnel log (12/20): where a sign-up stopped, without ever asking them.
@@ -898,7 +1102,10 @@ function SignUpContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           admin_email: formData.email,
-          admin_password: formData.password,
+          // A page back from a reload has no password: the verified
+          // sign-up's saved one is used (12/21).
+          admin_password: formData.password || undefined,
+          verification_token: verificationToken || undefined,
           admin_first_name: formData.firstName,
           admin_last_name: formData.lastName,
           firm_name: firmData.firmName,
@@ -1000,7 +1207,9 @@ function SignUpContent() {
             last_name: formData.lastName,
               phone: formData.phone.trim(),
             email: trimmedEmail,
-            password: formData.password,
+            // Left out by a page back from a reload: the server uses the
+            // verified sign-up's saved password (12/21).
+            password: formData.password || undefined,
             home_state: getStateAbbreviation(formData.homeState),
             home_county: formData.homeCounty,
             referral_code: referralCode,
@@ -1142,7 +1351,7 @@ function SignUpContent() {
           </h1>
           <p className="text-gg-gray-400">
             {step === 1 && !codeSent && 'Enter your information to get started'}
-            {step === 1 && codeSent && 'Enter the verification code sent to your email'}
+            {step === 1 && codeSent && 'Enter the code we emailed you'}
             {step === 2 && 'Choose your subscription plan'}
             {step === 3 && selectedPlan === 'firm' && 'Tell us about your company'}
             {step === 3 && selectedPlan !== 'firm' && gate === 'ok' && (nationwide ? 'Choose your home state' : 'Select your states')}
@@ -1405,72 +1614,90 @@ function SignUpContent() {
             </div>
           )}
 
-          {/* Step 1b: Verification Code Entry */}
+          {/* Step 1b: Verification Code Entry. Comes back after a reload
+              (12/21); one box that phones can fill from the email. */}
           {step === 1 && codeSent && (
-            <div className="card">
-              <div className="text-center mb-8">
-                <div className="w-16 h-16 bg-gg-pink/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Mail className="text-gg-pink" size={32} />
-                </div>
+            <div className="card" data-testid="code-screen">
+              <div className="text-center mb-5">
                 <h2 className="font-display text-2xl font-bold text-white mb-2">Check Your Email</h2>
-                <p className="text-gg-gray-400">
-                  We sent a 6-digit code to <span className="text-white">{formData.email}</span>
+                <p className="text-gg-gray-400" data-testid="code-sent-to">
+                  Sent to <span className="text-white break-all">{formData.email}</span>. It can take a minute.
+                  Check your spam or junk folder.
                 </p>
               </div>
 
-              <div className="flex justify-center gap-3 mb-8">
-                {verificationCode.map((digit, index) => (
+              {signupEnded ? (
+                <div className="text-center" data-testid="signup-ended">
+                  <p className="text-white mb-4">This sign-up is already finished or has ended.</p>
+                  <Link href="/signin" className="btn-primary inline-flex items-center justify-center gap-2 w-full mb-3">Sign In</Link>
+                  <button type="button" onClick={useDifferentEmail} className="text-gg-pink hover:underline text-sm">
+                    Start again
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
+                    6-digit code
+                  </label>
                   <input
-                    key={index}
-                    ref={(el) => { codeInputRefs.current[index] = el }}
+                    id="signup-code"
+                    ref={codeInputRef}
+                    name="one-time-code"
                     type="text"
                     inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]*"
                     maxLength={6}
-                    value={digit}
-                    onChange={(e) => handleCodeChange(index, e.target.value)}
-                    onKeyDown={(e) => handleCodeKeyDown(index, e)}
-                    className="w-12 h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-2xl font-bold text-white focus:border-gg-pink focus:outline-none"
+                    value={verificationCode}
+                    onChange={(e) => {
+                      const v = cleanCode(e.target.value)
+                      handleCodeChange(v)
+                      // Filled from the phone's suggestion or pasted whole: go on.
+                      if (v.length === 6 && !loading) verifyCode(v)
+                    }}
+                    onFocus={scrollCodeIntoView}
+                    onKeyDown={(e) => { if (e.key === 'Enter') verifyCode() }}
+                    className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
+                    data-testid="code-input"
                   />
-                ))}
-              </div>
 
-              {error && (
-                <p className="text-red-400 text-sm text-center mb-4">{error}</p>
-              )}
+                  {error && (
+                    <p className="text-red-400 text-sm text-center mb-3">{error}</p>
+                  )}
 
-              <button
-                onClick={handleContinue}
-                disabled={loading}
-                className="btn-primary w-full flex items-center justify-center gap-2 mb-4"
-              >
-                {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
-              </button>
-
-              <div className="text-center">
-                <p className="text-gg-gray-500 text-sm mb-2">Didn't receive the code?</p>
-                {resendCountdown > 0 ? (
-                  <p className="text-gg-gray-400 text-sm">Resend in {resendCountdown}s</p>
-                ) : (
                   <button
-                    onClick={sendVerificationCode}
+                    onClick={() => verifyCode()}
                     disabled={loading}
-                    className="text-gg-pink hover:underline text-sm"
+                    className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
                   >
-                    Resend Code
+                    {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
                   </button>
-                )}
-              </div>
 
-              <button
-                onClick={() => {
-                  setCodeSent(false)
-                  setVerificationCode(['', '', '', '', '', ''])
-                  setError('')
-                }}
-                className="w-full mt-6 text-center text-gg-gray-400 hover:text-white text-sm"
-              >
-                ← Change email address
-              </button>
+                  <div className="flex items-center justify-between gap-3 text-sm" data-testid="code-actions">
+                    {resendCountdown > 0 ? (
+                      <span className="text-gg-gray-400">Resend code in {resendCountdown}s</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={resendCode}
+                        disabled={loading}
+                        className="text-gg-pink hover:underline"
+                        data-testid="resend-code"
+                      >
+                        Resend code
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={useDifferentEmail}
+                      className="text-gg-gray-400 hover:text-white"
+                      data-testid="different-email"
+                    >
+                      Use a different email
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
