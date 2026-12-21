@@ -175,6 +175,8 @@ export function buildRegridParcelFilter(input: RegridFilterInput): any {
 export const REGRID_PARCEL_LAYER_IDS = [
   'regrid-parcels-fill',
   'regrid-parcels-line',
+  // Owner 12/21: hover outline obeys the same state gate as the lines.
+  'regrid-parcels-hover',
   'regrid-parcels-label',
   // Owner-only label that covers z11-14 (the combined label starts at 14).
   // Must be listed here or the subscription state gate would skip it.
