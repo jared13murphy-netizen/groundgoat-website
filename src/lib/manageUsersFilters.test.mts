@@ -144,4 +144,6 @@ const heads = (page.slice(page.indexOf('<thead>'), page.indexOf('</thead>')).mat
 assert.equal(heads, 10)
 assert.equal((page.match(/colSpan=\{canEdit \? 10 : 9\}/g) || []).length, 2)
 assert.ok(!/bg-gg-pink\/\d+[^"]*border/.test(page), 'no tinted fill + outline buttons')
+// 12/21: the button sat on the plan line ("NoneBilling details")
+assert.match(page, /className="block text-gg-pink text-\[10px\] hover:underline mt-0\.5"\s+data-testid=\{`billing-details-/)
 console.log('PASS manage users filters')

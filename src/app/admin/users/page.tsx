@@ -1168,7 +1168,7 @@ export default function AdminUsersPage() {
                           {getBillingLine(user)}
                           <button
                             onClick={() => toggleExpand(user.id)}
-                            className="text-gg-pink text-[10px] hover:underline mt-0.5"
+                            className="block text-gg-pink text-[10px] hover:underline mt-0.5"
                             data-testid={`billing-details-${user.id}`}
                           >
                             Billing details{user.subscriptions.length > 0 ? ` (${user.subscriptions.length})` : ''}
