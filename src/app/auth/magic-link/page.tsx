@@ -6,6 +6,9 @@ import Link from 'next/link'
 import { safeRedirect } from '@/lib/safeRedirect'
 import { rememberAppOrigin, appPlatform } from '@/lib/appOrigin'
 import { magicLinkProblem } from '@/lib/magicLinkProblem'
+import { clearResume } from '@/lib/signupResume'
+import { trackCompleteRegistration } from '@/lib/metaPixel'
+import { trackGoogleSignUp } from '@/lib/googleTags'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -24,6 +27,8 @@ function MagicLinkContent() {
   // Opened by the app (&app=android|ios, backend CONTRACT §3): remembered
   // for this tab so a checkout finished here offers the way back.
   const fromApp = appPlatform(searchParams.get('app'))
+  // A sign-up's verify link from the code email (12/21).
+  const signupLink = searchParams.get('k') === 'signup'
   useEffect(() => { rememberAppOrigin(fromApp) }, [fromApp])
 
   const [status, setStatus] = useState<'loading' | 'error'>('loading')
@@ -62,6 +67,15 @@ function MagicLinkContent() {
         }
 
         const data = await response.json()
+
+        // The link made a new account (sign-up verify link): count the sign-up
+        // here as the sign-up page does, and forget the code step this
+        // browser may still hold for it.
+        if (data.new_account) {
+          clearResume()
+          trackCompleteRegistration()
+          trackGoogleSignUp()
+        }
 
         // Store tokens (same pattern as signin page)
         localStorage.setItem('auth_token', data.access_token)
@@ -103,7 +117,7 @@ function MagicLinkContent() {
     // app", which is wrong for a website sign-up or a reminder email. The
     // way forward that works for both: sign in (a person with no plan is
     // taken on to the plan step), then back to where the link was going.
-    const problem = magicLinkProblem(error, !!fromApp)
+    const problem = magicLinkProblem(error, !!fromApp, signupLink)
     const signInHref = `/signin?redirect=${encodeURIComponent(redirect)}`
     return (
       <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center px-4">
@@ -124,6 +138,13 @@ function MagicLinkContent() {
               >
                 Try again
               </button>
+            ) : problem.toSignup ? (
+              <Link
+                href="/signup"
+                className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
+              >
+                Back to sign-up
+              </Link>
             ) : (
               <Link
                 href={signInHref}
