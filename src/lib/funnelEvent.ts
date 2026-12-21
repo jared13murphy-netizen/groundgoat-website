@@ -11,12 +11,19 @@ export const FUNNEL_EVENTS = [
   'signin_sent_to_plan_step',
   // A landing page's "Schedule a demo" link (12/21); detail = the page.
   'demo_link_clicked',
+  // The sign-up code screen (12/21).
+  'code_screen_shown',
+  'code_screen_resumed',
+  'code_resend_tapped',
+  'code_entered_wrong',
+  'code_screen_left',
 ] as const
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number]
 
 // What the server accepts from someone with no account yet (a website
 // sign-up reaches the plan step before the account is made).
-const ANON_EVENTS: readonly string[] = ['plan_screen_viewed', 'plans_load_failed', 'subscribe_tapped', 'demo_link_clicked']
+const ANON_EVENTS: readonly string[] = ['plan_screen_viewed', 'plans_load_failed', 'subscribe_tapped', 'demo_link_clicked',
+  'code_screen_shown', 'code_screen_resumed', 'code_resend_tapped', 'code_entered_wrong', 'code_screen_left']
 
 export interface FunnelOpts {
   detail?: string | null
@@ -25,6 +32,8 @@ export interface FunnelOpts {
   /** A new sign-up's verified email + the token /api/auth/verify-code gave. */
   email?: string | null
   verificationToken?: string | null
+  /** The code screen's resume token (send-code gave it to this browser). */
+  resumeToken?: string | null
 }
 
 /** The request to send, or null when nothing should be sent. Pure. */
@@ -43,6 +52,9 @@ export function funnelRequest(apiUrl: string, event: string, opts: FunnelOpts = 
   if (opts.email && opts.verificationToken) {
     body.email = opts.email.trim().toLowerCase()
     body.verification_token = opts.verificationToken
+  } else if (opts.email && opts.resumeToken) {
+    body.email = opts.email.trim().toLowerCase()
+    body.resume_token = opts.resumeToken
   }
   return { url: `${apiUrl}/api/signup-events/anon`,
     init: { method: 'POST', headers, body: JSON.stringify(body), keepalive: true } }
