@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ADD_PARCELS_MAX, addParcelsNotice, recordedAcresFor, toggleMember, type MemberAcres } from './addParcels.ts'
+import { ADD_PARCELS_MAX, addParcelsNotice, geometryPieces, memberKey, recordedAcresFor, toggleMember, type MemberAcres } from './addParcels.ts'
 
 const rec = (regrid: number | null, drawn: number | null): MemberAcres => ({ regrid, drawn })
 
@@ -28,6 +28,32 @@ assert.equal(recordedAcresFor(new Map(), 10), null)
 // notices
 assert.match(addParcelsNotice({ op: 'add', count: 2, acres: 120, piecesBefore: 1, piecesAfter: 1 }), /^Parcel added\. 2 parcels · 120\.00 ac\.$/)
 assert.match(addParcelsNotice({ op: 'add', count: 3, acres: 160, piecesBefore: 1, piecesAfter: 2 }), /does not touch/)
+// a two-part parcel that touches with one part merged: not "does not touch"
+assert.match(addParcelsNotice({ op: 'add', count: 3, acres: 272.78, piecesBefore: 1, piecesAfter: 2, addedPieces: 2 }), /^Parcel added\./)
+assert.match(addParcelsNotice({ op: 'add', count: 3, acres: 272.78, piecesBefore: 1, piecesAfter: 3, addedPieces: 2 }), /does not touch/)
+assert.equal(geometryPieces({ type: 'MultiPolygon', coordinates: [[], []] }), 2)
+assert.equal(geometryPieces({ type: 'Polygon', coordinates: [] }), 1)
+assert.equal(geometryPieces(null), 0)
+
+// 12/21 bug: members keyed by the tile path, so the server could not find
+// them on save. Keys are the ll_uuid whatever the click carried.
+const U1 = 'aaaaaaaa-1111-4111-8111-111111111111', U2 = 'bbbbbbbb-2222-4222-8222-222222222222', U3 = 'cccccccc-3333-4333-8333-333333333333'
+assert.equal(memberKey('/us/ia/butler/123', { ll_uuid: U2 }), U2)
+assert.equal(memberKey(U2, { ll_uuid: U2 }), U2)
+assert.equal(memberKey('/us/ia/butler/123', null), '/us/ia/butler/123', 'no ll_uuid known: the click id')
+// 3-parcel farm: first parcel seeded by ll_uuid, two added by map clicks
+// (paths). The toolbar figure is the recorded sum, the keys sent on save
+// are the three ll_uuids, and clicking the first parcel again removes it
+// (it used to be added a second time under its path).
+let farm = new Map<string, MemberAcres>([[U1, rec(80.02, 80.1)]])
+for (const [path, u, r] of [['/us/ia/butler/2', U2, rec(54.34, 54.4)], ['/us/ia/butler/3', U3, rec(40.36, 40.37)]] as const) {
+  const st = toggleMember(farm, memberKey(path, { ll_uuid: u }), r)
+  assert.equal(st.op, 'add'); if (st.op !== 'refuse') farm = st.members
+}
+assert.deepEqual(Array.from(farm.keys()), [U1, U2, U3])
+const bar3 = recordedAcresFor(farm, 174.87)
+assert.ok(bar3 && Math.abs(bar3.regrid - 174.72) < 1e-9, 'toolbar shows the recorded sum the server saves')
+assert.equal(toggleMember(farm, memberKey('/us/ia/butler/1', { ll_uuid: U1 }), rec(80.02, 80.1)).op, 'remove')
 assert.match(addParcelsNotice({ op: 'add', count: 41, acres: 5000, piecesBefore: 1, piecesAfter: 1 }), /a lot of ground/)
 assert.match(addParcelsNotice({ op: 'add', count: 3, acres: 12000, piecesBefore: 1, piecesAfter: 1 }), /a lot of ground/)
 assert.match(addParcelsNotice({ op: 'remove', count: 1, acres: 80, piecesBefore: 1, piecesAfter: 1 }), /^Parcel taken out\. 1 parcel · 80\.00 ac\.$/)
@@ -39,6 +65,8 @@ assert.match(bar, /'Add parcels'/)
 const ed = readFileSync(new URL('../components/mapping/useTractEditor.ts', import.meta.url), 'utf8')
 assert.match(ed, /membersTouchedRef\.current\s*\?\s*Array\.from\(membersRef\.current\.keys\(\)\)/)
 assert.match(ed, /if \(addingRef\.current\) return/, 'no corner added while picking parcels')
+assert.match(ed, /const id = memberKey\(clicked, d\?\.parcel\)/, 'members keyed by ll_uuid after the lookup')
+assert.match(ed, /toggleMember\(membersRef\.current, id, /)
 const panel = readFileSync(new URL('../components/reports/ReportsPanel.tsx', import.meta.url), 'utf8')
 assert.match(panel, /'elevation_3d', 'plat_map'\]/)
 assert.match(panel, /kind === 'plat_map' \? \{ plat \}/)
