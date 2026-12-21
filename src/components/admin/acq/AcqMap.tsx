@@ -219,7 +219,7 @@ export default function AcqMap({ rows, allRows, colorOf, labelOf, metric, select
     const vals = Object.values(val).sort((a, b) => a - b)
     const q = (p: number) => vals[Math.min(vals.length - 1, Math.floor(p * vals.length))] || 0
     // 5 steps at the 20/40/60/80/95th percentiles of the counties that have sales
-    let stops = [q(0.2), q(0.4), q(0.6), q(0.8), q(0.95)].map(v => (metric === 'acres' ? Math.max(1, Math.round(v / 10) * 10) : Math.max(1, Math.round(v))))
+    let stops = [q(0.2), q(0.4), q(0.6), q(0.8), q(0.95)].map(v => (metric === 'acres' ? Math.max(1, Math.round(v / 10) * 10) : Math.max(1, Math.round(v)))) // num-ok: map legend bucket breakpoints (axis ticks)
     stops = stops.filter((v, i) => i === 0 || v > stops[i - 1])
     for (const k in val) {
       const g = geoKeys.current[k]
@@ -299,7 +299,7 @@ export default function AcqMap({ rows, allRows, colorOf, labelOf, metric, select
           {[0, ...legend].map((v, i) => (
             <div key={i} style={{ textAlign: 'left' }}>
               <div style={{ width: 44, height: 10, background: RAMP[i] }} />
-              <div>{i === 0 ? '1+' : `${v.toLocaleString()}+`}</div>
+              <div>{i === 0 ? '1+' : `${v.toLocaleString()}+`}</div>{/* num-ok: map legend bucket breakpoints (axis ticks) */}
             </div>
           ))}
         </div>

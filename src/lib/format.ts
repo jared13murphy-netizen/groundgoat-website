@@ -1,3 +1,6 @@
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres } from './numberFormat.ts'
+
 /**
  * The API sends DECIMAL columns as JSON *strings*, not numbers.
  *
@@ -33,5 +36,7 @@ export function formatAcres(v: number | string | null | undefined): string {
   // "99.00" instead of "99": it was never actually formatted.
   const n = toNum(v)
   if (n === null) return '—'
-  return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
+  // Owner 12/21: every acre figure prints exactly 2 decimals, one rounding
+  // (numberFormat.ts, shared with the PDFs and the app).
+  return fmtAcres(n)
 }

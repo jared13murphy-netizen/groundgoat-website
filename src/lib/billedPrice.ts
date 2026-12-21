@@ -31,7 +31,7 @@ export function rowPrice(row: unknown, fallbackKey: 'monthly_price' | 'price' = 
 
 /** Sum of what the rows bill (null rows count as 0). */
 export function rowsBilledTotal(rows: unknown[]): number {
-  return Math.round(rows.reduce((t: number, r) => t + (rowPrice(r).pays ?? 0), 0) * 100) / 100
+  return Math.round(rows.reduce((t: number, r) => t + (rowPrice(r).pays ?? 0), 0) * 100) / 100 // num-ok: bill amount (cents)
 }
 
 /** Billed total and, when any row's list price differs, the list total. */

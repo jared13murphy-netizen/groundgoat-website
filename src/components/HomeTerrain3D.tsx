@@ -200,8 +200,8 @@ export default function HomeTerrain3D() {
             <div style="width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,#1a8a1a,#cccc1a,#cc8800,#ff3333)"></div>
           </div>
           <div style="display:flex;justify-content:space-between;margin-top:2px">
-            <span>${Math.round(minElev)} ft</span>
-            <span>${Math.round(maxElev)} ft</span>
+            <span>${Math.round(minElev)} ft</span><!-- num-ok: elevation feet -->
+            <span>${Math.round(maxElev)} ft</span><!-- num-ok: elevation feet -->
           </div>
         `
         container.appendChild(legendDiv)

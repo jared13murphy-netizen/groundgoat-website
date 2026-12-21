@@ -18,6 +18,9 @@
 // Zero local imports on purpose, so `node src/lib/mapItCoverage.test.mts`
 // runs bare (same reason as tillable.ts; see its header).
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres } from './numberFormat.ts'
+
 export type Coverage = 'full' | 'part' | 'none'
 export const LAND_CLASS_KEYS = ['tillable', 'pasture', 'timber', 'water', 'other'] as const
 
@@ -135,7 +138,7 @@ export function acresOnFileOf(r: ClassifyAnswerLike | null | undefined): SavedFi
 /** "This tract has 16.86 tillable acres on file, but no land-type shapes
  *  drawn yet. Draw them here and we'll total the acres." */
 export function acresOnFileNote(f: SavedFigures): string {
-  const parts = LAND_CLASS_KEYS.filter((c) => f.acres[c] > 0).map((c) => `${f.acres[c].toFixed(2)} ${c}`)
+  const parts = LAND_CLASS_KEYS.filter((c) => f.acres[c] > 0).map((c) => `${fmtAcres(f.acres[c])} ${c}`)
   const list = parts.length <= 1 ? parts.join('')
     : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
   return `This tract has ${list} acres on file, but no land-type shapes drawn yet. `

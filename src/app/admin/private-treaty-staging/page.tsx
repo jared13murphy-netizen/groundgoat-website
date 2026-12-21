@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fixed, fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
 import { formatTillable } from '@/lib/tillable'
 import CompanyLinkEditor, { type CompanyOption } from '@/components/admin/CompanyLinkEditor'
 import openListingReport from '@/lib/openListingReport'
@@ -479,7 +480,7 @@ export default function AdminPrivateTreatyStagingPage() {
         if (d.success && d.staging_id) {
           setScrapeUrlResult({
             success: true,
-            message: `Staged (${d.company_name || 'Unknown company'}, ${Math.round((d.scrape_duration_ms || 0) / 1000)}s)`,
+            message: `Staged (${d.company_name || 'Unknown company'}, ${Math.round((d.scrape_duration_ms || 0) / 1000)}s)`, // num-ok: scrape duration
           })
           setScrapeUrl('')
           fetchStagingListings()
@@ -1436,12 +1437,12 @@ export default function AdminPrivateTreatyStagingPage() {
     if (price == null) return 'N/A'
     const num = typeof price === 'string' ? parseFloat(price) : price
     if (isNaN(num)) return 'N/A'
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(num)
+    return fmtMoney(num)
   }
 
   const formatDuration = (ms: number | null) => {
     if (ms == null) return null
-    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
+    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s` // num-ok: scrape duration
     return `${ms}ms`
   }
 
@@ -1923,7 +1924,7 @@ export default function AdminPrivateTreatyStagingPage() {
                           <div className="bg-white border border-gg-gray-500 rounded-lg p-3 shadow-sm">
                             <p className="text-xs text-gg-gray-500 mb-1">Acres</p>
                             <p className="text-gg-gray-900 font-semibold">
-                              {info.acres ? `${info.acres}` : 'N/A'}
+                              {info.acres ? fmtAcres(info.acres) : 'N/A'}
                             </p>
                             {(info as any).__polySumAc > 0 && (info as any).__acresDelta != null && (
                               <p className="text-[11px] mt-0.5 text-gray-700">
@@ -1933,7 +1934,7 @@ export default function AdminPrivateTreatyStagingPage() {
                                     positive number (e.g. listing.acres_listed
                                     arrived as "0", "-5", or any string that
                                     parseFloat coerces to ≤ 0). Previously this
-                                    block called .toFixed(1) on the null and
+                                    block called toFixed(1) on the null and
                                     crashed the entire admin page with
                                     "Application error: a client-side exception
                                     has occurred." Guard each accessor
@@ -1943,7 +1944,7 @@ export default function AdminPrivateTreatyStagingPage() {
                                   {(info as any).__acresDelta >= 0 ? '+' : '-'}{formatAcres(Math.abs((info as any).__acresDelta))}
                                   {(info as any).__acresDeltaPct != null && (
                                     <>
-                                      {' ('}{(info as any).__acresDeltaPct >= 0 ? '+' : ''}{(info as any).__acresDeltaPct.toFixed(1)}%)
+                                      {' ('}{(info as any).__acresDeltaPct >= 0 ? '+' : ''}{fixed((info as any).__acresDeltaPct, 1)}%)
                                     </>
                                   )}
                                 </span>
@@ -2056,8 +2057,8 @@ export default function AdminPrivateTreatyStagingPage() {
                                 const stReviewed = tract.boundary_reviewed_at ?? null
                                 const stSummaryParts = [
                                   stAcres != null ? `${formatAcres(Number(stAcres))} ac` : null,
-                                  stPpa != null ? `$${Number(stPpa).toLocaleString(undefined, { maximumFractionDigits: 0 })}/ac` : null,
-                                  stTotal != null ? `$${Number(stTotal).toLocaleString(undefined, { maximumFractionDigits: 0 })} total` : null,
+                                  stPpa != null ? `${fmtRate(stPpa)}/ac` : null,
+                                  stTotal != null ? `${fmtMoney(stTotal)} total` : null,
                                 ].filter(Boolean).join(' · ')
                                 const stStatusCls =
                                   stStatus === 'sold'    ? 'bg-green-500/15 text-green-400 border border-green-500/40' :

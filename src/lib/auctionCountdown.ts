@@ -40,8 +40,8 @@ export function getCountdownState(instant: string | Date | null | undefined, now
   if (remainingMs <= 0) return { phase: 'started', remainingMs, days: 0, hours: 0, minutes: 0, seconds: 0 };
   const totalSeconds = Math.floor(remainingMs / 1000);
   const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const hours = Math.floor((totalSeconds % 86400) / 3600); // num-ok: time math
+  const minutes = Math.floor((totalSeconds % 3600) / 60); // num-ok: time math
   const seconds = totalSeconds % 60;
   return { phase: remainingMs <= URGENT_WINDOW_MS ? 'urgent' : 'counting', remainingMs, days, hours, minutes, seconds };
 }

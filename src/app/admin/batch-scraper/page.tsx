@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
+import { fmtAcres, fmtMoney } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -754,7 +755,7 @@ export default function BatchScraperPage() {
                                   {result.details.total_acres && (
                                     <p>
                                       <span className="text-gg-gray-500">Acres:</span>{' '}
-                                      <span className="text-gg-gray-300">{result.details.total_acres}</span>
+                                      <span className="text-gg-gray-300">{fmtAcres(result.details.total_acres)}</span>
                                     </p>
                                   )}
                                   {result.details.county && result.details.state && (
@@ -788,7 +789,7 @@ export default function BatchScraperPage() {
                                   {result.details.listing_type === 'private_treaty' && result.details.asking_price && (
                                     <p>
                                       <span className="text-gg-gray-500">Price:</span>{' '}
-                                      <span className="text-gg-gray-300">${result.details.asking_price.toLocaleString()}</span>
+                                      <span className="text-gg-gray-300">{fmtMoney(result.details.asking_price)}</span>
                                     </p>
                                   )}
                                 </div>
@@ -802,7 +803,7 @@ export default function BatchScraperPage() {
                                         <div key={i} className="text-xs bg-gg-gray-800 px-2 py-1 rounded">
                                           <span className="text-white">#{tract.tract_number || i + 1}</span>
                                           {tract.acres && (
-                                            <span className="text-gg-gray-400 ml-1">{tract.acres} ac</span>
+                                            <span className="text-gg-gray-400 ml-1">{fmtAcres(tract.acres)} ac</span>
                                           )}
                                         </div>
                                       ))}

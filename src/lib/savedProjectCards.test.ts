@@ -14,17 +14,17 @@ test('tract place is its own county, state', () => {
 
 test('tract line: place first, then the saved figures unchanged', () => {
   const t = { county: 'Hancock', state: 'IL', stats: { acres: 52.3, tillable_acres: 47.1, soil: { rating: 124 } } }
-  assert.equal(tractLine(t), 'Hancock, IL · 52.3 ac · 47.1 tillable · soil 124')
+  assert.equal(tractLine(t), 'Hancock, IL · 52.30 ac · 47.10 tillable · soil 124.0')
 })
 
 test('older tract with no county/state: no place, no blank separator', () => {
   const t = { county: null, state: null, stats: { acres: 52.3, tillable_acres: 47.1, soil: { rating: 124 } } }
-  assert.equal(tractLine(t), '52.3 ac · 47.1 tillable · soil 124')
+  assert.equal(tractLine(t), '52.30 ac · 47.10 tillable · soil 124.0')
 })
 
 test('two tracts in one project keep their own places', () => {
-  assert.equal(tractLine({ county: 'Hancock', state: 'IL', stats: { acres: 10 } }), 'Hancock, IL · 10 ac')
-  assert.equal(tractLine({ county: 'Lee', state: 'IA', stats: { acres: 20 } }), 'Lee, IA · 20 ac')
+  assert.equal(tractLine({ county: 'Hancock', state: 'IL', stats: { acres: 10 } }), 'Hancock, IL · 10.00 ac')
+  assert.equal(tractLine({ county: 'Lee', state: 'IA', stats: { acres: 20 } }), 'Lee, IA · 20.00 ac')
 })
 
 test('search finds a project by any of its places, and a tract by its own', () => {

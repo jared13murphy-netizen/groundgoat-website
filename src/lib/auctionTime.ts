@@ -108,7 +108,7 @@ export function formatAuctionTime(
 
   // Skip midnight-exactly — that's our convention for "no time provided"
   // (the scraper defaults to 00:00:00 UTC when only a date is known).
-  const hourStr = date.toLocaleString('en-US', {
+  const hourStr = date.toLocaleString('en-US', { // num-ok: clock time, not a number figure
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,

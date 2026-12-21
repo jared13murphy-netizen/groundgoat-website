@@ -43,47 +43,47 @@ const sold = {
 }
 
 test('sold, multi-tract: company / Tract n · acres / $/ac · Sold date', () => {
-  assert.equal(label(sold), 'Sullivan Auctioneers\nTract 1 · 40.4 ac\n$15,100/ac · Sold Dec 11, 2026')
+  assert.equal(label(sold), 'Sullivan Auctioneers\nTract 1 · 40.40 ac\n$15,100/ac · Sold Dec 11, 2026')
 })
 
 test('single-tract listing: no "Tract n"', () => {
-  assert.equal(label({ ...sold, tract_count: 1 }), 'Sullivan Auctioneers\n40.4 ac\n$15,100/ac · Sold Dec 11, 2026')
+  assert.equal(label({ ...sold, tract_count: 1 }), 'Sullivan Auctioneers\n40.40 ac\n$15,100/ac · Sold Dec 11, 2026')
 })
 
 test('older payload without tract_count: no "Tract n"', () => {
   const { tract_count, ...t } = sold
-  assert.equal(label(t), 'Sullivan Auctioneers\n40.4 ac\n$15,100/ac · Sold Dec 11, 2026')
+  assert.equal(label(t), 'Sullivan Auctioneers\n40.40 ac\n$15,100/ac · Sold Dec 11, 2026')
 })
 
 test('upcoming: Auction + date', () => {
   assert.equal(
     label({ listing_type: 'auction', sale_status: 'auction', company_name: 'Kiko Auctioneers', state: 'OH',
       tract_number: 2, tract_count: 2, total_acres: 29.7, land_type: 'Recreational', auction_date: '2026-12-12T16:30:00Z' }),
-    'Kiko Auctioneers\nTract 2 · 29.7 ac\nAuction Dec 12, 2026',
+    'Kiko Auctioneers\nTract 2 · 29.70 ac\nAuction Dec 12, 2026',
   )
 })
 
 test('live today: Auction + date', () => {
   assert.equal(
     label({ listing_type: 'auction', sale_status: 'live', company_name: 'Kiko Auctioneers', state: 'OH', total_acres: 28.4, auction_date: '2026-12-12T16:30:00Z' }),
-    'Kiko Auctioneers\n28.4 ac\nAuction Dec 12, 2026',
+    'Kiko Auctioneers\n28.40 ac\nAuction Dec 12, 2026',
   )
 })
 
 test('no sale / pending', () => {
   const base = { listing_type: 'auction', company_name: 'X', state: 'IA', total_acres: 80, auction_date: '2026-12-01T18:00:00Z' }
-  assert.equal(label({ ...base, sale_status: 'no_sale' }), 'X\n80 ac\nNo sale · Dec 1, 2026')
-  assert.equal(label({ ...base, sale_status: 'pending' }), 'X\n80 ac\nPending · Dec 1, 2026')
+  assert.equal(label({ ...base, sale_status: 'no_sale' }), 'X\n80.00 ac\nNo sale · Dec 1, 2026')
+  assert.equal(label({ ...base, sale_status: 'pending' }), 'X\n80.00 ac\nPending · Dec 1, 2026')
 })
 
 test('sold with no sale price on record: "Sold date", no asking price', () => {
   const t = { ...sold, sale_price: null, price_basis: 'asking', display_price_per_acre: 9000, display_total_price: 363600 }
-  assert.equal(label(t), 'Sullivan Auctioneers\nTract 1 · 40.4 ac\nSold Dec 11, 2026')
+  assert.equal(label(t), 'Sullivan Auctioneers\nTract 1 · 40.40 ac\nSold Dec 11, 2026')
 })
 
 test('small / non-ag ground: the lump sum, like Tract Detail', () => {
   const t = { ...sold, total_acres: 4.5, land_type: 'Residential', price_mode: 'total', display_price_per_acre: null, display_total_price: 95000, sale_price: 95000, tract_count: 1 }
-  assert.equal(label(t), 'Sullivan Auctioneers\n4.5 ac\n$95,000 · Sold Dec 11, 2026')
+  assert.equal(label(t), 'Sullivan Auctioneers\n4.50 ac\n$95,000 · Sold Dec 11, 2026')
 })
 
 test('viewer time zone: a late-evening CT auction is the next day in Tokyo', () => {

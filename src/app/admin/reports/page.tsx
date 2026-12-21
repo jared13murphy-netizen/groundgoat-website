@@ -127,10 +127,10 @@ export default function AdminReportsPage() {
           <MetricCard
             icon={<DollarSign />}
             label="Monthly Revenue"
-            value={`$${(stats?.mrr ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            value={`$${(stats?.mrr ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} /* num-ok: MRR subscription money (cents) */
             change={
               stats?.trialing_count
-                ? `+ ${stats.trialing_count} trialing ($${(stats.trialing_mrr_potential ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo if they convert — not yet revenue)`
+                ? `+ ${stats.trialing_count} trialing ($${(stats.trialing_mrr_potential ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo if they convert — not yet revenue)` // num-ok: MRR subscription money (cents)
                 : 'Active subscriptions only — trials excluded'
             }
             positive={true}
@@ -198,7 +198,7 @@ export default function AdminReportsPage() {
                     {({ basic_state: 'Basic', premium_state: 'Premium', firm: 'Management Firms', state: 'State (old plan)', county: 'County (old plan)' } as Record<string, string>)[b.plan] || b.plan}
                     {' · '}{b.billing_cycle === 'monthly' ? 'Monthly' : 'Annual'}
                   </div>
-                  <div className="text-gg-pink text-sm mt-1">${b.mrr.toFixed(2)}/mo</div>
+                  <div className="text-gg-pink text-sm mt-1">${b.mrr.toFixed(2)}/mo</div>{/* num-ok: MRR subscription money (cents) */}
                 </div>
               ))}
             </div>
@@ -225,7 +225,7 @@ function MetricCard({ icon, label, value, change, positive }: {
         <span className="text-gg-gray-400 text-sm">{label}</span>
       </div>
       <div className="text-2xl font-bold text-white mb-1">
-        {typeof value === 'number' ? value.toLocaleString() : value}
+        {typeof value === 'number' ? value.toLocaleString() : value}{/* num-ok: subscription stat count */}
       </div>
       <div className={`text-sm ${positive ? 'text-green-400' : 'text-red-400'}`}>
         {change}

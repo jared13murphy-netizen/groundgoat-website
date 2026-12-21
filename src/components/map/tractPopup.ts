@@ -3,6 +3,7 @@ import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
 import { gatedPpta, gatedPprating, totalLabelFor } from '@/lib/priceRules'
+import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 
 // Viewer's own time zone (owner 11/24); date-only strings stay a calendar day.
 function formatDate(dateStr: string, state?: string): string {
@@ -12,10 +13,8 @@ function formatDate(dateStr: string, state?: string): string {
 
 function formatCurrency(amount: number): string {
   if (amount <= 0) return '—'
-  if (amount >= 1000000) {
-    return '$' + (amount / 1000000).toFixed(2) + 'M'
-  }
-  return '$' + Math.round(amount).toLocaleString()
+  // Owner 12/21: whole dollars, never $K/$M, one rounding (numberFormat.ts).
+  return fmtMoney(amount)
 }
 
 function getStatusBadgeStyle(status: string): string {
@@ -164,14 +163,14 @@ export function buildExplorePopupHTML(props: Record<string, unknown>): string {
     ${pctTillable ? `
     <div class="tract-popup-row">
       <span class="tract-popup-label">Tillable</span>
-      <span class="tract-popup-value">${pctTillable}%</span>
+      <span class="tract-popup-value">${fmtPct(pctTillable)}</span>
     </div>` : ''}
     ${buildPriceRows(props)}
     ${rateRows}
     ${soilRating ? `
     <div class="tract-popup-row">
       <span class="tract-popup-label">${soilRatingLabel({ soil_rating_type: soilRatingType })}</span>
-      <span class="tract-popup-value">${soilRating}</span>
+      <span class="tract-popup-value">${fmtRating(soilRating)}</span>
     </div>` : ''}
     ${township ? `
     <div class="tract-popup-row">

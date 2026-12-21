@@ -7,6 +7,7 @@ import './CountySalesMap.css'
 import { TILE_URL, TILE_ATTRIBUTION, GLYPH_URL } from './mapConstants'
 import { STATE_FIPS_TO_ABBR, STATE_ABBR_TO_FIPS } from '@/data/stateFips'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { fmtAcres, fmtMoney } from '@/lib/numberFormat'
 
 // Deterministic color palette for companies
 export const COMPANY_COLORS = [
@@ -43,15 +44,14 @@ interface CountySalesMapProps {
   height?: string
 }
 
+// Owner 12/21: acres exactly 2 decimals, never K (numberFormat.ts).
 function formatAcres(acres: number): string {
-  if (acres >= 1000) return (acres / 1000).toFixed(1) + 'K'
-  return acres.toFixed(0)
+  return fmtAcres(acres)
 }
 
+// Owner 12/21: whole dollars, never $K/$M (numberFormat.ts).
 function formatCurrency(amount: number): string {
-  if (amount >= 1000000) return '$' + (amount / 1000000).toFixed(1) + 'M'
-  if (amount >= 1000) return '$' + (amount / 1000).toFixed(0) + 'K'
-  return '$' + Math.round(amount).toLocaleString()
+  return fmtMoney(amount)
 }
 
 export default function CountySalesMap({

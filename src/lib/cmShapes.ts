@@ -271,7 +271,7 @@ function ringSelfCrosses(r: Pt[]): boolean {
 export function stripInsertedVertices(shapes: Shape[], original: Shape[]): Shape[] {
   const keep = new Set<string>()
   for (const sh of original) for (const rings of sh.polys) for (const ring of rings)
-    for (const pt of ring) keep.add(`${pt[0].toFixed(9)},${pt[1].toFixed(9)}`)
+    for (const pt of ring) keep.add(`${pt[0].toFixed(9)},${pt[1].toFixed(9)}`) // num-ok: map coordinate key
   const perp = (p: Pt, a: Pt, b: Pt) => {
     const dx = b[0] - a[0], dy = b[1] - a[1]
     const len2 = dx * dx + dy * dy
@@ -289,7 +289,7 @@ export function stripInsertedVertices(shapes: Shape[], original: Shape[]): Shape
       // repeat: dropping one inserted point can make the next one collinear
       for (let pass = 0; pass < 3; pass++) {
         const next = out.filter((pt, i) => {
-          if (keep.has(`${pt[0].toFixed(9)},${pt[1].toFixed(9)}`)) return true
+          if (keep.has(`${pt[0].toFixed(9)},${pt[1].toFixed(9)}`)) return true // num-ok: map coordinate key
           const a = out[(i - 1 + out.length) % out.length], b = out[(i + 1) % out.length]
           return perp(pt, a, b) > tol
         })

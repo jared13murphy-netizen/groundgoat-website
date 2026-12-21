@@ -182,7 +182,7 @@ export default function CommissionsPage() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-US', { // num-ok: commission bill money (cents)
       style: 'currency',
       currency: 'USD',
     }).format(amount)
@@ -197,7 +197,7 @@ export default function CommissionsPage() {
   }
 
   const formatPercent = (rate: number) => {
-    return `${(rate * 100).toFixed(0)}%`
+    return `${(rate * 100).toFixed(0)}%` // num-ok: commission rate, not land
   }
 
   const getPeriodLabel = (month: number) => {

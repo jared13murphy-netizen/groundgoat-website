@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Pencil, Check, X, Loader2, Save, CheckCircle2, Trash2, AlertTriangle } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fmtMoney, fmtRate } from '@/lib/numberFormat'
 import { formatTillable } from '@/lib/tillable'
 import TractMapEditor from '@/components/admin/TractMapEditor'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
@@ -33,10 +34,8 @@ interface Props {
   validateItems?: { scope: string; tract_number: number | null; code: string; message: string }[]
 }
 
-const money = (v: any) =>
-  v == null || v === '' ? '—' : `$${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-const acres = (v: any) =>
-  v == null || v === '' ? '—' : `${Number(v).toFixed(2)} ac`
+/** $/acre, $/tillable acre, $/soil rating: whole dollars, the one rounding (numberFormat). */
+const rate = (v: any) => fmtRate(v)
 
 // Scalar fields the card edits via PATCH /api/tracts/{id}. We send only the
 // fields the admin actually changed, so the backend's price-triangle driver
@@ -267,8 +266,8 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
   // Summary stats for the collapsed row.
   const summaryAcres = tract.total_acres != null ? `${formatAcres(tract.total_acres)} ac` : null
   const summaryPpa = tract.display_price_per_acre ?? tract.price_per_acre
-  const summaryPpaFmt = summaryPpa != null ? `$${Number(summaryPpa).toLocaleString(undefined, { maximumFractionDigits: 0 })}/ac` : null
-  const summaryTotal = tract.sale_price != null ? `$${Number(tract.sale_price).toLocaleString(undefined, { maximumFractionDigits: 0 })} total` : null
+  const summaryPpaFmt = summaryPpa != null ? `${fmtRate(summaryPpa)}/ac` : null
+  const summaryTotal = tract.sale_price != null ? `${fmtMoney(tract.sale_price)} total` : null
   const summaryParts = [summaryAcres, summaryPpaFmt, summaryTotal].filter(Boolean).join(' · ')
 
   return (
@@ -385,9 +384,9 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
 
       {/* Derived, read-only — refreshes after any save (recomputed server-side) */}
       <div className="flex flex-wrap gap-x-5 gap-y-1 mb-4 text-xs text-gg-gray-400">
-        <span>$/acre: <span className="text-white font-medium">{money(tract.price_per_acre)}</span></span>
-        <span>$/tillable: <span className="text-white font-medium">{money(tract.price_per_tillable_acre)}</span></span>
-        <span>$/soil pt: <span className="text-white font-medium">{money(tract.price_per_soil_rating)}</span></span>
+        <span>$/acre: <span className="text-white font-medium">{rate(tract.display_price_per_acre ?? tract.price_per_acre)}</span></span>
+        <span>$/tillable: <span className="text-white font-medium">{rate(tract.price_per_tillable_acre)}</span></span>
+        <span>$/soil rating: <span className="text-white font-medium">{rate(tract.price_per_soil_rating)}</span></span>
         <span>Polygon: <span className="text-white font-medium">{hasPolygon ? `${polygonPointCount} pts` : 'none'}</span></span>
       </div>
 

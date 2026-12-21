@@ -17,6 +17,9 @@
  * `node --experimental-strip-types src/lib/priceWarning.test.ts`.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtRate, fmtCount } from './numberFormat.ts'
+
 export const PRICE_NEEDS_CONFIRM = 'price_needs_confirm'
 export const PPA_MIN = 500
 export const PPA_MAX = 40000
@@ -32,7 +35,7 @@ function num(v: Num): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-const money = (x: number) => `$${Math.round(x).toLocaleString('en-US')}`
+const money = (x: number) => fmtRate(x)
 
 function median(values: number[]): number | null {
   const v = [...values].sort((a, b) => a - b)
@@ -44,7 +47,7 @@ function median(values: number[]): number | null {
 function slip(ppa: number, ref: number | null, what: string): string | null {
   if (ref === null || ref <= 0) return null
   if (ppa >= ref * SLIP_RATIO) {
-    return `That works out to ${money(ppa)} per acre, about ${Math.round(ppa / ref)} times ${what} (${money(ref)} per acre). Is the price right?`
+    return `That works out to ${money(ppa)} per acre, about ${fmtCount(ppa / ref)} times ${what} (${money(ref)} per acre). Is the price right?`
   }
   if (ppa * SLIP_RATIO <= ref) {
     return `That works out to ${money(ppa)} per acre, less than one-eighth of ${what} (${money(ref)} per acre). Is the price right?`

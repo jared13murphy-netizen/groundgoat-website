@@ -23,9 +23,11 @@
 // The numeric fields stay on ParcelFigures for logic only (is there a price,
 // is it split) — never for printing a parcel figure.
 //
-// Zero local imports on purpose (see tillable.ts): runnable with
+// Only local import: numberFormat.ts, with the .ts extension (see tillable.ts): runnable with
 // `node src/lib/parcelFigures.test.ts`.
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres, fmtMoney, fmtPct, fmtRating } from './numberFormat.ts'
 export type RatingLabel = 'PI' | 'CSR2' | 'CPI' | 'WAPI' | 'NCCPI'
 
 /** Ready-to-print strings from the backend's one formatter (contract keys). */
@@ -405,26 +407,26 @@ export const UPDATING = 'Updating…'
 export function fmtFigMoney(n: unknown): string | null {
   const v = num(n)
   if (v === null || v <= 0) return null
-  return '$' + Math.round(v).toLocaleString('en-US')
+  return fmtMoney(v)
 }
 
 /** Acres to 2 decimals, "38.69"; null when absent or negative. */
 export function fmtFigAcres(n: unknown): string | null {
   const v = num(n)
   if (v === null || v < 0) return null
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return fmtAcres(v)
 }
 
 /** Whole percent from a 0-100 value, "52%". */
 export function fmtFigPct(n: unknown): string | null {
   const v = num(n)
-  return v === null ? null : `${Math.round(v)}%`
+  return v === null ? null : fmtPct(v)
 }
 
 /** Rating to 1 decimal, "131.2". */
 export function fmtFigRating(n: unknown): string | null {
   const v = num(n)
-  return v === null ? null : v.toFixed(1)
+  return v === null ? null : fmtRating(v)
 }
 
 /** "$/PI", "$/CSR2" … or "$/Soil Rating" — never "soil point". */

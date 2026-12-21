@@ -54,8 +54,8 @@ interface Detail {
   payouts: Payout[]
 }
 
-const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const pct = (r: number) => `${Math.round((r || 0) * 100)}%`
+const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` // num-ok: referral payout money (cents)
+const pct = (r: number) => `${Math.round((r || 0) * 100)}%` // num-ok: referral rate, not land
 
 export default function AdminReferralsPage() {
   const router = useRouter()

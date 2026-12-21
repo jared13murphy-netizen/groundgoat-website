@@ -29,6 +29,9 @@
 // through toNum — DECIMAL columns arrive as JSON strings and `+=` on a
 // string concatenates.
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { roundHalfUp } from './numberFormat.ts'
+
 export interface CompAverageInput {
   sale_price?: number | string | null
   salePrice?: number | string | null
@@ -142,7 +145,7 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
       // module stays import-free for its node-runnable test).
       // The 25% is judged on the whole % shown, half up (owner 11/21, 4a).
       const share = (till && acres) ? till / acres : 0
-      const shareOk = Math.round(Number((share * 100).toPrecision(15)) + 1e-9) >= 25
+      const shareOk = (roundHalfUp(share * 100) ?? 0) >= 25
       if (till && till >= 1 && shareOk) { pptaNum += sale; pptaDen += till; pptaN++ }
       if (soil && acres && shareOk) { ppsrNum += sale; ppsrDen += soil * acres; ppsrN++ }
     }

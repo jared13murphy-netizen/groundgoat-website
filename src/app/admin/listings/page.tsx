@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import openListingReport from '@/lib/openListingReport'
+import { fmtAcres, fmtMoney } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, Trash2, ChevronLeft, ChevronRight, MapPin, ArrowLeft, Filter, Pencil, CheckCircle, ExternalLink, Plus, X, FileText, Search } from 'lucide-react'
@@ -303,7 +304,7 @@ function AdminListingsPageContent() {
 
   const formatCurrency = (value: number) => {
     if (!value) return '—'
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value)
+    return fmtMoney(value)
   }
 
   const getCompanyName = (listing: Listing) => {
@@ -705,7 +706,7 @@ function AdminListingsPageContent() {
                 {/* Details */}
                 <div className="hidden md:flex items-center gap-6 text-sm">
                   <div className="text-center">
-                    <div className="text-white font-medium">{listing.total_acres || '—'}</div>
+                    <div className="text-white font-medium">{listing.total_acres ? fmtAcres(listing.total_acres) : '—'}</div>
                     <div className="text-gg-gray-500 text-xs">acres</div>
                   </div>
                   <div className="text-center">

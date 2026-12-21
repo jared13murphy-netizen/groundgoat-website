@@ -14,6 +14,9 @@
  * `node --experimental-strip-types src/lib/priceRules.test.ts`.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { roundHalfUp } from './numberFormat.ts'
+
 export const MIN_TILL_FOR_PPTA = 1
 export const MIN_TILL_SHARE = 0.25
 
@@ -32,8 +35,8 @@ function num(v: Num): number | null {
 export function shownPctOk(share: Num): boolean {
   const s = num(share)
   if (s === null) return false
-  const shown = Math.round(Number((s * 100).toPrecision(15)) + 1e-9)
-  return shown >= Math.round(MIN_TILL_SHARE * 100)
+  const shown = roundHalfUp(s * 100) ?? 0
+  return shown >= MIN_TILL_SHARE * 100
 }
 
 function shareOk(till: Num, acres: Num): boolean {
@@ -58,7 +61,6 @@ export interface TractRates {
   pricePerSoilRating: number | null
 }
 
-const cents = (n: number) => Math.round(n * 100) / 100
 
 /** Mirror of backend price_display.tract_rates — for client-built rows only;
  *  API rows already carry these values. */
@@ -69,10 +71,12 @@ export function tractRates(t: {
   const till = num(t.tillable_acres), rating = num(t.soil_rating)
   const out: TractRates = { pricePerAcre: null, pricePerTillableAcre: null, pricePerSoilRating: null }
   if (sale === null || sale <= 0) return out
-  if (acres !== null && acres > 0) out.pricePerAcre = cents(sale / acres)
-  if (till !== null && till > 0 && pptaOk(till, acres)) out.pricePerTillableAcre = cents(sale / till)
-  if (out.pricePerAcre !== null && rating !== null && rating > 0 && ppratingOk(till, acres)) {
-    out.pricePerSoilRating = cents(out.pricePerAcre / rating)
+  // Owner 12/21: unrounded rates; each is rounded ONCE where it prints
+  // (fmtRate). $/rating is sale ÷ acres ÷ rating, never from a rounded $/acre.
+  if (acres !== null && acres > 0) out.pricePerAcre = sale / acres
+  if (till !== null && till > 0 && pptaOk(till, acres)) out.pricePerTillableAcre = sale / till
+  if (acres !== null && acres > 0 && rating !== null && rating > 0 && ppratingOk(till, acres)) {
+    out.pricePerSoilRating = sale / acres / rating
   }
   return out
 }

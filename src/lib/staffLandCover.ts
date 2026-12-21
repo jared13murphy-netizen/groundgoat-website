@@ -16,6 +16,9 @@
  * its unit test: `node src/lib/staffLandCover.test.ts`.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { acresValue } from './numberFormat.ts'
+
 export type Pt = [number, number]
 
 export const STAFF_LAND_CLASSES = ['tillable', 'pasture', 'timber', 'water', 'other'] as const
@@ -555,7 +558,7 @@ export interface LandCoverComputedArgs {
  *  total) is used, rounded to 2 places. */
 export function computedArgsOf(data: any, fallbackAcres?: number | null): LandCoverComputedArgs {
   const d = data && typeof data === 'object' ? data : {}
-  const fb = fallbackAcres != null && Number.isFinite(fallbackAcres) ? Math.round(fallbackAcres * 100) / 100 : null
+  const fb = fallbackAcres != null && Number.isFinite(fallbackAcres) ? acresValue(fallbackAcres) : null
   return {
     tillable_acres: num(d.tillable_acres) ?? fb,
     soil_rating: num(d.soil_rating),

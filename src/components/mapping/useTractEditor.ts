@@ -40,6 +40,7 @@ import {
   acresOnFileOf, coverageNote, isSavedAnswer, pickTotals, savedFiguresOf, shouldStartDrawing,
   type ClassifyAnswerLike, type SavedFigures,
 } from '@/lib/mapItCoverage'
+import { fmtAcres } from '@/lib/numberFormat'
 
 export type TractTool = 'draw' | 'drawtract' | 'cutpoly' | 'cutout' | 'erase' | null
 export type TractMode = 'outline' | 'landtypes'
@@ -778,7 +779,7 @@ export function useTractEditor({
     mutate(() => next)
     shapesRef.current = next
     const moved = more ? next.reduce((n, sh, i) => n + Math.abs(shapeAcres(sh) - shapeAcres(before[i])), 0) : 0
-    setNotice(`Simplified${more ? ' more' : ''}: ${removed} dot${removed === 1 ? '' : 's'} removed${moved >= 0.005 ? ` (edges moved by about ${moved.toFixed(2)} ac)` : ''}. Undo puts them back.`)
+    setNotice(`Simplified${more ? ' more' : ''}: ${removed} dot${removed === 1 ? '' : 's'} removed${moved >= 0.005 ? ` (edges moved by about ${fmtAcres(moved)} ac)` : ''}. Undo puts them back.`)
     void enforceRef.current(next, id)
   }, [mutate])
 
@@ -936,7 +937,7 @@ export function useTractEditor({
       mutate(() => rebuilt)
       shapesRef.current = rebuilt
       setSelectedId(null)
-      setNotice(`Cut out ${gone.toFixed(2)} ac. Undo puts it back.`)
+      setNotice(`Cut out ${fmtAcres(gone)} ac. Undo puts it back.`)
     } catch (e: any) {
       setError(e?.message || 'Could not cut that shape out.')
     } finally { setBusy(null) }
@@ -1089,10 +1090,10 @@ export function useTractEditor({
       setBoundaryState(geometryToPolys(hit.geometry))
       setShapesState([]); setClassified(false); setSelectedId(null)
       if (res.unassigned_acres >= 0.5) {
-        setNotice(`Snapped to the parcel lines — ${res.unassigned_acres.toFixed(1)} ac of the `
-          + `${res.frame_acres.toFixed(1)} ac parcel is outside this tract.`)
+        setNotice(`Snapped to the parcel lines — ${fmtAcres(res.unassigned_acres)} ac of the `
+          + `${fmtAcres(res.frame_acres)} ac parcel is outside this tract.`)
       } else {
-        setNotice(`Fit to ${res.frame_acres.toFixed(1)} ac.`)
+        setNotice(`Fit to ${fmtAcres(res.frame_acres)} ac.`)
       }
     } catch (e: any) {
       setError(e?.message || 'Could not snap this tract.')
