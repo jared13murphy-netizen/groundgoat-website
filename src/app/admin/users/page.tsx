@@ -1,17 +1,22 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { websiteHref, websiteLabel, firmWebsiteProblem, firmPhoneProblem, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUp, ArrowDown, Search, UserCheck, UserX, Shield, Loader2, ChevronDown, Edit2, X, Check, DollarSign, RefreshCw, QrCode } from 'lucide-react'
-import { billDate } from '@/lib/billDate'
+import { billDate, BUSINESS_TIME_ZONE } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
 import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import {
+  PLAN_FILTERS, QUICK_PICKS, userListQuery, quickPickRange, activeQuickPick, nextPaymentCell, summaryLine,
+  priceCell, daysUntil, OWN_LIVE_KINDS,
+  type PlanFilter, type PlanGroup, type NextPayment, type ListSummary,
+} from '@/lib/manageUsersFilters'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -117,6 +122,13 @@ interface User {
   // Owner 12/13: only Ground Goat admins, sales and the people he named
   // have a referral QR code; the server refuses the download for anyone else.
   has_qr?: boolean
+  // Plan group + next payment (owner 12/21), decided on the server
+  // (admin_user_plan.py) — the Plan filter, the Next payment column, its
+  // date filter and the total line all read these.
+  plan_group?: PlanGroup
+  plan_group_label?: string
+  plan_group_free?: boolean
+  next_payment?: NextPayment
   // null when no activity was ever recorded. Collection began 2026-06-07, so
   // for anyone who went quiet before that null means "not measured", NOT
   // "never used it" — rendered as "—" rather than "0" so reading the screen
@@ -135,7 +147,8 @@ interface User {
 // "no data" so compareUsers() can push those rows to the end regardless of
 // direction, instead of interleaving them or (for dates) sorting them as
 // epoch-0 "oldest ever" entries.
-type SortField = 'first_name' | 'last_name' | 'usage' | 'last_active' | 'signup'
+// 'next_payment' (owner 12/21) is sorted on the server, like the filters.
+type SortField = 'first_name' | 'last_name' | 'usage' | 'last_active' | 'signup' | 'next_payment'
 type SortDir = 'asc' | 'desc'
 
 const SORT_FIELD_GETTERS: Record<SortField, (u: User) => number | string | null> = {
@@ -165,6 +178,8 @@ const SORT_FIELD_GETTERS: Record<SortField, (u: User) => number | string | null>
     const t = new Date(u.created_at).getTime()
     return Number.isNaN(t) ? null : t
   },
+  // Not used to sort here (the server sorts this one); kept for the type.
+  next_payment: (u) => u.next_payment?.date ?? null,
 }
 
 // Default direction per field = what the owner would obviously expect:
@@ -176,6 +191,7 @@ const SORT_FIELD_DEFAULT_DIR: Record<SortField, SortDir> = {
   usage: 'desc',
   last_active: 'desc',
   signup: 'desc',
+  next_payment: 'asc',
 }
 
 const SORT_FIELD_LABELS: Record<SortField, { asc: string; desc: string }> = {
@@ -184,11 +200,12 @@ const SORT_FIELD_LABELS: Record<SortField, { asc: string; desc: string }> = {
   usage: { desc: 'Highest usage', asc: 'Lowest usage' },
   last_active: { desc: 'Most recent usage', asc: 'Least recent usage' },
   signup: { desc: 'Date signed up (newest)', asc: 'Date signed up (oldest)' },
+  next_payment: { asc: 'Next payment (soonest)', desc: 'Next payment (latest)' },
 }
 
 // Order here drives the dropdown's item order, so it matches the order the
 // owner listed the five sorts in.
-const SORT_FIELDS: SortField[] = ['first_name', 'last_name', 'usage', 'last_active', 'signup']
+const SORT_FIELDS: SortField[] = ['first_name', 'last_name', 'usage', 'last_active', 'signup', 'next_payment']
 
 function compareUsers(a: User, b: User, field: SortField, dir: SortDir): number {
   const va = SORT_FIELD_GETTERS[field](a)
@@ -225,6 +242,24 @@ export default function AdminUsersPage() {
   const [sortField, setSortField] = useState<SortField | null>(null)
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [showSortDropdown, setShowSortDropdown] = useState(false)
+  // Plan + Next payment filters (owner 12/21). Search, Type, Plan, the dates
+  // and "Past due only" all go to the server together, so the list, the
+  // counts on each Plan choice and the total line are right for everyone.
+  const [planFilter, setPlanFilter] = useState<PlanFilter>('all')
+  const [showPlanDropdown, setShowPlanDropdown] = useState(false)
+  const [npFrom, setNpFrom] = useState('')
+  const [npTo, setNpTo] = useState('')
+  const [pastDueOnly, setPastDueOnly] = useState(false)
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [listMeta, setListMeta] = useState<{
+    all_users_count: number
+    plan_counts: Record<PlanGroup, number> | null
+    summary: ListSummary | null
+  }>({ all_users_count: 0, plan_counts: null, summary: null })
+  const [refreshing, setRefreshing] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
+  const firstLoadDone = useRef(false)
+  const requestSeq = useRef(0)
   const [editingUser, setEditingUser] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<{
     account_type: string
@@ -277,26 +312,52 @@ export default function AdminUsersPage() {
         return
       }
 
-      fetchUsers(token)
+      fetchUsers(token, '')
     } catch (err) {
       router.push('/signin')
     }
   }
 
-  const fetchUsers = async (token: string) => {
+  const currentQuery = () => userListQuery({
+    search: debouncedSearch,
+    accountType: filterType,
+    plan: planFilter,
+    from: npFrom,
+    to: npTo,
+    pastDueOnly,
+    sortByNextPayment: sortField === 'next_payment',
+    sortDir,
+  })
+
+  const fetchUsers = async (token: string, query: string = currentQuery()) => {
+    const seq = ++requestSeq.current
+    setRefreshing(true)
     try {
       // No limit param — the endpoint used to default+cap at 200, which
       // would silently drop every user past that ceiling with no error and
       // no visual sign. The owner is about to cross 200 users; omitting
       // `limit` now returns everyone (project rule: NO PAGINATION EVER).
-      const response = await fetch(`${API_URL}/api/admin/users`, {
+      // The filters ride along as query parameters (owner 12/21).
+      const response = await fetch(`${API_URL}/api/admin/users${query}`, {
         headers: { 'Authorization': `Bearer ${token}` },
       })
+      // A newer request (the owner changed a filter again) wins.
+      if (seq !== requestSeq.current) return
 
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}))
+        setListError(typeof err.detail === 'string' ? err.detail : 'The user list could not be loaded. Please try again.')
+      }
       if (response.ok) {
+        setListError(null)
         const data = await response.json()
         const allUsers = data.users || data || []
         setUsers(allUsers)
+        setListMeta({
+          all_users_count: data.all_users_count ?? allUsers.length,
+          plan_counts: data.plan_counts ?? null,
+          summary: data.summary ?? null,
+        })
 
         // Free accounts with a paid plan still renewing (owner 12/17): the
         // users list does not carry it, GET /api/admin/free-accounts does.
@@ -311,7 +372,10 @@ export default function AdminUsersPage() {
             .catch(() => {})
         }
         
-        // Filter sales reps (GG Sales and GG Admin) and sort by first name
+        // Filter sales reps (GG Sales and GG Admin) and sort by first name.
+        // Only from the unfiltered list: a filtered list would drop reps
+        // from the edit dropdown.
+        if (!query) {
         const reps = allUsers
           .filter((u: User) => 
             u.account_type === 'groundgoat_sales' || u.account_type === 'groundgoat_admin'
@@ -320,12 +384,13 @@ export default function AdminUsersPage() {
             (a.first_name || '').localeCompare(b.first_name || '')
           )
         setSalesReps(reps)
+        }
       }
 
       // Management firms for the access-override picker. Best-effort: the
       // page must still work if this fails — only the firm dropdown depends
       // on it, and a premium override needs no firm at all.
-      try {
+      if (!firstLoadDone.current) try {
         const firmRes = await fetchWithAuth(`${API_URL}/api/admin/management-firms`)
         if (firmRes.ok) {
           const firmData = await firmRes.json()
@@ -336,10 +401,36 @@ export default function AdminUsersPage() {
       }
     } catch (err) {
       console.error('Failed to fetch users:', err)
+      if (seq === requestSeq.current) setListError('The user list could not be loaded. Please try again.')
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) {
+        setLoading(false)
+        setRefreshing(false)
+        firstLoadDone.current = true
+      }
     }
   }
+
+  // Search waits for a short pause in typing before asking the server.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300)
+    return () => clearTimeout(t)
+  }, [searchTerm])
+
+  // Any filter or the next-payment sort changed: ask the server again.
+  const serverSortKey = sortField === 'next_payment' ? `np:${sortDir}` : ''
+  useEffect(() => {
+    if (!firstLoadDone.current) return
+    const token = localStorage.getItem('auth_token')
+    if (token) fetchUsers(token)
+  }, [debouncedSearch, filterType, planFilter, npFrom, npTo, pastDueOnly, serverSortKey])
+
+  const applyQuickPick = (pick: Parameters<typeof quickPickRange>[0]) => {
+    const [a, b] = quickPickRange(pick, new Date(), BUSINESS_TIME_ZONE)
+    setNpFrom(a)
+    setNpTo(b)
+  }
+  const quickPickOn = activeQuickPick(npFrom, npTo, new Date(), BUSINESS_TIME_ZONE)
 
   // Owner 12/7: print-size referral QR (Goat badge in the centre) for
   // business cards. The API builds it; this only saves the file.
@@ -516,20 +607,14 @@ export default function AdminUsersPage() {
     }
   }
 
-  const filteredUsers = users.filter(user => {
-    const matchesSearch = 
-      user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.last_name?.toLowerCase().includes(searchTerm.toLowerCase())
-    
-    const matchesFilter = filterType === 'all' || user.account_type === filterType
-    
-    return matchesSearch && matchesFilter
-  })
+  // Search, Type, Plan and the Next payment dates are applied by the server
+  // (owner 12/21), so `users` is already the filtered list.
+  const filteredUsers = users
 
-  // Sorts the already-filtered set, so search + Type filter + sort all
+  // Sorts the already-filtered set, so search + filters + sort all
   // compose: changing one never resets another (each is its own state).
-  const sortedUsers = sortField
+  // "Next payment" is sorted by the server and kept in its order.
+  const sortedUsers = sortField && sortField !== 'next_payment'
     ? [...filteredUsers].sort((a, b) => compareUsers(a, b, sortField, sortDir))
     : filteredUsers
 
@@ -543,22 +628,6 @@ export default function AdminUsersPage() {
     }
     const badge = badges[type] || { label: type, class: 'bg-gray-500/20 text-gray-400' }
     return <span className={`px-2 py-1 rounded-full text-xs font-medium ${badge.class}`}>{badge.label}</span>
-  }
-
-  const getSubscriptionStatusBadge = (status: string | null, count: number) => {
-    if (count === 0) {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-500/20 text-gray-400">No Sub</span>
-    }
-    if (status === 'active') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400">Active</span>
-    }
-    if (status === 'trialing') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400">trialing</span>
-    }
-    if (status === 'cancelled') {
-      return <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400">Cancelled</span>
-    }
-    return <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-500/20 text-gray-400">{status || 'Unknown'}</span>
   }
 
   const getPaymentSourceBadge = (source: string | null) => {
@@ -629,15 +698,34 @@ export default function AdminUsersPage() {
 
   const getPaidPlanCell = (user: User) => {
     const sub = user.subscriptions[0]
+    const group = user.plan_group
+    // The plan named here is the server's plan group (owner 12/21) — the
+    // same one the Plan filter uses, so the column and the filter can never
+    // disagree. Staff and firm members are named even with no row.
+    if (group === 'staff') {
+      return <span className="text-white text-xs">Ground Goat Staff</span>
+    }
+    if (group === 'firm' && !sub) {
+      return <span className="text-white text-xs">Management Firm</span>
+    }
+    if (group === 'none' && sub) {
+      // An ended plan: still named, but plainly ended.
+      return (
+        <div>
+          <span className="text-gg-gray-400 text-xs">None</span>
+          <div className="text-gg-gray-500 text-[10px]">Was {getPlanLabel(sub.subscription_type)}</div>
+        </div>
+      )
+    }
     if (sub) {
-      const label = getPlanLabel(sub.subscription_type)
+      const label = group && group !== 'none' ? (user.plan_group_label || getPlanLabel(sub.subscription_type)) : getPlanLabel(sub.subscription_type)
       // Add a State (11/11) gives one row per state, so list every state on
       // a live row of this plan — not just the first one.
       const live = user.subscriptions.filter(s =>
         s.subscription_type === sub.subscription_type &&
         ['active', 'trialing', 'past_due'].includes(String(s.status || '')))
       const rows = live.length > 0 ? live : [sub]
-      const scope = sub.subscription_type === 'firm'
+      const scope = sub.subscription_type === 'firm' || group === 'firm'
         ? null
         : planSwitch.nationwide && (sub.subscription_type === 'basic_state' || sub.subscription_type === 'premium_state')
         ? 'Every state'
@@ -649,27 +737,35 @@ export default function AdminUsersPage() {
         </div>
       )
     }
-    if (user.account_type === 'firm_user') {
-      return <span className="text-gg-gray-400 text-xs">Firm (managed)</span>
-    }
     if (freeAccountMarker(user)) return null
-    return <span className="text-gg-gray-500 text-xs">–</span>
+    // Never "None" for a user the server puts on a plan (the Plan filter
+    // would count them there).
+    if (group && group !== 'none') {
+      return <span className="text-white text-xs">{user.plan_group_label || group}</span>
+    }
+    // A firm member whose firm stopped paying is no longer on a plan (this
+    // used to read "Firm (managed)" for them too).
+    return <span className="text-gg-gray-500 text-xs">None</span>
   }
 
-  // Signup source badge next to the Sub cell. Reuses subscriptions[0]'s
-  // payment_method, which the backend derives from concrete evidence on
-  // the row (stripe_subscription_id / apple_original_transaction_id)
-  // rather than users.payment_source, since the two can disagree (an
-  // account created one way can carry a subscription paid the other way).
-  // A firm_user shows a plain label instead of guessing Stripe/Apple —
-  // they don't hold the billing relationship, their firm admin does.
-  const getSourceCell = (user: User) => {
+  // How the user's own live plan is paid (Stripe / Apple, monthly / annual),
+  // shown under the Plan name. It replaces the old "Sub" and "Billing"
+  // columns (owner 12/21): those read the first row even when it had ended
+  // (an "ended" badge next to a past-due plan), so a row could give two answers.
+  // Reads subscriptions[0]'s payment_method, which the backend derives from
+  // the row's own Stripe / Apple ids. Ended plans and firm members (the firm
+  // pays) show nothing here; their Next payment cell says why.
+  const getBillingLine = (user: User) => {
     const sub = user.subscriptions[0]
-    if (sub) return getPaymentSourceBadge(sub.payment_method)
-    if (user.account_type === 'firm_user') {
-      return <span className="text-gg-gray-600 text-[10px]" title="Billed via the firm admin's subscription">Firm-managed</span>
-    }
-    return <span className="text-gray-600">–</span>
+    const kind = user.next_payment?.kind
+    if (!sub || !kind || !OWN_LIVE_KINDS.includes(kind)) return null
+    const cycle = sub.billing_cycle === 'annual' ? 'Annual' : 'Monthly'
+    return (
+      <div className="flex items-center gap-1 mt-0.5">
+        {getPaymentSourceBadge(sub.payment_method)}
+        <span className={`text-[10px] ${sub.billing_cycle === 'annual' ? 'text-purple-400' : 'text-blue-400'}`}>{cycle}</span>
+      </div>
+    )
   }
 
   // Renewal / sign-up days: the site's one date helper (US Central).
@@ -716,7 +812,7 @@ export default function AdminUsersPage() {
             </Link>
             <div>
               <h1 className="font-display text-4xl font-bold text-white">Manage Users</h1>
-              <p className="text-gg-gray-400">{users.length} total users</p>
+              <p className="text-gg-gray-400">{(listMeta.all_users_count || users.length).toLocaleString('en-US')} total users</p>
             </div>
           </div>
           {/* Force-refresh subscription prices from Stripe. Use this before
@@ -750,7 +846,7 @@ export default function AdminUsersPage() {
               onClick={() => setShowFilterDropdown(!showFilterDropdown)}
               className="flex items-center gap-2 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white"
             >
-              <span>Filter: {filterType === 'all' ? 'All Types' : ACCOUNT_TYPES.find(t => t.value === filterType)?.label || filterType}</span>
+              <span>Type: {filterType === 'all' ? 'All Types' : ACCOUNT_TYPES.find(t => t.value === filterType)?.label || filterType}</span>
               <ChevronDown size={16} />
             </button>
             {showFilterDropdown && (
@@ -768,6 +864,39 @@ export default function AdminUsersPage() {
                     className="block w-full px-4 py-2 text-left text-gg-gray-300 hover:bg-gg-gray-700 hover:text-white"
                   >
                     {type.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="relative">
+            <button
+              onClick={() => setShowPlanDropdown(!showPlanDropdown)}
+              className="flex items-center gap-2 bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white"
+              data-testid="plan-filter"
+            >
+              <span>Plan: {PLAN_FILTERS.find(p => p.value === planFilter)?.label}</span>
+              <ChevronDown size={16} />
+            </button>
+            {showPlanDropdown && (
+              <div className="absolute right-0 top-full mt-1 bg-gg-gray-800 border border-gg-gray-700 rounded-lg shadow-xl z-10 min-w-[220px]">
+                {PLAN_FILTERS.map(p => (
+                  <button
+                    key={p.value}
+                    onClick={() => { setPlanFilter(p.value); setShowPlanDropdown(false) }}
+                    className={`flex w-full justify-between gap-4 px-4 py-2 text-left hover:bg-gg-gray-700 hover:text-white ${planFilter === p.value ? 'text-gg-pink' : 'text-gg-gray-300'}`}
+                    data-testid={`plan-filter-${p.value}`}
+                  >
+                    <span>{p.label}</span>
+                    {/* How many people each choice shows with the other
+                        filters as they are (each person is in exactly one). */}
+                    <span className="text-gg-gray-500">
+                      {listMeta.plan_counts
+                        ? (p.value === 'all'
+                          ? Object.values(listMeta.plan_counts).reduce((a, b) => a + b, 0)
+                          : listMeta.plan_counts[p.value]).toLocaleString('en-US')
+                        : ''}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -814,6 +943,64 @@ export default function AdminUsersPage() {
           )}
         </div>
 
+        {/* Next payment (owner 12/21): a from/to range of US Central days
+            plus quick picks; only real upcoming charges match. */}
+        <div className="flex flex-wrap items-center gap-2 mb-3" data-testid="next-payment-filter">
+          <span className="text-gg-gray-300 text-sm font-medium mr-1">Next payment:</span>
+          <label className="flex items-center gap-1 text-gg-gray-400 text-sm">
+            From
+            <input
+              type="date"
+              value={npFrom}
+              max={npTo || undefined}
+              onChange={(e) => setNpFrom(e.target.value)}
+              className="bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-2 py-2 text-white text-sm"
+              data-testid="next-payment-from"
+            />
+          </label>
+          <label className="flex items-center gap-1 text-gg-gray-400 text-sm">
+            To
+            <input
+              type="date"
+              value={npTo}
+              min={npFrom || undefined}
+              onChange={(e) => setNpTo(e.target.value)}
+              className="bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-2 py-2 text-white text-sm"
+              data-testid="next-payment-to"
+            />
+          </label>
+          {QUICK_PICKS.map(q => (
+            <button
+              key={q.value}
+              onClick={() => applyQuickPick(q.value)}
+              className={`rounded-lg px-3 py-2 text-sm font-medium ${quickPickOn === q.value ? 'btn-fill-pink' : 'btn-fill-gray'}`}
+              data-testid={`quick-pick-${q.value}`}
+            >
+              {q.label}
+            </button>
+          ))}
+          <button
+            onClick={() => setPastDueOnly(v => !v)}
+            className={`rounded-lg px-3 py-2 text-sm font-medium ${pastDueOnly ? 'btn-fill-red' : 'btn-fill-gray'}`}
+            data-testid="past-due-only"
+          >
+            Past due only
+          </button>
+          {(npFrom || npTo || pastDueOnly || planFilter !== 'all') && (
+            <button
+              onClick={() => { setNpFrom(''); setNpTo(''); setPastDueOnly(false); setPlanFilter('all') }}
+              className="rounded-lg px-3 py-2 text-sm font-medium btn-fill-gray"
+              data-testid="clear-plan-payment-filters"
+            >
+              Clear
+            </button>
+          )}
+          {refreshing && <Loader2 className="animate-spin text-gg-gray-400" size={16} />}
+        </div>
+        <p className="text-gg-gray-300 text-sm mb-6" data-testid="list-summary">
+          {listError ? <span className="text-red-400">{listError}</span> : summaryLine(listMeta.summary, listMeta.all_users_count || users.length)}
+        </p>
+
         {/* Users Table */}
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
@@ -823,22 +1010,32 @@ export default function AdminUsersPage() {
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">User</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Type</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Plan</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Status</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Sub</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Account</th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Price</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Billing</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">
+                    <button
+                      onClick={() => {
+                        if (sortField === 'next_payment') setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
+                        else { setSortField('next_payment'); setSortDir('asc') }
+                      }}
+                      className="flex items-center gap-1 hover:text-white"
+                      title="Sort by next payment date"
+                      data-testid="sort-next-payment"
+                    >
+                      Next payment
+                      {sortField === 'next_payment' && (sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                    </button>
+                  </th>
                   <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Promo / Trial</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Last Active</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Activity (30d)</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Joined</th>
-                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Referred By</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs" title="Last active, then days active and requests in the last 30 days">Activity</th>
+                  <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs" title="Join date, then who referred them">Joined</th>
                   {canEdit && <th className="text-left py-2 px-2 text-gg-gray-400 font-medium text-xs">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {sortedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 13 : 12} className="text-center py-8 text-gg-gray-400">
+                    <td colSpan={canEdit ? 10 : 9} className="text-center py-8 text-gg-gray-400">
                       No users found
                     </td>
                   </tr>
@@ -849,7 +1046,7 @@ export default function AdminUsersPage() {
                         <td className="py-2 px-2">
                           <div>
                             <p className="text-white font-medium text-xs">{user.first_name} {user.last_name}</p>
-                            <p className="text-gg-gray-500 text-[10px]">{user.email}</p>
+                            <p className="text-gg-gray-500 text-[10px] max-w-[190px] break-all">{user.email}</p>
                             {/* Owner 11/2: phone on the card next to the email. */}
                             <p className="text-gg-gray-500 text-[10px]">{user.phone || 'No phone'}</p>
                             <Link href={`/admin/users/${user.id}`} className="text-gg-pink text-[10px] hover:underline">View</Link>
@@ -968,6 +1165,14 @@ export default function AdminUsersPage() {
                         </td>
                         <td className="py-2 px-2">
                           {getPlanCell(user)}
+                          {getBillingLine(user)}
+                          <button
+                            onClick={() => toggleExpand(user.id)}
+                            className="text-gg-pink text-[10px] hover:underline mt-0.5"
+                            data-testid={`billing-details-${user.id}`}
+                          >
+                            Billing details{user.subscriptions.length > 0 ? ` (${user.subscriptions.length})` : ''}
+                          </button>
                         </td>
                         <td className="py-2 px-2">
                           {editingUser === user.id ? (
@@ -990,52 +1195,53 @@ export default function AdminUsersPage() {
                             </div>
                           )}
                         </td>
-                        <td className="py-2 px-2">
-                          <button onClick={() => toggleExpand(user.id)} className="flex items-center gap-1">
-                            {getSubscriptionStatusBadge(user.subscription_status, user.subscription_count)}
-                            {user.subscription_count > 0 && <span className="text-gg-gray-400 text-[10px] ml-1">({user.subscription_count})</span>}
-                          </button>
-                          <div className="mt-1">{getSourceCell(user)}</div>
+                        <td className="py-2 px-2 whitespace-nowrap" data-testid={`price-${user.id}`}>
+                          {/* Monthly figure for charged rows (annual / 12), from the
+                              same next payment as the Next payment cell, so the two
+                              never disagree (owner 12/21). */}
+                          {(() => {
+                            const p = priceCell(user.next_payment, user.total_monthly)
+                            const cls = p.tone === 'bad' ? 'text-red-400 font-semibold'
+                              : p.tone === 'warn' ? 'text-orange-400'
+                              : p.tone === 'muted' ? 'text-gg-gray-500' : 'text-green-400'
+                            return <span className={`text-xs ${cls}`}>{p.text}</span>
+                          })()}
+                        </td>
+                        <td className="py-2 px-2 whitespace-nowrap" data-testid={`next-payment-${user.id}`}>
+                          {(() => {
+                            const c = nextPaymentCell(user.next_payment, billDate)
+                            const mainCls = c.tone === 'bad' ? 'text-red-400 font-semibold'
+                              : c.tone === 'warn' ? 'text-yellow-400'
+                              : c.tone === 'muted' ? 'text-gg-gray-500' : 'text-white'
+                            return (
+                              <div title={c.title || undefined}>
+                                <span className={`text-xs ${mainCls}`}>{c.main}</span>
+                                {c.sub && <div className={`text-[10px] ${c.tone === 'normal' ? 'text-green-400' : 'text-gg-gray-500'}`}>{c.sub}</div>}
+                                {c.then && <div className="text-[10px] text-gg-gray-400">{c.then}</div>}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-2 px-2">
-                          {/* total_monthly is always a monthly-equivalent now (backend
-                              divides every annual row by 12 — owner correction
-                              2026-08-16: annual rows store the FULL ANNUAL total, for
-                              every plan type, not just basic_state/premium_state). It
-                              used to pair the raw per-row price with a suffix keyed off
-                              subscriptions[0].billing_cycle, which mislabeled any user
-                              whose rows didn't all share one cycle. Always "/mo" now — the
-                              value is unconditionally monthly, so the label always matches it. */}
-                          {user.total_monthly > 0 ? (
-                            <span className="text-green-400 text-xs">{formatCurrency(user.total_monthly)}/mo</span>
-                          ) : user.subscription_count > 0 ? (
-                            <span className="text-orange-400 text-xs">$0</span>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2">
-                          {user.subscriptions.length > 0 ? (
-                            <div>
-                              <span className={`text-xs ${user.subscriptions[0].billing_cycle === 'annual' ? 'text-purple-400' : 'text-blue-400'}`}>{user.subscriptions[0].billing_cycle === 'annual' ? 'Annual' : 'Monthly'}</span>
-                              {user.subscriptions[0].current_period_end && (
-                                <div className={`text-[10px] ${new Date(user.subscriptions[0].current_period_end) < new Date() ? 'text-red-400' : 'text-gg-gray-500'}`}>{formatDate(user.subscriptions[0].current_period_end)}</div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2">
-                          {user.subscriptions.length > 0 && user.subscriptions[0].promo_code ? (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/20 text-pink-400">{user.subscriptions[0].promo_code}</span>
-                          ) : null}
-                          {user.subscription_status === 'trialing' && user.subscriptions.length > 0 && user.subscriptions[0].current_period_end && Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) > 0 ? (
-                            <span className={`text-[10px] font-medium ${Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) <= 7 ? 'text-red-400' : Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000) <= 14 ? 'text-yellow-400' : 'text-green-400'}`}>{' '}{Math.ceil((new Date(user.subscriptions[0].current_period_end).getTime() - Date.now()) / 86400000)}d trial</span>
-                          ) : null}
-                          {!(user.subscriptions.length > 0 && user.subscriptions[0].promo_code) && user.subscription_status !== 'trialing' ? (
-                            <span className="text-gg-gray-500 text-xs">–</span>
-                          ) : null}
+                          {(() => {
+                            // Trial days and promo come from the same next payment as
+                            // the Next payment cell (owner 12/21: one answer per row).
+                            const np = user.next_payment
+                            const live = !!np && OWN_LIVE_KINDS.includes(np.kind)
+                            const promo = live ? user.subscriptions[0]?.promo_code : null
+                            const days = np?.kind === 'trial_ends' && np.date ? daysUntil(np.date, new Date(), BUSINESS_TIME_ZONE) : null
+                            if (!promo && days == null) return <span className="text-gg-gray-500 text-xs">–</span>
+                            return (
+                              <div>
+                                {promo && <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/20 text-pink-400">{promo}</span>}
+                                {days != null && (
+                                  <div className={`text-[10px] font-medium ${days <= 7 ? 'text-red-400' : days <= 14 ? 'text-yellow-400' : 'text-green-400'}`}>
+                                    {days <= 0 ? 'Trial ends today' : `${days}d trial left`}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-2 px-2 text-xs">
                           {user.usage?.last_active_at ? (
@@ -1055,25 +1261,26 @@ export default function AdminUsersPage() {
                             // before we measured", not "never used it".
                             <span className="text-gg-gray-600" title="No activity recorded (tracking began Jun 7, 2026)">—</span>
                           )}
+                          {/* Last 30 days under last active (was its own column;
+                              merged so the table fits a 1,280 px laptop). */}
+                          <div className="text-[10px]" title="Last 30 days">
+                            {user.usage && user.usage.requests_30 > 0 ? (
+                              <span className="text-gg-gray-400">
+                                {user.usage.active_days_30}d
+                                <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>
+                              </span>
+                            ) : (
+                              <span className="text-gg-gray-600">—</span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-2 px-2 text-xs">
-                          {user.usage && user.usage.requests_30 > 0 ? (
-                            <span className="text-gg-gray-300">
-                              {user.usage.active_days_30}d
-                              <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>
-                            </span>
-                          ) : (
-                            <span className="text-gg-gray-600">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2 text-gg-gray-400 text-xs">{formatDate(user.created_at)}</td>
-                        <td className="py-2 px-2">
-                          {user.referred_by ? (
-                            <span className="text-gg-gray-300 text-xs">{user.referred_by.first_name} {user.referred_by.last_name}</span>
-                          ) : user.sales_rep ? (
-                            <span className="text-gg-gray-300 text-xs">{user.sales_rep.first_name} {user.sales_rep.last_name}</span>
-                          ) : (
-                            <span className="text-gg-gray-500 text-xs">–</span>
+                        <td className="py-2 px-2 text-xs whitespace-nowrap">
+                          <span className="text-gg-gray-400">{formatDate(user.created_at)}</span>
+                          {/* Referred by under the join date (was its own column). */}
+                          {(user.referred_by || user.sales_rep) && (
+                            <div className="text-gg-gray-300 text-[10px]" title="Referred by">
+                              by {(user.referred_by || user.sales_rep)!.first_name} {(user.referred_by || user.sales_rep)!.last_name}
+                            </div>
                           )}
                         </td>
                         {canEdit && (
@@ -1122,7 +1329,7 @@ export default function AdminUsersPage() {
                       {/* Expanded Subscription + Payment Details */}
                       {expandedUser === user.id && (
                         <tr key={`${user.id}-subs`} className="bg-gg-gray-800/30">
-                          <td colSpan={canEdit ? 13 : 12} className="py-3 px-8">
+                          <td colSpan={canEdit ? 10 : 9} className="py-3 px-8">
                             <div className="text-sm space-y-4">
                               {canEdit && (
                                 <div className="bg-gg-gray-800 rounded-lg p-4">

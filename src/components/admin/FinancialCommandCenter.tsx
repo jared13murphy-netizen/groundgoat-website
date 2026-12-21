@@ -407,7 +407,7 @@ const INFO = {
   attention: 'Money things that look wrong or still need a look, worst first. Red needs a fix, yellow is worth a look, green is already handled.\nClick an item to see the transactions behind it and links to the other system.',
   opportunities: 'Ways to bring in more money or spend less, found from the data: trials about to end, monthly payers who could switch to a yearly plan, Apple customers who could pay on the website instead, and unused cloud spending.\nOpen "Show people" to see who is involved.',
   states: 'Live paying plans grouped by state, with the yearly value of those plans. Firm plans are listed on their own. Small states are grouped as other states.',
-  renewals: 'Money expected from scheduled renewals over the coming weeks, from the renewal dates in Stripe and Apple. It also counts free trials that turn into paid plans. It is an expectation, not a promise: a card can fail or a customer can cancel first.',
+  renewals: 'Money expected over the next 30 days: exactly what each plan will be charged next — Stripe\'s upcoming invoice (with pending seat changes, coupons, credit and tax) and Apple\'s renewal price — the same figures as Manage Users\' Next payment. It also counts free trials that turn into paid plans. It is an expectation, not a promise: a card can fail or a customer can cancel first.',
 }
 
 /* ── The page ─────────────────────────────────────────────────── */
@@ -762,7 +762,7 @@ export default function FinancialCommandCenter() {
                 {!d.renewals || !(d.renewals.weeks || []).length ? <NoData reason="Renewal dates are not available right now." /> : (
                   <>
                     <Renewals weeks={d.renewals.weeks} />
-                    <div className="f-note">{usd(d.renewals.total)} expected{isNum(d.renewals.trials_turning_paid) ? ` · includes ${n0(d.renewals.trials_turning_paid)} trial${d.renewals.trials_turning_paid === 1 ? '' : 's'} turning paid` : ''}</div>
+                    <div className="f-note">{usd(d.renewals.total)} expected{isNum(d.renewals.trials_turning_paid) ? ` · includes ${n0(d.renewals.trials_turning_paid)} trial${d.renewals.trials_turning_paid === 1 ? '' : 's'} turning paid` : ''}{d.renewals.amount_unknown ? ` · ${n0(d.renewals.amount_unknown)} amount${d.renewals.amount_unknown === 1 ? '' : 's'} not known` : ''}</div>
                   </>
                 )}
               </Card>
