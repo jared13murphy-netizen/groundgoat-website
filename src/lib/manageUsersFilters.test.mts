@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   PLAN_FILTERS, userListQuery, centralToday, quickPickRange, activeQuickPick,
-  nextPaymentCell, summaryLine, priceCell, daysUntil, OWN_LIVE_KINDS, type UserListFilters,
+  nextPaymentCell, summaryLine, priceCell, thenLine, sourceTitle, nextChargeLine, daysUntil, OWN_LIVE_KINDS, type UserListFilters,
 } from './manageUsersFilters.ts'
 import { billDate, BUSINESS_TIME_ZONE } from './billDate.ts'
 
@@ -43,12 +43,38 @@ assert.equal(activeQuickPick('2027-01-01', '2027-01-30', newYearsEveCT, TZ), nul
 
 // Cells: every kind of subscriber.
 const base = { date: null, amount: null, source: null, billing_cycle: null }
-assert.deepEqual(cell({ ...base, kind: 'charge', date: '2027-01-10', amount: 299, source: 'stripe' }),
+const pick = (c: ReturnType<typeof cell>) => ({ main: c.main, sub: c.sub, tone: c.tone })
+assert.deepEqual(pick(cell({ ...base, kind: 'charge', date: '2027-01-10', amount: 299, source: 'stripe' })),
   { main: 'Jan 10, 2027', sub: '$299.00', tone: 'normal' })
-assert.deepEqual(cell({ ...base, kind: 'charge', date: '2027-01-10', source: 'apple' }),
-  { main: 'Jan 10, 2027', sub: 'Apple sets the amount', tone: 'normal' })
-assert.deepEqual(cell({ ...base, kind: 'trial_ends', date: '2026-12-31', amount: 199, source: 'stripe' }),
+// Apple now has its amount (renewal price, or the App Store price, labelled).
+const apple = cell({ ...base, kind: 'charge', date: '2027-01-10', amount: 499.99, source: 'apple',
+  amount_source: 'apple_renewal_info', amount_source_label: 'Apple renewal price' })
+assert.deepEqual(pick(apple), { main: 'Jan 10, 2027', sub: '$499.99', tone: 'normal' })
+assert.equal(apple.title, 'Amount: Apple renewal price')
+// Never a guess: an unknown amount says so, and why on hover.
+const unknown = cell({ ...base, kind: 'charge', date: '2027-01-10', source: 'apple', why_unknown: 'Apple product not recorded' })
+assert.equal(unknown.sub, 'Amount not known')
+assert.equal(unknown.title, 'Amount not known: Apple product not recorded')
+assert.deepEqual(pick(cell({ ...base, kind: 'trial_ends', date: '2026-12-31', amount: 199, source: 'stripe' })),
   { main: 'Dec 31, 2026', sub: 'Trial ends, first charge $199.00', tone: 'normal' })
+// The owner's firm: next charge $2,723.19 (pending seat changes), then $2,507.43 a year.
+const firm = { ...base, kind: 'charge' as const, date: '2027-02-11', amount: 2723.19, recurring_amount: 2507.43,
+  billing_cycle: 'annual', source: 'stripe', notes: ['pending_changes'],
+  amount_source_label: "Stripe's upcoming invoice" }
+assert.equal(cell(firm).sub, '$2,723.19')
+assert.equal(cell(firm).then, 'then $2,507.43 per year')
+assert.equal(thenLine({ ...firm, recurring_amount: 2723.19 }), null)
+assert.equal(sourceTitle(firm), "Amount: Stripe's upcoming invoice · Includes changes waiting on the next bill")
+// The customer's own page (website and app) words the same figure.
+assert.equal(nextChargeLine(firm, billDate), 'Next charge $2,723.19 on Feb 11, 2027 · then $2,507.43 per year')
+assert.equal(nextChargeLine({ ...base, kind: 'trial_ends', date: '2026-12-31', amount: 199, source: 'apple' }, billDate),
+  'Free trial ends Dec 31, 2026 · first charge $199.00')
+assert.equal(nextChargeLine({ ...base, kind: 'ends', date: '2027-01-05', source: 'apple' }, billDate),
+  'Renewal is off · plan ends Jan 5, 2027')
+assert.equal(nextChargeLine({ ...base, kind: 'past_due', amount: 299, source: 'stripe' }, billDate),
+  'Payment failed · $299.00 due · update your payment method')
+assert.equal(nextChargeLine({ ...base, kind: 'firm_pays' }, billDate), 'Paid by your firm')
+assert.equal(nextChargeLine({ ...base, kind: 'staff' }, billDate), null)
 // Cancelled at period end: never shown as a payment, the end date reads as an end.
 const ends = cell({ ...base, kind: 'ends', date: '2027-01-05', source: 'stripe' })
 assert.equal(ends.main, 'No payment')
@@ -64,9 +90,9 @@ assert.equal(cell(null).main, '–')
 
 // Total line.
 assert.equal(summaryLine({ users: 3, upcoming_payments: 3, known_amount_total: 797, amount_unknown: 1, past_due: 0 }, 302),
-  '3 of 302 users · 3 upcoming payments: $797.00 from 2 (1 Apple amount not known)')
+  '3 of 302 users · 3 upcoming payments: $797.00 from 2 (1 amount not known)')
 assert.equal(summaryLine({ users: 1, upcoming_payments: 1, known_amount_total: 0, amount_unknown: 1, past_due: 0 }, 302),
-  '1 of 302 users · 1 upcoming payment: $0.00 (1 Apple amount not known)')
+  '1 of 302 users · 1 upcoming payment: $0.00 (1 amount not known)')
 assert.equal(summaryLine({ users: 302, upcoming_payments: 0, known_amount_total: 0, amount_unknown: 0, past_due: 2 }, 302),
   '302 of 302 users · no upcoming payments · 2 past due')
 assert.equal(summaryLine(null, 5), '')

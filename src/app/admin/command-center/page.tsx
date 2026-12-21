@@ -37,6 +37,7 @@
  * Redis read and is a perfectly good second-best.
  */
 
+import { billDate } from '@/lib/billDate'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import maplibregl from 'maplibre-gl'
@@ -699,8 +700,10 @@ function Money({ d }: { d: any }) {
               title="Renewing in the next 30 days"
               rows={renewRows.map(r => ({
                 l: r.email || '—',
-                r: money(r.worth),
-                note: `renews ${new Date(r.ends).toLocaleDateString()}${r.cancelling ? ' · set to cancel' : ''}`,
+                // the next charge (owner 12/21: Stripe's upcoming invoice /
+                // Apple's renewal price); a calendar day in US Central
+                r: r.worth == null ? 'amount not known' : money(r.worth),
+                note: `renews ${billDate(r.ends, 'short') || r.ends}${r.platform === 'apple' ? ' · Apple' : ''}${r.cancelling ? ' · set to cancel' : ''}`,
               }))} />
           : `${num(d.renewing_30d)} · ${money(d.renewing_30d_value)}`} />
         <Row label="Payment failed" value={num(d.past_due_people)} tone={d.past_due_people ? 'red' : ''} />

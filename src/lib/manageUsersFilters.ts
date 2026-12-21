@@ -29,7 +29,18 @@ export type NextPaymentKind =
 export interface NextPayment {
   kind: NextPaymentKind
   date: string | null        // 'YYYY-MM-DD', a US Central calendar day
-  amount: number | null      // null = not known (Apple) or not a payment
+  // Exactly what will be charged next (owner 12/21): Stripe's upcoming
+  // invoice (plan + pending seat changes - coupons - credit + tax) or Apple's
+  // renewal price; null = not a payment, or not known (why_unknown says why).
+  amount: number | null
+  // The plan's own price per cycle; shown beside the next charge when the
+  // two differ ("then $2,507.43 per year").
+  recurring_amount?: number | null
+  amount_source?: string | null        // where the amount was read
+  amount_source_label?: string | null  // the same, in plain words
+  currency?: string | null
+  notes?: string[]
+  why_unknown?: string | null
   source: string | null      // 'stripe' | 'apple' | 'mixed' | null
   billing_cycle: string | null
 }
@@ -131,21 +142,48 @@ export function money(v: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v)
 }
 
+/** "per year" / "per month" for the plan's own price. */
+function perCycle(cycle: string | null | undefined): string {
+  return cycle === 'annual' ? 'per year' : cycle === 'monthly' ? 'per month' : 'per cycle'
+}
+
+/** "then $2,507.43 per year" when the next charge is not the plan's own
+ * price (pending seat changes, a credit, a one-off item), else null. */
+export function thenLine(np: NextPayment | null | undefined): string | null {
+  if (!np || np.amount == null || np.recurring_amount == null) return null
+  if (Math.round(np.amount * 100) === Math.round(np.recurring_amount * 100)) return null
+  return `then ${money(np.recurring_amount)} ${perCycle(np.billing_cycle)}`
+}
+
+/** Where the amount came from, for a hover title (null when nothing to say). */
+export function sourceTitle(np: NextPayment | null | undefined): string | null {
+  if (!np) return null
+  const parts: string[] = []
+  if (np.amount_source_label) parts.push(`Amount: ${np.amount_source_label}`)
+  if (np.amount == null && np.why_unknown) parts.push(`Amount not known: ${np.why_unknown}`)
+  const n = np.notes || []
+  if (n.includes('pending_changes')) parts.push('Includes changes waiting on the next bill')
+  if (n.includes('price_increase_not_accepted')) parts.push('Apple price increase not yet accepted by the customer')
+  if (n.includes('grace_period')) parts.push('Apple grace period: still has access while Apple retries')
+  if (n.some(x => x.endsWith('_offer') || x === 'offer_code')) parts.push('On an Apple offer')
+  return parts.length ? parts.join(' · ') : null
+}
+
 /** The Next payment cell: a main line, an optional small line, and a tone. */
 export function nextPaymentCell(np: NextPayment | null | undefined, billDate: DayFormatter): {
-  main: string; sub: string | null; tone: 'normal' | 'muted' | 'warn' | 'bad'
+  main: string; sub: string | null; tone: 'normal' | 'muted' | 'warn' | 'bad'; then?: string | null; title?: string | null
 } {
   if (!np) return { main: '–', sub: null, tone: 'muted' }
   const day = np.date ? billDate(np.date, 'short') : null
   const amt = np.amount != null ? money(np.amount) : null
-  const apple = np.source === 'apple'
+  const extra = { then: thenLine(np), title: sourceTitle(np) }
   switch (np.kind) {
     case 'charge':
-      return { main: day || 'Date not known', sub: amt || (apple ? 'Apple sets the amount' : 'Amount not known'), tone: 'normal' }
+      return { main: day || 'Date not known', sub: amt || 'Amount not known', tone: 'normal', ...extra }
     case 'trial_ends':
-      return { main: day || 'Date not known', sub: `Trial ends, first charge${amt ? ` ${amt}` : apple ? ' (Apple sets the amount)' : ''}`, tone: 'normal' }
+      return { main: day || 'Date not known', sub: `Trial ends, first charge${amt ? ` ${amt}` : ' (amount not known)'}`, tone: 'normal', ...extra }
     case 'past_due':
-      return { main: 'Past due', sub: amt ? `${amt} not paid` : 'Last payment failed', tone: 'bad' }
+      return { main: 'Past due', sub: amt ? `${amt} not paid` : 'Last payment failed', tone: 'bad', ...extra }
     case 'ends':
       return { main: 'No payment', sub: day ? `Plan ends ${day}` : 'Renewal turned off', tone: 'warn' }
     case 'not_billed':
@@ -195,8 +233,8 @@ export function summaryLine(s: ListSummary | null | undefined, allUsers: number)
     let total = `${money(s.known_amount_total)}`
     if (s.amount_unknown > 0) {
       total += known > 0
-        ? ` from ${known.toLocaleString('en-US')} (${s.amount_unknown.toLocaleString('en-US')} Apple amount${s.amount_unknown === 1 ? '' : 's'} not known)`
-        : ` (${s.amount_unknown.toLocaleString('en-US')} Apple amount${s.amount_unknown === 1 ? '' : 's'} not known)`
+        ? ` from ${known.toLocaleString('en-US')} (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)`
+        : ` (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)`
     }
     parts.push(`${pay}: ${total}`)
   } else {
@@ -204,4 +242,32 @@ export function summaryLine(s: ListSummary | null | undefined, allUsers: number)
   }
   if (s.past_due > 0) parts.push(`${s.past_due.toLocaleString('en-US')} past due`)
   return parts.join(' · ')
+}
+
+/** The customer's own next charge, in their words — the website account
+ * page and the app's subscription screen say exactly this (same server
+ * figure, same wording). null when there is nothing to say. */
+export function nextChargeLine(np: NextPayment | null | undefined, billDate: DayFormatter): string | null {
+  if (!np) return null
+  const day = np.date ? billDate(np.date, 'short') : null
+  const amt = np.amount != null ? money(np.amount) : null
+  const then = thenLine(np)
+  const tail = then ? ` · ${then}` : ''
+  switch (np.kind) {
+    case 'charge':
+      if (!amt) return day ? `Renews ${day}` : null
+      return `Next charge ${amt}${day ? ` on ${day}` : ''}${tail}`
+    case 'trial_ends':
+      return `Free trial ends${day ? ` ${day}` : ''}${amt ? ` · first charge ${amt}` : ''}${tail}`
+    case 'past_due':
+      return `Payment failed${amt ? ` · ${amt} due` : ''} · update your payment method`
+    case 'ends':
+      return `Renewal is off · plan ends${day ? ` ${day}` : ''}`
+    case 'firm_pays':
+      return 'Paid by your firm'
+    case 'free':
+      return 'Free account · nothing is charged'
+    default:
+      return null
+  }
 }

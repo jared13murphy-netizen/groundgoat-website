@@ -1214,9 +1214,10 @@ export default function AdminUsersPage() {
                               : c.tone === 'warn' ? 'text-yellow-400'
                               : c.tone === 'muted' ? 'text-gg-gray-500' : 'text-white'
                             return (
-                              <div>
+                              <div title={c.title || undefined}>
                                 <span className={`text-xs ${mainCls}`}>{c.main}</span>
                                 {c.sub && <div className={`text-[10px] ${c.tone === 'normal' ? 'text-green-400' : 'text-gg-gray-500'}`}>{c.sub}</div>}
+                                {c.then && <div className="text-[10px] text-gg-gray-400">{c.then}</div>}
                               </div>
                             )
                           })()}
