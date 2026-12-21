@@ -26,7 +26,8 @@
  * null in chosen, default to the more-trusted source per field:
  *   acres        → scraped (auctioneer is authoritative on tract size)
  *   tillable     → computed (no auctioneer measures tillable polygons)
- *   soil_rating  → computed (SSURGO area-weighted beats point lookups)
+ *   soil_rating  → the auction company's (scraped) when present, else computed (owner 12/20);
+ *                  staff may pick computed or hand-type instead (owner 12/21)
  *
  * Backwards compat: if `scraped` / `computed` keys aren't present (old
  * staging row format), this component renders a single "Original data"
@@ -34,6 +35,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { stagedSoilPick } from '@/lib/soilRatingLabel'
 import { Check } from 'lucide-react'
 import LandTypeButtons from '@/components/admin/LandTypeButtons'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
@@ -423,7 +425,11 @@ export default function TractDataCompare({
   const defaultFor = (field: keyof Chosen): 'scraped' | 'computed' => {
     if (field === 'acres') return 'scraped'         // auctioneer is authoritative on size
     if (field === 'tillable_acres') return 'computed' // no auctioneer measures this
-    if (field === 'soil_rating') return 'computed'    // SSURGO area-weighted is better
+    // Owner 12/20: the auction company's soil rating when we have one, else
+    // ours (backend soil_rating_source.pick_staged_soil — what Verify publishes).
+    if (field === 'soil_rating') {
+      return stagedSoilPick(scraped?.soil_rating, computed?.soil_rating, null) === 'scraped' ? 'scraped' : 'computed'
+    }
     return 'scraped'
   }
 
@@ -453,6 +459,9 @@ export default function TractDataCompare({
     // when computed is null/undefined the "Computed: —" card was being
     // highlighted even though no value had been saved, making it look like null
     // was selected when no save had ever fired.
+    // Soil rating: the auction company's number is the default; staff may
+    // pick our calculation instead or hand-type one (owner 12/21: "sometimes
+    // auction companies are wrong"). Verify publishes exactly this pick.
     const picked = local[field] || (computedRaw != null ? defaultFor(field) : 'scraped')
     const isDefault = !local[field]
     // A non-empty hand-typed value WINS — neither source is then highlighted.

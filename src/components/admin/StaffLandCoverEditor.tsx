@@ -46,6 +46,7 @@ import {
 } from '@/lib/staffLandCover'
 import type { TillableCluWorkshopProps } from './TillableCluWorkshop'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { keptTypedRatingNote } from '@/lib/soilRatingLabel'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -203,7 +204,7 @@ export default function StaffLandCoverEditor({
       if (result.uid) loadedUidRef.current = result.uid
       savedSoilRef.current = { rating: data.soil_rating ?? null, rating_type: data.soil_rating_type || null }
       if (infoRef.current) { infoRef.current = { ...infoRef.current, origin: 'staff' }; setInfo(infoRef.current) }
-      setStatus(`✓ Saved · ${data.tillable_acres ?? 0} tillable ac`)
+      setStatus(`✓ Saved · ${data.tillable_acres ?? 0} tillable ac${keptTypedRatingNote(data)}`)
       // Any live-soil answer still in flight is older than this save.
       soilSeqRef.current++
       // Same arguments the old Workshop passed after a save, so every host

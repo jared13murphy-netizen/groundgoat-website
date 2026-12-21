@@ -14,14 +14,23 @@
 
 export type LngLatPt = [number, number]
 
-/** Acres for a [lng, lat] polygon ring using planar shoelace × meters-
- *  per-degree-at-centroid. Accepts open OR closed rings (auto-detects
- *  duplicate last vertex). Returns 0 for degenerate input.
+/** WGS84 ellipsoid (the spheroid PostGIS measures `geography` on). */
+const WGS84_A = 6378137.0
+const WGS84_E2 = 0.00669437999014
+/** Square meters per acre, the exact figure the backend divides by. */
+export const SQM_PER_ACRE = 4046.8564224
+
+/** Acres for a [lng, lat] polygon ring. Accepts open OR closed rings
+ *  (auto-detects duplicate last vertex). Returns 0 for degenerate input.
  *
- *  Accuracy: ~0.15% on parcels <1000 acres in mid-latitudes —
- *  essentially perfect for staging display. Same formula the scraper
- *  uses (scrapers/magic_lab.py:_polygon_area_acres) so frontend and
- *  backend always agree to the rounding digit. */
+ *  ONE calculation with the backend (owner rule: no screen differs). The
+ *  server measures every saved figure and every report with PostGIS
+ *  ST_Area(geography) / 4046.8564224 — the WGS84 ellipsoid. This shoelace
+ *  scales degrees by the ellipsoid's own radii of curvature at the ring's
+ *  mean latitude (meridian M, prime vertical N), which matches that to
+ *  ~0.0001% on any field-sized ring. The old flat 111,320 m/degree read
+ *  0.036% high in South Dakota (Map It showed 54.55 tillable acres, its
+ *  report 54.53, 12/20). */
 export function polygonAcres(poly: LngLatPt[] | null | undefined): number {
   if (!Array.isArray(poly) || poly.length < 3) return 0
   // Drop duplicate closing vertex if present.
@@ -34,20 +43,18 @@ export function polygonAcres(poly: LngLatPt[] | null | undefined): number {
   const n = pts.length
   if (n < 3) return 0
   const meanLat = pts.reduce((s, p) => s + p[1], 0) / n
-  const cosLat = Math.cos((meanLat * Math.PI) / 180)
-  const mPerDegLat = 111320.0
-  const mPerDegLng = 111320.0 * cosLat
+  const phi = (meanLat * Math.PI) / 180
+  const sin2 = Math.sin(phi) ** 2
+  const w = 1 - WGS84_E2 * sin2
+  const mPerDegLat = ((WGS84_A * (1 - WGS84_E2)) / Math.pow(w, 1.5)) * (Math.PI / 180)
+  const mPerDegLng = (WGS84_A / Math.sqrt(w)) * Math.cos(phi) * (Math.PI / 180)
   let areaM2 = 0
   for (let i = 0; i < n; i++) {
     const [lng1, lat1] = pts[i]
     const [lng2, lat2] = pts[(i + 1) % n]
-    const x1 = lng1 * mPerDegLng
-    const y1 = lat1 * mPerDegLat
-    const x2 = lng2 * mPerDegLng
-    const y2 = lat2 * mPerDegLat
-    areaM2 += x1 * y2 - x2 * y1
+    areaM2 += lng1 * mPerDegLng * lat2 * mPerDegLat - lng2 * mPerDegLng * lat1 * mPerDegLat
   }
-  return Math.abs(areaM2) / 2 / 4046.86 // m² → acres
+  return Math.abs(areaM2) / 2 / SQM_PER_ACRE
 }
 
 /** Normalize a tract boundary to a list of rings. Mirrors the backend

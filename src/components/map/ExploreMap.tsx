@@ -44,12 +44,12 @@ import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 import { parcelLabelSegments } from '@/lib/parcelLabel'
-import { formatTillable } from '@/lib/tillable'
+import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
 import { resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls } from '@/lib/mapFilterParams'
 import FilterCountBadge from '@/components/FilterCountBadge'
-import { perSoilRatingLabel } from '@/lib/soilRatingLabel'
+import { perSoilRatingLabel, soilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
 import { shouldHideParcelDotsForFilters } from '@/lib/parcelDotsFilterGate'
 import { toRings as toTractRings, ringsToGeometry, pointInBoundary } from '@/lib/polygonRings'
 import Tract3DModal from '@/components/Tract3DModal'
@@ -2769,7 +2769,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectTractId])
 
-  const [soilData, setSoilData] = useState<{ map_units: any[]; avg_slope?: number } | null>(null)
+  const [soilData, setSoilData] = useState<{ map_units: any[]; avg_slope?: number; rating_label?: string | null } | null>(null)
   const [elevationData, setElevationData] = useState<{ min_ft: number; max_ft: number; relief_ft: number; avg_slope_pct: number } | null>(null)
   const [soilLoading, setSoilLoading] = useState(false)
 
@@ -5479,6 +5479,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         setSoilData({
           map_units: soil.soil_map_units || [],
           avg_slope: soil.elevation_stats?.avg_slope_pct,
+          rating_label: soil.rating_label ?? null,
         })
       }
       if (elevation?.elevation_stats) {
@@ -14584,6 +14585,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   <span className="sale-modal-value">{formatTillable(selectedSale.totalAcres, selectedSale.tillableAcres, selectedSale.pctTillable).inlineText}</span>
                 </div>
               ) : null}
+              {/* Owner 12/10 + 12/20: the soil rating is shown on every screen,
+                  a dash when there is no tillable ground / no rating (same
+                  rule and same value as the tract panel and the PDF). */}
+              <div className="sale-modal-row">
+                <span className="sale-modal-label">{soilRatingLabel(selectedSale)}</span>
+                <span className="sale-modal-value">
+                  {selectedSale.soilRating && tillablePctShown(selectedSale.totalAcres, selectedSale.tillableAcres, selectedSale.pctTillable)
+                    ? selectedSale.soilRating : '—'}
+                </span>
+              </div>
               {saleModalPrice.pricePerTillableAcre ? (
                 <div className="sale-modal-row">
                   <span className="sale-modal-label">
@@ -14649,7 +14660,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                           {unit.name || unit.musym || 'Unknown'}
                         </div>
                         <div style={{ display: 'flex', gap: 12 }}>
-                          {unit.nccpi != null && <span style={{ color: '#999', fontSize: 12 }}>NCCPI: {unit.nccpi}</span>}
+                          <span style={{ color: '#999', fontSize: 12 }}>{soilUnitRatingText(unit, soilData.rating_label)}</span>
                           {unit.drainage_class && <span style={{ color: '#999', fontSize: 12 }}>{unit.drainage_class}</span>}
                         </div>
                       </div>
