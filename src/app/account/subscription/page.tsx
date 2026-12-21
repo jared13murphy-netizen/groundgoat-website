@@ -19,6 +19,7 @@ import { isNationwidePlan } from '@/lib/stateAccess'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import PopupCancel from '@/components/PopupCancel'
 import { billDate } from '@/lib/billDate'
+import { nextChargeLine, type NextPayment } from '@/lib/manageUsersFilters'
 import { freeTier, freeAccountLine } from '@/lib/freeAccount'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
@@ -59,6 +60,10 @@ interface SubscriptionData {
   nationwide?: boolean
   /** Free account (owner 12/17): 'basic_state' | 'premium_state', else absent. */
   free_account?: string | null
+  /** Exactly what will be charged next (owner 12/21): Stripe's upcoming
+   *  invoice or Apple's renewal price — the same server reading as the app
+   *  and the admin screens. Missing on an older server. */
+  next_payment?: NextPayment | null
 }
 
 // The one self-serve way this account reaches Premium (owner 11/30: every
@@ -1128,7 +1133,11 @@ export default function SubscriptionPage() {
                 <p className="text-gg-gray-400 text-sm">
                   {nationwide ? 'Every U.S. state' : `${activeSubscriptions.length} ${activeSubscriptions.length === 1 ? 'state' : 'states'}`}
                 </p>
-                {activeSubscriptions[0]?.current_period_end && (
+                {nextChargeLine(subscriptionData?.next_payment, billDate) ? (
+                  <p className="text-gg-gray-300 text-xs mt-1" data-testid="next-charge-line">
+                    {nextChargeLine(subscriptionData?.next_payment, billDate)}
+                  </p>
+                ) : activeSubscriptions[0]?.current_period_end && (
                   <p className="text-gg-gray-500 text-xs mt-1">
                     {activeSubscriptions[0]?.cancelled_at ? 'Access until' : 'Renews'} {formatDate(activeSubscriptions[0].current_period_end)}
                   </p>
