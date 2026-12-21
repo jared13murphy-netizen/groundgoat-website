@@ -19,7 +19,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  ArrowRight, Check, FileText, Loader2, MapPin, PenTool,
+  ArrowRight, Check, FileText, Loader2, MapPin, PenTool, Plus,
   RotateCcw, RotateCw, Save, X,
 } from 'lucide-react'
 import { listProjects } from '@/lib/configurableMapping'
@@ -48,7 +48,7 @@ const label: CSSProperties = {
 }
 
 export default function MapItToolbar({
-  editor, onExit, onDone, startKind, lockedProject, savedProject, canUseReports, choosing, onToggleChoose, suggestedName,
+  editor, onExit, onDone, startKind, lockedProject, savedProject, canUseReports, choosing, onToggleChoose, onToggleAdding, suggestedName,
 }: {
   editor: TractEditor
   /** Leave Map It without saving. */
@@ -69,6 +69,8 @@ export default function MapItToolbar({
   /** "Choose Parcel" is armed: the next parcel click loads its outline. */
   choosing: boolean
   onToggleChoose: () => void
+  /** Add parcels on / off (owner 12/21). */
+  onToggleAdding?: () => void
   /** Name the box starts with: the editor's suggestion made unique in the
    *  locked project ("Tract 2"), so the first Save never hits a duplicate. */
   suggestedName?: string
@@ -234,6 +236,8 @@ export default function MapItToolbar({
               ? `Click to add corners · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
               : choosing
               ? 'Zoom in until parcel lines show, then click a parcel'
+              : e.adding
+              ? 'Click parcels to add them · click one again to take it out'
               : startKind === 'empty' && !hasOutline
               ? 'Search or move the map to the spot, then draw a tract or choose a parcel'
               : 'Drag a corner to move it · click the outline to add one · right-click a corner to remove it'}
@@ -255,6 +259,13 @@ export default function MapItToolbar({
                      title="Then click a parcel on the map to use its outline."
                      onClick={onToggleChoose} />
               </>
+            )}
+            {/* Owner 12/21: build a tract from several parcels. Solid when on. */}
+            {onToggleAdding && (
+              <Btn icon={<Plus size={13} />} primary={e.adding} text={e.adding ? 'Done adding' : 'Add parcels'}
+                   disabled={busy || e.loading || e.drawing}
+                   title="Click parcels on the map to add them to this tract; click one again to take it out."
+                   onClick={onToggleAdding} />
             )}
             {/* Snap to Parcel removed 10/30 (owner: did not work, not needed). */}
             {undoBtns}
