@@ -9,7 +9,7 @@ import { openReports } from '@/lib/reportsPanel'
 import { formatAcres } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
-import { soilRatingLabel, perSoilRatingLabel } from '@/lib/soilRatingLabel'
+import { soilRatingLabel, perSoilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
 import GroundTruthPanel from './GroundTruthPanel'
 import NdviPanel from './NdviPanel'
 import AuctionCountdown from '../AuctionCountdown'
@@ -105,6 +105,8 @@ export interface RecordedDeed {
 interface SoilData {
   map_units: any[]
   avg_slope?: number
+  /** Server-named rating of map_units[].state_rating ("South Dakota PI"). */
+  rating_label?: string | null
 }
 
 interface ElevationData {
@@ -353,6 +355,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
         setSoilData({
           map_units: soil.soil_map_units || [],
           avg_slope: soil.elevation_stats?.avg_slope_pct,
+          rating_label: soil.rating_label ?? null,
         })
       }
       if (elevation?.elevation_stats) {
@@ -481,12 +484,15 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
             </div>
           )
         })() : null}
-        {tract.soilRating && tillablePctShown(tract.totalAcres, tract.tillableAcres, tract.pctTillable) ? (
-          <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
-            <div className="text-[10px] text-gg-gray-300 uppercase tracking-wider">{soilRatingLabel(tract)}</div>
-            <div className="text-lg font-bold mt-1">{tract.soilRating}</div>
+        {/* Owner 12/10 + 12/20: no tillable ground / no rating = a dash, the
+            same as the PDF; the box is always there. */}
+        <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
+          <div className="text-[10px] text-gg-gray-300 uppercase tracking-wider">{soilRatingLabel(tract)}</div>
+          <div className="text-lg font-bold mt-1">
+            {tract.soilRating && tillablePctShown(tract.totalAcres, tract.tillableAcres, tract.pctTillable)
+              ? tract.soilRating : '–'}
           </div>
-        ) : null}
+        </div>
       </div>
 
       {/* Detail Rows */}
@@ -654,7 +660,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
                 <div key={idx} className={`px-4 py-3 ${idx > 0 ? 'border-t border-white/5' : ''}`}>
                   <div className="text-sm font-medium">{unit.name || unit.musym || 'Unknown'}</div>
                   <div className="flex gap-3 mt-1">
-                    {unit.nccpi != null && <span className="text-xs text-gg-gray-300">NCCPI: {unit.nccpi}</span>}
+                    <span className="text-xs text-gg-gray-300">{soilUnitRatingText(unit, soilData.rating_label)}</span>
                     {unit.drainage_class && <span className="text-xs text-gg-gray-300">{unit.drainage_class}</span>}
                   </div>
                 </div>

@@ -12,6 +12,7 @@ import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 import { billDate } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
+import { nextPaymentCell, type NextPayment } from '@/lib/manageUsersFilters'
 
 export interface FirmMember {
   id: string
@@ -81,6 +82,10 @@ export interface UserDetails {
     access_override_expires_at?: string | null
   }
   plan: {
+    // Newer servers (owner 12/21): the same next charge as the Manage Users
+    // list, the Command Center and the customer's own account page.
+    plan_group_label?: string
+    next_payment?: NextPayment | null
     states: string[]
     // Newer servers: states the plan had before it moved to every state.
     previously_states?: string[] | null
@@ -247,6 +252,18 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
         <p className="text-sm text-gg-gray-400 mb-4">
           States on the plan: <span className="text-white">{firm ? 'Every state (management firm)' : (d.plan.states.join(', ') || 'None')}</span>
         </p>
+        {d.plan.next_payment && (() => {
+          const c = nextPaymentCell(d.plan.next_payment, billDate)
+          return (
+            <p className="text-sm text-gg-gray-400 mb-4" data-testid="user-next-payment" title={c.title || undefined}>
+              Next payment:{' '}
+              <span className={c.tone === 'bad' ? 'text-red-400 font-semibold' : c.tone === 'warn' ? 'text-yellow-400' : 'text-white'}>
+                {c.main}{c.sub ? ` · ${c.sub}` : ''}{c.then ? ` · ${c.then}` : ''}
+              </span>
+              {c.title && <span className="block text-xs text-gg-gray-500">{c.title}</span>}
+            </p>
+          )
+        })()}
         {d.plan.subscriptions.length === 0 ? (
           <p className="text-sm text-gg-gray-500">{firm ? 'Paid by the firm.' : 'No subscriptions.'}</p>
         ) : (

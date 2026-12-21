@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import {
-  parcelSourceSpecs, parcelLayerId, parcelLayers, parcelSourceIds, parcelSourceForPath,
+  parcelSourceSpecs, parcelLayerId, isParcelLayerId, parcelLayers, parcelSourceIds, parcelSourceForPath,
   expandParcelLayerIds, isParcelSourceId, usesStateTiles, stateTileUrl,
   setParcelFeatureState, removeParcelFeatureState, parcelSourcesKey,
   parcelConfigRefreshDelayMs, refreshParcelSourceTiles, parcelSourceLayer, CONFIG_REFRESH_LEAD_MS,
@@ -62,6 +62,10 @@ test('absent state_tiles → legacy single source, today\'s ids and settings', (
   assert.deepEqual(sp.source.promoteId, { [LAYER]: 'path', gg_label_points: 'path' })
   assert.equal(parcelLayerId(sp, 'fill'), 'regrid-parcels-fill')
   assert.equal(parcelLayerId(sp, 'line'), 'regrid-parcels-line')
+  assert.equal(parcelLayerId(sp, 'hover'), 'regrid-parcels-hover')
+  assert.equal(parcelLayerId({ st: 'il' }, 'hover'), 'parcels-il-hover')
+  assert.equal(isParcelLayerId('parcels-il-hover', 'hover'), true)
+  assert.equal(isParcelLayerId('parcels-il-hover', 'line'), false)
   assert.equal(parcelLayerId(sp, 'label'), 'regrid-parcels-label')
   assert.equal(parcelLayerId(sp, 'owner-label'), 'regrid-parcels-owner-label')
   assert.equal(parcelLayerId(sp, 'sale'), 'parcel-sale-pin-plus')

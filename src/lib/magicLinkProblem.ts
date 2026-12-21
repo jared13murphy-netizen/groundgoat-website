@@ -12,10 +12,24 @@ export interface MagicLinkProblem {
   retry: boolean
   /** Extra line for a tab the app opened. */
   appHint: string | null
+  /** A sign-up's verify link (&k=signup, 12/21): the button goes back to
+   *  the sign-up page instead of Sign In (no account may exist yet). */
+  toSignup?: boolean
 }
 
 /** `detail` = the server's answer (or 'network'); `fromApp` = &app= present. */
-export function magicLinkProblem(detail: string, fromApp: boolean): MagicLinkProblem {
+export function magicLinkProblem(detail: string, fromApp: boolean, signup = false): MagicLinkProblem {
+  if (signup && detail !== 'network') {
+    if (detail === 'This magic link has already been used') {
+      return { title: 'Link already used', body: 'This email is already verified. Sign in to continue.', retry: false, appHint: null }
+    }
+    if (detail === 'This magic link has expired') {
+      return { title: 'Link expired', body: 'This link has expired. Go back to the sign-up page to get a new code.',
+        retry: false, appHint: null, toSignup: true }
+    }
+    return { title: 'Link not valid', body: 'This link no longer works. Use the newest email we sent, or go back to the sign-up page.',
+      retry: false, appHint: null, toSignup: true }
+  }
   const appHint = fromApp ? 'Or go back to the Ground Goat app and tap the button again for a new link.' : null
   if (detail === 'network') {
     return { title: "We couldn't reach Ground Goat", body: 'Check your connection, then try again.', retry: true, appHint: null }

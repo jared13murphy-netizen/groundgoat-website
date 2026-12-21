@@ -54,3 +54,69 @@ export function avgSoilRatingLabel(
 ): string {
   return 'Avg ' + soilRatingLabel(rec, tracts)
 }
+
+/** Save-status suffix for a Workshop / land-cover save of a PUBLISHED tract
+ *  whose soil rating staff typed (from the auction company). The server
+ *  keeps the typed number and returns the calculated one beside it
+ *  (soil_rating_kept / calculated_soil_rating), so staff see both. With no
+ *  tillable ground the rating is a dash and the typed number is parked
+ *  (held_soil_rating). Empty when nothing was kept. */
+export function keptTypedRatingNote(data: {
+  soil_rating_kept?: boolean | null
+  soil_rating?: number | null
+  calculated_soil_rating?: number | null
+  calculated_soil_rating_type?: string | null
+  held_soil_rating?: number | null
+  soil_rating_source?: string | null
+} | null | undefined): string {
+  // Whose number was kept: staff typed it, or it is the auction company's
+  // (soil_rating_source 'scraped' — stated in the listing; owner 12/20).
+  const who = data?.soil_rating_source === 'scraped' ? "the auction company's" : 'typed'
+  // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
+  // The typed number stays on file and returns when tillable ground is drawn.
+  if (data?.soil_rating == null && data?.held_soil_rating != null) {
+    return ` · no tillable ground, so no soil rating (${who} ${Number(data.held_soil_rating).toFixed(1)} kept on file)`
+  }
+  if (!data?.soil_rating_kept || data.soil_rating == null) return ''
+  const typed = Number(data.soil_rating).toFixed(1)
+  if (data.calculated_soil_rating == null) return ` · kept ${who} soil rating ${typed}`
+  const calc = Number(data.calculated_soil_rating).toFixed(1)
+  const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
+  return ` · kept ${who} soil rating ${typed} (calculated ${calc}${type})`
+}
+
+/** The staged soil rating Verify publishes (backend
+ *  soil_rating_source.pick_staged_soil), so the staging screen highlights
+ *  what will actually go live. Default (owner 12/20): the auction company's
+ *  number when we have it, else our calculation. Staff's pick wins (owner
+ *  12/21): a hand-typed number, an explicit "computed" pick (our
+ *  calculation over the company's), an explicit "scraped" pick even when
+ *  empty. */
+export function stagedSoilPick(
+  scrapedRating: number | null | undefined,
+  computedRating: number | null | undefined,
+  chosen: 'scraped' | 'computed' | null | undefined,
+  manualRating?: number | null,
+): 'manual' | 'scraped' | 'computed' | null {
+  if (manualRating != null) return 'manual'
+  if (chosen === 'scraped') return 'scraped'
+  // owner 12/21: staff may pick our calculation over the company's number
+  if (chosen === 'computed' && computedRating != null) return 'computed'
+  if (scrapedRating != null) return 'scraped'
+  if (computedRating != null) return 'computed'
+  return null
+}
+
+/** One soil map unit's rating line in the tract panels' "Soil & Land Data"
+ *  table: the per-soil state rating the server weighted the tract's rating
+ *  from (unit.state_rating), under the label the server names for it
+ *  (soil-data `rating_label`, e.g. "South Dakota PI", the same words the
+ *  reports print). Never a hard-coded "NCCPI". An unrated soil is a dash. */
+export function soilUnitRatingText(
+  unit: { state_rating?: number | null; state_rating_type?: string | null } | null | undefined,
+  ratingLabel?: string | null,
+): string {
+  const label = ratingLabel || unit?.state_rating_type || 'Soil rating'
+  const v = unit?.state_rating
+  return `${label}: ${v != null && Number.isFinite(Number(v)) ? Number(v).toFixed(1) : '–'}`
+}

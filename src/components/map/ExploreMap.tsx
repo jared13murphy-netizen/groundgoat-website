@@ -44,12 +44,12 @@ import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 import { parcelLabelSegments } from '@/lib/parcelLabel'
-import { formatTillable } from '@/lib/tillable'
+import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
 import { resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls } from '@/lib/mapFilterParams'
 import FilterCountBadge from '@/components/FilterCountBadge'
-import { perSoilRatingLabel } from '@/lib/soilRatingLabel'
+import { perSoilRatingLabel, soilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
 import { shouldHideParcelDotsForFilters } from '@/lib/parcelDotsFilterGate'
 import { toRings as toTractRings, ringsToGeometry, pointInBoundary } from '@/lib/polygonRings'
 import Tract3DModal from '@/components/Tract3DModal'
@@ -94,6 +94,10 @@ import {
   setParcelFeatureState, removeParcelFeatureState, parcelSourceLayer, parcelConfigRefreshDelayMs, refreshParcelSourceTiles,
   type StateTilesConfig,
 } from '@/lib/parcelSources'
+import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY } from '@/lib/parcelHover'
+import {
+  MAP_LABELS_PREF_KEY, labelsOnFromStored, labelLayerVisibility, parcelTractLabelLayers, SAVED_PROJECT_LABEL_MIN_ZOOM,
+} from '@/lib/mapLabels'
 // Restored from the old "Hi, Jared" dropdown (owner 9/9): Configurable
 // Mapping and Map Portfolio used to be nav-dropdown links (nav commit
 // 2a09575, 8/27); they now live as Utilities-panel tiles instead, plus a
@@ -2387,6 +2391,32 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // "Choose Parcel" armed inside an Add-a-New-Tract session.
   const [chooseArmed, setChooseArmed] = useState(false)
   const chooseArmedRef = useRef(false); chooseArmedRef.current = chooseArmed
+  // "Show labels" (owner 12/21): last switch in My Maps → Show on Map, on by
+  // default, remembered on this device. Off hides every parcel and tract
+  // text label (src/lib/mapLabels.ts lists them); lines, fills, pins stay.
+  const [labelsOn, setLabelsOn] = useState(() => {
+    try { return labelsOnFromStored(localStorage.getItem(MAP_LABELS_PREF_KEY)) } catch { return true }
+  })
+  const labelsOnRef = useRef(labelsOn)
+  labelsOnRef.current = labelsOn
+  const toggleLabels = useCallback(() => {
+    setLabelsOn(v => {
+      try { localStorage.setItem(MAP_LABELS_PREF_KEY, v ? 'off' : 'on') } catch { /* private mode */ }
+      return !v
+    })
+  }, [])
+  // What each label layer's OWN rule wants (saved projects switched on, no
+  // owner search running…). The switch only ever ANDs with it, so turning
+  // labels back on restores exactly what was showing. A layer missing here
+  // has no rule of its own (parcel labels) = shown. my-tracts-label starts
+  // hidden until the saved-projects effect says otherwise.
+  const labelBaseVisRef = useRef<Map<string, boolean>>(new Map([['my-tracts-label', false]]))
+  const setLabelLayerVis = useCallback((map: maplibregl.Map, id: string, wantVisible: boolean) => {
+    labelBaseVisRef.current.set(id, wantVisible)
+    if (!map.getLayer(id)) return
+    const want = labelLayerVisibility(labelsOnRef.current, wantVisible)
+    if ((map.getLayoutProperty(id, 'visibility') ?? 'visible') !== want) map.setLayoutProperty(id, 'visibility', want)
+  }, [])
   const [myTractsOn, setMyTractsOn] = useState(true)
   const toggleMyTracts = useCallback(() => {
     setMyTractsOn(v => {
@@ -2493,9 +2523,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
     const vis = myTractsOn ? 'visible' : 'none'
     for (const id of ['my-tracts-fill', 'my-tract-shapes-fill',
-                      'my-tract-shapes-line', 'my-tracts-line', 'my-tracts-label']) {
+                      'my-tract-shapes-line', 'my-tracts-line']) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis)
     }
+    // The names also answer to "Show labels" (owner 12/21).
+    setLabelLayerVis(map, 'my-tracts-label', myTractsOn)
   }, [myTracts, myTractsOn, mapLoaded, reportIds, editingTractId])
 
   // Owner "show on map" chat search: push dots into the owner-parcels
@@ -2769,7 +2801,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectTractId])
 
-  const [soilData, setSoilData] = useState<{ map_units: any[]; avg_slope?: number } | null>(null)
+  const [soilData, setSoilData] = useState<{ map_units: any[]; avg_slope?: number; rating_label?: string | null } | null>(null)
   const [elevationData, setElevationData] = useState<{ min_ft: number; max_ft: number; relief_ft: number; avg_slope_pct: number } | null>(null)
   const [soilLoading, setSoilLoading] = useState(false)
 
@@ -5504,6 +5536,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         setSoilData({
           map_units: soil.soil_map_units || [],
           avg_slope: soil.elevation_stats?.avg_slope_pct,
+          rating_label: soil.rating_label ?? null,
         })
       }
       if (elevation?.elevation_stats) {
@@ -6482,6 +6515,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         id: 'my-tracts-label',
         type: 'symbol',
         source: 'my-tracts-labels',
+        // Owner 12/21: blue outlines at every zoom, the names only zoomed
+        // way in (src/lib/mapLabels.ts SAVED_PROJECT_LABEL_MIN_ZOOM).
+        minzoom: SAVED_PROJECT_LABEL_MIN_ZOOM,
         // Owner 11/1: ONE label style at every zoom (no separate
         // zoomed-out project badge): bold project name over the regular
         // tract name when the project has several tracts, else the tract
@@ -6557,6 +6593,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Auction tracts have their own layer below (owner 12/11).
         filter: TRACT_PIN_LABEL_BASE_FILTER as any,
         layout: {
+          visibility: labelLayerVisibility(labelsOnRef.current),
           'text-field': ['get', 'pinLabel'],
           'text-font': ['Open Sans Bold'],
           'text-size': 11,
@@ -6594,6 +6631,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         minzoom: pinMinZoom({ comp: !!subjectTractIdRef.current }, TRACT_PIN_MIN_ZOOM),
         filter: TRACT_PIN_AUCTION_LABEL_BASE_FILTER as any,
         layout: {
+          visibility: labelLayerVisibility(labelsOnRef.current),
           'text-field': ['step', ['zoom'], ['get', 'pinLabel'], AUCTION_LABEL_FULL_ZOOM, ['get', 'pinLabelFull']] as any,
           'text-font': ['Open Sans Bold'],
           'text-size': 11,
@@ -6960,6 +6998,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: 'neighbor-parcels',
       minzoom: 11,
       layout: {
+        visibility: labelLayerVisibility(labelsOnRef.current),
         // Two-line owner + acres label, explicitly composed via `format`.
         // The acres section drops out (zero-length string) when no acreage
         // came back from Regrid — single-line owner only in that case. The
@@ -7147,6 +7186,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
         layout: {
+          visibility: labelLayerVisibility(labelsOnRef.current),
           'text-field': [
             'format',
             // Owner name (bold, full size). Parcels without an
@@ -7574,9 +7614,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       minzoom: REGRID_MIN_ZOOM,
       paint: {
         'fill-color': '#EC4899',
+        // Owner 12/21: no fill change on hover any more — the white
+        // outline below shows the hovered parcel (src/lib/parcelHover.ts).
         'fill-opacity': regridStateFilter
-          ? ['case', regridStateFilter, ['case', ['boolean', ['feature-state', 'hover'], false], 0.22, 0.06], 0.02]
-          : ['case', ['boolean', ['feature-state', 'hover'], false], 0.22, 0.06],
+          ? ['case', regridStateFilter, PARCEL_FILL_OPACITY, 0.02]
+          : PARCEL_FILL_OPACITY,
       },
     }, beforeId)
 
@@ -7590,10 +7632,25 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       minzoom: REGRID_MIN_ZOOM,
       paint: {
         'line-color': '#000000',
-        'line-width': 2.2,
+        // 2.2 px; the hovered parcel's widens into the dark edge of the
+        // white hover outline (owner 12/21, src/lib/parcelHover.ts).
+        'line-width': parcelLineWidthExpr(),
         // Dimmed, not hidden, out-of-state (see FILL_LAYER's comment above).
         'line-opacity': regridStateFilter ? ['case', regridStateFilter, 0.85, 0.12] : 0.85,
       },
+    }, beforeId)
+
+    // Hover outline (owner 12/21): white, drawn over the boundary lines,
+    // invisible except under the hovered parcel (feature-state, so a hover
+    // is one setFeatureState — no tile fetch, no re-layout).
+    for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'hover'))) map.addLayer({
+      id: parcelLayerId(sp, 'hover'),
+      type: 'line',
+      source: sp.id,
+      'source-layer': sp.sourceLayer,
+      minzoom: REGRID_MIN_ZOOM,
+      layout: { ...PARCEL_HOVER_LINE_LAYOUT },
+      paint: parcelHoverLinePaint(),
     }, beforeId)
 
     // Owner + acres label — bound DIRECTLY to the Regrid vector tile
@@ -7609,6 +7666,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       'source-layer': sp.labelLayer,
       minzoom: REGRID_OWNER_LABEL_MIN_ZOOM,
       layout: {
+        // "Show labels" switch (owner 12/21).
+        visibility: labelLayerVisibility(labelsOnRef.current),
         // Four segments: owner (bold) → acres → $/acre → sale date.
         // Total sale price was removed 2026-05-26 — the per-acre
         // figure is what buyers compare on. Each conditional segment
@@ -7901,7 +7960,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         map.off('mouseleave', FILL_LAYERS, onLeave)
         map.off('click', FILL_LAYERS, onClick)
         for (const sp of specs) {
-          for (const kind of ['owner-label', 'label', 'line', 'fill'] as const) {
+          for (const kind of ['owner-label', 'label', 'hover', 'line', 'fill'] as const) {
             const id = parcelLayerId(sp, kind)
             if (map.getLayer(id)) map.removeLayer(id)
           }
@@ -11064,6 +11123,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         'parcel-enrichment-labels-worldcover-text',
         ...parcelLayers(map, 'fill'),
         ...parcelLayers(map, 'line'),
+        // White hover outline over every boundary line (owner 12/21).
+        ...parcelLayers(map, 'hover'),
         ...parcelLayers(map, 'label'),
         // Point layers (airports, POIs) above the parcel labels, below pins.
         ...nl(['poi', 'airports']),
@@ -11311,9 +11372,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (map.getLayer('tract-pin-circles')) {
         map.setLayoutProperty('tract-pin-circles', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
-      for (const id of ['tract-pin-labels', 'tract-pin-labels-auction', 'tract-pin-dots-auction-keepout']) {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nameDotsOn ? 'none' : 'visible')
+      if (map.getLayer('tract-pin-dots-auction-keepout')) {
+        map.setLayoutProperty('tract-pin-dots-auction-keepout', 'visibility', nameDotsOn ? 'none' : 'visible')
       }
+      // The two text layers also answer to "Show labels" (owner 12/21).
+      for (const id of ['tract-pin-labels', 'tract-pin-labels-auction']) setLabelLayerVis(map, id, !nameDotsOn)
       // The pink tract polygon fill/outline must hide with the pins —
       // they're the same "pink tract" visual as far as an owner search
       // is concerned (mobile gates its tract-polygon layers the same way).
@@ -12152,6 +12215,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       map.off('mouseleave', 'county-count-circles', onLeave)
     }
   }, [mapLoaded])
+
+  // "Show labels" switch (owner 12/21): apply to every parcel/tract text
+  // layer on the map now. Layers added later read labelsOnRef when they are
+  // created; layers with their own show/hide rule keep it (labelBaseVisRef).
+  // Read-before-write: a visibility write re-runs label placement, so only
+  // layers that actually change are touched.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    try {
+      for (const id of parcelTractLabelLayers(map.getStyle()?.layers as { id: string }[])) {
+        const want = labelLayerVisibility(labelsOn, labelBaseVisRef.current.get(id) ?? true)
+        if ((map.getLayoutProperty(id, 'visibility') ?? 'visible') !== want) map.setLayoutProperty(id, 'visibility', want)
+      }
+    } catch {/* map torn down */}
+  }, [labelsOn, mapLoaded])
 
   // ── Filter-aware visibility swap (no layer recreation): when a filter
   // is active, show the pink county-COUNT bubbles and HIDE the plain
@@ -13560,6 +13639,33 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   )}
                 </>
               }
+              {/* Show labels (owner 12/21): last switch, on by default. Off
+                  hides parcel and tract text (owner, acres, $/acre, sold
+                  date, tract price tags, project names); lines and pins stay. */}
+              <div
+                data-testid="mymaps-show-labels"
+                onClick={() => toggleLabels()}
+                style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 2px', cursor: 'pointer', gap: 8 }}
+              >
+                <span aria-hidden style={{ width: 14, height: 14, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: 1 }}>Aa</span>
+                <span style={{ flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>Show labels</span>
+                <button
+                  role="switch"
+                  aria-checked={labelsOn}
+                  aria-label="Show labels"
+                  onClick={e => { e.stopPropagation(); toggleLabels() }}
+                  style={{
+                    width: 32, height: 18, borderRadius: 9, flexShrink: 0, border: 'none', padding: 0, cursor: 'pointer',
+                    background: labelsOn ? '#F58CDE' : 'rgba(255,255,255,0.18)',
+                    position: 'relative', transition: 'background 0.15s',
+                  }}
+                >
+                  <span style={{
+                    position: 'absolute', top: 2, left: labelsOn ? 16 : 2, width: 14, height: 14,
+                    borderRadius: '50%', background: '#fff', transition: 'left 0.15s',
+                  }} />
+                </button>
+              </div>
               {terrain3DOn && (
                 <div style={{ display: 'flex', alignItems: 'center', height: 40, gap: 8, marginTop: 14 }}>
                   <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 9, flexShrink: 0 }}>Flat</span>
@@ -14613,6 +14719,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   <span className="sale-modal-value">{formatTillable(selectedSale.totalAcres, selectedSale.tillableAcres, selectedSale.pctTillable).inlineText}</span>
                 </div>
               ) : null}
+              {/* Owner 12/10 + 12/20: the soil rating is shown on every screen,
+                  a dash when there is no tillable ground / no rating (same
+                  rule and same value as the tract panel and the PDF). */}
+              <div className="sale-modal-row">
+                <span className="sale-modal-label">{soilRatingLabel(selectedSale)}</span>
+                <span className="sale-modal-value">
+                  {selectedSale.soilRating && tillablePctShown(selectedSale.totalAcres, selectedSale.tillableAcres, selectedSale.pctTillable)
+                    ? selectedSale.soilRating : '—'}
+                </span>
+              </div>
               {saleModalPrice.pricePerTillableAcre ? (
                 <div className="sale-modal-row">
                   <span className="sale-modal-label">
@@ -14678,7 +14794,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                           {unit.name || unit.musym || 'Unknown'}
                         </div>
                         <div style={{ display: 'flex', gap: 12 }}>
-                          {unit.nccpi != null && <span style={{ color: '#999', fontSize: 12 }}>NCCPI: {unit.nccpi}</span>}
+                          <span style={{ color: '#999', fontSize: 12 }}>{soilUnitRatingText(unit, soilData.rating_label)}</span>
                           {unit.drainage_class && <span style={{ color: '#999', fontSize: 12 }}>{unit.drainage_class}</span>}
                         </div>
                       </div>
