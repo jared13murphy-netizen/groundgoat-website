@@ -47,14 +47,35 @@ export function recordedAcresFor(members: Map<string, MemberAcres>, measured: nu
   return Math.abs(drawn - measured) <= 0.01 * drawn ? { regrid, drawn: measured } : null
 }
 
-/** The sentence under the bar after an add / remove. */
-export function addParcelsNotice(o: { op: 'add' | 'remove'; count: number; acres: number; piecesBefore: number; piecesAfter: number }): string {
+/** The key a parcel is kept under in the tract: its Regrid ll_uuid, the
+ *  same key the first parcel uses and the server looks the parcel up by.
+ *  A map click hands over whatever the tile carries (often the parcel's
+ *  path, '/us/ia/butler/...'); keyed by that, the server could not find
+ *  the parcel on save and fell back to drawn acres, so the bar and the
+ *  saved tract / reports disagreed (12/21: 174.72 vs 174.87 ac). */
+export function memberKey(clicked: string, parcel: { ll_uuid?: unknown } | null | undefined): string {
+  const u = parcel?.ll_uuid
+  return u != null && String(u).trim() ? String(u).trim() : String(clicked)
+}
+
+/** How many outline pieces a GeoJSON Polygon / MultiPolygon has. */
+export function geometryPieces(g: { type?: string; coordinates?: unknown[] } | null | undefined): number {
+  if (!g) return 0
+  if (g.type === 'MultiPolygon') return (g.coordinates || []).length
+  return g.type === 'Polygon' ? 1 : 0
+}
+
+/** The sentence under the bar after an add / remove. `addedPieces` is how
+ *  many pieces the added parcel itself has (a parcel can be in two parts):
+ *  it only "does not touch the rest" when every one of its pieces stayed
+ *  apart from the tract. */
+export function addParcelsNotice(o: { op: 'add' | 'remove'; count: number; acres: number; piecesBefore: number; piecesAfter: number; addedPieces?: number }): string {
   const acres = `${o.acres.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} ac`
   const parcels = `${o.count} parcel${o.count === 1 ? '' : 's'}`
   if (o.count >= ADD_PARCELS_WARN_COUNT || o.acres >= ADD_PARCELS_WARN_ACRES) {
     return `That is a lot of ground — ${parcels}, ${acres}. Check the tract is right before you save.`
   }
-  if (o.op === 'add' && o.piecesAfter > o.piecesBefore) {
+  if (o.op === 'add' && o.piecesAfter >= o.piecesBefore + Math.max(1, o.addedPieces ?? 1)) {
     return `That parcel does not touch the rest, so it is kept as a separate piece of this tract. ${parcels} · ${acres}.`
   }
   return o.op === 'add' ? `Parcel added. ${parcels} · ${acres}.` : `Parcel taken out. ${parcels} · ${acres}.`

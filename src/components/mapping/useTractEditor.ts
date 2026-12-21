@@ -24,7 +24,7 @@ import {
   type LandClass, type ParcelDetail,
 } from '@/lib/configurableMapping'
 import { savedTractNeedsEngine } from '@/lib/savedTractLandTypes'
-import { addParcelsNotice, recordedAcresFor, toggleMember, type MemberAcres } from '@/lib/addParcels'
+import { addParcelsNotice, geometryPieces, memberKey, recordedAcresFor, toggleMember, type MemberAcres } from '@/lib/addParcels'
 import { landCoverPayload } from '@/lib/staffLandCover'
 import {
   SRC, LYR_VERTS, LYR_FILL, nextId, geometryToPolys, explodeShapes, simplifyShapes, simplifyShapeKeepAcres, simplifyShapeMore, autoTidyShapes, stripInsertedVertices,
@@ -803,12 +803,15 @@ export function useTractEditor({
    *  The outline on screen (hand edits included) is the base. */
   const toggleParcel = useCallback(async (llUuid: string) => {
     if (!llUuid || togglingRef.current || modeRef.current !== 'outline' || drawingRef.current) return
-    const id = String(llUuid)
+    const clicked = String(llUuid)
     togglingRef.current = true
-    const removing = membersRef.current.has(id)
-    setBusy(removing ? 'Taking the parcel out…' : 'Adding the parcel…'); setError(null)
+    const knownBefore = membersRef.current.has(clicked)
+    setBusy(knownBefore ? 'Taking the parcel out…' : 'Working on the parcel…'); setError(null)
     try {
-      const d = await fetchParcel(id, { engine: false })
+      const d = await fetchParcel(clicked, { engine: false })
+      // Keep every parcel under its ll_uuid (the first parcel's key and the
+      // server's lookup key), never the tile path the click carried.
+      const id = memberKey(clicked, d?.parcel)
       const step = toggleMember(membersRef.current, id, memberAcresOf(d))
       if (step.op === 'refuse') { setError(step.message); return }
       if (!d?.boundary) { setError('That parcel has no outline to add.'); return }
@@ -827,7 +830,7 @@ export function useTractEditor({
       setBoundaryState(rings)
       reclassifyOnBoundaryEdit()
       const shown = refAcresRef.current ? refAcresRef.current.regrid : measured
-      setNotice(addParcelsNotice({ op: step.op, count: step.members.size, acres: shown, piecesBefore, piecesAfter: rings.length }))
+      setNotice(addParcelsNotice({ op: step.op, count: step.members.size, acres: shown, piecesBefore, piecesAfter: rings.length, addedPieces: geometryPieces(d.boundary as any) }))
     } catch (e: any) {
       setError(e?.message || 'That parcel could not be added. Please try again.')
     } finally {
