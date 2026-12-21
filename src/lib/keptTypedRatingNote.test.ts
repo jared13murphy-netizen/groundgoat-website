@@ -19,7 +19,8 @@ assert.equal(soilUnitRatingText({ state_rating: 64, state_rating_type: 'CSR2' },
 assert.equal(keptTypedRatingNote({ soil_rating_kept: true, soil_rating: 73.6, soil_rating_source: 'scraped', calculated_soil_rating: 76.0, calculated_soil_rating_type: 'CSR2' }),
   " · kept the auction company's soil rating 73.6 (calculated 76.0 CSR2)")
 // staging highlights what Verify publishes: company's number unless typed
-assert.equal(stagedSoilPick(73.6, 76.0, 'computed'), 'scraped')
+assert.equal(stagedSoilPick(73.6, 76.0, 'computed'), 'computed')
+assert.equal(stagedSoilPick(73.6, null, 'computed'), 'scraped')
 assert.equal(stagedSoilPick(73.6, 76.0, null), 'scraped')
 assert.equal(stagedSoilPick(null, 76.0, null), 'computed')
 assert.equal(stagedSoilPick(null, 76.0, 'scraped'), 'scraped')

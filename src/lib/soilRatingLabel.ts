@@ -87,9 +87,11 @@ export function keptTypedRatingNote(data: {
 
 /** The staged soil rating Verify publishes (backend
  *  soil_rating_source.pick_staged_soil), so the staging screen highlights
- *  what will actually go live. Owner 12/20: the auction company's number
- *  when we have it, else our calculation; a hand-typed number wins; an
- *  explicit "scraped" pick is honoured even when empty. */
+ *  what will actually go live. Default (owner 12/20): the auction company's
+ *  number when we have it, else our calculation. Staff's pick wins (owner
+ *  12/21): a hand-typed number, an explicit "computed" pick (our
+ *  calculation over the company's), an explicit "scraped" pick even when
+ *  empty. */
 export function stagedSoilPick(
   scrapedRating: number | null | undefined,
   computedRating: number | null | undefined,
@@ -98,6 +100,8 @@ export function stagedSoilPick(
 ): 'manual' | 'scraped' | 'computed' | null {
   if (manualRating != null) return 'manual'
   if (chosen === 'scraped') return 'scraped'
+  // owner 12/21: staff may pick our calculation over the company's number
+  if (chosen === 'computed' && computedRating != null) return 'computed'
   if (scrapedRating != null) return 'scraped'
   if (computedRating != null) return 'computed'
   return null
