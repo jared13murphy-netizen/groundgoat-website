@@ -26,7 +26,7 @@ import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { getProject, queueAndDownloadReport, queueAndFetchReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, queueAndDownloadReport, queueAndFetchReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
 import { buildLandReportPdf, bundleFilename, mergePdfs, savePdf } from '@/lib/reportBundle'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
@@ -37,7 +37,7 @@ import NotesStep, { PINK_GRADIENT } from '@/components/notes/NotesStep'
 const PINK = '#F58CDE'
 type Kind = 'parcel' | 'tract' | ReportKind
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
-const ALL_MAP_KINDS: Kind[] = ['ground_goat', 'applicator', 'soil_map', 'aerial', 'elevation_3d']
+const ALL_MAP_KINDS: Kind[] = ['ground_goat', 'applicator', 'soil_map', 'aerial', 'elevation_3d', 'plat_map']
 const INFO: Record<string, { name: string; desc: string }> = {
   parcel: { name: 'Parcel Report', desc: 'Owner, soils, crops and land facts' },
   tract: { name: 'Tract Report', desc: 'Sale or auction facts, soils and maps' },
@@ -46,6 +46,7 @@ const INFO: Record<string, { name: string; desc: string }> = {
   soil_map: { name: 'Soil Map', desc: 'Soil map of the tillable ground' },
   aerial: { name: 'Aerial Map', desc: 'Aerial photo with the farm outlined' },
   elevation_3d: { name: '3D Elevation Map', desc: '3D surface of the farm' },
+  plat_map: { name: 'Plat Map', desc: 'Neighbors, owners and roads for miles around' },
 }
 const DEFAULT_EXAGGERATION = 2.5
 
@@ -156,6 +157,7 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
   // Which ground a project's reports are for — any number of them.
   const [groundIds, setGroundIds] = useState<Set<string>>(() => new Set(isProject && t.farms.length === 1 ? [t.farms[0].id] : []))
   const [notes, setNotes] = useState<NotesPrint>(DEFAULT_NOTES_PRINT)
+  const [plat, setPlat] = useState<PlatOptions>(PLAT_DEFAULTS)
   const [busy, setBusy] = useState<'download' | 'email' | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [projectFarms, setProjectFarms] = useState<{ id: string; name: string }[] | null>(t.type === 'project' ? t.farms : null)
@@ -219,7 +221,8 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
       : t.type === 'parcel' ? { llUuid: t.llUuid || undefined, lat: t.lat ?? undefined, lng: t.lng ?? undefined }
       : kind === 'aerial' ? { projectId: projectId || undefined }
       : { parcelId: (t.type === 'farm' ? t.parcelId : job.groundId) || undefined }
-    const params = { notes_print, ...(kind === 'elevation_3d' ? { exaggeration: DEFAULT_EXAGGERATION } : {}) }
+    const params = { notes_print, ...(kind === 'elevation_3d' ? { exaggeration: DEFAULT_EXAGGERATION } : {}),
+                     ...(kind === 'plat_map' ? { plat } : {}) }
     if (delivery === 'email') {
       await queueReportSafely(ref, kind as ReportKind, { ...params, deliver: 'email' })
     } else if (collect) {
@@ -347,7 +350,22 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
         </div>
         <div style={stepHead}>1 · PICK REPORTS</div>
         <div style={{ padding: '0 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {options.map(card)}
+          {options.map((x) => x.kind === 'plat_map' && !x.off && kinds.has('plat_map')
+            ? <div key={x.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {card(x)}
+                <div data-testid="plat-options" role="group" aria-label="Plat Map options"
+                     style={{ background: '#FFFFFF', border: '1px solid #D4D4D8', borderRadius: 10, padding: '4px 0' }}>
+                  {PLAT_OPTION_LABELS.map(([k, label]) => (
+                    <label key={k} data-testid={`plat-option-${k}`} style={groundRow}>
+                      <input type="checkbox" checked={plat[k]} disabled={!!busy}
+                             onChange={() => { setMsg(null); setPlat((p) => ({ ...p, [k]: !p[k] })) }}
+                             style={{ width: 16, height: 16, accentColor: PINK, margin: 0, flex: '0 0 auto' }} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            : card(x))}
           {needsFarm && t.type === 'project' && (
             <div data-testid="reports-ground" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: '#A1A1AA' }}>
               <span>{groundIds.size ? `Ground · ${groundIds.size} of ${t.farms.length} chosen` : 'Choose Ground'}</span>

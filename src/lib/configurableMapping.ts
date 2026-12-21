@@ -46,6 +46,8 @@ export const SEARCH_DOT = '#2563eb'     // blue search dots, per spec
 
 export interface ParcelSummary {
   ll_uuid: string
+  /** The parcel's national id: the same however it was looked up (12/21). */
+  regrid_uuid?: string | null
   parcelnumb: string | null
   owner: string | null
   county: string | null
@@ -515,6 +517,18 @@ export function combineGeometry(geometries: any[]) {
   })
 }
 
+/** Map It "Add parcels" (owner 12/21): the tract outline (`base`) with
+ *  whole parcels added / taken away. Parcels that touch merge into one
+ *  piece with the shared line gone (no slivers); one that does not touch
+ *  stays its own piece of the same tract. */
+export function mergeParcels(base: any | null, add: any[], remove: any[]) {
+  return j<{ geometry: any; acres: number; pieces: number }>('/api/mapping/geometry/merge-parcels', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base, add, remove }),
+  })
+}
+
 export function splitGeometry(geometry: any, line: any) {
   return j<{ pieces: { geometry: any; acres: number }[] }>('/api/mapping/geometry/split', {
     method: 'POST',
@@ -596,7 +610,7 @@ export function differenceGeometry(geometry: any, subtract: any[]) {
  *  the API (old rows keep their label below) but is no longer offered —
  *  owner 2026-09-24: "remove the Tillable Map report". */
 export const REPORT_KINDS =
-  ['aerial', 'soil_map', 'ground_goat', 'elevation_3d', 'applicator'] as const
+  ['aerial', 'soil_map', 'ground_goat', 'elevation_3d', 'applicator', 'plat_map'] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 /** Reports queued at the PROJECT level (no parcel_id) rather than per
@@ -613,6 +627,7 @@ export const REPORT_LABEL: Record<string, string> = {
   elevation_3d: '3D Elevation Map',
   cma: 'Market Analysis',
   applicator: 'Applicator Report',
+  plat_map: 'Plat Map',
 }
 
 /** What a report button says while it is building.
@@ -629,7 +644,19 @@ export const REPORT_BUSY_LABEL: Record<string, string> = {
   elevation_3d: 'Climbing the hill…',
   cma: 'Reading the market…',
   applicator: 'Laying out the fields…',
+  plat_map: 'Drawing the neighbors…',
 }
+
+/** The Plat Map's four check boxes (owner 12/21). Sent as
+ *  params.plat; the server stores them on the report row. */
+export interface PlatOptions { parcel_lines: boolean; labels: boolean; streets: boolean; satellite: boolean }
+export const PLAT_DEFAULTS: PlatOptions = { parcel_lines: true, labels: true, streets: true, satellite: false }
+export const PLAT_OPTION_LABELS: [keyof PlatOptions, string][] = [
+  ['parcel_lines', 'Parcel lines'],
+  ['labels', 'Owner name and acre labels'],
+  ['streets', 'Streets'],
+  ['satellite', 'Satellite view'],
+]
 
 export interface ReportRow {
   id: string
