@@ -9,12 +9,14 @@ export const FUNNEL_EVENTS = [
   'subscribe_tapped',
   'stripe_redirect_started',
   'signin_sent_to_plan_step',
+  // A landing page's "Schedule a demo" link (12/21); detail = the page.
+  'demo_link_clicked',
 ] as const
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number]
 
 // What the server accepts from someone with no account yet (a website
 // sign-up reaches the plan step before the account is made).
-const ANON_EVENTS: readonly string[] = ['plan_screen_viewed', 'plans_load_failed', 'subscribe_tapped']
+const ANON_EVENTS: readonly string[] = ['plan_screen_viewed', 'plans_load_failed', 'subscribe_tapped', 'demo_link_clicked']
 
 export interface FunnelOpts {
   detail?: string | null
