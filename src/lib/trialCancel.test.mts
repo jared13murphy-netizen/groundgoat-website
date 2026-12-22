@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from './trialCancel.ts'
+import { TRIAL_CANCEL_NOTICE, UNPAID_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from './trialCancel.ts'
 
 // trial: says access ends now, and that nothing is charged
 assert.match(TRIAL_CANCEL_NOTICE, /30-day free trial/)
@@ -12,7 +12,9 @@ const paid = cancelWarning('active', 'Dec 29, 2026')
 assert.match(paid, /keep access until Dec 29, 2026/)
 assert.doesNotMatch(paid, /right away/)
 assert.match(cancelWarning('active', null), /end of the time you have paid for/)
-assert.match(cancelWarning('past_due', null), /keep access/)
+assert.equal(cancelWarning('past_due', 'Feb 16, 2027'), UNPAID_CANCEL_NOTICE)
+assert.equal(cancelWarning('unpaid', null), UNPAID_CANCEL_NOTICE)
+assert.doesNotMatch(UNPAID_CANCEL_NOTICE, /keep access/)
 
 // the billing page warning shows if either the server or the page knows it is a trial
 assert.equal(needsTrialWarning(true, false), true)
