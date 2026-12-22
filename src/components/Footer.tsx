@@ -71,8 +71,12 @@ function FooterSubscribeRow() {
                 value={website}
                 onChange={e => setWebsite(e.target.value)}
               />
+              <label htmlFor="footer-updates-email" className="block text-gg-gray-300 text-sm mb-2">
+                Get Ground Goat updates by email
+              </label>
               <div className="flex flex-col md:flex-row gap-2">
                 <input
+                  id="footer-updates-email"
                   type="email"
                   value={email}
                   onChange={e => { setEmail(e.target.value); setValidationError(''); setServerError('') }}
