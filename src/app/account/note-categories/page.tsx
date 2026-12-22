@@ -94,6 +94,7 @@ export default function NoteCategoriesPage() {
         <div className="flex items-center gap-4 mb-8">
           <Link
             href="/account"
+            aria-label="Back to account"
             className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
           >
             <ArrowLeft size={20} />

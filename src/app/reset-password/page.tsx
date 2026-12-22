@@ -213,11 +213,12 @@ function ResetPasswordForm() {
 
           <div className="space-y-4">
             <div>
-              <label className="block text-gg-gray-400 text-sm mb-2">
+              <label htmlFor="reset-password-new-password" className="block text-gg-gray-400 text-sm mb-2">
                 New Password
               </label>
               <div className="relative">
                 <input
+                  id="reset-password-new-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -235,10 +236,11 @@ function ResetPasswordForm() {
             </div>
 
             <div>
-              <label className="block text-gg-gray-400 text-sm mb-2">
+              <label htmlFor="reset-password-confirm-password" className="block text-gg-gray-400 text-sm mb-2">
                 Confirm Password
               </label>
               <input
+                id="reset-password-confirm-password"
                 type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

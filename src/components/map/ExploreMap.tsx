@@ -12118,6 +12118,17 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([lng, lat])
         .addTo(map)
+      // Screen readers and keyboards (WCAG 2.5.3, 2.1.1): the badge is
+      // named by the words it shows, and Enter/Space does what a click
+      // on the badge does (zoom to the state).
+      el.setAttribute('aria-label', `${abbrToName(state)} Filter`)
+      el.tabIndex = 0
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault()
+          el.click()
+        }
+      })
       stateMarkersRef.current.push(marker)
       if (bbox) {
         sized.push({ inner, bbox })

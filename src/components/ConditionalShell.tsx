@@ -31,8 +31,16 @@ export default function ConditionalShell({ children }: { children: React.ReactNo
   return (
     <>
       {scrollFix}
+      {/* Keyboard users skip the menu (WCAG 2.4.1). Hidden until it has
+          focus, so nothing changes on screen for anyone else. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[10000] focus:bg-gg-pink focus:text-gg-black focus:font-semibold focus:px-4 focus:py-2 focus:rounded-lg"
+      >
+        Skip to main content
+      </a>
       <Navigation />
-      <main className="flex-grow">
+      <main id="main-content" tabIndex={-1} className="flex-grow focus:outline-none">
         {children}
       </main>
       <Footer />
