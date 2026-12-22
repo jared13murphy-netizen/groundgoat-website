@@ -12,7 +12,7 @@
  *   cropland tract sold tract of 20+ acres that is at least 75% tillable
  */
 
-import { fixed, fmtAcres, fmtCount, fmtMoney, fmtPctFraction, fmtRate, fmtRating } from '@/lib/numberFormat'
+import { fixed, fmtAcres, fmtCount, fmtMoney, fmtPctFraction, fmtRate, fmtRating, roundHalfUp } from '@/lib/numberFormat'
 
 export interface Row {
   l: string; c: number; s: 0 | 1; d: string; st: string; co: string
@@ -282,6 +282,17 @@ export const usd0 = (v: any) => (isNum(v) ? fmtRate(v) : DASH)
 export const usdM = (v: any) => (isNum(v) ? fmtMoney(v) : DASH)
 /** Share from a 0-1 fraction: "52%" */
 export const pct0 = (v: any) => (isNum(v) ? fmtPctFraction(v) : DASH)
+/** The number a spreadsheet cell gets for a value shown with formatter `f`:
+ *  the SAME rounding the screen prints (owner 12/21: the CSV said 8910.52 and
+ *  0.53 where the page said $8,911 and 53%), as a plain number. */
+export function csvValue(f: (v: any) => string, v: any): number | null {
+  if (!isNum(v)) return null
+  if (f === pct0) return roundHalfUp(Number(v) * 100, 0)
+  if (f === ac2) return roundHalfUp(v, 2)
+  if (f === rating1 || f === n1) return roundHalfUp(v, 1)
+  return roundHalfUp(v, 0)   // n0, usd0, usdM: whole numbers / whole dollars
+}
+
 /** Signed price difference from a 0-1 fraction: "+4.5%" */
 export const signedPct = (v: any) => (isNum(v) ? `${v >= 0 ? '+' : '−'}${fixed(Math.abs(v) * 100, 1)}%` : DASH)
 export const fmtDate = (d: string) => (d ? `${MON3[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}` : DASH)
