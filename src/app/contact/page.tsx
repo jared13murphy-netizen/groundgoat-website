@@ -159,8 +159,9 @@ export default function ContactPage() {
               <div className="space-y-6">
                 <div className="grid md:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Name</label>
+                    <label htmlFor="contact-name" className="block text-sm font-medium text-gg-gray-300 mb-2">Name</label>
                     <input
+                      id="contact-name"
                       type="text"
                       name="name"
                       value={formData.name}
@@ -171,8 +172,9 @@ export default function ContactPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                    <label htmlFor="contact-email" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                     <input
+                      id="contact-email"
                       type="email"
                       name="email"
                       value={formData.email}
@@ -185,8 +187,9 @@ export default function ContactPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Subject</label>
+                  <label htmlFor="contact-subject" className="block text-sm font-medium text-gg-gray-300 mb-2">Subject</label>
                   <select
+                    id="contact-subject"
                     name="subject"
                     value={formData.subject}
                     onChange={handleInputChange}
@@ -204,8 +207,9 @@ export default function ContactPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Message</label>
+                  <label htmlFor="contact-message" className="block text-sm font-medium text-gg-gray-300 mb-2">Message</label>
                   <textarea
+                    id="contact-message"
                     name="message"
                     value={formData.message}
                     onChange={handleInputChange}

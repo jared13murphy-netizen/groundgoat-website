@@ -233,8 +233,9 @@ function SignInContent() {
           <form onSubmit={handleSignIn} className="card">
             <div className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                <label htmlFor="signin-email" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                 <input
+                  id="signin-email"
                   type="email"
                   name="email"
                   value={formData.email}
@@ -247,7 +248,7 @@ function SignInContent() {
 
               <div>
                 <div className="flex justify-between items-center mb-2">
-                  <label className="block text-sm font-medium text-gg-gray-300">Password</label>
+                  <label htmlFor="signin-password" className="block text-sm font-medium text-gg-gray-300">Password</label>
                   <button
                     type="button"
                     onClick={() => setShowForgotPassword(true)}
@@ -258,6 +259,7 @@ function SignInContent() {
                 </div>
                 <div className="relative">
                   <input
+                    id="signin-password"
                     type={showPassword ? 'text' : 'password'}
                     name="password"
                     value={formData.password}
@@ -270,6 +272,8 @@ function SignInContent() {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-gg-gray-500 hover:text-gg-gray-300"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
@@ -317,8 +321,9 @@ function SignInContent() {
           <form onSubmit={handleForgotPassword} className="card">
             <div className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                <label htmlFor="signin-email-2" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                 <input
+                  id="signin-email-2"
                   type="email"
                   name="email"
                   value={formData.email}

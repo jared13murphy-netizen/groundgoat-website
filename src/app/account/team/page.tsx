@@ -16,6 +16,7 @@ import FirmPayMethod from '@/components/FirmPayMethod'
 import FirmBackupPayMethod from '@/components/FirmBackupPayMethod'
 import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
 import { readQuoteChanged } from '@/lib/quoteChanged'
+import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -483,6 +484,7 @@ export default function TeamPage() {
           <div className="flex min-w-0 items-center gap-4">
             <Link 
               href="/account" 
+              aria-label="Back to account"
               className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
             >
               <ArrowLeft size={20} />
@@ -803,7 +805,8 @@ export default function TeamPage() {
         {/* Change a member's email */}
         {memberBeingEdited && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-            <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+              <DialogKeys onClose={() => setMemberBeingEdited(null)} />
               <h2 className="font-display text-xl font-semibold text-white mb-2">
                 Change Email Address
               </h2>
@@ -813,8 +816,9 @@ export default function TeamPage() {
                 the old link went somewhere they cannot read.
               </p>
               <form onSubmit={handleSaveEmail}>
-                <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                <label htmlFor="team-email" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                 <input
+                  id="team-email"
                   type="email"
                   required
                   value={editEmail}
@@ -854,7 +858,8 @@ export default function TeamPage() {
         {/* Remove Member Confirmation */}
         {memberPendingRemoval && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-            <div className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+              <DialogKeys onClose={() => setMemberPendingRemoval(null)} />
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-red-500/20 rounded-full flex items-center justify-center">
                   <Trash2 className="text-red-500" size={20} />
@@ -906,7 +911,8 @@ export default function TeamPage() {
           const trialDate = trialRunning ? (billDate(bill?.nextBillDate, 'monthDay') || billDate(trialEnd, 'monthDay')) : null
           return (
             <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-              <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+              <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+                <DialogKeys onClose={() => setShowSeatsModal(false)} />
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
                   You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}.{capText ? ` ${capText}.` : ''}
@@ -935,7 +941,8 @@ export default function TeamPage() {
         {/* Invite Modal */}
         {showInviteModal && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-            <div className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl border border-gg-gray-700 max-w-md w-full p-6">
+              <DialogKeys onClose={() => setShowInviteModal(false)} />
               <h2 className="font-display text-xl font-semibold text-white mb-4">Add Team Member</h2>
               <p className="text-gg-gray-400 text-sm mb-6">
                 Create an account for a new team member. They&apos;ll see everything your firm sees.
@@ -970,8 +977,9 @@ export default function TeamPage() {
               <form onSubmit={handleInvite} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
+                    <label htmlFor="team-first-name" className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
                     <input
+                      id="team-first-name"
                       type="text"
                       value={inviteForm.firstName}
                       onChange={(e) => setInviteForm({ ...inviteForm, firstName: e.target.value })}
@@ -981,8 +989,9 @@ export default function TeamPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
+                    <label htmlFor="team-last-name" className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
                     <input
+                      id="team-last-name"
                       type="text"
                       value={inviteForm.lastName}
                       onChange={(e) => setInviteForm({ ...inviteForm, lastName: e.target.value })}
@@ -994,8 +1003,9 @@ export default function TeamPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                  <label htmlFor="team-email-2" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                   <input
+                    id="team-email-2"
                     type="email"
                     value={inviteForm.email}
                     onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
@@ -1006,8 +1016,9 @@ export default function TeamPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Cell Phone</label>
+                  <label htmlFor="team-cell-phone" className="block text-sm font-medium text-gg-gray-300 mb-2">Cell Phone</label>
                   <input
+                    id="team-cell-phone"
                     type="tel"
                     value={inviteForm.phone}
                     onChange={(e) => setInviteForm({ ...inviteForm, phone: e.target.value })}

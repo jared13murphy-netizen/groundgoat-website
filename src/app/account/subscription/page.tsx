@@ -23,6 +23,7 @@ import { nextChargeLine, type NextPayment } from '@/lib/manageUsersFilters'
 import { freeTier, freeAccountLine } from '@/lib/freeAccount'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
+import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -583,6 +584,33 @@ export default function SubscriptionPage() {
     }
   }
 
+  // A firm whose plan fully ended renews here (12/21): a new checkout for
+  // today's team on the firm's own billing (backend /api/firms/renew-checkout).
+  const [renewingFirm, setRenewingFirm] = useState(false)
+  const handleFirmRenew = async () => {
+    const token = localStorage.getItem('auth_token')
+    if (!token) { router.push('/signin'); return }
+    setRenewingFirm(true)
+    setError('')
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/firms/renew-checkout`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(parseApiError(data, 'Could not open checkout'))
+      // The firm's last bill is still open: paying it brings the plan back
+      // (a second plan is never started next to an unpaid one).
+      const next = data.checkout_url || data.pay_invoice_url
+      if (!next) throw new Error(data.detail || 'Please contact info@groundgoat.com to renew.')
+      window.location.href = next
+    } catch (err: any) {
+      setError(err.message || 'Could not open checkout')
+      setRenewingFirm(false)
+    }
+  }
+
   const handleReactivate = async () => {
     const token = localStorage.getItem('auth_token')
     if (!token) { router.push('/signin'); return }
@@ -767,6 +795,7 @@ export default function SubscriptionPage() {
           <div className="flex items-center gap-4 mb-8">
             <Link
               href="/account"
+              aria-label="Back to account"
               className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
             >
               <ArrowLeft size={20} />
@@ -899,6 +928,7 @@ export default function SubscriptionPage() {
         <div className="flex items-center gap-4 mb-8">
           <Link
             href="/account"
+            aria-label="Back to account"
             className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
           >
             <ArrowLeft size={20} />
@@ -1152,7 +1182,18 @@ export default function SubscriptionPage() {
           <div className="card text-center py-12 mb-8">
             <CreditCard size={48} className="text-gg-gray-600 mx-auto mb-4" />
             <h3 className="font-display text-xl font-semibold text-white mb-2">No Active Subscription</h3>
-            {premiumByCard && premiumStates.length > 0 && canManageSubscription() ? (
+            {user?.account_type === 'firm_admin' ? (
+              <>
+                <p className="text-gg-gray-400 mb-6">
+                  Your firm&apos;s plan has ended. Renew it to bring your whole team back. Everyone keeps their own sign-in.
+                </p>
+                <button onClick={handleFirmRenew} disabled={renewingFirm}
+                        className="btn-primary inline-flex items-center gap-2 disabled:opacity-50">
+                  {renewingFirm ? <Loader2 size={18} className="animate-spin" /> : <Building2 size={18} />}
+                  Renew Firm Plan
+                </button>
+              </>
+            ) : premiumByCard && premiumStates.length > 0 && canManageSubscription() ? (
               <>
                 {/* Owner 11/30: an ended plan goes straight to Premium for the
                     state(s) it had, not a generic "subscribe" dead end. */}
@@ -1357,7 +1398,8 @@ export default function SubscriptionPage() {
         {/* Add State Modal */}
         {showAddModal && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
-            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <DialogKeys onClose={() => setShowAddModal(false)} />
               <div className="flex items-center justify-between mb-6">
                 <h2 className="font-display text-xl font-semibold text-white">
                   {addStateStep === 'confirm' ? 'Confirm & Add State' : 'Add a State'}
@@ -1368,9 +1410,12 @@ export default function SubscriptionPage() {
                 <>
                   {/* State Dropdown */}
                   <div className="mb-4">
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">State</label>
+                    <label id="subscription-state-label" className="block text-sm font-medium text-gg-gray-300 mb-2">State</label>
                     <div className="relative">
                       <button
+                        id="subscription-state-button"
+                        aria-labelledby="subscription-state-label subscription-state-button"
+                        aria-expanded={showStateDropdown}
                         onClick={() => setShowStateDropdown(!showStateDropdown)}
                         className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-left text-[#1a1a1a] flex items-center justify-between focus:border-gg-pink focus:outline-none"
                       >
@@ -1427,12 +1472,13 @@ export default function SubscriptionPage() {
 
                   {/* Promo Code (a new card plan takes codes on Stripe's checkout page) */}
                   <div className={addByNewPlan ? 'hidden' : 'mb-6'}>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+                    <label htmlFor="subscription-promo-code-optional" className="block text-sm font-medium text-gg-gray-300 mb-2">
                       <Tag size={14} className="inline mr-1" />
                       Promo Code (optional)
                     </label>
                     <div className="flex gap-2">
                       <input
+                        id="subscription-promo-code-optional"
                         type="text"
                         value={promoCode}
                         onChange={(e) => { setPromoCode(e.target.value); setPromoValidation(null) }}
@@ -1625,7 +1671,8 @@ export default function SubscriptionPage() {
         {/* Upgrade Confirmation Modal */}
         {trialPortal && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
-            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <DialogKeys onClose={() => setTrialPortal(null)} />
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-yellow-500/20 rounded-full flex items-center justify-center">
                   <AlertTriangle className="text-yellow-400" size={20} />
@@ -1653,7 +1700,8 @@ export default function SubscriptionPage() {
 
         {showUpgradeConfirm && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
-            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <DialogKeys onClose={() => setShowUpgradeConfirm(false)} />
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-purple-500/20 rounded-full flex items-center justify-center">
                   <ArrowUpCircle className="text-purple-400" size={20} />
@@ -1721,7 +1769,8 @@ export default function SubscriptionPage() {
             with renewal off, or an ended plan. */}
         {showPremiumCheckout && (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-6">
-            <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl w-full max-w-md p-6">
+              <DialogKeys onClose={() => setShowPremiumCheckout(false)} />
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-gg-pink/20 rounded-full flex items-center justify-center">
                   <Crown className="text-gg-pink" size={20} />

@@ -113,6 +113,7 @@ export default function FirmBrandingPage() {
         <div className="flex items-center gap-4 mb-8">
           <Link
             href="/account"
+            aria-label="Back to account"
             className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
           >
             <ArrowLeft size={20} />
@@ -124,9 +125,10 @@ export default function FirmBrandingPage() {
         </div>
 
         <div className="card mb-6">
-          <label className="block text-sm font-medium text-gg-gray-300 mb-2">Company name on reports</label>
+          <label htmlFor="branding-company-name-on-reports" className="block text-sm font-medium text-gg-gray-300 mb-2">Company name on reports</label>
           <div className="flex gap-3">
             <input
+              id="branding-company-name-on-reports"
               type="text"
               value={name}
               maxLength={120}

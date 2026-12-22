@@ -125,6 +125,10 @@ function GoPageInner() {
   })
   const appDeepLink = buildAppSchemeUrl(appSchemeParams)
   const tutorials = searchParams.get('open') === 'tutorials'
+  // /go?open=app (12/21): the Resubscribe button of the day-after-cancel
+  // email for App Store customers. Without the app it used to say someone
+  // shared a spot.
+  const openApp = searchParams.get('open') === 'app'
 
   return (
     <div className="min-h-screen bg-gg-black flex items-center justify-center px-6 py-16">
@@ -134,10 +138,10 @@ function GoPageInner() {
         </Link>
 
         <h1 className="font-display text-2xl font-bold text-white mb-3">
-          {tutorials ? 'Ground Goat tutorials' : 'Someone shared a spot on Ground Goat with you'}
+          {tutorials ? 'Ground Goat tutorials' : openApp ? 'Come back to Ground Goat' : 'Someone shared a spot on Ground Goat with you'}
         </h1>
         <p className="text-gg-gray-400 mb-8">
-          {tutorials ? 'Short videos that show you how to get the most out of Ground Goat.' : 'Get the app to see it on the map.'}
+          {tutorials ? 'Short videos that show you how to get the most out of Ground Goat.' : openApp ? 'Open the Ground Goat app on your iPhone to pick a plan.' : 'Get the app to see it on the map.'}
         </p>
 
         {tutorials && (
@@ -148,7 +152,12 @@ function GoPageInner() {
             </Link>
           </div>
         )}
-        {tutorials && <p className="text-gg-gray-500 text-sm mb-3">No app yet?</p>}
+        {openApp && (
+          <div className="flex flex-col gap-3 mb-6">
+            <a href={appDeepLink} className="btn-primary text-center">Open the app</a>
+          </div>
+        )}
+        {(tutorials || openApp) && <p className="text-gg-gray-500 text-sm mb-3">No app yet?</p>}
 
         <div className="flex flex-col gap-3 mb-6">
           <a
@@ -176,7 +185,7 @@ function GoPageInner() {
           </a>
         </div>
 
-        {!tutorials && (
+        {!tutorials && !openApp && (
           <>
             <a
               href={appDeepLink}
