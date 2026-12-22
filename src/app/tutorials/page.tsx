@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { tutorialsBackHref } from '@/lib/stateAccess'
+import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -76,7 +77,8 @@ function Player({ tutorial, onClose }: { tutorial: Tutorial; onClose: () => void
 
   return (
     <div className="fixed inset-0 z-[2000] bg-black/85 flex items-center justify-center p-6" onClick={onClose}>
-      <div className="w-full max-w-5xl" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" className="w-full max-w-5xl" onClick={e => e.stopPropagation()}>
+        <DialogKeys onClose={onClose} />
         <div className="relative aspect-video rounded-xl overflow-hidden bg-black">
           <video
             ref={ref}

@@ -377,9 +377,12 @@ function UpgradePageContent() {
         <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-2xl p-6">
           {/* State Selection */}
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gg-gray-300 mb-2">State</label>
+            <label id="upgrade-state-label" className="block text-sm font-medium text-gg-gray-300 mb-2">State</label>
             <div className="relative">
               <button
+                id="upgrade-state-button"
+                aria-labelledby="upgrade-state-label upgrade-state-button"
+                aria-expanded={showStateDropdown}
                 onClick={() => setShowStateDropdown(!showStateDropdown)}
                 className="w-full bg-gg-gray-800 border border-gg-gray-700 rounded-lg px-4 py-3 text-left text-white flex items-center justify-between"
               >

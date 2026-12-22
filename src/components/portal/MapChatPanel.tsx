@@ -834,7 +834,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         style={{
           filter: 'drop-shadow(0 3px 12px rgba(0,0,0,0.7)) drop-shadow(0 1px 4px rgba(0,0,0,0.5))',
         }}
-        className="gg-goat-search group relative rounded-full flex items-center gap-2 pl-5 pr-1.5 py-1.5 overflow-hidden bg-white border border-black/10"
+        className="gg-goat-search group relative rounded-full flex items-center gap-2 pl-5 pr-1.5 py-1.5 overflow-hidden bg-white border border-black/10 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-gg-pink"
       >
         <Sparkles size={18} className="flex-shrink-0 text-gg-pink" />
 
@@ -850,6 +850,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
                 : 'Ask the map…  e.g. Iowa CSR2 75+ upcoming auctions'
             }
             disabled={loading}
+            aria-label="Ask the map"
             className="gg-bare-input absolute inset-0 w-full bg-transparent outline-none text-sm text-[#111] placeholder-gray-500 px-1"
           />
         </div>
