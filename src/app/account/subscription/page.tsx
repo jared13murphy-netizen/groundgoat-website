@@ -584,6 +584,33 @@ export default function SubscriptionPage() {
     }
   }
 
+  // A firm whose plan fully ended renews here (12/21): a new checkout for
+  // today's team on the firm's own billing (backend /api/firms/renew-checkout).
+  const [renewingFirm, setRenewingFirm] = useState(false)
+  const handleFirmRenew = async () => {
+    const token = localStorage.getItem('auth_token')
+    if (!token) { router.push('/signin'); return }
+    setRenewingFirm(true)
+    setError('')
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/firms/renew-checkout`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(parseApiError(data, 'Could not open checkout'))
+      // The firm's last bill is still open: paying it brings the plan back
+      // (a second plan is never started next to an unpaid one).
+      const next = data.checkout_url || data.pay_invoice_url
+      if (!next) throw new Error(data.detail || 'Please contact info@groundgoat.com to renew.')
+      window.location.href = next
+    } catch (err: any) {
+      setError(err.message || 'Could not open checkout')
+      setRenewingFirm(false)
+    }
+  }
+
   const handleReactivate = async () => {
     const token = localStorage.getItem('auth_token')
     if (!token) { router.push('/signin'); return }
@@ -1155,7 +1182,18 @@ export default function SubscriptionPage() {
           <div className="card text-center py-12 mb-8">
             <CreditCard size={48} className="text-gg-gray-600 mx-auto mb-4" />
             <h3 className="font-display text-xl font-semibold text-white mb-2">No Active Subscription</h3>
-            {premiumByCard && premiumStates.length > 0 && canManageSubscription() ? (
+            {user?.account_type === 'firm_admin' ? (
+              <>
+                <p className="text-gg-gray-400 mb-6">
+                  Your firm&apos;s plan has ended. Renew it to bring your whole team back. Everyone keeps their own sign-in.
+                </p>
+                <button onClick={handleFirmRenew} disabled={renewingFirm}
+                        className="btn-primary inline-flex items-center gap-2 disabled:opacity-50">
+                  {renewingFirm ? <Loader2 size={18} className="animate-spin" /> : <Building2 size={18} />}
+                  Renew Firm Plan
+                </button>
+              </>
+            ) : premiumByCard && premiumStates.length > 0 && canManageSubscription() ? (
               <>
                 {/* Owner 11/30: an ended plan goes straight to Premium for the
                     state(s) it had, not a generic "subscribe" dead end. */}

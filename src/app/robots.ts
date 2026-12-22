@@ -50,6 +50,7 @@ const PRIVATE_PATHS = [
   '/reset-password',
   '/verify',
   '/unsubscribe',
+  '/feedback',
   '/delete-account',
 ]
 
