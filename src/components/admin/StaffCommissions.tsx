@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 
+import { referralCountsLine, type ReferralCounts } from '@/lib/referralRows'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
 type Referred = {
@@ -20,6 +22,7 @@ type Referred = {
   collected: number; earned: number; owed: number; paid: number
   stage: 'not_started' | 'year1' | 'year2' | 'ended'
   year1_ends: string | null; year2_ends: string | null
+  group?: string; label?: string; trial_ends?: string | null
 }
 type Payment = {
   id: string; amount: number; charges: number; paid_at: string | null
@@ -28,7 +31,7 @@ type Payment = {
 type Person = {
   user_id: string; email: string; name: string; account_type: string
   rate_year1: number; rate_year2: number
-  referred: Referred[]; referred_count: number; paying_count: number
+  referred: Referred[]; referred_count: number; paying_count: number; counts?: ReferralCounts
   earned: number; owed: number; paid: number; payments: Payment[]
 }
 type Data = { people: Person[]; totals: { owed: number; paid: number } }
@@ -164,7 +167,7 @@ export default function StaffCommissions() {
                   <div>
                     <p className="text-white font-semibold text-lg">{p.name || p.email}</p>
                     <p className="text-gg-gray-400 text-sm">
-                      {p.email} · {p.referred_count} referred · {p.paying_count} paying · {pct(p.rate_year1)} year 1, {pct(p.rate_year2)} year 2
+                      {p.email} · {p.referred_count} referred · {p.counts ? referralCountsLine(p.counts) : `${p.paying_count} paying`} · {pct(p.rate_year1)} year 1, {pct(p.rate_year2)} year 2
                     </p>
                   </div>
                 </button>
@@ -216,6 +219,9 @@ export default function StaffCommissions() {
                                 </td>
                                 <td className="py-2 pr-4">
                                   <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${s.cls}`}>{s.text}</span>
+                                  {r.group === 'trial' && (
+                                    <div className="text-gg-gray-300 text-xs mt-1">{r.label}</div>
+                                  )}
                                   {r.cancelled_at && (
                                     <div className="text-gg-gray-400 text-xs mt-1">cancelled {day(r.cancelled_at)}</div>
                                   )}

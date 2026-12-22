@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { referralLabel, referralCountsLine, type ReferralCounts } from '@/lib/referralRows'
 import { ArrowLeft, Loader2, Copy, Check, Share2, ChevronDown, ChevronUp, Lock } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
@@ -16,7 +17,8 @@ interface Earnings {
   staff?: boolean
   rate_year2?: number
   totals: { earned: number; paid_out: number; payout_pending: number; not_yet_bundled: number }
-  referred: { user_id: string; name: string; email: string; signed_up_at: string; first_paid_at: string | null; earned: number; status: string; last_paid_amount?: number | null; last_paid_months?: number | null }[]
+  counts?: ReferralCounts
+  referred: { user_id: string; name: string; email: string; signed_up_at: string; first_paid_at: string | null; earned: number; status: string; label?: string | null; group?: string; trial_ends?: string | null; last_paid_amount?: number | null; last_paid_months?: number | null }[]
   payouts: { id: string; period_start: string; period_end: string; total: number; status: string; paid_at: string | null; paid_method: string | null }[]
 }
 
@@ -141,6 +143,7 @@ export default function AccountReferralsPage() {
                 )}
 
                 <h2 className="text-xl font-semibold text-white mb-3">People you referred ({earnings.referred.length})</h2>
+                {earnings.counts && <p className="text-gg-gray-400 text-sm mb-3" data-testid="referral-counts">{referralCountsLine(earnings.counts)}</p>}
                 <div className="card mb-6">
                   {earnings.referred.length === 0 ? (
                     <p className="text-gg-gray-400 text-sm">Nobody yet. Share your link or show your QR code.</p>
@@ -151,7 +154,7 @@ export default function AccountReferralsPage() {
                           <div>
                             <p className="text-white">{u.name || u.email}</p>
                             <p className="text-gg-gray-500 text-xs">
-                              Signed up {u.signed_up_at?.slice(0, 10)} · {u.status.replace('_', ' ')}
+                              Signed up {u.signed_up_at?.slice(0, 10)} · <span className={u.group === 'trial' ? 'text-gg-pink font-semibold' : ''}>{referralLabel(u)}</span>
                               {u.last_paid_amount != null ? ` · pays ${money(u.last_paid_amount)} a ${(u.last_paid_months || 1) >= 12 ? 'year' : 'month'}` : ''}
                             </p>
                           </div>
