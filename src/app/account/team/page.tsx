@@ -13,6 +13,7 @@ import { billDate } from '@/lib/billDate'
 import { firmPaymentProblem } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 import FirmPayMethod from '@/components/FirmPayMethod'
+import FirmBackupPayMethod from '@/components/FirmBackupPayMethod'
 import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
 import { readQuoteChanged } from '@/lib/quoteChanged'
 
@@ -508,6 +509,7 @@ export default function TeamPage() {
 
         {paymentProblem && <FirmPaymentBanner isAdmin />}
         <FirmPayMethod />
+        <FirmBackupPayMethod />
         {seatNotices.map((n) => (
           <div key={n.id} className="mb-6 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3" data-testid="seat-payment-notice">
             <p className="text-sm text-red-300 flex-1 min-w-[12rem]">{n.message}</p>
