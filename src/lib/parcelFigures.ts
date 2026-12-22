@@ -138,10 +138,13 @@ function pct(v: unknown): number | null {
 
 const RATING_LABELS = new Set(['PI', 'CSR2', 'CPI', 'WAPI', 'NCCPI'])
 
-/** The first `figures` object carried by any of the payloads given. */
+/** The first `figures` object carried by any of the payloads given. The
+ *  comparables answers carry the subject's as `search_criteria.subject_figures`
+ *  (backend _comparables_for_subject); read that key too, or a parcel subject
+ *  card has no server strings and prints dashes. */
 export function findServerFigures(...payloads: any[]): ServerParcelFigures | null {
   for (const p of payloads) {
-    const f = p?.figures
+    const f = p?.figures ?? p?.subject_figures
     if (f && typeof f === 'object' && !Array.isArray(f)) return f as ServerParcelFigures
   }
   return null
