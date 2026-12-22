@@ -44,8 +44,13 @@ has("const backToEdit = () => { dismissCurrent();")                  // Cancel /
 has("const closePanel = () => { dismissCurrent(); onClose() }")      // the panel's own Close
 has('<PopupCancel onClick={closePanel} label="Close" />')
 has("window.addEventListener('pagehide', leave)")                    // leaving the page
-has("if (!e.persisted) dismissCurrent()")                            // ...but not a frozen (back-forward cache) page
-has("return () => { window.removeEventListener('pagehide', leave); dismissCurrent() }")   // panel unmounted (top-bar button, other tab)
+has("const leave = () => dismissCurrent()")                          // pagehide dismisses in EVERY case, bfcache too
+assert.ok(!src.includes('if (!e.persisted) dismissCurrent()'))
+has("window.addEventListener('pageshow', back)")                     // restored from the back-forward cache: closed and reset
+has("clearUrl(); setOrder(null); setPay(null); setErr(''); onCloseRef.current()")
+has("if (leavingToPayRef.current) { leavingToPayRef.current = false; return }")   // back from the card page is not a close
+has("    clearUrl()\n    poll(resumeOrderId, 0, !paid)")                // ?mailing= dropped as soon as it opens the quote
+has("window.removeEventListener('pageshow', back); dismissCurrent() }")   // panel unmounted (top-bar button, other tab)
 has('data-testid="mailings-backdrop"')                               // tap outside
 has("backToEdit() }}")
 has("if (isDismissed(o)) { clearUrl(); setOrder(null); onCloseRef.current(); return }")   // reopened from a link / other device

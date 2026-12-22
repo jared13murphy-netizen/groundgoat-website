@@ -411,6 +411,9 @@ export default function MailingsPanel({
     setOrder({ id: resumeOrderId, status: 'paying' } as Order)
     // No paid=1 means they backed out of the card page: return to the quote.
     const paid = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('paid') === '1'
+    // The link has done its job: drop it from the address so a remembered tab
+    // or a back/forward restore cannot open this quote again.
+    clearUrl()
     poll(resumeOrderId, 0, !paid)
   }, [resumeOrderId, poll])
 
@@ -595,12 +598,20 @@ export default function MailingsPanel({
   const closePanel = () => { dismissCurrent(); onClose() }
 
   // Leaving the page, or the panel going away by any route (top-bar
-  // button, another tab): same as Cancel. Not when the page is only
-  // frozen in the back-forward cache.
+  // button, another tab): same as Cancel. On pagehide in EVERY case, also
+  // when the page is frozen in the back-forward cache. If the page comes
+  // back from that cache, the sheet is closed and the state reset.
   useEffect(() => {
-    const leave = (e: PageTransitionEvent) => { if (!e.persisted) dismissCurrent() }
+    const leave = () => dismissCurrent()
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      if (leavingToPayRef.current) { leavingToPayRef.current = false; return }   // came back from the card page
+      if (pollRef.current) clearTimeout(pollRef.current)
+      clearUrl(); setOrder(null); setPay(null); setErr(''); onCloseRef.current()
+    }
     window.addEventListener('pagehide', leave)
-    return () => { window.removeEventListener('pagehide', leave); dismissCurrent() }
+    window.addEventListener('pageshow', back)
+    return () => { window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', back); dismissCurrent() }
   }, [dismissCurrent])
 
   const inputStyle: React.CSSProperties = {
