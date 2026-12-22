@@ -599,7 +599,11 @@ export default function SubscriptionPage() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(parseApiError(data, 'Could not open checkout'))
-      window.location.href = data.checkout_url
+      // The firm's last bill is still open: paying it brings the plan back
+      // (a second plan is never started next to an unpaid one).
+      const next = data.checkout_url || data.pay_invoice_url
+      if (!next) throw new Error(data.detail || 'Please contact info@groundgoat.com to renew.')
+      window.location.href = next
     } catch (err: any) {
       setError(err.message || 'Could not open checkout')
       setRenewingFirm(false)
