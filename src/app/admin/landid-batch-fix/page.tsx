@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { Loader2, ExternalLink, Check, X, Play, RefreshCw } from 'lucide-react'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
+import { fmtAcres } from '@/lib/numberFormat'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const SCRAPER_URL =
@@ -244,7 +245,7 @@ export default function LandIdBatchFixPage() {
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-xs text-gg-gray-400">
                     <span>{p.county}, {p.state}</span>
-                    <span>Tract {p.tract_number ?? '?'} · {p.total_acres ?? '?'} ac</span>
+                    <span>Tract {p.tract_number ?? '?'} · {fmtAcres(p.total_acres, '?')} ac</span>
                     {p.company && <span>{p.company}</span>}
                     {p.source_url && (
                       <a href={p.source_url} target="_blank" rel="noreferrer"
@@ -286,7 +287,7 @@ export default function LandIdBatchFixPage() {
                   <div>
                     <div className="text-[11px] uppercase tracking-wide text-gg-gray-400 mb-1">
                       Current (in DB) {p.old_acres_diff != null && (
-                        <span className="ml-1 text-gg-gray-500">Δ {p.old_acres_diff > 0 ? '+' : ''}{p.old_acres_diff} ac</span>
+                        <span className="ml-1 text-gg-gray-500">Δ {p.old_acres_diff > 0 ? '+' : ''}{fmtAcres(p.old_acres_diff)} ac</span>
                       )}
                     </div>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -300,7 +301,7 @@ export default function LandIdBatchFixPage() {
                   <div>
                     <div className="text-[11px] uppercase tracking-wide text-emerald-400 mb-1">
                       Land ID proposed
-                      <span className="ml-1 text-gg-gray-500">{p.proposed_acres} ac</span>
+                      <span className="ml-1 text-gg-gray-500">{fmtAcres(p.proposed_acres)} ac</span>
                     </div>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img

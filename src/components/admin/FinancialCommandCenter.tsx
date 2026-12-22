@@ -32,16 +32,16 @@ const MON3 = MONTHS.map(m => m.slice(0, 3))
 
 const isNum = (v: any): v is number => typeof v === 'number' && isFinite(v)
 const usd = (v: any, dec = 0) =>
-  !isNum(v) ? DASH : (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+  !isNum(v) ? DASH : (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) // num-ok: finance money
 // cents when a small amount has them, whole dollars otherwise
 const usdAuto = (v: any) => (isNum(v) && !Number.isInteger(v) && Math.abs(v) < 1000 ? usd(v, 2) : usd(v, 0))
-const n0 = (v: any) => (isNum(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : DASH)
+const n0 = (v: any) => (isNum(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : DASH) // num-ok: finance count
 const axisUsd = (v: number) => {
   const a = Math.abs(v)
-  const s = a >= 1_000_000 ? `${+(a / 1_000_000).toFixed(1)}M` : a >= 1000 ? `${+(a / 1000).toFixed(1)}k` : `${Math.round(a)}`
+  const s = a >= 1_000_000 ? `${+(a / 1_000_000).toFixed(1)}M` : a >= 1000 ? `${+(a / 1000).toFixed(1)}k` : `${Math.round(a)}` // num-ok: finance money axis
   return (v < 0 ? '−' : '') + '$' + s
 }
-const cell = (v: any) => (v == null || v === '' ? DASH : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v))
+const cell = (v: any) => (v == null || v === '' ? DASH : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v)) // num-ok: finance table cell
 
 const dateParts = (d: string) => {
   const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(d || '')
@@ -191,7 +191,7 @@ function CashLine({ cash }: { cash: any }) {
     <>
       <svg viewBox="0 0 720 200" width="100%" role="img" aria-label="Daily cash balance">
         <YAxis ticks={ticks} y={y} x0={56} x1={710} label="Balance" />
-        <polyline fill="none" stroke={BLUE} strokeWidth="2" points={pts.map(p => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')} />
+        <polyline fill="none" stroke={BLUE} strokeWidth="2" points={pts.map(p => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')} />{/* num-ok: svg pixels */}
         {events.map((e, i) => <circle key={i} cx={e.cx} cy={e.cy} r="4" fill={PINK} stroke="#fff" strokeWidth="1.5"><title>{`${fmtDay(e.d)}: ${e.label}`}</title></circle>)}
         <g fontSize="10" fill="#6b7280" textAnchor="middle">
           {starts.filter((_, i) => i % every === 0).map(s => <text key={s.t} x={x(s.t)} y="186">{s.label}</text>)}
@@ -260,8 +260,8 @@ function Renewals({ weeks }: { weeks: any[] }) {
 
 const BE_FIELDS = [
   { k: 'fix', label: 'Fixed costs per month', step: 100, floor: 15000, show: (v: number) => usd(v) },
-  { k: 'var', label: 'Cost per customer per month', step: 0.5, floor: 40, show: (v: number) => '$' + v.toFixed(2) },
-  { k: 'price', label: 'Average a customer pays per month', step: 1, floor: 150, show: (v: number) => '$' + Math.round(v) },
+  { k: 'var', label: 'Cost per customer per month', step: 0.5, floor: 40, show: (v: number) => '$' + v.toFixed(2) }, // num-ok: finance money slider
+  { k: 'price', label: 'Average a customer pays per month', step: 1, floor: 150, show: (v: number) => '$' + Math.round(v) }, // num-ok: finance money slider
   { k: 'grow', label: 'New paying customers per month', step: 1, floor: 60, show: (v: number) => String(v) },
   { k: 'now', label: 'Paying customers today', step: 1, floor: 400, show: (v: number) => String(v) },
 ] as const
@@ -620,7 +620,7 @@ export default function FinancialCommandCenter() {
                             <td>{r.category}</td>
                             <td className="r">{usd(r.amount)}</td>
                             <td className={'r ' + (!isNum(r.change_pct) ? 'f-dn' : r.change_pct > 1 ? 'f-dn' : r.change_pct < -1 ? 'f-up' : 'f-mut')}>
-                              {isNum(r.change_pct) ? `${r.change_pct > 0 ? '+' : r.change_pct < 0 ? '−' : ''}${Math.abs(Math.round(r.change_pct))}%` : (isNum(r.prev) && r.prev > 0 ? DASH : 'new')}
+                              {isNum(r.change_pct) ? `${r.change_pct > 0 ? '+' : r.change_pct < 0 ? '−' : ''}${Math.abs(Math.round(r.change_pct))}%` : (isNum(r.prev) && r.prev > 0 ? DASH : 'new')}{/* num-ok: finance percent change */}
                             </td>
                             <td><div className="f-bar"><i style={{ width: `${isNum(r.amount) ? Math.max(2, (r.amount / expMax) * 100) : 0}%`, background: PINKBAR }} /></div></td>
                           </tr>

@@ -18,6 +18,7 @@ import { toNum } from '@/lib/format'
 import { subjectTillableAcres } from '@/lib/subjectStats'
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
 import { UPDATING, figDisplay, figShown, DASH, type ServerDisplay } from '@/lib/parcelFigures'
+import { fmtAcres, fmtPct, fmtRating } from '@/lib/numberFormat'
 
 interface SubjectStripProps {
   totalAcres?: number | string | null
@@ -44,10 +45,6 @@ interface SubjectStripProps {
   variant?: 'grid' | 'flex'
 }
 
-function fmtDecimal(n: number | null): string {
-  if (n == null) return '—'
-  return n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-}
 
 export default function SubjectStrip({
   totalAcres,
@@ -66,11 +63,11 @@ export default function SubjectStrip({
 
   const explicitPct = toNum(pctTillable)
   const derivedPct = tillable != null && totalNum != null && totalNum !== 0
-    ? Math.round((tillable / totalNum) * 100)
+    ? (tillable / totalNum) * 100
     : null
   // A parcel subject always carries the server's pct (parcelFigures), so the
   // derived fallback only runs for tract subjects / old API payloads.
-  const pct = explicitPct != null ? Math.round(explicitPct) : derivedPct
+  const pct = explicitPct != null ? explicitPct : derivedPct  // 0-100, rounded once at print (fmtPct)
 
   const soil = toNum(soilRating)
   const soilLabel = soilRatingLabel({ soil_rating_type: soilRatingType })
@@ -86,10 +83,10 @@ export default function SubjectStrip({
         [figShown(serverLabel) ? serverLabel : soilLabel, figDisplay(d, 'rating')],
       ]
     : [
-        ['Total Acres', fmtDecimal(toNum(totalAcres))],  // one decimal, same as the PDF and the app
-        ['Tillable Acres', remeasuring ? UPDATING : fmtDecimal(tillable)],
-        ['% Tillable', remeasuring ? UPDATING : pct != null ? pct + '%' : DASH],
-        [soilLabel, remeasuring ? UPDATING : fmtDecimal(soil)],
+        ['Total Acres', fmtAcres(totalAcres)],  // owner 12/21: 2 decimals, same as the PDF and the app
+        ['Tillable Acres', remeasuring ? UPDATING : fmtAcres(tillable)],
+        ['% Tillable', remeasuring ? UPDATING : pct != null ? fmtPct(pct) : DASH],
+        [soilLabel, remeasuring ? UPDATING : fmtRating(soil)],
       ]
 
   if (variant === 'flex') {

@@ -13,6 +13,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fmtAcres, fmtRating } from '@/lib/numberFormat'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
@@ -2648,7 +2649,7 @@ export default function MissingBoundariesPage() {
                                       <span className="text-emerald-400 font-bold text-[12px]" title="Drawn tillable polygon matches the target acreage">✓</span>
                                     )}
                                     <span className={`text-[10px] ${e?.current_no_cropland ? 'text-gg-gray-500 italic' : 'text-gg-gray-500'}`}>
-                                      (calc: {e?.current_no_cropland ? '0 (no cropland)' : (e?.current_tillable_acres != null ? `${e.current_tillable_acres}` : '—')})
+                                      (calc: {e?.current_no_cropland ? '0 (no cropland)' : (e?.current_tillable_acres != null ? fmtAcres(e.current_tillable_acres) : '—')})
                                     </span>
                                     <button
                                       onClick={() => alignTillableAcres(t.tract_id)}
@@ -2764,7 +2765,7 @@ export default function MissingBoundariesPage() {
                                       <span className="text-emerald-400 font-bold text-[12px]" title="Computed rating matches the target value">✓</span>
                                     )}
                                     <span className="text-gg-gray-500 text-[10px]">
-                                      (calc: {e?.current_no_cropland ? 'N/A' : (e?.current_soil_rating ?? '—')})
+                                      (calc: {e?.current_no_cropland ? 'N/A' : fmtRating(e?.current_soil_rating)})
                                     </span>
                                   </div>
 
@@ -2791,7 +2792,7 @@ export default function MissingBoundariesPage() {
 
                                   {listingTract && (listingTract.total_acres != null || listingTract.scraped_tillable_acres != null || listingTract.scraped_soil_rating != null) && (
                                     <div className="text-[10px] text-gg-gray-500 mb-1">
-                                      Scraped: {listingTract.total_acres != null ? `${listingTract.total_acres}ac` : '—'} · {listingTract.scraped_tillable_acres != null ? `${listingTract.scraped_tillable_acres}ac till` : '—'} · {listingTract.scraped_soil_rating ?? '—'} {listingTract.scraped_soil_rating_type || ''}
+                                      Scraped: {listingTract.total_acres != null ? `${fmtAcres(listingTract.total_acres)}ac` : '—'} · {listingTract.scraped_tillable_acres != null ? `${fmtAcres(listingTract.scraped_tillable_acres)}ac till` : '—'} · {fmtRating(listingTract.scraped_soil_rating)} {listingTract.scraped_soil_rating_type || ''}
                                     </div>
                                   )}
 
@@ -2861,7 +2862,7 @@ export default function MissingBoundariesPage() {
                         )}
                         <span className="text-white font-medium">Tract {t.tract_number ?? '?'}</span>
                         <span className="text-sm text-gg-gray-300">
-                          {t.total_acres != null ? `${t.total_acres} ac` : 'acres unknown'}
+                          {t.total_acres != null ? `${fmtAcres(t.total_acres)} ac` : 'acres unknown'}
                         </span>
                         {t.boundary_status === 'wrong' && (
                           <span

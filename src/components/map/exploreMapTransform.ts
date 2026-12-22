@@ -8,6 +8,7 @@ import { resolveTractPrice, totalLabelFor, type ResolvedTractPrice } from '@/lib
 import { tractPriceMode } from '@/lib/priceDisplay'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
 import { auctionDotLabel, isAuctionTract } from '@/lib/auctionDotLabel'
+import { fmtMoney } from '@/lib/numberFormat'
 
 /** The tract's one price (owner 11/17): the backend's display figures — sale
  *  wins, else asking; a multi-tract listing's asking is the LISTING's $/ac,
@@ -55,7 +56,7 @@ function getStateAbbr(state: string): string {
 // maplibre's number-format can't do "$1,234,567" + "/ac" / "1,234.567 ac" cleanly.)
 function fmtCurrency(amount: number | null | undefined): string {
   if (!amount) return '—'
-  return '$' + Math.round(amount).toLocaleString('en-US')
+  return fmtMoney(amount)
 }
 function fmtAcres(acres: number | null | undefined): string {
   return formatAcres(acres)
@@ -87,7 +88,7 @@ function applyColocationOffset(
   lng: number,
   coordCounts: Record<string, number>
 ): [number, number] {
-  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}` // num-ok: map coordinate key
   const index = coordCounts[key] || 0
   coordCounts[key] = index + 1
   if (index === 0) return [lng, lat]

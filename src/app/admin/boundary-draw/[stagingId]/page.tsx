@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Save, RotateCcw, Trash2, Loader2, ExternalLink, X } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
 
@@ -356,7 +357,7 @@ export default function BoundaryDrawPage() {
       )
       const data = await res.json()
       if (!res.ok || !data.success) throw new Error(data.error || 'save failed')
-      setSaveResult(`✓ Saved! GIS acres: ${data.gis_acres}. Re-enrichment ran. Returning to staging...`)
+      setSaveResult(`✓ Saved! GIS acres: ${fmtAcres(data.gis_acres)}. Re-enrichment ran. Returning to staging...`)
       setTimeout(() => {
         // Pick the right return URL based on which staging type this came from
         const sourceType = staging?.source_type || ''
@@ -434,7 +435,7 @@ export default function BoundaryDrawPage() {
             onClick={align}
             disabled={aligning || saving || points.length < 3 || !staging?.scraped_data?.tracts?.[tractIndex]?.acres}
             title={(staging?.scraped_data?.tracts?.[tractIndex]?.acres
-              ? `Scale polygon to ${staging.scraped_data.tracts[tractIndex].acres}ac + rebuild tillable`
+              ? `Scale polygon to ${fmtAcres(staging.scraped_data.tracts[tractIndex].acres)}ac + rebuild tillable`
               : 'No scraped acres available — cannot align')}
             className="px-3 py-1.5 text-sm bg-gg-gold hover:bg-gg-gold-light text-white font-semibold disabled:opacity-40 disabled:hover:bg-gg-gold rounded flex items-center gap-1.5 whitespace-nowrap"
           >
@@ -469,13 +470,13 @@ export default function BoundaryDrawPage() {
                 <div>
                   <span className="text-gg-gray-400">Acres</span>
                   <div className="text-white font-medium">
-                    {tract.acres != null ? tract.acres : '—'}
+                    {tract.acres != null ? fmtAcres(tract.acres) : '—'}
                   </div>
                 </div>
                 <div>
                   <span className="text-gg-gray-400">Tillable</span>
                   <div className="text-white font-medium">
-                    {tract.tillable_acres != null ? `${tract.tillable_acres} ac` : '—'}
+                    {tract.tillable_acres != null ? `${fmtAcres(tract.tillable_acres)} ac` : '—'}
                   </div>
                 </div>
                 <div>
@@ -487,7 +488,7 @@ export default function BoundaryDrawPage() {
                 <div>
                   <span className="text-gg-gray-400">NCCPI</span>
                   <div className="text-cyan-300 font-medium">
-                    {tract.nccpi != null ? tract.nccpi : (tract.soil_rating != null ? tract.soil_rating : '—')}
+                    {tract.nccpi != null ? fmtRating(tract.nccpi) : (tract.soil_rating != null ? fmtRating(tract.soil_rating) : '—')}
                   </div>
                 </div>
                 {(tract.sale_price != null || tract.price_per_acre != null) && (
@@ -495,13 +496,13 @@ export default function BoundaryDrawPage() {
                     <div>
                       <span className="text-gg-gray-400">Sale price</span>
                       <div className="text-white font-medium">
-                        {tract.sale_price != null ? `$${Number(tract.sale_price).toLocaleString()}` : '—'}
+                        {tract.sale_price != null ? fmtMoney(tract.sale_price) : '—'}
                       </div>
                     </div>
                     <div>
                       <span className="text-gg-gray-400">$/acre</span>
                       <div className="text-white font-medium">
-                        {tract.price_per_acre != null ? `$${Number(tract.price_per_acre).toLocaleString()}` : '—'}
+                        {tract.price_per_acre != null ? fmtRate(tract.price_per_acre) : '—'}
                       </div>
                     </div>
                   </>
@@ -647,7 +648,7 @@ export default function BoundaryDrawPage() {
                       Claimed: <span className="text-white">{formatAcres(claimed)} ac</span>
                     </div>
                     <div className={off ? 'text-amber-300 font-medium' : 'text-gg-gray-400'}>
-                      Δ {delta != null && delta >= 0 ? '+' : ''}{delta != null ? (delta * 100).toFixed(1) : '—'}%
+                      Δ {delta != null && delta >= 0 ? '+' : ''}{delta != null ? fixed(delta * 100, 1) : '—'}%
                       {' '}
                       ({delta != null && delta >= 0 ? '+' : '-'}{formatAcres(Math.abs(computedAcres - claimed))} ac)
                     </div>

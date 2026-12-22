@@ -17,6 +17,7 @@ import {
 } from '@/lib/grainBids'
 import { Section } from './parcelDetailFields'
 import { LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
+import { fmtMiles } from '@/lib/numberFormat'
 
 interface Props {
   /** Elevator (Barchart location) id to show; null = closed. */
@@ -89,7 +90,7 @@ function NearbyRow({ e, onClick }: { e: Elevator; onClick: () => void }) {
           {e.company || e.name}
         </span>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(0,0,0,0.5)', flexShrink: 0 }}>
-          {e.distance_mi != null ? `${e.distance_mi.toFixed(1)} mi` : ''}
+          {e.distance_mi != null ? `${fmtMiles(e.distance_mi)} mi` : ''}
         </span>
       </div>
       <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.5)', marginTop: 1 }}>
@@ -228,7 +229,7 @@ export default function ElevatorPanel({ elevatorId, onClose, onSelect }: Props) 
             <Section title={`${detail.nearby.length} closest elevators`}>
               {detail.nearby.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.5)', fontStyle: 'italic' }}>
-                  No other elevators within {Math.round(detail.radius_mi)} miles.
+                  No other elevators within {fmtMiles(detail.radius_mi)} miles.
                 </div>
               ) : (
                 detail.nearby.map(n => (

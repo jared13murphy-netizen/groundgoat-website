@@ -5,6 +5,9 @@
  * these are the small rules around it, kept here so they can be tested.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres } from './numberFormat.ts'
+
 /** The server refuses more than this in one tract (MERGE_MAX_PARCELS). */
 export const ADD_PARCELS_MAX = 200
 /** Past either of these the bar asks the person to check the tract —
@@ -79,7 +82,7 @@ export function geometryPieces(g: { type?: string; coordinates?: unknown[] } | n
  *  it only "does not touch the rest" when every one of its pieces stayed
  *  apart from the tract. */
 export function addParcelsNotice(o: { op: 'add' | 'remove'; count: number; acres: number; piecesBefore: number; piecesAfter: number; addedPieces?: number }): string {
-  const acres = `${o.acres.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} ac`
+  const acres = `${fmtAcres(o.acres)} ac`
   const parcels = `${o.count} parcel${o.count === 1 ? '' : 's'}`
   if (o.count >= ADD_PARCELS_WARN_COUNT || o.acres >= ADD_PARCELS_WARN_ACRES) {
     return `That is a lot of ground — ${parcels}, ${acres}. Check the tract is right before you save.`

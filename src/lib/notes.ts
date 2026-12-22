@@ -183,7 +183,7 @@ export function noteKeyForRow(t: {
   const ll = t.llUuid && UUID_RE.test(t.llUuid) ? t.llUuid : t.id && UUID_RE.test(t.id) ? t.id : null
   if (ll) return `p:${ll.toLowerCase()}`
   if (t.latitude != null && t.longitude != null && isFinite(t.latitude) && isFinite(t.longitude)) {
-    return `pt:${Number(t.longitude).toFixed(6)},${Number(t.latitude).toFixed(6)}`
+    return `pt:${Number(t.longitude).toFixed(6)},${Number(t.latitude).toFixed(6)}` // num-ok: map coordinate key
   }
   return null
 }
@@ -466,7 +466,7 @@ export function noteItemsForReportBody(body: {
     else if (src === 'parcel') {
       if (real(c.ll_uuid)) key = `p:${c.ll_uuid}`
       else if (c.latitude != null && c.longitude != null && isFinite(c.latitude) && isFinite(c.longitude)) {
-        key = `pt:${Number(c.longitude).toFixed(6)},${Number(c.latitude).toFixed(6)}`
+        key = `pt:${Number(c.longitude).toFixed(6)},${Number(c.latitude).toFixed(6)}` // num-ok: map coordinate key
       }
     } else if (real(c.tract_id)) key = `t:${c.tract_id}`
     const place = [c.county, c.state].filter(Boolean).join(', ')

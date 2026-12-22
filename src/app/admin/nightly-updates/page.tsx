@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -260,15 +261,15 @@ export default function NightlyUpdatesPage() {
       const oldPrice = parseFloat(change.old_value)
       const newPrice = parseFloat(change.new_value)
       const diff = newPrice - oldPrice
-      const pctChange = ((diff / oldPrice) * 100).toFixed(1)
+      const pctChange = fixed((diff / oldPrice) * 100, 1)
       const isDecrease = diff < 0
 
       return (
         <div className="flex items-center gap-2">
-          <span className="text-gg-gray-400">${oldPrice.toLocaleString()}</span>
+          <span className="text-gg-gray-400">{fmtMoney(oldPrice)}</span>
           <span className="text-gg-gray-500">→</span>
           <span className={isDecrease ? 'text-red-400' : 'text-green-400'}>
-            ${newPrice.toLocaleString()}
+            {fmtMoney(newPrice)}
           </span>
           <span className={`text-xs ${isDecrease ? 'text-red-400' : 'text-green-400'}`}>
             ({isDecrease ? '' : '+'}{pctChange}%)
@@ -294,11 +295,21 @@ export default function NightlyUpdatesPage() {
       )
     }
 
+    // Land numbers print the way every other page prints them (numberFormat).
+    const show = (v: any) => {
+      const f = change.field || ''
+      if (v == null || v === '' || Number.isNaN(Number(v))) return v
+      if (/per_acre|per_tillable|per_soil|price_per/.test(f)) return fmtRate(v)
+      if (/price/.test(f)) return fmtMoney(v)
+      if (/acres/.test(f)) return fmtAcres(v)
+      if (/soil_rating|nccpi|csr|_pi$/.test(f)) return fmtRating(v)
+      return v
+    }
     return (
       <div className="flex items-center gap-2">
-        <span className="text-gg-gray-400">{change.old_value}</span>
+        <span className="text-gg-gray-400">{show(change.old_value)}</span>
         <span className="text-gg-gray-500">→</span>
-        <span className="text-white">{change.new_value}</span>
+        <span className="text-white">{show(change.new_value)}</span>
       </div>
     )
   }

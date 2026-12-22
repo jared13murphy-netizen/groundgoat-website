@@ -31,7 +31,7 @@ export default function NavPage() {
           {pt && <>
             <a style={link} href={`https://maps.apple.com/?daddr=${pt.lat},${pt.lng}`}>Apple Maps</a>
             <a style={link} href={`https://www.google.com/maps/dir/?api=1&destination=${pt.lat},${pt.lng}`}>Google Maps</a>
-            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA' }}>{pt.lat.toFixed(5)}, {pt.lng.toFixed(5)}</p>
+            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA' }}>{pt.lat.toFixed(5)}, {pt.lng.toFixed(5)}{/* num-ok: map coordinates */}</p>
           </>}
         </>}
       </div>

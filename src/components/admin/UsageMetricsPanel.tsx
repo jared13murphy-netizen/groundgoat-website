@@ -94,15 +94,15 @@ const HOUR_OPTIONS: Array<{ label: string; hours: number }> = [
 
 function fmtNum(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
-  if (n >= 10_000)    return (n / 1_000).toFixed(0) + 'k'
-  if (n >= 1_000)     return (n / 1_000).toFixed(1) + 'k'
-  return n.toLocaleString('en-US')
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M' // num-ok: request count metric
+  if (n >= 10_000)    return (n / 1_000).toFixed(0) + 'k' // num-ok: request count metric
+  if (n >= 1_000)     return (n / 1_000).toFixed(1) + 'k' // num-ok: request count metric
+  return n.toLocaleString('en-US') // num-ok: request count metric
 }
 
 function fmtMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '—'
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + 's'
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + 's' // num-ok: duration
   return Math.round(ms) + 'ms'
 }
 
@@ -233,7 +233,7 @@ export default function UsageMetricsPanel() {
             <KpiTile
               icon={<AlertCircle size={16} />}
               label="Error rate (24h)"
-              value={`${data.kpi.error_rate_24h_pct.toFixed(2)}%`}
+              value={`${data.kpi.error_rate_24h_pct.toFixed(2)}%`} /* num-ok: error rate metric */
               danger={data.kpi.error_rate_24h_pct > 2}
             />
             <KpiTile
@@ -484,7 +484,7 @@ function RegridSavingsBadge({ calls, cacheHits }: { calls: number; cacheHits: nu
   const pct = (cacheHits / total) * 100
   return (
     <div className="text-xs px-2 py-1 rounded-full bg-gg-pink/10 border border-gg-pink/30 text-gg-pink">
-      {pct.toFixed(0)}% served from cache
+      {pct.toFixed(0)}% served from cache{/* num-ok: cache percent metric */}
     </div>
   )
 }
@@ -540,7 +540,7 @@ function CapBar({
           {label}
         </div>
         <div className={`text-[11px] font-semibold ${capTextColor(pct)}`}>
-          {pct.toFixed(1)}%
+          {pct.toFixed(1)}%{/* num-ok: usage percent metric */}
         </div>
       </div>
       <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden mb-1">
@@ -655,7 +655,7 @@ function RegridCycleBlock({ cycle }: { cycle: DashboardData['regrid']['cycle'] }
                 Combined (billed against fee)
               </div>
               <div className={`text-[11px] font-semibold ${capTextColor(combinedPct)}`}>
-                {combinedPct.toFixed(1)}%
+                {combinedPct.toFixed(1)}%{/* num-ok: vendor quota percent */}
               </div>
             </div>
             <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden mb-1">
@@ -666,8 +666,8 @@ function RegridCycleBlock({ cycle }: { cycle: DashboardData['regrid']['cycle'] }
             </div>
             <div className="text-[11px] text-gg-gray-400">
               {combinedPct > 100
-                ? `Over by ${(combinedPct - 100).toFixed(1)}% · overage rates apply`
-                : `${(100 - combinedPct).toFixed(1)}% headroom`}
+                ? `Over by ${(combinedPct - 100).toFixed(1)}% · overage rates apply` // num-ok: vendor quota percent
+                : `${(100 - combinedPct).toFixed(1)}% headroom`}{/* num-ok: vendor quota percent */}
             </div>
           </div>
         </div>
@@ -696,7 +696,7 @@ function RegridCycleBlock({ cycle }: { cycle: DashboardData['regrid']['cycle'] }
           label="Area searched"
           value={
             cycle_usage.area.acres > 0
-              ? `${fmtNum(Math.round(cycle_usage.area.acres))} ac`
+              ? `${fmtNum(Math.round(cycle_usage.area.acres))} ac` // num-ok: vendor billed area (Regrid quota), not a tract figure
               : '0 ac'
           }
         />
@@ -745,7 +745,7 @@ function RegridMeasuredBlock({
     const diff = ours - theirs
     const pct = theirs > 0 ? (diff / theirs) * 100 : 0
     const sign = diff > 0 ? '+' : ''
-    return `${sign}${fmtNum(diff)} (${sign}${pct.toFixed(1)}%)`
+    return `${sign}${fmtNum(diff)} (${sign}${pct.toFixed(1)}%)` // num-ok: usage delta percent
   }
 
   const anniv = new Date(measured.anniversary_date + 'T00:00:00')
@@ -787,7 +787,7 @@ function RegridMeasuredBlock({
               Combined (billed against fee)
             </div>
             <div className={`text-[11px] font-semibold ${capTextColor(combinedPct)}`}>
-              {combinedPct.toFixed(1)}%
+              {combinedPct.toFixed(1)}%{/* num-ok: vendor quota percent */}
             </div>
           </div>
           <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden mb-1">
@@ -798,8 +798,8 @@ function RegridMeasuredBlock({
           </div>
           <div className="text-[11px] text-gg-gray-400">
             {combinedPct > 100
-              ? `Over by ${(combinedPct - 100).toFixed(1)}%`
-              : `${(100 - combinedPct).toFixed(1)}% headroom`}
+              ? `Over by ${(combinedPct - 100).toFixed(1)}%` // num-ok: vendor quota percent
+              : `${(100 - combinedPct).toFixed(1)}% headroom`}{/* num-ok: vendor quota percent */}
           </div>
         </div>
       </div>

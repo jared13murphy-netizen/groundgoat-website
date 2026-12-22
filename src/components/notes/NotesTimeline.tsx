@@ -341,7 +341,7 @@ export default function NotesTimeline({
                     <Lock size={9} /> Internal
                   </span>
                 )}
-                {e.edited && <span style={{ fontStyle: 'italic' }} title={e.edited_at ? `Edited ${new Date(e.edited_at).toLocaleString()}` : 'Edited'}>edited</span>}
+                {/* num-ok: edit timestamp */}{e.edited && <span style={{ fontStyle: 'italic' }} title={e.edited_at ? `Edited ${new Date(e.edited_at).toLocaleString()}` : 'Edited'}>edited</span>}
                 <span style={{ flex: 1 }} />
                 {e.can_edit && (
                   <>

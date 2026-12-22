@@ -23,17 +23,17 @@ import useServerCompTotals from '@/lib/useServerCompTotals'
 import type { TractSaleData } from './PortalTractDetail'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 import { fmtRowDate } from '@/lib/calendarDate'
+import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 function fmt(val?: number | null): string {
   if (!val) return '—'
-  return '$' + Math.round(val).toLocaleString()
+  return fmtMoney(val)
 }
 
 function fmtNum(val?: number | null): string {
-  if (val == null) return '—'
-  return val.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return fmtRating(val)
 }
 
 // A parcel sale's bare date is a calendar day; an auction's full timestamp
@@ -112,7 +112,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
     subject_cm_id: subjectInfo?.subject_cm_id || null,
     subject_acres: subjectInfo?.subject_acres ? String(subjectInfo.subject_acres) : null,
     subject_tillable_pct: subjectInfo?.subject_pct_tillable
-      ? String(Math.round(subjectInfo.subject_pct_tillable)) + '%' : null,
+      ? fmtPct(subjectInfo.subject_pct_tillable) : null,
     subject_soil_rating: subjectInfo?.subject_soil_rating != null ? String(subjectInfo.subject_soil_rating) : null,
     subject_auction_date: subjectInfo?.subject_auction_date || null,
     subject_company: subjectInfo?.subject_company || null,
@@ -122,7 +122,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
       state: t.state || '',
       total_acres: t.totalAcres,
       tillable_acres: t.tillableAcres,
-      pct_tillable: rowPctTillable(t) != null ? Math.round(rowPctTillable(t)!) : null,
+      pct_tillable: rowPctTillable(t), // unrounded; the PDF rounds once (owner 12/21)
       soil_rating: t.soilRating,
       price_per_acre: t.pricePerAcre,
       price_per_tillable_acre: rowPrice(t).pricePerTillableAcre,
@@ -366,7 +366,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
                       <div>
                         <div className="text-[10px] text-gg-gray-500">Tillable</div>
                         <div className="text-sm font-medium">
-                          {rowCells(t, '')?.tillable ?? (t.remeasuring ? UPDATING : rowPctTillable(t) != null ? Math.round(rowPctTillable(t)!) + '%' : '—')}
+                          {rowCells(t, '')?.tillable ?? (t.remeasuring ? UPDATING : rowPctTillable(t) != null ? fmtPct(rowPctTillable(t)) : '—')}
                         </div>
                       </div>
                       <div>

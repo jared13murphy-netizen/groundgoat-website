@@ -9,6 +9,7 @@
  */
 import React, { useEffect, useState } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fmtAcres, fmtCount } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 const TZ = 'America/Chicago'
@@ -21,7 +22,7 @@ const day = (iso?: string | null) => {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? DASH : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ })
 }
-const acres = (v: any) => (v === null || v === undefined || Number.isNaN(Number(v)) ? DASH : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ac`)
+const acres = (v: any) => { const t = fmtAcres(v, null); return t === null ? DASH : `${t} ac` }
 
 const WHY: Record<string, string> = {
   no_boundary: 'Marked as having a valid boundary, but no boundary shape is saved.',
@@ -94,9 +95,9 @@ export default function CcQualityDrawer({ pick, onClose }: { pick: QualityPick; 
             <span className="v-hint">click outside to close</span></h2>
           <div className="q-why">{WHY[pick.key] || ''}</div>
           <div className="v-dk">
-            <div><span>{isDupe ? 'Duplicate groups' : isTract ? 'Tracts' : 'Listings'}</span><b>{d ? d.total.toLocaleString('en-US') : DASH}</b></div>
-            {isDupe ? <div><span>Listings in them</span><b>{d ? rows.length.toLocaleString('en-US') : DASH}</b></div> : null}
-            {d && d.shown < (isDupe ? 0 : d.total) ? <div><span>Showing</span><b>{d.shown.toLocaleString('en-US')}</b></div> : null}
+            <div><span>{isDupe ? 'Duplicate groups' : isTract ? 'Tracts' : 'Listings'}</span><b>{d ? fmtCount(d.total) : DASH}</b></div>
+            {isDupe ? <div><span>Listings in them</span><b>{d ? fmtCount(rows.length) : DASH}</b></div> : null}
+            {d && d.shown < (isDupe ? 0 : d.total) ? <div><span>Showing</span><b>{fmtCount(d.shown)}</b></div> : null}
           </div>
           <div className="v-cp">
             <div className="v-cph q-6">

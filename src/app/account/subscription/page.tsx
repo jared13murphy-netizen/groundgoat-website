@@ -1124,9 +1124,9 @@ export default function SubscriptionPage() {
             <div className="flex items-end justify-between">
               <div>
                 <p className="text-gg-gray-400 text-sm">{currentBillingCycle === 'annual' ? 'Annual Total' : 'Monthly Total'}</p>
-                <p className="text-3xl font-bold text-white">${calculateTotalMonthly().toFixed(2)}</p>
+                <p className="text-3xl font-bold text-white">${calculateTotalMonthly().toFixed(2)}{/* num-ok: bill amount */}</p>
                 {liveRowTotals().list != null && (
-                  <p className="text-xs text-gg-gray-500">List price ${(liveRowTotals().list as number).toFixed(2)}</p>
+                  <p className="text-xs text-gg-gray-500">List price ${(liveRowTotals().list as number).toFixed(2)}{/* num-ok: bill amount */}</p>
                 )}
               </div>
               <div className="text-right">
@@ -1228,8 +1228,8 @@ export default function SubscriptionPage() {
                             const unit = sub.billing_cycle === 'annual' ? 'yr' : 'mo'
                             return (
                               <>
-                                ${(p.pays ?? 0).toFixed(2)}/{unit}
-                                {p.list != null && <span className="text-gg-gray-600"> · list price ${p.list.toFixed(2)}/{unit}</span>}
+                                {/* num-ok: bill amount */}${(p.pays ?? 0).toFixed(2)}/{unit}
+                                {p.list != null && <span className="text-gg-gray-600"> · list price ${p.list.toFixed(2)}/{unit}</span>}{/* num-ok: bill amount */}
                               </>
                             )
                           })()}
@@ -1419,7 +1419,7 @@ export default function SubscriptionPage() {
                           <p className="text-gg-gray-400 text-sm">Full state coverage</p>
                         </div>
                         <p className="text-white font-semibold">
-                          {addByNewPlan ? `$${formatPrice(newPlanTotal, { cents: true })}/${unit} for ${newPlanCount} states` : `$${perStatePrice.toFixed(2)}/${unit}`}
+                          {/* num-ok: bill amount */}{addByNewPlan ? `$${formatPrice(newPlanTotal, { cents: true })}/${unit} for ${newPlanCount} states` : `$${perStatePrice.toFixed(2)}/${unit}`}
                         </p>
                       </div>
                     </div>
@@ -1456,7 +1456,7 @@ export default function SubscriptionPage() {
                       const { discountAmount, newPrice } = computeDiscountedPrice(perStatePrice)
                       const label = promoValidation.discount_type === 'percentage'
                         ? `${promoValidation.discount_value}% off`
-                        : `$${(promoValidation.discount_value || 0).toFixed(2)} off`
+                        : `$${(promoValidation.discount_value || 0).toFixed(2)} off` // num-ok: bill amount
                       return (
                         <div className="mt-2 bg-green-500/10 border border-green-500/30 rounded-lg p-3 text-sm">
                           <p className="text-green-400 font-medium flex items-center gap-1">
@@ -1465,15 +1465,15 @@ export default function SubscriptionPage() {
                           <div className="mt-2 space-y-1 text-xs">
                             <div className="flex justify-between text-gg-gray-400">
                               <span>Base price</span>
-                              <span>${perStatePrice.toFixed(2)}/{unit}</span>
+                              <span>${perStatePrice.toFixed(2)}/{unit}{/* num-ok: bill amount */}</span>
                             </div>
                             <div className="flex justify-between text-green-400">
                               <span>Discount</span>
-                              <span>−${discountAmount.toFixed(2)}</span>
+                              <span>−${discountAmount.toFixed(2)}{/* num-ok: bill amount */}</span>
                             </div>
                             <div className="flex justify-between text-white font-semibold pt-1 border-t border-gg-gray-700">
                               <span>New price</span>
-                              <span>${newPrice.toFixed(2)}/{unit}</span>
+                              <span>${newPrice.toFixed(2)}/{unit}{/* num-ok: bill amount */}</span>
                             </div>
                           </div>
                         </div>
@@ -1558,7 +1558,7 @@ export default function SubscriptionPage() {
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gg-gray-400">Base price</span>
-                        <span className="text-white">${perStatePrice.toFixed(2)}/{unit}</span>
+                        <span className="text-white">${perStatePrice.toFixed(2)}/{unit}{/* num-ok: bill amount */}</span>
                       </div>
                       {hasPromo && (
                         <>
@@ -1566,20 +1566,20 @@ export default function SubscriptionPage() {
                             <span className="text-gg-gray-400">
                               Promo <span className="text-gg-pink">({promoCode.toUpperCase()})</span>
                             </span>
-                            <span className="text-green-400">−${discountAmount.toFixed(2)}</span>
+                            <span className="text-green-400">−${discountAmount.toFixed(2)}{/* num-ok: bill amount */}</span>
                           </div>
                         </>
                       )}
                       <div className="flex justify-between pt-2 border-t border-gg-gray-700">
                         <span className="text-white font-semibold">New charge</span>
-                        <span className="text-white font-semibold">${newPrice.toFixed(2)}/{unit}</span>
+                        <span className="text-white font-semibold">${newPrice.toFixed(2)}/{unit}{/* num-ok: bill amount */}</span>
                       </div>
                     </div>
 
                     <p className="text-gg-gray-500 text-xs mb-4">
                       {trialingSub
-                        ? <>Nothing is charged today — this state is added to your 30 days free. When your free days end, it is billed at ${newPrice.toFixed(2)}/{unit}.</>
-                        : <>Your card on file will be charged a prorated amount today based on the days remaining in your current billing cycle. Future invoices will include this state at ${newPrice.toFixed(2)}/{unit}.</>}
+                        ? <>Nothing is charged today — this state is added to your 30 days free. When your free days end, it is billed at ${newPrice.toFixed(2)}/{unit}.{/* num-ok: bill amount */}</>
+                        : <>Your card on file will be charged a prorated amount today based on the days remaining in your current billing cycle. Future invoices will include this state at ${newPrice.toFixed(2)}/{unit}.{/* num-ok: bill amount */}</>}
                     </p>
 
                     {error && (

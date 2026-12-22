@@ -46,7 +46,7 @@ interface Invoice {
   created_at: string
 }
 
-const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) // num-ok: invoice bill money (cents)
 const STATUS_STYLE: Record<string, string> = {
   paid: 'bg-green-900/40 text-green-300 border-green-700',
   open: 'bg-yellow-900/40 text-yellow-300 border-yellow-700',

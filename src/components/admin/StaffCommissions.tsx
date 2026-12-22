@@ -34,10 +34,10 @@ type Person = {
 type Data = { people: Person[]; totals: { owed: number; paid: number } }
 
 const money = (n: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0)
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0) // num-ok: commission bill money (cents)
 const day = (s: string | null) =>
   s ? new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
-const pct = (r: number) => `${Math.round(r * 100)}%`
+const pct = (r: number) => `${Math.round(r * 100)}%` // num-ok: commission rate
 const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

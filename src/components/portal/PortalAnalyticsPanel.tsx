@@ -7,6 +7,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { getCountiesForState, US_STATES } from '@/data/counties'
 import { localIsoDate } from '@/lib/localDate'
+import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -34,15 +35,14 @@ interface PortalAnalyticsPanelProps {
   onDataLoad?: (data: CountyDetailData | null) => void
 }
 
+// Owner 12/21: whole dollars, never $K/$M (numberFormat.ts).
 function formatCurrency(amount: number): string {
-  if (amount >= 1000000) return '$' + (amount / 1000000).toFixed(1) + 'M'
-  if (amount >= 1000) return '$' + Math.round(amount / 1000).toLocaleString() + 'K'
-  return '$' + Math.round(amount).toLocaleString()
+  return fmtMoney(amount)
 }
 
+// Owner 12/21: acres exactly 2 decimals, never K (numberFormat.ts).
 function formatAcres(acres: number): string {
-  if (acres >= 1000) return (acres / 1000).toFixed(1) + 'K'
-  return acres.toFixed(0)
+  return fmtAcres(acres)
 }
 
 export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoad }: PortalAnalyticsPanelProps) {
@@ -86,7 +86,7 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
     ? Object.entries(data.townships)
         .map(([name, t]) => ({
           name,
-          avgPricePerAcre: Math.round(t.avg_price_per_acre),
+          avgPricePerAcre: t.avg_price_per_acre, // rounded once where printed (fmtRate)
           acres: t.total_acres,
           tracts: t.tract_count,
         }))
@@ -197,7 +197,7 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
                       <XAxis
                         type="number"
                         tick={{ fill: '#888888', fontSize: 10 }}
-                        tickFormatter={(v) => '$' + v.toLocaleString()}
+                        tickFormatter={(v) => fmtRate(v)}
                         axisLine={{ stroke: '#2a2a2a' }}
                         tickLine={{ stroke: '#2a2a2a' }}
                       />
@@ -218,7 +218,7 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
                           fontSize: '12px',
                         }}
                         itemStyle={{ color: '#fff' }}
-                        formatter={(value) => ['$' + Number(value).toLocaleString(), 'Avg $/Acre']}
+                        formatter={(value) => [fmtRate(value), 'Avg $/Acre']}
                         labelStyle={{ color: '#d1d5db', fontWeight: 600 }}
                         cursor={{ fill: 'rgba(255,255,255,0.05)' }}
                       />

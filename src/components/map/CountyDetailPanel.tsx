@@ -5,6 +5,7 @@ import { X, Loader2 } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { COMPANY_COLORS } from './CountySalesMap'
+import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -43,15 +44,14 @@ interface CountyDetailPanelProps {
   statuses?: string
 }
 
+// Owner 12/21: whole dollars, never $K/$M (numberFormat.ts).
 function formatCurrency(amount: number): string {
-  if (amount >= 1000000) return '$' + (amount / 1000000).toFixed(1) + 'M'
-  if (amount >= 1000) return '$' + (amount / 1000).toFixed(0) + 'K'
-  return '$' + Math.round(amount).toLocaleString()
+  return fmtMoney(amount)
 }
 
+// Owner 12/21: acres exactly 2 decimals, never K (numberFormat.ts).
 function formatAcres(acres: number): string {
-  if (acres >= 1000) return (acres / 1000).toFixed(1) + 'K'
-  return acres.toFixed(0)
+  return fmtAcres(acres)
 }
 
 export default function CountyDetailPanel({
@@ -85,7 +85,7 @@ export default function CountyDetailPanel({
     ? Object.entries(data.townships)
         .map(([name, t]) => ({
           name,
-          avgPricePerAcre: Math.round(t.avg_price_per_acre),
+          avgPricePerAcre: t.avg_price_per_acre, // rounded once where printed (fmtRate)
           acres: t.total_acres,
           tracts: t.tract_count,
         }))
@@ -210,7 +210,7 @@ export default function CountyDetailPanel({
                       <XAxis
                         type="number"
                         tick={{ fill: '#888888', fontSize: 11 }}
-                        tickFormatter={(v) => '$' + v.toLocaleString()}
+                        tickFormatter={(v) => fmtRate(v)}
                         axisLine={{ stroke: '#3a3a3a' }}
                         tickLine={{ stroke: '#3a3a3a' }}
                       />
@@ -230,7 +230,7 @@ export default function CountyDetailPanel({
                           color: '#fff',
                           fontSize: '13px',
                         }}
-                        formatter={(value) => ['$' + Number(value).toLocaleString(), 'Avg $/Acre']}
+                        formatter={(value) => [fmtRate(value), 'Avg $/Acre']}
                         labelStyle={{ color: '#d1d5db', fontWeight: 600 }}
                       />
                       <Bar dataKey="avgPricePerAcre" radius={[0, 4, 4, 0]}>
@@ -265,7 +265,7 @@ export default function CountyDetailPanel({
                           <td className="p-3 text-white">{twp.name}</td>
                           <td className="p-3 text-right text-gg-gray-300">{formatAcres(twp.acres)}</td>
                           <td className="p-3 text-right text-gg-pink font-medium">
-                            {twp.avgPricePerAcre > 0 ? '$' + twp.avgPricePerAcre.toLocaleString() : '—'}
+                            {twp.avgPricePerAcre > 0 ? fmtRate(twp.avgPricePerAcre) : '—'}
                           </td>
                           <td className="p-3 text-right text-gg-gray-300">
                             {formatCurrency(twp.acres * twp.avgPricePerAcre)}

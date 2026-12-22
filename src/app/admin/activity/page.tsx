@@ -117,13 +117,13 @@ function timeAgo(iso: string | null) {
   const t = new Date(iso).getTime()
   const s = Math.floor((Date.now() - t) / 1000)
   if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
-  return `${Math.floor(s / 86400)}d ago`
+  if (s < 3600) return `${Math.floor(s / 60)}m ago` // num-ok: elapsed time
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago` // num-ok: elapsed time
+  return `${Math.floor(s / 86400)}d ago` // num-ok: elapsed time
 }
 function fmtAbsolute(iso: string | null) {
   if (!iso) return ''
-  return new Date(iso).toLocaleString()
+  return new Date(iso).toLocaleString() // num-ok: timestamp
 }
 function actorLabel(r: { actor_email: string | null; actor_id: string | null; actor_type: string }) {
   if (r.actor_type === 'user') return r.actor_email || r.actor_id || 'unknown user'

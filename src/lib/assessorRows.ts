@@ -14,6 +14,9 @@
  * Zero local imports so `node src/lib/assessorRows.test.ts` runs bare.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres, fmtTax } from './numberFormat.ts'
+
 export interface AssessorRows {
   /** "158.42" or null (row hidden). */
   taxableAcres: string | null
@@ -28,13 +31,13 @@ export interface AssessorRows {
 function legacyAcres(n: any): string | null {
   const v = typeof n === 'number' ? n : (n != null && String(n).trim() !== '' ? Number(n) : NaN)
   if (!isFinite(v) || v <= 0) return null
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return fmtAcres(v)
 }
 
 function legacyMoney(n: any): string | null {
   const v = typeof n === 'number' ? n : (n ? Number(n) : NaN)
   if (!isFinite(v) || v === 0) return null
-  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return fmtTax(v)
 }
 
 const str = (v: any): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)

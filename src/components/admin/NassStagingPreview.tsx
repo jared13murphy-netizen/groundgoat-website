@@ -19,6 +19,7 @@
 import { useEffect, useState } from 'react'
 import { Sprout, AlertTriangle } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fixed, fmtRate } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -72,7 +73,8 @@ function pickLatest<T extends { year: number; dpa: number | null }>(rows: T[] | 
   return [...valid].sort((a, b) => b.year - a.year)[0]
 }
 
-const dollar = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
+/** NASS $/acre (rent, land value): whole dollars, the one rounding. */
+const dollar = (v: number) => fmtRate(v)
 
 export default function NassStagingPreview({ state, county }: NassStagingPreviewProps) {
   const [data, setData] = useState<GroundTruth | null>(null)
@@ -116,8 +118,8 @@ export default function NassStagingPreview({ state, county }: NassStagingPreview
   const landCropland = pickLatest(data.landvalue?.CROPLAND)
 
   const parts: string[] = []
-  if (corn) parts.push(`Corn ${corn.ypa!.toFixed(0)} bu/ac (${corn.year})`)
-  if (beans) parts.push(`Soy ${beans.ypa!.toFixed(0)} bu/ac (${beans.year})`)
+  if (corn) parts.push(`Corn ${fixed(corn.ypa, 0)} bu/ac (${corn.year})`)
+  if (beans) parts.push(`Soy ${fixed(beans.ypa, 0)} bu/ac (${beans.year})`)
   if (rentNonIrr) parts.push(`Rent ${dollar(rentNonIrr.dpa!)}/ac (${rentNonIrr.year})`)
   if (landCropland) parts.push(`Cropland ${dollar(landCropland.dpa!)}/ac (${landCropland.year})`)
 

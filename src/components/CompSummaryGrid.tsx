@@ -11,21 +11,21 @@ import { useMemo } from 'react'
 import { summarizeComps, coverageNotes, type CompAverageInput } from '@/lib/compAverages'
 import { formatAcres } from '@/lib/format'
 import FitText from '@/components/FitText'
+import { fmtMoney, fmtPct, fmtRating as nfRating } from '@/lib/numberFormat'
 
 export function fmtDollars(val?: number | null): string {
   if (!val) return '—'
-  return '$' + Math.round(val).toLocaleString()
+  return fmtMoney(val)
 }
 
 /** " · 63%" — tillable share of the total acres, on the tile's label line so
  *  the value stays a single number and never wraps. */
 function pct(v?: number | null): string {
-  return v ? ` \u00B7 ${Math.round(v)}%` : ''
+  return v ? ` \u00B7 ${fmtPct(v)}` : ''
 }
 
 function fmtRating(val?: number | null): string {
-  if (val == null) return '—'
-  return val.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return nfRating(val)
 }
 
 /** The server's comp-report totals (POST /api/comparables/summary, via

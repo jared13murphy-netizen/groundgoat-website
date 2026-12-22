@@ -14,6 +14,9 @@
  * Pure, so it runs under `node src/lib/savedProjectCards.test.ts`.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres, fmtRating } from './numberFormat.ts'
+
 export interface TractLike {
   name?: string | null
   county?: string | null
@@ -26,7 +29,7 @@ export interface ProjectLike {
   places?: string[] | null
 }
 
-const fmt = (n: unknown) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '0')
+const fmt = (n: unknown) => fmtAcres(typeof n === 'number' && isFinite(n) ? n : 0)
 
 /** "Hancock, IL" — the tract's own county (without "County") and state. */
 export function tractPlace(t: TractLike): string | null {
@@ -43,7 +46,7 @@ export function tractLine(t: TractLike): string {
   if (place) bits.push(place)
   bits.push(`${fmt(st.acres)} ac`)
   if (st.tillable_acres) bits.push(`${fmt(st.tillable_acres)} tillable`)
-  if (st.soil?.rating) bits.push(`soil ${st.soil.rating}`)
+  if (st.soil?.rating) bits.push(`soil ${fmtRating(st.soil.rating)}`)
   return bits.join(' · ')
 }
 

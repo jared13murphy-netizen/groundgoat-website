@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fmtCount } from '@/lib/numberFormat'
 import type { ApiListing } from '@/components/map/mapTypes'
 import type { CountySalesData } from '@/components/map/CountySalesMap'
 import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
@@ -453,7 +454,7 @@ export default function AdminDashboard() {
                 <div>
                   <div className="text-gg-gray-400">Net this month</div>
                   <div className={'font-bold ' + (typeof financeSummary?.net_month === 'number' && financeSummary.net_month < 0 ? 'text-red-400' : 'text-white')}>
-                    {typeof financeSummary?.net_month === 'number'
+                    {typeof financeSummary?.net_month === 'number' // num-ok: finance net money (bill), not land
                       ? (financeSummary.net_month < 0 ? '−' : '') + '$' + Math.abs(Math.round(financeSummary.net_month)).toLocaleString()
                       : '—'}
                   </div>
@@ -878,7 +879,7 @@ function QuickActionCard({ title, description, href, onClick, icon, count }: { t
           {icon}
         </div>
         {typeof count === 'number' ? (
-          <span className="text-2xl font-bold text-gg-pink">{count.toLocaleString()}</span>
+          <span className="text-2xl font-bold text-gg-pink">{fmtCount(count)}</span>
         ) : (
           <ChevronRight className="text-gg-gray-500 group-hover:text-gg-pink transition-colors" />
         )}

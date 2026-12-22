@@ -118,7 +118,7 @@ export function commodityLabel(c: string): string {
   return c.replace(/\s*\(#2 Yellow\)$/, '')
 }
 
-export const fmtCash = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`)
+export const fmtCash = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`) // num-ok: grain cash bid $/bu, not land
 
 /** Basis in cents against its futures month: "-38 Dec". */
 export function fmtBasis(cents: number | null, futuresMonth: string | null): string {
@@ -236,7 +236,7 @@ export function drawTag(s = 2): ImageData {
 
 /** "4.22\n11.48"; a dash where the elevator posts no bid for that crop. */
 export function tagText(p: Pick<ElevatorPin, 'corn' | 'beans'>): string {
-  const f = (v?: number | null) => (v == null ? '—' : v.toFixed(2))
+  const f = (v?: number | null) => (v == null ? '—' : v.toFixed(2)) // num-ok: grain bid $/bu, not land
   return `${f(p.corn)}\n${f(p.beans)}`
 }
 

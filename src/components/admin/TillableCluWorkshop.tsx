@@ -35,6 +35,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { Loader2, Save, Calculator, Sprout, Pencil, Check, Undo2, Trash2, Maximize2, Minimize2, Scissors, Spline } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { acresValue, fmtAcres, fmtRating } from '@/lib/numberFormat'
 import { polygonAcres, toRings, multiPolygonAcres } from '@/lib/polygonGeometry'
 import { landCoverTargetOf, oldWorkshopRequested } from '@/lib/staffLandCover'
 import StaffLandCoverEditor from './StaffLandCoverEditor'
@@ -1409,7 +1410,7 @@ function LegacyTillableCluWorkshop({
       })
       setStatus(
         data.soil_rating != null
-          ? `✓ ${data.soil_rating_type}: ${data.soil_rating} over ${data.tillable_acres} tillable ac`
+          ? `✓ ${data.soil_rating_type}: ${fmtRating(data.soil_rating)} over ${fmtAcres(data.tillable_acres)} tillable ac`
           : '✓ Computed — no soil rating available for this selection',
       )
     } catch (e: any) {
@@ -1433,7 +1434,7 @@ function LegacyTillableCluWorkshop({
         manual_polygons: manualPolygons,
         cutout_polygons: cutoutPolygons,
         clu_overrides: cluOverridesPayload(cluOverrides),
-        tillable_acres: Math.round(tillableAcres * 100) / 100,
+        tillable_acres: acresValue(tillableAcres), // saved once, 2 decimals, the one rounding
       }
       // Always include soil_rating so the backend can distinguish "client
       // explicitly sent null" from "client sent nothing" (belt-and-suspenders
@@ -1716,7 +1717,7 @@ function LegacyTillableCluWorkshop({
           <div className="text-[11px]">
             {soil?.soil_rating != null ? (
               <span className="text-green-400 font-bold">
-                Soil: {soil.soil_rating.toFixed(1)} {soil.soil_rating_type}
+                Soil: {fmtRating(soil.soil_rating)} {soil.soil_rating_type}
               </span>
             ) : (
               <span className="text-gg-gray-500">

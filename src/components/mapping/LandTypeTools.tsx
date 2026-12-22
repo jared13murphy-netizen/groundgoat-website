@@ -28,6 +28,7 @@ import {
 import { CLASS_COLOR, CLASS_LABEL, LAND_CLASSES } from '@/lib/configurableMapping'
 import { polygonAcres } from '@/lib/polygonGeometry'
 import type { TractEditor } from './useTractEditor'
+import { fmtAcres, fmtRating } from '@/lib/numberFormat'
 
 export const PINK = '#F58CDE'
 const SOLID_GRAY = '#E4E4E7'
@@ -124,12 +125,12 @@ export function LandTypeTotals({ editor: e, noSoil = '—' }: {
       {LAND_CLASSES.map((c) => (
         <span key={c} style={{ ...stat, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <span style={{ width: 9, height: 9, borderRadius: '50%', background: CLASS_COLOR[c] }} />
-          {CLASS_LABEL[c]} {(e.totals[c] ?? 0).toFixed(2)} ac
+          {CLASS_LABEL[c]} {fmtAcres(e.totals[c] ?? 0)} ac
         </span>
       ))}
       <span style={stat}>
         Soil {e.soilBusy ? '…' : e.soil?.rating != null
-          ? `${e.soil.rating}${e.soil.rating_type ? ` (${e.soil.rating_type})` : ''}` : noSoil}
+          ? `${fmtRating(e.soil.rating)}${e.soil.rating_type ? ` (${e.soil.rating_type})` : ''}` : noSoil}
       </span>
     </div>
   )
@@ -145,8 +146,8 @@ export function LandTypeHint({ editor: e, idle }: {
   return (
     <div style={stat}>
       {drawingPoly
-        ? `Click inside the outline · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
-        : e.tool === 'cutout' && e.drawing ? `Click around the area to cut out · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · cutting ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
+        ? `Click inside the outline · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${fmtAcres(polygonAcres(e.draft))} ac` : ''}`
+        : e.tool === 'cutout' && e.drawing ? `Click around the area to cut out · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · cutting ${fmtAcres(polygonAcres(e.draft))} ac` : ''}`
         : e.tool === 'cutpoly' ? 'Click once on each side of the polygon to cut it'
         : e.tool === 'erase' ? 'Drag a box over points to remove them'
         : idle || 'Pick a type, then Add Polygon. Click a polygon to select it; picking a type recolors the selected one.'}

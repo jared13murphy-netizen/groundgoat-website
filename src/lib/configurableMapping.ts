@@ -159,9 +159,9 @@ export function searchMap(
 ): Promise<SearchResult> {
   const qs = new URLSearchParams({ q })
   if (view && isFinite(view.lat) && isFinite(view.lng)) {
-    qs.set('lat', view.lat.toFixed(5))
-    qs.set('lng', view.lng.toFixed(5))
-    qs.set('zoom', view.zoom.toFixed(1))
+    qs.set('lat', view.lat.toFixed(5)) // num-ok: map coordinate in URL
+    qs.set('lng', view.lng.toFixed(5)) // num-ok: map coordinate in URL
+    qs.set('zoom', view.zoom.toFixed(1)) // num-ok: map zoom in URL
   }
   return j<SearchResult>(`/api/mapping/search?${qs}`)
 }
@@ -1004,6 +1004,7 @@ export interface SavedTractDetail {
   timber_acres?: number | null
   water_acres?: number | null
   other_acres?: number | null
+  unclassified_acres?: number | null
   soil?: {
     rating: number | null
     rating_type: string | null
