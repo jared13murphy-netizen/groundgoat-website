@@ -18,6 +18,6 @@ export function firmPaymentProblemFromMe(me: unknown): boolean {
 
 export function firmPaymentText(isAdmin: boolean): string {
   return isAdmin
-    ? 'Your last payment did not go through. Update your card to keep your team’s access.'
-    : 'Your firm’s last payment did not go through. Ask your firm admin to update the card.'
+    ? 'Your last payment did not go through. Update your payment method to keep your team’s access.'
+    : 'Your firm’s last payment did not go through. Ask your firm admin to update the payment method.'
 }

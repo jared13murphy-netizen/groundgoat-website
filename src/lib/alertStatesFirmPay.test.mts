@@ -41,6 +41,9 @@ assert.equal(firmPaymentProblemFromMe({ firm_billing_status: 'past_due', firm_pa
 assert.equal(firmPaymentProblemFromMe({ account_type: 'individual' }), false)
 assert.equal(firmPaymentProblemFromMe(null), false)
 assert.ok(firmPaymentText(true).startsWith('Your last payment did not go through.'))
+// 12/21: firms may pay by bank, so the banner never says "card"
+assert.doesNotMatch(firmPaymentText(true), /card/)
+assert.doesNotMatch(firmPaymentText(false), /card/)
 const team = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(team.includes('firmPaymentProblem(data?.subscription_status, data?.payment_failed)') && team.includes('<FirmPaymentBanner isAdmin />'))
 const acct = readFileSync(new URL('../app/account/page.tsx', import.meta.url), 'utf8')
