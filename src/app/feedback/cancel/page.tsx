@@ -64,7 +64,7 @@ function FeedbackInner() {
   }
 
   return (
-    <div className="min-h-screen bg-gg-gray-950 text-white flex items-center justify-center p-6">
+    <div className="min-h-screen bg-gg-gray-950 text-white flex items-center justify-center px-6 pt-28 pb-12">
       <div className="max-w-lg w-full bg-white text-gray-900 rounded-2xl shadow-xl p-8">
         <Image src="/logo-transparent.png" alt="Ground Goat" width={140} height={88} className="mx-auto mb-6" priority />
 
