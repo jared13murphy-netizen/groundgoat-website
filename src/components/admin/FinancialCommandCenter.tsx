@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import FinanceReconciliation, { RECON_INFO } from './FinanceReconciliation'
+import FinanceCancelFeedback, { CANCEL_FEEDBACK_INFO } from './FinanceCancelFeedback'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -729,6 +730,11 @@ export default function FinancialCommandCenter() {
                 ))}
               </Card>
             </div>
+
+            {/* 6a · Why people cancelled (owner 12/22) */}
+            <Card title="Why people cancelled" sub="answers from the thank-you email" info={CANCEL_FEEDBACK_INFO} className="f-mt">
+              <FinanceCancelFeedback />
+            </Card>
 
             {/* 6b · Reconciliation: every payment, by month, against QuickBooks */}
             <Card title="Reconciliation" sub="every payment, by month, against QuickBooks" info={RECON_INFO} className="f-mt">
