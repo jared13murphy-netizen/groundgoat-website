@@ -31,6 +31,7 @@ import {
   Btn, LandTypeHint, LandTypeMessages, LandTypeToolRow, LandTypeTotals,
   PINK, overlayBar as bar, row, stat,
 } from './LandTypeTools'
+import { fmtAcres } from '@/lib/numberFormat'
 
 const NEW_PROJECT = '__new__'
 const NO_PROJECT = ''
@@ -207,7 +208,7 @@ export default function MapItToolbar({
         <div style={{ ...row, gap: 12 }}>
           <span style={{ fontWeight: 700, color: PINK }}>Map It</span>
           <span style={stat}>{landTypes ? 'Step 2 · Land types' : 'Step 1 · Outline'}</span>
-          <span style={stat}>Boundary {e.boundaryAcres.toFixed(2)} ac</span>
+          <span style={stat}>Boundary {fmtAcres(e.boundaryAcres)} ac</span>
         </div>
         {e.savedId && !e.dirty && onDone
           ? <Btn icon={<Check size={13} />} text="Done" onClick={done} title="Leave Map It and open this saved tract" />
@@ -223,7 +224,7 @@ export default function MapItToolbar({
                title={e.dirty ? 'Save your changes first' : 'Reports for this saved tract'}
                onClick={() => openReports({
                  target: { type: 'farm', parcelId: e.savedId!, title: savedNameRef.current || e.defaultName || 'Farm',
-                           meta: `${e.boundaryAcres.toFixed(2)} ac`, projectId: project!.id, projectName: project!.name },
+                           meta: `${fmtAcres(e.boundaryAcres)} ac`, projectId: project!.id, projectName: project!.name },
                  backLabel: 'Map It', canUseReports, canUseMapIt: true,
                })} />
         </div>
@@ -233,7 +234,7 @@ export default function MapItToolbar({
         <>
           <div style={stat}>
             {drawingTract
-              ? `Click to add corners · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${polygonAcres(e.draft).toFixed(2)} ac` : ''}`
+              ? `Click to add corners · Done, double-click or Enter to finish · Esc to cancel${e.draft.length >= 3 ? ` · drawing ${fmtAcres(polygonAcres(e.draft))} ac` : ''}`
               : choosing
               ? 'Zoom in until parcel lines show, then click a parcel'
               : e.adding

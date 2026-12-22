@@ -1370,7 +1370,7 @@ function SignUpContent() {
         </div>
 
         {/* Progress Steps */}
-        <div className="flex items-center justify-center gap-4 mb-12">
+        <div className="flex items-center justify-center gap-2 sm:gap-4 mb-12">
           {Array.from({ length: getTotalSteps() }, (_, i) => i + 1).map((stepNum) => (
             <div key={stepNum} className="flex items-center">
               <div className={`flex items-center gap-2 ${step >= stepNum ? 'text-gg-pink' : 'text-gg-gray-500'}`}>
@@ -1379,7 +1379,7 @@ function SignUpContent() {
                 </div>
                 <span className="hidden sm:inline">{getStepLabel(stepNum)}</span>
               </div>
-              {stepNum < getTotalSteps() && <div className="w-12 h-px bg-gg-gray-700 mx-2" />}
+              {stepNum < getTotalSteps() && <div className="w-6 sm:w-12 h-px bg-gg-gray-700 mx-1 sm:mx-2" />}
             </div>
           ))}
         </div>
@@ -1392,8 +1392,9 @@ function SignUpContent() {
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
+                    <label htmlFor="signup-first-name" className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
                     <input
+                      id="signup-first-name"
                       type="text"
                       name="firstName"
                       value={formData.firstName}
@@ -1403,8 +1404,9 @@ function SignUpContent() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
+                    <label htmlFor="signup-last-name" className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
                     <input
+                      id="signup-last-name"
                       type="text"
                       name="lastName"
                       value={formData.lastName}
@@ -1417,8 +1419,9 @@ function SignUpContent() {
 
                 {/* Required for every subscriber (owner 2026-10-07). */}
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Phone Number</label>
+                  <label htmlFor="signup-phone" className="block text-sm font-medium text-gg-gray-300 mb-2">Phone Number</label>
                   <input
+                    id="signup-phone"
                     type="tel"
                     name="phone"
                     autoComplete="tel"
@@ -1430,8 +1433,9 @@ function SignUpContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                  <label htmlFor="signup-email" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                   <input
+                    id="signup-email"
                     type="email"
                     name="email"
                     value={formData.email}
@@ -1442,9 +1446,10 @@ function SignUpContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Password</label>
+                  <label htmlFor="signup-password" className="block text-sm font-medium text-gg-gray-300 mb-2">Password</label>
                   <div className="relative">
                     <input
+                      id="signup-password"
                       type={showPassword ? 'text' : 'password'}
                       name="password"
                       value={formData.password}
@@ -1456,6 +1461,8 @@ function SignUpContent() {
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-gg-gray-500 hover:text-gg-gray-300"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
                     >
                       {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                     </button>
@@ -1463,8 +1470,9 @@ function SignUpContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">Confirm Password</label>
+                  <label htmlFor="signup-confirm-password" className="block text-sm font-medium text-gg-gray-300 mb-2">Confirm Password</label>
                   <input
+                    id="signup-confirm-password"
                     type="password"
                     name="confirmPassword"
                     value={formData.confirmPassword}
@@ -1516,9 +1524,12 @@ function SignUpContent() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">Home State</label>
+                      <label id="signup-home-state-label" className="block text-sm font-medium text-gg-gray-300 mb-2">Home State</label>
                       <div className="relative">
                         <button
+                          id="signup-home-state-button"
+                          aria-labelledby="signup-home-state-label signup-home-state-button"
+                          aria-expanded={showHomeStateDropdown}
                           type="button"
                           onClick={() => {
                             setShowHomeStateDropdown(!showHomeStateDropdown)
@@ -1553,9 +1564,12 @@ function SignUpContent() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">Home County</label>
+                      <label id="signup-home-county-label" className="block text-sm font-medium text-gg-gray-300 mb-2">Home County</label>
                       <div className="relative">
                         <button
+                          id="signup-home-county-button"
+                          aria-labelledby="signup-home-county-label signup-home-county-button"
+                          aria-expanded={showHomeCountyDropdown}
                           type="button"
                           onClick={() => {
                             if (formData.homeState) {
@@ -1886,8 +1900,9 @@ function SignUpContent() {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Company Name *</label>
+                    <label htmlFor="signup-firm-name" className="block text-sm font-medium text-gg-gray-300 mb-2">Company Name *</label>
                     <input
+                      id="signup-firm-name"
                       type="text"
                       name="firmName"
                       value={firmData.firmName}
@@ -1965,8 +1980,9 @@ function SignUpContent() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Address *</label>
+                    <label htmlFor="signup-firm-address" className="block text-sm font-medium text-gg-gray-300 mb-2">Address *</label>
                     <input
+                      id="signup-firm-address"
                       type="text"
                       name="firmAddress"
                       value={firmData.firmAddress}
@@ -1978,8 +1994,9 @@ function SignUpContent() {
 
                   <div className="grid grid-cols-3 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">City *</label>
+                      <label htmlFor="signup-firm-city" className="block text-sm font-medium text-gg-gray-300 mb-2">City *</label>
                       <input
+                        id="signup-firm-city"
                         type="text"
                         name="firmCity"
                         value={firmData.firmCity}
@@ -1989,8 +2006,9 @@ function SignUpContent() {
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">State *</label>
+                      <label htmlFor="signup-firm-state" className="block text-sm font-medium text-gg-gray-300 mb-2">State *</label>
                       <select
+                        id="signup-firm-state"
                         name="firmState"
                         value={firmData.firmState}
                         onChange={handleFirmInputChange}
@@ -2003,8 +2021,9 @@ function SignUpContent() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">ZIP *</label>
+                      <label htmlFor="signup-firm-zip" className="block text-sm font-medium text-gg-gray-300 mb-2">ZIP *</label>
                       <input
+                        id="signup-firm-zip"
                         type="text"
                         name="firmZip"
                         value={firmData.firmZip}
@@ -2107,9 +2126,12 @@ function SignUpContent() {
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2">Your home state</label>
+                    <label id="signup-your-home-state-label" className="block text-sm font-medium text-gg-gray-300 mb-2">Your home state</label>
                     <div className="relative">
                       <button
+                        id="signup-your-home-state-button"
+                        aria-labelledby="signup-your-home-state-label signup-your-home-state-button"
+                        aria-expanded={showHomePick}
                         type="button"
                         onClick={() => setShowHomePick(!showHomePick)}
                         className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-left text-[#1a1a1a] flex items-center justify-between focus:border-gg-pink focus:outline-none"
@@ -2132,8 +2154,9 @@ function SignUpContent() {
                         </div>
                       )}
                     </div>
-                    <label className="block text-sm font-medium text-gg-gray-300 mb-2 mt-4">Your home county</label>
+                    <label htmlFor="signup-your-home-county" className="block text-sm font-medium text-gg-gray-300 mb-2 mt-4">Your home county</label>
                     <select
+                      id="signup-your-home-county"
                       value={pickedHomeCounty}
                       onChange={(e) => { setPickedHomeCounty(e.target.value); setError('') }}
                       disabled={!pickedHomeState}
@@ -2163,12 +2186,12 @@ function SignUpContent() {
                 </p>
 
                 <div className="mb-4">
-                  <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+                  <label htmlFor="signup-select-state" className="block text-sm font-medium text-gg-gray-300 mb-2">
                     Select State
                   </label>
                   <div className="relative">
                     {/* Matches the text inputs on these forms (owner,
-                        2026-07-31). globals.css gives every <input> a white
+                        2026-07-31). globals.css gives every <input id="signup-select-state"> a white
                         background with #1a1a1a text and a #d1d5db border —
                         this control is a <button>, so it never picked that
                         up and stayed dark next to the white Promo Code box.
@@ -2357,8 +2380,9 @@ function SignUpContent() {
                   <div className="border border-gg-gray-700 rounded-lg p-4 space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
+                        <label htmlFor="signup-first-name-2" className="block text-sm font-medium text-gg-gray-300 mb-2">First Name</label>
                         <input
+                          id="signup-first-name-2"
                           type="text"
                           name="firstName"
                           value={newMember.firstName}
@@ -2368,8 +2392,9 @@ function SignUpContent() {
                         />
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
+                        <label htmlFor="signup-last-name-2" className="block text-sm font-medium text-gg-gray-300 mb-2">Last Name</label>
                         <input
+                          id="signup-last-name-2"
                           type="text"
                           name="lastName"
                           value={newMember.lastName}
@@ -2380,8 +2405,9 @@ function SignUpContent() {
                       </div>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                      <label htmlFor="signup-email-2" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
                       <input
+                        id="signup-email-2"
                         type="email"
                         name="email"
                         value={newMember.email}
@@ -2392,8 +2418,9 @@ function SignUpContent() {
                       <p className="text-gg-gray-500 text-xs mt-1">They&apos;ll receive an email invitation to set up their own password</p>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gg-gray-300 mb-2">Cell Phone</label>
+                      <label htmlFor="signup-cell-phone" className="block text-sm font-medium text-gg-gray-300 mb-2">Cell Phone</label>
                       <input
+                        id="signup-cell-phone"
                         type="tel"
                         value={newMember.phone}
                         onChange={(e) => setNewMember({ ...newMember, phone: e.target.value })}

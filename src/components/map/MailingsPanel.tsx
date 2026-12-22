@@ -21,9 +21,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { buyShownFor, sendSeen } from '@/lib/mailingsFunnel'
 import { openReportUpgrade } from '@/lib/reportGate'
 import PopupCancel from '@/components/PopupCancel'
 import { mailingsPinElement, MAIL_PIN_TIP_OFFSET } from './mailingsPin'
+import { fmtCount, fmtMiles, roundHalfUp } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const PINK = '#F58CDE'
@@ -94,7 +96,7 @@ export function milesBetween(lat1: number, lng1: number, lat2: number, lng2: num
 /** A dragged radius, kept inside what a list allows (whole tenths of a mile). */
 export function dragMiles(raw: number, max = MAX_MILES) {
   if (!Number.isFinite(raw)) return 1
-  return Math.min(max, Math.max(1, Math.round(raw * 10) / 10))
+  return Math.min(max, Math.max(1, roundHalfUp(raw, 1) ?? 1))
 }
 
 /** A geodesic circle as a GeoJSON polygon (miles → 96 points). */
@@ -117,7 +119,7 @@ const clean = (v: unknown) => {
   return !str || PLACEHOLDER.test(str) ? '' : str
 }
 
-const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) // num-ok: bill amount (cents)
 
 // Drop ?mailing=…&paid=1 so a refresh does not bring the finished order back.
 function clearUrl() {
@@ -205,7 +207,7 @@ export default function MailingsPanel({
       .setLngLat([center.lng, center.lat]).addTo(map)
     const el = marker.getElement()
     el.setAttribute('role', 'img')
-    el.setAttribute('aria-label', `Mailing list center at ${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}`)
+    el.setAttribute('aria-label', `Mailing list center at ${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}`) // num-ok: map coordinates
     el.style.pointerEvents = 'none'   // a click on the pin still moves the center
     return () => { marker.remove() }
   }, [map, mapLoaded, center])
@@ -349,7 +351,7 @@ export default function MailingsPanel({
     let raf = 0, step = -1
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
-      const i = Math.floor(((now - t0) / 1000) * 18) % dashes.length
+      const i = Math.floor(((now - t0) / 1000) * 18) % dashes.length // num-ok: animation frame
       if (i === step) return
       step = i
       try { map.setPaintProperty(LINE, 'line-dasharray', dashes[i]) } catch { /* style swapping: next frame */ }
@@ -578,6 +580,17 @@ export default function MailingsPanel({
 
   const n = order?.address_count || 0
   const popup = order || null
+
+  // Funnel (12/21): the panel opened (once per open) and the priced Buy
+  // button shown (once per list). Fire-and-forget.
+  useEffect(() => { sendSeen(fetchWithAuth, API_URL, 'screen-opened') }, [])
+  const buyShownRef = useRef<Set<string>>(new Set())
+  const buyShownId = buyShownFor(order)
+  useEffect(() => {
+    if (!buyShownId || buyShownRef.current.has(buyShownId)) return
+    buyShownRef.current.add(buyShownId)
+    sendSeen(fetchWithAuth, API_URL, 'buy-shown', { order_id: buyShownId })
+  }, [buyShownId])
   // Paid count: what the server says; if an older answer lacks it, work it
   // out from the price so the free line can never be missing or wrong.
   const unitC = order?.unit_cents || 0
@@ -633,7 +646,7 @@ export default function MailingsPanel({
               <div style={{ color: '#A1A1AA' }}>No parcel found at this spot.</div>
             )}
             <div><span style={{ color: '#A1A1AA' }}>Pin: </span>
-              <span data-testid="mailings-latlng" style={{ fontVariantNumeric: 'tabular-nums' }}>{center.lat.toFixed(6)}, {center.lng.toFixed(6)}</span>
+              <span data-testid="mailings-latlng" style={{ fontVariantNumeric: 'tabular-nums' }}>{center.lat.toFixed(6)}, {center.lng.toFixed(6)}{/* num-ok: map coordinates */}</span>
             </div>
           </div>
         )}
@@ -683,9 +696,9 @@ export default function MailingsPanel({
                 <style>{`@keyframes ggMailPulse{0%,100%{opacity:1}50%{opacity:.35}}
                   @media (prefers-reduced-motion: reduce){.gg-mail-pulse{animation:none!important}}`}</style>
                 <div className="gg-mail-pulse" data-testid="mailings-counting" style={{ color: '#fff', fontSize: 14, fontWeight: 600, animation: 'ggMailPulse 1.2s ease-in-out infinite' }}>{longQueue ? 'Building your list…' : warming ? WAIT_SAYINGS[sayIdx % WAIT_SAYINGS.length] : 'Counting mailing addresses…'}</div>
-                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
+                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{fmtCount(shown)}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
-                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
+                  within {fmtMiles(popup.radius_miles)} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   <div style={{ color: '#D4D4D8', lineHeight: 1.5 }}>
@@ -707,22 +720,22 @@ export default function MailingsPanel({
             {popup.status === 'quoted' && n > 0 && (
               <>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>Unique mailing addresses</div>
-                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{shown.toLocaleString()}</div>
+                <div data-testid="mailings-n" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{fmtCount(shown)}</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13 }}>
-                  within {popup.radius_miles} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
+                  within {fmtMiles(popup.radius_miles)} miles{popup.min_acres > 0 ? `, owners with ${popup.min_acres}+ acres inside the circle` : ''}
                 </div>
                 <div style={{ background: '#1F1F1F', borderRadius: 12, padding: 12, margin: '14px 0', textAlign: 'left', fontSize: 13 }}>
                   {freeN > 0 && (
                     <div data-testid="mailings-free-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <span style={{ color: '#FFFFFF', fontWeight: 600 }}>
-                        {freeN.toLocaleString()} free
+                        {fmtCount(freeN)} free
                         <span style={{ color: '#A1A1AA', fontWeight: 400 }}> (from your first 500)</span>
                       </span>
                       <span style={{ color: '#FFFFFF', fontWeight: 600 }}>{money(0)}</span>
                     </div>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#A1A1AA' }}>{billN.toLocaleString()} × {money(popup.unit_cents || 0)}</span>
+                    <span style={{ color: '#A1A1AA' }}>{fmtCount(billN)} × {money(popup.unit_cents || 0)}</span>
                     <span data-testid="mailings-total" style={{ fontSize: 19, fontWeight: 700 }}>{popup.free ? 'Free' : money(popup.amount_cents || 0)}</span>
                   </div>
                   {!popup.free && (
@@ -750,7 +763,7 @@ export default function MailingsPanel({
             {popup.status === 'paying' && pay && (
               <>
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 10 }}>
-                  {n.toLocaleString()} addresses · {money(popup.amount_cents || 0)}
+                  {fmtCount(n)} addresses · {money(popup.amount_cents || 0)}
                 </div>
                 {/* Only the card form scrolls; Cancel below it is always on screen. */}
                 <div style={{ maxHeight: 'calc(92vh - 150px)', overflowY: 'auto', borderRadius: 12 }}>
@@ -784,7 +797,7 @@ export default function MailingsPanel({
                 <CheckCircle2 size={30} color={PINK} style={{ margin: '0 auto' }} />
                 <div style={{ fontSize: 18, fontWeight: 600, margin: '8px 0 4px' }}>Your mailing list is ready</div>
                 <div style={{ color: '#A1A1AA', fontSize: 13, marginBottom: 14 }}>
-                  {n.toLocaleString()} addresses{popup.free ? '' : ` · ${money(popup.amount_cents || 0)} paid`}
+                  {fmtCount(n)} addresses{popup.free ? '' : ` · ${money(popup.amount_cents || 0)} paid`}
                 </div>
                 <button type="button" data-testid="mailings-download" style={{ ...pinkBtn, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: downloading ? 0.7 : 1 }}
                         disabled={downloading} onClick={download}>

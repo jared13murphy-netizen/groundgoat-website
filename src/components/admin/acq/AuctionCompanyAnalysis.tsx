@@ -22,8 +22,9 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import {
   Feed, Entity, XRow, Stats, prepare, stats, overlap, monthsBetween, monthLabel, neighborMatches, median, countyKey,
-  n0, n1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, DASH,
+  n0, n1, ac2, rating1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, csvValue, DASH,
 } from './analysis'
+import { acresValue } from '@/lib/numberFormat'
 import type { CountyPick, MapShade } from './AcqMap'
 
 const AcqMap = dynamic(() => import('./AcqMap'), { ssr: false, loading: () => <div className="aq-note">Loading the map…</div> })
@@ -157,11 +158,11 @@ export default function AuctionCompanyAnalysis() {
   const metrics: Metric[] = [
     { k: 'auctions', label: 'Auctions sold', tip: 'Auction listings with at least one tract that sold.', v: id => S(id).auctions, f: n0 },
     { k: 'tracts', label: 'Tracts sold', tip: 'Individual tracts that sold at those auctions.', v: id => S(id).tracts, f: n0 },
-    { k: 'acres', label: 'Acres sold', tip: 'Acres added up over the sold tracts.', v: id => S(id).acres, f: n0 },
+    { k: 'acres', label: 'Acres sold', tip: 'Acres added up over the sold tracts.', v: id => S(id).acres, f: ac2 },
     { k: 'dollars', label: 'Sale total', tip: 'Sale prices added up over the sold tracts.', v: id => S(id).dollars, f: usdM },
     { k: 'ppa', label: '$/acre, all tracts', tip: 'Sale total ÷ acres sold. Houses, buildings and small lots are in this number.', v: id => S(id).ppa, f: usd0 },
     { k: 'crop', label: 'Cropland median $/acre', tip: 'The middle price of sold tracts that are 20+ acres and at least 75% tillable. The cleanest land-price figure here.', v: id => S(id).cropMedianPpa, f: usd0 },
-    { k: 'apa', label: 'Acres per auction', tip: 'Acres sold ÷ auctions sold.', v: id => S(id).acresPerAuction, f: n0 },
+    { k: 'apa', label: 'Acres per auction', tip: 'Acres sold ÷ auctions sold.', v: id => S(id).acresPerAuction, f: ac2 },
     { k: 'till', label: 'Tillable share', tip: 'Tillable acres ÷ total acres of the sold tracts.', v: id => S(id).tillShare, f: pct0 },
     { k: 'states', label: 'States', tip: 'States with at least one tract sold.', v: id => S(id).states.length, f: n0 },
     { k: 'counties', label: 'Counties', tip: 'Counties with at least one tract sold.', v: id => S(id).counties.length, f: n0 },
@@ -193,7 +194,7 @@ export default function AuctionCompanyAnalysis() {
   const clickCol = (k: string) => setSort(s => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: -1 }))
   const csv = () => download('auction-company-summary.csv', toCsv(
     ['Company', 'First auction on file', ...metrics.map(c => c.label)],
-    tableRows.map(e => [e.label, firstSeen[e.id] || '', ...metrics.map(c => { const v = c.v(e.id); return v == null ? '' : Math.round(v * 100) / 100 })]),
+    tableRows.map(e => [e.label, firstSeen[e.id] || '', ...metrics.map(c => csvValue(c.f, c.v(e.id)) ?? '')]),
   ))
   const maxCell = Math.max(1, ...tableRows.flatMap(e => months.map(m => S(e.id).months[m]?.[grid] || 0)))
   const top = stack[stack.length - 1]
@@ -296,8 +297,8 @@ export default function AuctionCompanyAnalysis() {
               {tableRows.map(e => (
                 <tr key={e.id} className={e.id === subject.id ? 'subj' : ''}>
                   <td className="l"><button type="button" className="aq-link" onClick={() => open({ t: 'company', id: e.id })}>{e.label}</button></td>
-                  {months.map(m => { const v = S(e.id).months[m]?.[grid] || 0; return <td key={m} style={{ background: v ? `rgba(37,99,235,${0.08 + 0.62 * Math.sqrt(v / maxCell)})` : undefined, color: v / maxCell > 0.45 ? '#fff' : undefined }}>{v ? n0(v) : ''}</td> })}
-                  <td><b>{n0(grid === 'auctions' ? S(e.id).auctions : S(e.id).acres)}</b></td>
+                  {months.map(m => { const v = S(e.id).months[m]?.[grid] || 0; return <td key={m} style={{ background: v ? `rgba(37,99,235,${0.08 + 0.62 * Math.sqrt(v / maxCell)})` : undefined, color: v / maxCell > 0.45 ? '#fff' : undefined }}>{v ? (grid === 'acres' ? ac2(v) : n0(v)) : ''}</td> })}
+                  <td><b>{grid === 'auctions' ? n0(S(e.id).auctions) : ac2(S(e.id).acres)}</b></td>
                 </tr>
               ))}
             </tbody>
@@ -305,7 +306,7 @@ export default function AuctionCompanyAnalysis() {
         </div>
       </section>
 
-      <footer className="aq-foot">Data as of {new Date(feed.generated_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}. Refreshes on its own every 30 minutes.</footer>
+      <footer className="aq-foot">Data as of {new Date(feed.generated_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}. Refreshes on its own every 30 minutes.</footer>{/* num-ok: timestamp */}
 
       {top && (
         <>
@@ -403,7 +404,7 @@ function AuctionList({ ctx, rows, showCompany, limit = 400 }: { ctx: Ctx; rows: 
           <tr key={x.r.l} className="aq-rowbtn" onClick={() => ctx.open({ t: 'auction', l: x.r.l })} title={x.r.ti}>
             <td className="l">{fmtDate(x.r.d)}</td>
             {showCompany && <td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(x.r.e) }} />{short(ctx.labelOf(x.r.e))}</td>}
-            <td className="l">{x.r.co}, {x.r.st}</td><td>{x.tracts}</td><td>{n0(x.acres)}</td>
+            <td className="l">{x.r.co}, {x.r.st}</td><td>{x.tracts}</td><td>{ac2(x.acres)}</td>
             <td>{x.sold ? usd0(x.dollars / x.acres) : 'No sale'}</td><td>{x.sold ? usdM(x.dollars) : DASH}</td>
           </tr>
         ))}</tbody>
@@ -420,17 +421,17 @@ function CompanyPanel({ ctx, id, onlyThis }: { ctx: Ctx; id: string; onlyThis: (
   const isSubj = id === subject.id
   const ov = overlap(st, sj)
   const research = feed.research?.[id]
-  const chart = months.map(m => ({ m: monthLabel(m), Auctions: st.months[m]?.auctions || 0, Acres: Math.round(st.months[m]?.acres || 0) }))
+  const chart = months.map(m => ({ m: monthLabel(m), Auctions: st.months[m]?.auctions || 0, Acres: acresValue(st.months[m]?.acres || 0) ?? 0 }))
   const near = useMemo(() => (isSubj ? [] : neighborMatches(inPeriod, subject.id)[id] || []), [inPeriod, subject.id, id, isSubj])
   const rows: [string, string, string][] = [
     ['Auctions sold', n0(st.auctions), n0(sj.auctions)],
     ['Tracts sold', n0(st.tracts), n0(sj.tracts)],
-    ['Acres sold', n0(st.acres), n0(sj.acres)],
+    ['Acres sold', ac2(st.acres), ac2(sj.acres)],
     ['Sale total', usdM(st.dollars), usdM(sj.dollars)],
     ['$/acre, all tracts', usd0(st.ppa), usd0(sj.ppa)],
     ['Cropland median $/acre', usd0(st.cropMedianPpa), usd0(sj.cropMedianPpa)],
     ['Cropland tracts sold', n0(st.cropTracts), n0(sj.cropTracts)],
-    ['Acres per auction', n0(st.acresPerAuction), n0(sj.acresPerAuction)],
+    ['Acres per auction', ac2(st.acresPerAuction), ac2(sj.acresPerAuction)],
     ['Tracts per auction', n1(st.tractsPerAuction), n1(sj.tractsPerAuction)],
     ['Tillable share of acres', pct0(st.tillShare), pct0(sj.tillShare)],
     ['States / counties with a sale', `${st.states.length} / ${st.counties.length}`, `${sj.states.length} / ${sj.counties.length}`],
@@ -461,7 +462,7 @@ function CompanyPanel({ ctx, id, onlyThis }: { ctx: Ctx; id: string; onlyThis: (
           <h3>Overlap with {subject.label}</h3>
           <div className="aq-tiles" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <Tile label="Counties where both sold" value={`${n0(ov.sharedCounties)} of ${n0(ov.counties)}`} />
-            <Tile label={`Its acres inside ${short(subject.label)} counties`} value={pct0(ov.acresShare)} sub={`${n0(ov.acresInShared)} acres`} />
+            <Tile label={`Its acres inside ${short(subject.label)} counties`} value={pct0(ov.acresShare)} sub={`${ac2(ov.acresInShared)} acres`} />
             <Tile label={`States where ${short(subject.label)} had no sale`} value={ov.newStates.join(', ') || 'None'} />
             <Tile label={`Similar cropland sold near a ${short(subject.label)} sale`} value={near.length ? signedPct(median(near.map(x => x.diff))) : DASH}
               sub={near.length ? `middle $/acre difference over ${near.length} tract${near.length === 1 ? '' : 's'} within 25 miles and 6 months, similar soil rating` : 'no close match in these dates'} />
@@ -473,10 +474,10 @@ function CompanyPanel({ ctx, id, onlyThis }: { ctx: Ctx; id: string; onlyThis: (
         <>
           <h3>By state</h3>
           <table className="aq-table"><thead><tr><th className="l">State</th><th>Auctions</th><th>Acres</th><th>Share</th><th>$/acre</th></tr></thead>
-            <tbody>{st.states.map(s => <tr key={s.st}><td className="l">{s.st}</td><td>{n0(s.auctions)}</td><td>{n0(s.acres)}</td><td>{pct0(s.acres / st.acres)}</td><td>{usd0(s.dollars / s.acres)}</td></tr>)}</tbody></table>
+            <tbody>{st.states.map(s => <tr key={s.st}><td className="l">{s.st}</td><td>{n0(s.auctions)}</td><td>{ac2(s.acres)}</td><td>{pct0(s.acres / st.acres)}</td><td>{usd0(s.dollars / s.acres)}</td></tr>)}</tbody></table>
           <h3>Top counties</h3>
           <table className="aq-table"><thead><tr><th className="l">County</th><th>Auctions</th><th>Acres</th><th>$/acre</th>{!isSubj && <th>{short(subject.label)} acres</th>}</tr></thead>
-            <tbody>{st.counties.slice(0, 10).map(c => { const sc = sj.counties.find(x => x.key === c.key); return <tr key={c.key}><td className="l">{c.co}, {c.st}</td><td>{n0(c.auctions)}</td><td>{n0(c.acres)}</td><td>{usd0(c.dollars / c.acres)}</td>{!isSubj && <td>{sc ? n0(sc.acres) : ''}</td>}</tr> })}</tbody></table>
+            <tbody>{st.counties.slice(0, 10).map(c => { const sc = sj.counties.find(x => x.key === c.key); return <tr key={c.key}><td className="l">{c.co}, {c.st}</td><td>{n0(c.auctions)}</td><td>{ac2(c.acres)}</td><td>{usd0(c.dollars / c.acres)}</td>{!isSubj && <td>{sc ? ac2(sc.acres) : ''}</td>}</tr> })}</tbody></table>
         </>
       )}
 
@@ -545,14 +546,14 @@ function AuctionPanel({ ctx, l }: { ctx: Ctx; l: string }) {
       </div>
       <div className="aq-tiles" style={{ gridTemplateColumns: '1fr 1fr 1fr', marginTop: 12 }}>
         <Tile label="Sold" value={sold.length ? usdM(dollars) : 'No sale'} sub={sold.length ? `${sold.length} of ${rows.length} tracts` : `${rows.length} tracts offered`} />
-        <Tile label="Acres sold" value={n0(acres)} />
+        <Tile label="Acres sold" value={ac2(acres)} />
         <Tile label="$/acre" value={acres ? usd0(dollars / acres) : DASH} />
       </div>
       <h3>Tracts</h3>
       <table className="aq-table aq-wrap">
         <thead><tr><th className="l">Tract</th><th>Acres</th><th>Tillable</th><th>Soil rating</th><th>$/acre</th><th>Total</th></tr></thead>
         <tbody>{rows.map((r, i) => (
-          <tr key={i}><td className="l">{r.tn || `Tract ${i + 1}`}{!r.g && <span className="aq-dim"> (approximate spot)</span>}</td><td>{n1(r.a)}</td><td>{pct0(r.tillPct)}</td><td>{r.r != null ? `${n1(r.r)} ${r.rt}` : DASH}</td>
+          <tr key={i}><td className="l">{r.tn || `Tract ${i + 1}`}{!r.g && <span className="aq-dim"> (approximate spot)</span>}</td><td>{ac2(r.a)}</td><td>{pct0(r.tillPct)}</td><td>{r.r != null ? `${rating1(r.r)} ${r.rt}` : DASH}</td>
             <td>{r.s ? usd0(r.p) : 'No sale'}</td><td>{r.s ? usdM(r.sp) : DASH}</td></tr>
         ))}</tbody>
       </table>
@@ -574,13 +575,13 @@ function CountyPanel({ ctx, c, rows }: { ctx: Ctx; c: CountyPick; rows: XRow[] }
   const groups = Object.entries(g).sort((a, b) => b[1].acres - a[1].acres)
   const acres = sold.reduce((s, r) => s + (r.a || 0), 0)
   const csv = () => download(`${c.name}-${c.st}-auctions-by-month.csv`, toCsv(['Company', 'Month', 'Auctions', 'Acres'],
-    groups.flatMap(([e, x]) => months.filter(m => x.m[m]).map(m => [ctx.labelOf(e), m, x.m[m].a.size, Math.round(x.m[m].acres * 10) / 10]))))
+    groups.flatMap(([e, x]) => months.filter(m => x.m[m]).map(m => [ctx.labelOf(e), m, x.m[m].a.size, acresValue(x.m[m].acres) ?? '']))))
   if (!sold.length) return <p className="aq-p">None of the companies ticked sold a tract at auction here in these dates.</p>
   return (
     <>
       <div className="aq-tiles" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <Tile label="Auctions" value={n0(new Set(sold.map(r => r.l)).size)} />
-        <Tile label="Acres sold" value={n0(acres)} />
+        <Tile label="Acres sold" value={ac2(acres)} />
         <Tile label="$/acre" value={usd0(sold.reduce((s, r) => s + (r.sp || 0), 0) / acres)} />
       </div>
       <h3>By company, month by month</h3>
@@ -588,8 +589,8 @@ function CountyPanel({ ctx, c, rows }: { ctx: Ctx; c: CountyPick; rows: XRow[] }
         <thead><tr><th className="l">Company / month</th><th>Auctions</th><th>Acres</th></tr></thead>
         <tbody>{groups.map(([e, x]) => (
           <React.Fragment key={e}>
-            <tr className="grp aq-rowbtn" onClick={() => ctx.open({ t: 'company', id: e })}><td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(e) }} />{ctx.labelOf(e)}</td><td>{x.a.size}</td><td>{n0(x.acres)}</td></tr>
-            {months.filter(m => x.m[m]).map(m => <tr key={m}><td className="l" style={{ paddingLeft: 26 }}>{monthLabel(m)}</td><td>{x.m[m].a.size}</td><td>{n0(x.m[m].acres)}</td></tr>)}
+            <tr className="grp aq-rowbtn" onClick={() => ctx.open({ t: 'company', id: e })}><td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(e) }} />{ctx.labelOf(e)}</td><td>{x.a.size}</td><td>{ac2(x.acres)}</td></tr>
+            {months.filter(m => x.m[m]).map(m => <tr key={m}><td className="l" style={{ paddingLeft: 26 }}>{monthLabel(m)}</td><td>{x.m[m].a.size}</td><td>{ac2(x.m[m].acres)}</td></tr>)}
           </React.Fragment>
         ))}</tbody>
       </table>
@@ -612,13 +613,13 @@ function StatePanel({ ctx, st }: { ctx: Ctx; st: string }) {
     <>
       <div className="aq-tiles" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <Tile label="Auctions" value={n0(new Set(sold.map(r => r.l)).size)} />
-        <Tile label="Acres sold" value={n0(acres)} />
+        <Tile label="Acres sold" value={ac2(acres)} />
         <Tile label="Sale total" value={usdM(dollars)} />
       </div>
       <p className="aq-p" style={{ marginTop: 10 }}>Share of the auction acres sold here by <b>every tracked company</b> ({list.length}), {monthLabel(ctx.from)} to {monthLabel(ctx.to)}. It is a share of what is tracked, not of every sale in the state.</p>
       <h3>Share of acres sold</h3>
       {list.map(([e, x]) => (
-        <div key={e} className="aq-bar" style={{ cursor: 'pointer' }} onClick={() => ctx.open({ t: 'company', id: e })} title={`${n0(x.acres)} acres · ${x.a.size} auctions · ${usdM(x.dollars)}`}>
+        <div key={e} className="aq-bar" style={{ cursor: 'pointer' }} onClick={() => ctx.open({ t: 'company', id: e })} title={`${ac2(x.acres)} acres · ${x.a.size} auctions · ${usdM(x.dollars)}`}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ctx.labelOf(e)}</span>
           <span><span className="b" style={{ display: 'block', width: `${Math.max(1, (x.acres / max) * 100)}%`, background: ctx.colorOf(e) }} /></span>
           <span style={{ textAlign: 'right' }}>{acres ? pct0(x.acres / acres) : DASH}</span>
@@ -628,7 +629,7 @@ function StatePanel({ ctx, st }: { ctx: Ctx; st: string }) {
       <table className="aq-table">
         <thead><tr><th className="l">Company</th><th>Auctions</th><th>Acres</th><th>Share</th><th>$/acre</th></tr></thead>
         <tbody>{list.map(([e, x]) => (
-          <tr key={e} className="aq-rowbtn" onClick={() => ctx.open({ t: 'company', id: e })}><td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(e) }} />{ctx.labelOf(e)}</td><td>{x.a.size}</td><td>{n0(x.acres)}</td><td>{acres ? pct0(x.acres / acres) : DASH}</td><td>{x.acres ? usd0(x.dollars / x.acres) : DASH}</td></tr>
+          <tr key={e} className="aq-rowbtn" onClick={() => ctx.open({ t: 'company', id: e })}><td className="l"><i className="aq-dot" style={{ background: ctx.colorOf(e) }} />{ctx.labelOf(e)}</td><td>{x.a.size}</td><td>{ac2(x.acres)}</td><td>{acres ? pct0(x.acres / acres) : DASH}</td><td>{x.acres ? usd0(x.dollars / x.acres) : DASH}</td></tr>
         ))}</tbody>
       </table>
     </>

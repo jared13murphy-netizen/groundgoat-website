@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react'
 import { Loader2, Sprout } from 'lucide-react'
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fmtRate } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -149,7 +150,7 @@ function MiniLineChart({
   color,
   unitLabel,
   themeStyles,
-  format = (v: number) => v.toFixed(1),
+  format = (v: number) => v.toFixed(1), // num-ok: NASS yield bu/ac, not a land figure
 }: {
   data: { year: number; value: number | null }[]
   color: string
@@ -175,7 +176,7 @@ function MiniLineChart({
           {format(latest.value)} <span className={`text-[10px] font-normal ${themeStyles.unitText}`}>{unitLabel}</span>
         </div>
         <div className={`text-[10px] font-medium ${trendUp ? 'text-emerald-500' : 'text-red-500'}`}>
-          {trendUp ? '↑' : '↓'} {Math.abs(pctDelta).toFixed(1)}% since {earliest.year}
+          {/* num-ok: trend change %, not a land share */}{trendUp ? '↑' : '↓'} {Math.abs(pctDelta).toFixed(1)}% since {earliest.year}
         </div>
       </div>
       <div className="h-14">
@@ -276,7 +277,7 @@ export default function GroundTruthPanel({ tractId, theme = 'dark' }: GroundTrut
   const hasLand = landCropland.length || landPasture.length
   if (!hasYields && !hasRent && !hasLand) return null
 
-  const dollar = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
+  const dollar = (v: number) => fmtRate(v)
 
   return (
     <div>
@@ -295,19 +296,19 @@ export default function GroundTruthPanel({ tractId, theme = 'dark' }: GroundTrut
             {corn.length > 0 && (
               <div>
                 <div className={t.rowLabel}>Corn</div>
-                <MiniLineChart data={corn} color="#fbbf24" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
+                {/* num-ok: NASS yield bu/ac */}<MiniLineChart data={corn} color="#fbbf24" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
               </div>
             )}
             {beans.length > 0 && (
               <div>
                 <div className={t.rowLabel}>Soybeans</div>
-                <MiniLineChart data={beans} color="#10b981" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
+                {/* num-ok: NASS yield bu/ac */}<MiniLineChart data={beans} color="#10b981" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
               </div>
             )}
             {wheat.length > 0 && (
               <div>
                 <div className={t.rowLabel}>Wheat</div>
-                <MiniLineChart data={wheat} color="#8b5cf6" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
+                {/* num-ok: NASS yield bu/ac */}<MiniLineChart data={wheat} color="#8b5cf6" unitLabel="bu/ac" format={v => v.toFixed(1)} themeStyles={t} />
               </div>
             )}
           </div>

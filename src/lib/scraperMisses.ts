@@ -142,7 +142,7 @@ export function needsPersonCount(data: MissesResponse | null | undefined): numbe
 
 function money(n: unknown): string {
   const v = typeof n === 'number' && isFinite(n) ? n : 0
-  return `$${v.toFixed(2)}`
+  return `$${v.toFixed(2)}` // num-ok: AI spend (admin), not land
 }
 
 function num(n: unknown): number {

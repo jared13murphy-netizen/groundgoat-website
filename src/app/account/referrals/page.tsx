@@ -20,7 +20,7 @@ interface Earnings {
   payouts: { id: string; period_start: string; period_end: string; total: number; status: string; paid_at: string | null; paid_method: string | null }[]
 }
 
-const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` // num-ok: bill amount
 
 export default function AccountReferralsPage() {
   const router = useRouter()
@@ -120,7 +120,7 @@ export default function AccountReferralsPage() {
           <>
             <p className="text-gg-gray-400 mb-6">
               {earnings?.staff
-                ? `When someone signs up through your link or QR code and pays for a subscription, you earn ${rate}% of what they pay in their first year and ${Math.round((earnings.rate_year2 || 0) * 100)}% in their second year. It stops if they cancel.`
+                ? `When someone signs up through your link or QR code and pays for a subscription, you earn ${rate}% of what they pay in their first year and ${Math.round((earnings.rate_year2 || 0) * 100)}% in their second year. It stops if they cancel.` /* num-ok: referral commission rate */
                 : `When someone signs up through your code and pays for a subscription, you earn ${rate}% of what they pay for their first year, sent to you monthly.`}
             </p>
             {earnings && (

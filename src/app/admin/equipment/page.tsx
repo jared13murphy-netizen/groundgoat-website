@@ -379,7 +379,7 @@ export default function EquipmentPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-green-400 text-sm font-medium">
-                      {item.sale_price ? `$${item.sale_price.toLocaleString()}` : '-'}
+                      {item.sale_price ? `$${item.sale_price.toLocaleString()}` : '-'}{/* num-ok: equipment price, not land */}
                     </td>
                     <td className="px-4 py-3 text-gg-gray-300 text-sm">
                       {item.sale_month && item.sale_year

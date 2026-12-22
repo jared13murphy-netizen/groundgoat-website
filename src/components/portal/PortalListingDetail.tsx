@@ -19,6 +19,7 @@ import AuctionCountdown from '../AuctionCountdown'
 import { listingPriceMode, totalPriceOf, totalPriceLabel } from '@/lib/priceDisplay'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import { apiTractPrice, totalLabelFor } from '@/lib/tractPrice'
+import { fmtMoney, fmtRating } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
@@ -128,7 +129,7 @@ const LAND_TYPE_COLORS: Record<string, string> = {
 
 function formatCurrency(value?: number): string {
   if (!value) return '—'
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value)
+  return fmtMoney(value)
 }
 
 // Viewer's own time zone (owner 11/24); midnight in the auction's zone = no time.
@@ -337,7 +338,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
         })()}
         {!listing.is_incomplete && soilRating != null && (
           <div className="text-center">
-            <div className="text-lg font-bold">{soilRating}</div>
+            <div className="text-lg font-bold">{fmtRating(soilRating)}</div>
             <div className="text-[10px] text-gg-gray-500 uppercase">{soilRatingLabel(null, listing.tracts)}</div>
           </div>
         )}
@@ -599,7 +600,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
                       })() : null}
                       {tract.soil_rating && tillablePctShown(tract.total_acres, tract.tillable_acres, tract.pct_tillable) ? (
                         <div>
-                          <div className="text-sm font-semibold text-white">{tract.soil_rating}</div>
+                          <div className="text-sm font-semibold text-white">{fmtRating(tract.soil_rating)}</div>
                           <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(tract)}</div>
                         </div>
                       ) : null}

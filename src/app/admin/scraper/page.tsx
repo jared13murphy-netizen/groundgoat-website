@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fmtAcres, fmtMoney, fmtRating } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { 
@@ -405,7 +406,7 @@ export default function AdminScraperPage() {
                                   )}
                                   <p><span className="text-gg-gray-500">Type:</span> <span className="text-gg-gray-300">{job.result.details.listing_type === 'auction' ? 'Auction' : 'Private Treaty'}</span></p>
                                   {job.result.details.total_acres && (
-                                    <p><span className="text-gg-gray-500">Acres:</span> <span className="text-gg-gray-300">{job.result.details.total_acres}</span></p>
+                                    <p><span className="text-gg-gray-500">Acres:</span> <span className="text-gg-gray-300">{fmtAcres(job.result.details.total_acres)}</span></p>
                                   )}
                                   {job.result.details.county && job.result.details.state && (
                                     <p><span className="text-gg-gray-500">Location:</span> <span className="text-gg-gray-300">{job.result.details.county} County, {job.result.details.state}</span></p>
@@ -414,13 +415,13 @@ export default function AdminScraperPage() {
                                     <p><span className="text-gg-gray-500">Company:</span> <span className="text-gg-gray-300">{job.result.details.company_name}</span></p>
                                   )}
                                   {job.result.details.listing_type === 'auction' && job.result.details.auction_datetime && (
-                                    <p><span className="text-gg-gray-500">Auction:</span> <span className="text-gg-gray-300">{new Date(job.result.details.auction_datetime).toLocaleString()}</span></p>
+                                    <p><span className="text-gg-gray-500">Auction:</span> <span className="text-gg-gray-300">{new Date(job.result.details.auction_datetime).toLocaleString()}</span></p> /* num-ok: sale date/time (unchanged format) */
                                   )}
                                   {job.result.details.auction_location && (
                                     <p><span className="text-gg-gray-500">Location:</span> <span className="text-gg-gray-300 truncate">{job.result.details.auction_location}</span></p>
                                   )}
                                   {job.result.details.listing_type === 'private_treaty' && job.result.details.asking_price && (
-                                    <p><span className="text-gg-gray-500">Price:</span> <span className="text-gg-gray-300">${job.result.details.asking_price.toLocaleString()}</span></p>
+                                    <p><span className="text-gg-gray-500">Price:</span> <span className="text-gg-gray-300">{fmtMoney(job.result.details.asking_price)}</span></p>
                                   )}
                                   {job.result.details.bidding_url && (
                                     <p><span className="text-gg-gray-500">Bidding:</span> <a href={job.result.details.bidding_url} target="_blank" rel="noopener noreferrer" className="text-gg-pink hover:underline">Link</a></p>
@@ -436,9 +437,9 @@ export default function AdminScraperPage() {
                                     {job.result.details.tracts.slice(0, 5).map((tract, i) => (
                                       <div key={i} className="text-xs bg-gg-gray-800 px-2 py-1 rounded">
                                         <span className="text-white">#{tract.tract_number}</span>
-                                        {tract.total_acres && <span className="text-gg-gray-400 ml-1">{tract.total_acres}ac</span>}
-                                        {tract.tillable_acres && <span className="text-gg-gray-500 ml-1">({tract.tillable_acres} till)</span>}
-                                        {tract.soil_rating && <span className="text-gg-gray-500 ml-1">PI:{tract.soil_rating}</span>}
+                                        {tract.total_acres && <span className="text-gg-gray-400 ml-1">{fmtAcres(tract.total_acres)}ac</span>}
+                                        {tract.tillable_acres && <span className="text-gg-gray-500 ml-1">({fmtAcres(tract.tillable_acres)} till)</span>}
+                                        {tract.soil_rating && <span className="text-gg-gray-500 ml-1">PI:{fmtRating(tract.soil_rating)}</span>}
                                       </div>
                                     ))}
                                     {job.result.details.tracts.length > 5 && (

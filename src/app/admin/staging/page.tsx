@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fixed, fmtAcres, fmtCount, fmtMoney, fmtRate, roundHalfUp } from '@/lib/numberFormat'
 import {
   stagingListQuery, stagingPageSize, parseStagingCompanies, companyOptions,
   allCompaniesCount, type StagingCompany,
@@ -691,7 +692,7 @@ export default function AdminStagingPage() {
 
       const applyResult = (d: any) => {
         if (d.success && d.staging_id) {
-          setScrapeUrlResult({ success: true, message: `Staged successfully (${d.company_name}, ${Math.round((d.scrape_duration_ms || 0) / 1000)}s)` })
+          setScrapeUrlResult({ success: true, message: `Staged successfully (${d.company_name}, ${Math.round((d.scrape_duration_ms || 0) / 1000)}s)` }) // num-ok: scrape duration
           setScrapeUrl('')
           setPage(0)
           fetchStagingListings(0)
@@ -1713,7 +1714,7 @@ export default function AdminStagingPage() {
         const sp = parseFloat(String(value))
         const ac = parseFloat(String(updated.acres))
         if (sp > 0 && ac > 0) {
-          updated.price_per_acre = String(Math.round(sp / ac * 100) / 100)
+          updated.price_per_acre = String(roundHalfUp(sp / ac, 2)) // to the cent, same as Control Center + the backend reconcile
         }
       }
       tracts[index] = updated
@@ -1789,7 +1790,7 @@ export default function AdminStagingPage() {
 
   const formatDuration = (ms: number | null) => {
     if (ms == null) return null
-    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
+    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s` // num-ok: scrape duration
     return `${ms}ms`
   }
 
@@ -1856,7 +1857,7 @@ export default function AdminStagingPage() {
             </Link>
             <div>
               <h1 className="font-display text-3xl font-bold text-white">Auction Staging</h1>
-              <p className="text-gg-gray-400">{totalCount} pending listings to review{totalCount > pageSize && ` (page ${page + 1} of ${Math.ceil(totalCount / pageSize)})`}</p>
+              <p className="text-gg-gray-400">{fmtCount(totalCount)} pending listings to review{totalCount > pageSize && ` (page ${page + 1} of ${Math.ceil(totalCount / pageSize)})`}</p>{/* num-ok: page number math */}
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -1895,7 +1896,7 @@ export default function AdminStagingPage() {
               <h2 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wide">Last Scrape Run</h2>
               {lastRun.completed_at && (
                 <span className="text-xs text-gg-gray-500">
-                  {new Date(lastRun.completed_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+                  {new Date(lastRun.completed_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}{/* num-ok: timestamp */}
                   {typeof lastRun.total_attempted === 'number' && ` · ${lastRun.total_attempted} URLs checked`}
                 </span>
               )}
@@ -2288,7 +2289,7 @@ export default function AdminStagingPage() {
                                 {historyEvents.length === 0 && <li>No recorded events yet (history starts 9/22).</li>}
                                 {historyEvents.map((ev, k) => (
                                   <li key={k}>
-                                    <span className="text-gray-600">{new Date(ev.created_at).toLocaleString()}</span>
+                                    <span className="text-gray-600">{new Date(ev.created_at).toLocaleString()}</span>{/* num-ok: timestamp */}
                                     {' · '}<span className="font-semibold text-gray-900">{ev.event}</span>
                                     {ev.actor ? ` · ${ev.actor}` : ''}{ev.note ? ` · ${ev.note}` : ''}
                                   </li>
@@ -2368,7 +2369,7 @@ export default function AdminStagingPage() {
                           <div className="bg-white border border-gg-gray-500 rounded-lg p-3 shadow-sm">
                             <p className="text-xs text-gg-gray-500 mb-1">Acres</p>
                             <p className="text-gg-gray-900 font-semibold">
-                              {info.acres ? `${info.acres}` : 'N/A'}
+                              {info.acres ? fmtAcres(info.acres) : 'N/A'}
                             </p>
                             {(info as any).__polySumAc > 0 && (info as any).__acresDelta != null && (
                               <p className="text-[11px] mt-0.5 text-gray-700">
@@ -2384,7 +2385,7 @@ export default function AdminStagingPage() {
                                   {(info as any).__acresDelta >= 0 ? '+' : '-'}{formatAcres(Math.abs((info as any).__acresDelta))}
                                   {(info as any).__acresDeltaPct != null && (
                                     <>
-                                      {' ('}{(info as any).__acresDeltaPct >= 0 ? '+' : ''}{(info as any).__acresDeltaPct.toFixed(1)}%)
+                                      {' ('}{(info as any).__acresDeltaPct >= 0 ? '+' : ''}{fixed((info as any).__acresDeltaPct, 1)}%)
                                     </>
                                   )}
                                 </span>
@@ -2471,8 +2472,8 @@ export default function AdminStagingPage() {
                                 const stReviewed = tract.boundary_reviewed_at ?? null
                                 const stSummaryParts = [
                                   stAcres != null ? `${formatAcres(Number(stAcres))} ac` : null,
-                                  stPpa != null ? `$${Number(stPpa).toLocaleString(undefined, { maximumFractionDigits: 0 })}/ac` : null,
-                                  stTotal != null ? `$${Number(stTotal).toLocaleString(undefined, { maximumFractionDigits: 0 })} total` : null,
+                                  stPpa != null ? `${fmtRate(stPpa)}/ac` : null,
+                                  stTotal != null ? `${fmtMoney(stTotal)} total` : null,
                                 ].filter(Boolean).join(' · ')
                                 const stStatusCls =
                                   stStatus === 'sold'    ? 'bg-green-500/15 text-green-400 border border-green-500/40' :
@@ -3222,7 +3223,7 @@ export default function AdminStagingPage() {
                         <div className="space-y-2 text-sm">
                           <div><span className="text-gg-gray-400">Company:</span> <span className="text-white font-medium">{ex.company_name || ex.company?.name || '—'}</span></div>
                           <div><span className="text-gg-gray-400">Location:</span> <span className="text-white">{ex.county}, {ex.state}</span></div>
-                          <div><span className="text-gg-gray-400">Acres:</span> <span className="text-white">{ex.total_acres || '—'}</span></div>
+                          <div><span className="text-gg-gray-400">Acres:</span> <span className="text-white">{ex.total_acres ? fmtAcres(ex.total_acres) : '—'}</span></div>
                           <div><span className="text-gg-gray-400">Tracts:</span> <span className="text-white">{ex.tracts?.length || ex.tract_count || '—'}</span></div>
                           <div><span className="text-gg-gray-400">Auction:</span> <span className="text-white">{ex.auction_datetime ? new Date(ex.auction_datetime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span></div>
                           <div><span className="text-gg-gray-400">Status:</span> <span className="text-white">{ex.status || '—'}</span></div>
@@ -3232,7 +3233,7 @@ export default function AdminStagingPage() {
                               {ex.tracts.map((t: any, i: number) => (
                                 <div key={i} className="text-xs text-gg-gray-300 flex gap-2">
                                   <span>Tract {t.tract_number || i + 1}</span>
-                                  <span>{t.total_acres ? `${t.total_acres} ac` : '—'}</span>
+                                  <span>{t.total_acres ? `${fmtAcres(t.total_acres)} ac` : '—'}</span>
                                   <span>{t.polygon_coordinates ? '✓ Boundaries' : '✗ No boundaries'}</span>
                                 </div>
                               ))}
@@ -3255,7 +3256,7 @@ export default function AdminStagingPage() {
                         <div className="space-y-2 text-sm">
                           <div><span className="text-gg-gray-400">Company:</span> <span className="text-white font-medium">{staging.company_name || '—'}</span></div>
                           <div><span className="text-gg-gray-400">Location:</span> <span className="text-white">{info.county || '—'}, {info.state || '—'}</span></div>
-                          <div><span className="text-gg-gray-400">Acres:</span> <span className="text-white">{info.acres || '—'}</span></div>
+                          <div><span className="text-gg-gray-400">Acres:</span> <span className="text-white">{info.acres ? fmtAcres(info.acres) : '—'}</span></div>
                           <div><span className="text-gg-gray-400">Tracts:</span> <span className="text-white">{info.tractCount || '—'}</span></div>
                           <div><span className="text-gg-gray-400">Auction:</span> <span className="text-white">{staging.auction_date ? new Date(staging.auction_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span></div>
                           <div><span className="text-gg-gray-400">Scraped:</span> <span className="text-white">{staging.created_at ? new Date(staging.created_at).toLocaleDateString() : '—'}</span></div>
@@ -3265,7 +3266,7 @@ export default function AdminStagingPage() {
                               {tracts.map((t: any, i: number) => (
                                 <div key={i} className="text-xs text-gg-gray-300 flex gap-2">
                                   <span>Tract {t.tract_number || i + 1}</span>
-                                  <span>{t.acres ? `${t.acres} ac` : '—'}</span>
+                                  <span>{t.acres ? `${fmtAcres(t.acres)} ac` : '—'}</span>
                                   <span>{t.polygon_coordinates ? '✓ Boundaries' : '✗ No boundaries'}</span>
                                 </div>
                               ))}

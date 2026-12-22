@@ -1,6 +1,7 @@
 'use client'
 
 import { TrendingUp, BarChart3, Layers, DollarSign } from 'lucide-react'
+import { fmtAcres, fmtMoney } from '@/lib/numberFormat'
 
 interface AnalyticsData {
   total_listings: number
@@ -14,15 +15,14 @@ interface PortalKPICardsProps {
   countyLabel?: string
 }
 
+// Owner 12/21: whole dollars, never $K/$M (numberFormat.ts).
 function formatCurrency(amount: number): string {
-  if (amount >= 1000000) return '$' + (amount / 1000000).toFixed(1) + 'M'
-  if (amount >= 1000) return '$' + Math.round(amount / 1000).toLocaleString() + 'K'
-  return '$' + Math.round(amount).toLocaleString()
+  return fmtMoney(amount)
 }
 
+// Acres sold: exactly 2 decimals, never K (owner 12/21).
 function formatNumber(n: number): string {
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'K'
-  return n.toLocaleString()
+  return fmtAcres(n)
 }
 
 export default function PortalKPICards({ data, loading, countyLabel }: PortalKPICardsProps) {

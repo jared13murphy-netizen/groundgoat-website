@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarPlus, Loader2 } from 'lucide-react'
 import PopupCancel from '@/components/PopupCancel'
+import DialogKeys from './DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -91,7 +92,8 @@ export function AddToCalendarModal({ listingId, tractId, onClose }: { listingId:
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); onClose() }}>
-      <div className="bg-gg-gray-900 border border-gg-gray-700 rounded-xl w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" className="bg-gg-gray-900 border border-gg-gray-700 rounded-xl w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+        <DialogKeys onClose={onClose} />
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <h3 className="font-display text-lg font-semibold text-white flex items-center gap-2"><CalendarPlus size={18} className="text-gg-pink" /> Add to Calendar</h3>

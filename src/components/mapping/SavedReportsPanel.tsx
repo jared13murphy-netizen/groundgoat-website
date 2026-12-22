@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { FileText, Loader2, Pencil, Trash2 } from 'lucide-react'
 import MyMapsShell, { CardPicture, ListEmpty, MyMapsCard, Tag, applyControls, fmtModified, useListControls } from '@/components/mapping/MyMapsShell'
 import { listSavedReports, renameSavedReport, deleteSavedReport, type SavedReportRow } from '@/lib/configurableMapping'
+import { fmtRate } from '@/lib/numberFormat'
 
 const PINK = '#F58CDE'
 const muted: CSSProperties = { color: 'rgba(255,255,255,0.65)', fontSize: 12 }
@@ -26,7 +27,7 @@ export function fmtWhen(iso: string | null | undefined) {
 }
 export function fmtPpa(r: SavedReportRow) {
   const v = r.summary?.avg_price_per_acre
-  return typeof v === 'number' && v > 0 ? `$${Math.round(v).toLocaleString('en-US')}/ac` : null
+  return typeof v === 'number' && v > 0 ? `${fmtRate(v)}/ac` : null
 }
 
 /** One saved-report card — shared by this panel and Saved Projects. */

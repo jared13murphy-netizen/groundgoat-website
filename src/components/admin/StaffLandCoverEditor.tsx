@@ -36,6 +36,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { Loader2, Maximize2, Minimize2, RefreshCw, Sprout } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import { classifyBoundary } from '@/lib/configurableMapping'
+import { fmtAcres } from '@/lib/numberFormat'
 import { useTractEditor, type TractEditorStorage } from '@/components/mapping/useTractEditor'
 import LandTypeTools, { Btn, stat } from '@/components/mapping/LandTypeTools'
 import { emphasizeCmShapes } from '@/components/mapping/cmMapLayers'
@@ -483,8 +484,8 @@ export default function StaffLandCoverEditor({
           header={(
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
               <span style={stat}>
-                Boundary {editor.boundaryAcres.toFixed(2)} ac
-                {info?.reportedAcres != null ? ` · reported ${info.reportedAcres}` : ''}
+                Boundary {fmtAcres(editor.boundaryAcres)} ac
+                {info?.reportedAcres != null ? ` · reported ${fmtAcres(info.reportedAcres)}` : ''}
               </span>
               {editor.dirty && <span style={{ ...stat, color: '#fde047', fontWeight: 600 }}>Unsaved changes</span>}
               {blankStart && !editor.shapes.length && (

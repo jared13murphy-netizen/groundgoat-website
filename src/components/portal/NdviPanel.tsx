@@ -207,7 +207,7 @@ export default function NdviPanel({ tractId, theme = 'dark' }: NdviPanelProps) {
           <div className="flex items-baseline justify-between mb-3">
             <div>
               <span className={`text-2xl font-bold ${t.primaryText}`}>
-                {data.peak_ndvi.toFixed(2)}
+                {/* num-ok: NDVI index */}{data.peak_ndvi.toFixed(2)}
               </span>
               <span className={`text-[11px] ml-1.5 ${t.subtle}`}>peak NDVI</span>
             </div>
@@ -259,7 +259,7 @@ export default function NdviPanel({ tractId, theme = 'dark' }: NdviPanelProps) {
                 labelFormatter={(_doy: any, payload: any) =>
                   payload?.[0]?.payload?.date || ''}
                 formatter={(v: any, name: any) => [
-                  typeof v === 'number' ? v.toFixed(2) : '—',
+                  typeof v === 'number' ? v.toFixed(2) : '—', // num-ok: NDVI index
                   String(name),
                 ]}
               />

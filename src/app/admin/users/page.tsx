@@ -783,11 +783,11 @@ export default function AdminUsersPage() {
     const days = Math.floor(hrs / 24)
     if (days < 30) return `${days}d ago`
     const months = Math.floor(days / 30)
-    return months < 12 ? `${months}mo ago` : `${Math.floor(months / 12)}y ago`
+    return months < 12 ? `${months}mo ago` : `${Math.floor(months / 12)}y ago` // num-ok: elapsed time
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount) // num-ok: subscription bill money (cents)
   }
 
   // Check if current user can edit (only jmurphy@groundgoat.com)
@@ -812,7 +812,7 @@ export default function AdminUsersPage() {
             </Link>
             <div>
               <h1 className="font-display text-4xl font-bold text-white">Manage Users</h1>
-              <p className="text-gg-gray-400">{(listMeta.all_users_count || users.length).toLocaleString('en-US')} total users</p>
+              <p className="text-gg-gray-400">{(listMeta.all_users_count || users.length).toLocaleString('en-US')} total users</p>{/* num-ok: user count (en-US commas) */}
             </div>
           </div>
           {/* Force-refresh subscription prices from Stripe. Use this before
@@ -894,7 +894,7 @@ export default function AdminUsersPage() {
                       {listMeta.plan_counts
                         ? (p.value === 'all'
                           ? Object.values(listMeta.plan_counts).reduce((a, b) => a + b, 0)
-                          : listMeta.plan_counts[p.value]).toLocaleString('en-US')
+                          : listMeta.plan_counts[p.value]).toLocaleString('en-US') // num-ok: user count (en-US commas)
                         : ''}
                     </span>
                   </button>
@@ -1267,7 +1267,7 @@ export default function AdminUsersPage() {
                             {user.usage && user.usage.requests_30 > 0 ? (
                               <span className="text-gg-gray-400">
                                 {user.usage.active_days_30}d
-                                <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>
+                                <span className="text-gg-gray-500"> · {user.usage.requests_30.toLocaleString()} req</span>{/* num-ok: request count metric */}
                               </span>
                             ) : (
                               <span className="text-gg-gray-600">—</span>

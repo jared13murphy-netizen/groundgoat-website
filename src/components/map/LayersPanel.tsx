@@ -268,7 +268,7 @@ function OpacitySlider({ value, onChange, label }: { value: number; onChange: (v
         style={{ flex: 1, accentColor: PINK, cursor: 'pointer' }}
       />
       <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: 10, flexShrink: 0, width: 32, textAlign: 'right' }}>
-        {Math.round(value * 100)}%
+        {/* num-ok: layer opacity slider */}{Math.round(value * 100)}%
       </span>
     </div>
   )

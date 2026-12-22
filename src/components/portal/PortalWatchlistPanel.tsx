@@ -8,6 +8,7 @@ import { X, Bookmark, Loader2, Calendar, Building2, MapPin } from 'lucide-react'
 import { formatAcres } from '@/lib/format'
 import { formatStateList } from '@/lib/stateAccess'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
+import { fmtMoney } from '@/lib/numberFormat'
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
 
@@ -56,7 +57,7 @@ function formatDate(listing: WatchlistListing): string {
 
 function formatPrice(price?: number): string {
   if (!price) return ''
-  return '$' + Math.round(price).toLocaleString()
+  return fmtMoney(price)
 }
 
 function WatchlistCard({ listing, onRemove, onSelect }: {

@@ -18,6 +18,7 @@ import { firmPaymentProblemFromMe } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 import { appPlatform, appReturnUrl } from '@/lib/appOrigin'
 import { planPolls, confirmPlan, appReturnView, checkoutFinished, type CheckoutFacts } from '@/lib/checkoutReturn'
+import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -693,7 +694,8 @@ const handleResendVerification = async () => {
         {/* Delete Account Modal */}
         {showDeleteModal && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-            <div className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+            <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+              <DialogKeys onClose={() => setShowDeleteModal(false)} />
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 bg-red-500/20 rounded-full flex items-center justify-center">
                   <Trash2 className="text-red-500" size={20} />

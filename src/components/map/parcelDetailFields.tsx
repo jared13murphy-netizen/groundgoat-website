@@ -25,20 +25,21 @@
  */
 
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
-import { fmtSaleDate } from '@/lib/calendarDate'
+import { fmtSaleDate, fmtSaleDateMDY } from '@/lib/calendarDate'
 import { assessorRows, type AssessorRows } from '@/lib/assessorRows'
 import {
   parcelFigures, figDisplay, figShown, perRatingLabel,
   compositionText as figCompositionText, ratingText as figRatingText,
   type ParcelFigures,
 } from '@/lib/parcelFigures'
+import { fmtMoney as nfMoney, fmtTax, fmtAcres as nfAcres, fmtCount } from '@/lib/numberFormat'
 
 // ─── Formatters ──────────────────────────────────────────────────────────
 
 export function fmtMoney(n: any): string | null {
   const v = typeof n === 'number' ? n : (n ? Number(n) : NaN)
   if (!isFinite(v) || v === 0) return null
-  return '$' + Math.round(v).toLocaleString('en-US')
+  return nfMoney(v)
 }
 
 /** Property tax keeps its cents (owner 10/1) — every other money figure on
@@ -46,7 +47,7 @@ export function fmtMoney(n: any): string | null {
 export function fmtMoneyCents(n: any): string | null {
   const v = typeof n === 'number' ? n : (n ? Number(n) : NaN)
   if (!isFinite(v) || v === 0) return null
-  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return fmtTax(v)
 }
 
 export function fmtAcres(n: any): string | null {
@@ -54,7 +55,7 @@ export function fmtAcres(n: any): string | null {
   if (!isFinite(v) || v <= 0) return null
   // Owner 11/21: always two decimals (was 1-2, so 80 showed "80.0" here and
   // "80.00" on the app).
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ac'
+  return nfAcres(v) + ' ac'
 }
 
 /** Taxable Acres (owner 10/15): the county's own acreage (Regrid `gisacre`)
@@ -65,7 +66,7 @@ export function fmtTaxableAcres(n: any): string | null {
   if (!isFinite(v) || v <= 0) return null
   // Owner 11/21: two decimals like every other figure (was the county's raw
   // value, e.g. 79.62421).
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return nfAcres(v)
 }
 
 // Sale / transfer dates are calendar days — never shifted by the viewer's
@@ -468,8 +469,10 @@ export function LastSaleRows({ d }: { d: ParcelDetailFields }) {
         </div>
       )}
       {d.saleType && <DetailRow label="Sale Type" value={d.saleType} />}
-      {fmtDate(d.lastTransferDate) && fmtDate(d.lastTransferDate) !== figDisplay(d.figures, 'sale_date') && (
-        <DetailRow label="Last Transfer" value={fmtDate(d.lastTransferDate)!} />
+      {/* Same MM/DD/YYYY style as the server's Sale Date above (owner 12/21), so
+          the duplicate check compares like with like. */}
+      {fmtSaleDateMDY(d.lastTransferDate) && fmtSaleDateMDY(d.lastTransferDate) !== figDisplay(d.figures, 'sale_date') && (
+        <DetailRow label="Last Transfer" value={fmtSaleDateMDY(d.lastTransferDate)!} />
       )}
       {d.previousOwner && <DetailRow label="Previous Owner" value={d.previousOwner} />}
     </>
@@ -579,7 +582,7 @@ export function ParcelDetailSections({ d, afterSoilRating, hideComposition = fal
       {d.hasBuildings && (
         <Section title="Buildings">
           {d.buildings && <DetailRow label="Count" value={String(d.buildings)} />}
-          {d.bldgSqft && <DetailRow label="Footprint" value={`${Math.round(d.bldgSqft).toLocaleString()} sq ft`} />}
+          {d.bldgSqft && <DetailRow label="Footprint" value={`${fmtCount(d.bldgSqft)} sq ft`} />}
           {d.yearbuilt && <DetailRow label="Year Built" value={String(d.yearbuilt)} />}
         </Section>
       )}

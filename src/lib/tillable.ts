@@ -17,12 +17,16 @@
  * imports, which breaks a bare `node` run the moment a .ts file imports
  * another extensionless local .ts file. An extension-ed import (e.g.
  * `./format.ts`) would satisfy `node` but trips tsc's TS5097 (this repo's
- * tsconfig doesn't set allowImportingTsExtensions) — so the two tiny
- * helpers below are copied, not imported. `numOrNull` mirrors toNum() in
+ * tsconfig doesn't set allowImportingTsExtensions) — so toNum is copied,
+ * not imported. numberFormat.ts (THE number rule, owner 12/21) IS imported,
+ * with the .ts extension and a @ts-ignore for TS5097. `numOrNull` mirrors toNum() in
  * ./format.ts (API DECIMAL columns arrive as strings — see that file's
  * header comment) and `fmtAcres` mirrors formatAcres() there. Keep them
  * in sync if either changes.
  */
+
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtAcres, fmtPct } from './numberFormat.ts'
 
 /** Same contract as toNum() in ./format.ts — duplicated, not imported; see file header. */
 function numOrNull(v: number | string | null | undefined): number | null {
@@ -31,10 +35,6 @@ function numOrNull(v: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** Same contract as formatAcres() in ./format.ts — duplicated, not imported; see file header. */
-function fmtAcres(n: number): string {
-  return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
-}
 
 export interface TillableFormat {
   /** e.g. "10.92 ac", or "—" when tillable acres can't be resolved. */
@@ -77,9 +77,9 @@ export function formatTillable(
   let pctText: string | null = null
   if (totalNum !== null && totalNum > 0) {
     if (pctNum !== null) {
-      pctText = `${Math.round(pctNum)}%`
+      pctText = fmtPct(pctNum)
     } else if (resolvedTillable !== null) {
-      pctText = `${Math.round((resolvedTillable / totalNum) * 100)}%`
+      pctText = fmtPct((resolvedTillable / totalNum) * 100)
     }
   }
 

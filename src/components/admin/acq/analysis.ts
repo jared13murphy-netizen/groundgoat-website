@@ -12,6 +12,8 @@
  *   cropland tract sold tract of 20+ acres that is at least 75% tillable
  */
 
+import { fixed, fmtAcres, fmtCount, fmtMoney, fmtPctFraction, fmtRate, fmtRating, roundHalfUp } from '@/lib/numberFormat'
+
 export interface Row {
   l: string; c: number; s: 0 | 1; d: string; st: string; co: string
   a: number | null; t: number | null; sp: number | null; p: number | null
@@ -265,12 +267,34 @@ export function neighborMatches(rows: XRow[], subjectId: string, p: NeighborPara
 /* ── formatting ─────────────────────────────────────────────── */
 export const DASH = '—'
 const isNum = (v: any): v is number => typeof v === 'number' && isFinite(v)
-export const n0 = (v: any) => (isNum(v) ? Math.round(v).toLocaleString('en-US') : DASH)
-export const n1 = (v: any) => (isNum(v) ? v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : DASH)
-export const usd0 = (v: any) => (isNum(v) ? '$' + Math.round(v).toLocaleString('en-US') : DASH)
-export const usdM = (v: any) => (!isNum(v) ? DASH : v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${Math.round(v / 1e3)}K` : usd0(v))
-export const pct0 = (v: any) => (isNum(v) ? `${Math.round(v * 100)}%` : DASH)
-export const signedPct = (v: any) => (isNum(v) ? `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%` : DASH)
+// One rounding for every number here (numberFormat: same as the user pages and PDFs).
+/** Counts: "1,234" */
+export const n0 = (v: any) => (isNum(v) ? fmtCount(v) : DASH)
+/** Ratios that are not land figures (tracts per auction): "2.5" */
+export const n1 = (v: any) => (isNum(v) ? (fixed(v, 1) ?? DASH) : DASH)
+/** Acres: always 2 decimals, "1,234.57" */
+export const ac2 = (v: any) => (isNum(v) ? fmtAcres(v) : DASH)
+/** Soil rating: "84.0" */
+export const rating1 = (v: any) => (isNum(v) ? fmtRating(v) : DASH)
+/** $/acre: whole dollars, "$8,125" */
+export const usd0 = (v: any) => (isNum(v) ? fmtRate(v) : DASH)
+/** A sale price / sale total: whole dollars, never $K/$M, "$1,234,567" */
+export const usdM = (v: any) => (isNum(v) ? fmtMoney(v) : DASH)
+/** Share from a 0-1 fraction: "52%" */
+export const pct0 = (v: any) => (isNum(v) ? fmtPctFraction(v) : DASH)
+/** The number a spreadsheet cell gets for a value shown with formatter `f`:
+ *  the SAME rounding the screen prints (owner 12/21: the CSV said 8910.52 and
+ *  0.53 where the page said $8,911 and 53%), as a plain number. */
+export function csvValue(f: (v: any) => string, v: any): number | null {
+  if (!isNum(v)) return null
+  if (f === pct0) return roundHalfUp(Number(v) * 100, 0)
+  if (f === ac2) return roundHalfUp(v, 2)
+  if (f === rating1 || f === n1) return roundHalfUp(v, 1)
+  return roundHalfUp(v, 0)   // n0, usd0, usdM: whole numbers / whole dollars
+}
+
+/** Signed price difference from a 0-1 fraction: "+4.5%" */
+export const signedPct = (v: any) => (isNum(v) ? `${v >= 0 ? '+' : '−'}${fixed(Math.abs(v) * 100, 1)}%` : DASH)
 export const fmtDate = (d: string) => (d ? `${MON3[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}` : DASH)
 
 export function toCsv(head: string[], lines: (string | number | null | undefined)[][]): string {

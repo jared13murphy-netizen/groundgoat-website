@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fmtAcres, fmtMoney, fmtPctFraction, fmtRate, fmtRating } from '@/lib/numberFormat'
 import NassStagingPreview from '@/components/admin/NassStagingPreview'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -116,7 +117,7 @@ function TractDetail({
         { label: 'Sales Qual', value: sd.beacon_sale_qual || 'N/A', source: 'iowa_beacon', warn: !!(sd.beacon_sale_qual && /unqualified|not qualified|family|quit|trust|estate|gift|correct|related/i.test(sd.beacon_sale_qual)) },
         { label: 'Reason', value: sd.beacon_reason || 'N/A', source: 'iowa_beacon' },
         { label: 'Beacon Owner', value: sd.beacon_owner_name || 'N/A', source: 'iowa_beacon' },
-        { label: 'Assessed Value', value: sd.iowa_appraised_value ? `$${Number(String(sd.iowa_appraised_value).replace(/[^\d.]/g,'')).toLocaleString()}` : 'N/A', source: 'iowa_beacon' },
+        { label: 'Assessed Value', value: sd.iowa_appraised_value ? fmtMoney(String(sd.iowa_appraised_value).replace(/[^\d.]/g,'')) : 'N/A', source: 'iowa_beacon' },
       ] : []),
     ] : [
       { label: 'PIN', value: sd.mydec_pin, source: dataSource },
@@ -124,9 +125,9 @@ function TractDetail({
       { label: 'Date Recorded', value: sd.mydec_date_recorded, source: dataSource },
       { label: 'Auction Sale', value: sd.mydec_auction_sale ? 'Yes' : 'No', source: dataSource },
     ]) as FieldRow[],
-    { label: 'Acres', value: tract.acres, source: dataSource },
-    { label: 'Sale Price', value: tract.sale_price ? `$${Number(tract.sale_price).toLocaleString()}` : null, source: dataSource },
-    { label: 'Price/Acre', value: tract.price_per_acre ? `$${Math.round(tract.price_per_acre).toLocaleString()}/ac` : null, source: dataSource },
+    { label: 'Acres', value: fmtAcres(tract.acres, null), source: dataSource },
+    { label: 'Sale Price', value: tract.sale_price ? fmtMoney(tract.sale_price) : null, source: dataSource },
+    { label: 'Price/Acre', value: tract.price_per_acre ? `${fmtRate(tract.price_per_acre)}/ac` : null, source: dataSource },
     { label: '---', value: '', source: null },
     { label: 'Latitude', value: tract.latitude, source: sources.boundary },
     { label: 'Longitude', value: tract.longitude, source: sources.boundary },
@@ -136,18 +137,18 @@ function TractDetail({
     { label: 'County', value: tract.county_name, source: 'census_geocoder' },
     { label: 'Township', value: tract.township, source: 'census_geocoder' },
     { label: '---', value: '', source: null },
-    { label: 'NCCPI', value: tract.nccpi, source: sources.soil, warn: !tract.nccpi },
-    { label: '$/NCCPI', value: tract.price_per_nccpi ? `$${Math.round(tract.price_per_nccpi).toLocaleString()}` : null, source: sources.soil },
+    { label: 'NCCPI', value: fmtRating(tract.nccpi, null), source: sources.soil, warn: !tract.nccpi },
+    { label: '$/NCCPI', value: tract.price_per_nccpi ? fmtRate(tract.price_per_nccpi) : null, source: sources.soil },
     ...(isIowa ? [
-      { label: 'Soil Rating (CSR2)', value: tract.soil_rating ? `${tract.soil_rating}` : 'N/A', source: sources.soil_rating || null },
-      { label: '$/CSR', value: tract.price_per_soil_rating ? `$${Math.round(tract.price_per_soil_rating).toLocaleString()}` : null, source: sources.soil_rating || null },
+      { label: 'Soil Rating (CSR2)', value: tract.soil_rating ? fmtRating(tract.soil_rating) : 'N/A', source: sources.soil_rating || null },
+      { label: '$/CSR', value: tract.price_per_soil_rating ? fmtRate(tract.price_per_soil_rating) : null, source: sources.soil_rating || null },
       { label: 'Total CSR', value: sd.iowa_total_csr, source: dataSource },
     ] : [
-      { label: `Soil Rating (${tract.soil_rating_type || 'PI'})`, value: tract.soil_rating || 'N/A', source: null },
+      { label: `Soil Rating (${tract.soil_rating_type || 'PI'})`, value: tract.soil_rating ? fmtRating(tract.soil_rating) : 'N/A', source: null },
     ]) as FieldRow[],
     { label: '---', value: '', source: null },
-    { label: 'Tillable Acres', value: tract.tillable_acres, source: sources.tillable, warn: !tract.tillable_acres },
-    { label: 'Price/Tillable Acre', value: tract.price_per_tillable_acre ? `$${Math.round(tract.price_per_tillable_acre).toLocaleString()}/ac` : null, source: sources.tillable },
+    { label: 'Tillable Acres', value: fmtAcres(tract.tillable_acres, null), source: sources.tillable, warn: !tract.tillable_acres },
+    { label: 'Price/Tillable Acre', value: tract.price_per_tillable_acre ? `${fmtRate(tract.price_per_tillable_acre)}/ac` : null, source: sources.tillable },
     { label: '---', value: '', source: null },
     { label: 'Land Type', value: tract.land_type, source: dataSource },
     ...(isIowa ? [
@@ -1003,7 +1004,7 @@ export default function MyDecImportPage() {
                     <div className="mt-2 bg-gg-gray-800 rounded-full h-2 overflow-hidden">
                       <div
                         className="bg-blue-500 h-full transition-all duration-500"
-                        style={{ width: `${Math.round((job.progress.processed / job.progress.total) * 100)}%` }}
+                        style={{ width: `${Math.round((job.progress.processed / job.progress.total) * 100)}%` }} /* num-ok: progress bar width */
                       />
                     </div>
                   )}
@@ -1201,8 +1202,8 @@ export default function MyDecImportPage() {
                             const ratio = Number(tract.sale_price) / assessed
                             if (ratio < 0.40) {
                               return (
-                                <span className="bg-rose-700/40 text-rose-200 text-xs px-2 py-0.5 rounded font-medium" title={`Sale $${Number(tract.sale_price).toLocaleString()} vs assessed $${assessed.toLocaleString()}`}>
-                                  {Math.round(ratio * 100)}% of Assessed
+                                <span className="bg-rose-700/40 text-rose-200 text-xs px-2 py-0.5 rounded font-medium" title={`Sale ${fmtMoney(tract.sale_price)} vs assessed ${fmtMoney(assessed)}`}>
+                                  {fmtPctFraction(ratio)} of Assessed
                                 </span>
                               )
                             }
@@ -1222,9 +1223,9 @@ export default function MyDecImportPage() {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-1 text-sm text-gg-gray-300">
                           <div className="flex items-center gap-1">
                             <DollarSign size={14} className="text-gg-gray-500" />
-                            <span>${(tract.sale_price || 0).toLocaleString()}</span>
+                            <span>{fmtMoney(tract.sale_price || 0)}</span>
                             {tract.price_per_acre && (
-                              <span className="text-gg-gray-500">(${Math.round(tract.price_per_acre).toLocaleString()}/ac)</span>
+                              <span className="text-gg-gray-500">({fmtRate(tract.price_per_acre)}/ac)</span>
                             )}
                           </div>
                           <div className="flex items-center gap-1">
@@ -1234,9 +1235,9 @@ export default function MyDecImportPage() {
                           <div className="flex items-center gap-1">
                             <Wheat size={14} className="text-gg-gray-500" />
                             <span>
-                              {tract.soil_rating ? `${tract.soil_rating_type || (item.source_type === 'iowa' ? 'CSR2' : 'PI')}: ${tract.soil_rating} · ` : ''}
-                              NCCPI: {tract.nccpi || '?'}
-                              {tract.tillable_acres ? ` · ${tract.tillable_acres} tillable` : ''}
+                              {tract.soil_rating ? `${tract.soil_rating_type || (item.source_type === 'iowa' ? 'CSR2' : 'PI')}: ${fmtRating(tract.soil_rating)} · ` : ''}
+                              NCCPI: {tract.nccpi ? fmtRating(tract.nccpi) : '?'}
+                              {tract.tillable_acres ? ` · ${fmtAcres(tract.tillable_acres)} tillable` : ''}
                             </span>
                           </div>
                           <div className="flex items-center gap-1">
@@ -1250,8 +1251,8 @@ export default function MyDecImportPage() {
 
                         <div className="text-xs text-gg-gray-500 mt-1">
                           {sd.iowa_parcel_number ? `Parcel: ${sd.iowa_parcel_number}` : `PIN: ${sd.mydec_pin || '?'}`}
-                          {tract.soil_rating && tract.soil_rating_type === 'CSR2' && ` · CSR2: ${tract.soil_rating}`}
-                          {Object.entries(cropBreakdown).map(([crop, acres]) => ` · ${crop}: ${acres}ac`).join('')}
+                          {tract.soil_rating && tract.soil_rating_type === 'CSR2' && ` · CSR2: ${fmtRating(tract.soil_rating)}`}
+                          {Object.entries(cropBreakdown).map(([crop, acres]) => ` · ${crop}: ${fmtAcres(acres)}ac`).join('')}
                           {tract.polygon_coordinates && ` · ${tract.polygon_coordinates.length} boundary pts`}
                         </div>
 
@@ -1269,7 +1270,7 @@ export default function MyDecImportPage() {
                           <div className="mt-2 p-2 bg-yellow-900/20 rounded text-xs border border-yellow-800/50">
                             <div className="font-medium text-yellow-400 mb-1">Existing match:</div>
                             <div className="text-gg-gray-300">
-                              {dup.title} &middot; {formatAcres(dup.total_acres)}ac &middot; ${Number(dup.sale_price || 0).toLocaleString()}
+                              {dup.title} &middot; {formatAcres(dup.total_acres)}ac &middot; {fmtMoney(dup.sale_price || 0)}
                             </div>
                           </div>
                         )}
@@ -1291,7 +1292,7 @@ export default function MyDecImportPage() {
                               {stagingDup.reason === 'pass_through' && 'Parcel sold through an intermediary on the same day (1031 exchange or similar tax-motivated routing).'}
                               {stagingDup.reason === 'joint_ownership' && (
                                 <>
-                                  Same buyer bought the parcel from <strong>multiple sellers</strong> (usually heirs of an estate). Each declaration reports one seller&apos;s share of the price. The <strong>suggested keep</strong> item has been updated to show the <strong>true combined total: ${Number(stagingDup.combined_total_price || 0).toLocaleString()}</strong> ({stagingDup.combined_price_per_acre ? `$${Math.round(stagingDup.combined_price_per_acre).toLocaleString()}/ac` : ''}).
+                                  Same buyer bought the parcel from <strong>multiple sellers</strong> (usually heirs of an estate). Each declaration reports one seller&apos;s share of the price. The <strong>suggested keep</strong> item has been updated to show the <strong>true combined total: {fmtMoney(stagingDup.combined_total_price || 0)}</strong> ({stagingDup.combined_price_per_acre ? `${fmtRate(stagingDup.combined_price_per_acre)}/ac` : ''}).
                                 </>
                               )}
                             </div>

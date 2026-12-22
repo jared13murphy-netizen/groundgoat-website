@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
+import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -208,6 +209,7 @@ export default function ProfilePage() {
         <div className="flex items-center gap-4 mb-8">
           <Link 
             href="/account" 
+            aria-label="Back to account"
             className="w-10 h-10 bg-gg-gray-800 rounded-lg flex items-center justify-center text-gg-gray-400 hover:text-white hover:bg-gg-gray-700 transition-colors"
           >
             <ArrowLeft size={20} />
@@ -260,10 +262,11 @@ export default function ProfilePage() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+                <label htmlFor="profile-first-name" className="block text-sm font-medium text-gg-gray-300 mb-2">
                   First Name
                 </label>
                 <input
+                  id="profile-first-name"
                   type="text"
                   name="firstName"
                   value={formData.firstName}
@@ -273,10 +276,11 @@ export default function ProfilePage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+                <label htmlFor="profile-last-name" className="block text-sm font-medium text-gg-gray-300 mb-2">
                   Last Name
                 </label>
                 <input
+                  id="profile-last-name"
                   type="text"
                   name="lastName"
                   value={formData.lastName}
@@ -288,10 +292,11 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+              <label htmlFor="profile-email" className="block text-sm font-medium text-gg-gray-300 mb-2">
                 Email Address
               </label>
               <input
+                id="profile-email"
                 type="email"
                 name="email"
                 value={formData.email}
@@ -304,10 +309,11 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gg-gray-300 mb-2">
+              <label htmlFor="profile-phone" className="block text-sm font-medium text-gg-gray-300 mb-2">
                 Phone Number
               </label>
               <input
+                id="profile-phone"
                 type="tel"
                 name="phone"
                 value={formData.phone}
@@ -382,7 +388,8 @@ export default function ProfilePage() {
       {/* Delete Account Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+          <div role="dialog" aria-modal="true" className="bg-gg-gray-900 rounded-xl p-6 max-w-md w-full border border-gg-gray-700">
+            <DialogKeys onClose={() => setShowDeleteModal(false)} />
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-red-500/20 rounded-full flex items-center justify-center">
                 <Trash2 className="text-red-500" size={20} />

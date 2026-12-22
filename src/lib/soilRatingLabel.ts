@@ -13,6 +13,9 @@
  * places."
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtRating } from './numberFormat.ts'
+
 interface SoilTypeRecord {
   soil_rating_type?: string | null
   soilRatingType?: string | null
@@ -75,12 +78,12 @@ export function keptTypedRatingNote(data: {
   // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
   // The typed number stays on file and returns when tillable ground is drawn.
   if (data?.soil_rating == null && data?.held_soil_rating != null) {
-    return ` · no tillable ground, so no soil rating (${who} ${Number(data.held_soil_rating).toFixed(1)} kept on file)`
+    return ` · no tillable ground, so no soil rating (${who} ${fmtRating(data.held_soil_rating)} kept on file)`
   }
   if (!data?.soil_rating_kept || data.soil_rating == null) return ''
-  const typed = Number(data.soil_rating).toFixed(1)
+  const typed = fmtRating(data.soil_rating)
   if (data.calculated_soil_rating == null) return ` · kept ${who} soil rating ${typed}`
-  const calc = Number(data.calculated_soil_rating).toFixed(1)
+  const calc = fmtRating(data.calculated_soil_rating)
   const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
   return ` · kept ${who} soil rating ${typed} (calculated ${calc}${type})`
 }
@@ -118,5 +121,5 @@ export function soilUnitRatingText(
 ): string {
   const label = ratingLabel || unit?.state_rating_type || 'Soil rating'
   const v = unit?.state_rating
-  return `${label}: ${v != null && Number.isFinite(Number(v)) ? Number(v).toFixed(1) : '–'}`
+  return `${label}: ${fmtRating(v, '–')}`
 }

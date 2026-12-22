@@ -17,6 +17,7 @@ import NotesTimeline from '@/components/notes/NotesTimeline'
 import { noteKeyForRow } from '@/lib/notes'
 import { rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { figDisplay, figShown, type ServerDisplay } from '@/lib/parcelFigures'
+import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -155,7 +156,7 @@ interface PortalTractDetailProps {
 
 function formatCurrency(value?: number | null): string {
   if (!value) return '—'
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value)
+  return fmtMoney(value)
 }
 
 // Date/time rendering now delegates to lib/auctionTime which converts from
@@ -490,7 +491,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
           <div className="text-[10px] text-gg-gray-300 uppercase tracking-wider">{soilRatingLabel(tract)}</div>
           <div className="text-lg font-bold mt-1">
             {tract.soilRating && tillablePctShown(tract.totalAcres, tract.tillableAcres, tract.pctTillable)
-              ? tract.soilRating : '–'}
+              ? fmtRating(tract.soilRating) : '–'}
           </div>
         </div>
       </div>
@@ -554,7 +555,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
             <DetailRow label="State" value={tract.state || '—'} />
             <DetailRow label="Township" value={tract.township || '—'} />
             {tract.pctTillable ? (
-              <DetailRow label="% Tillable" value={`${Math.round(tract.pctTillable)}%`} />
+              <DetailRow label="% Tillable" value={fmtPct(tract.pctTillable)} />
             ) : null}
             {/* $/tillable acre + $/rating: the record's, under the one rule
                 (>= 1 ac and >= 25% tillable; rating >= 25%) — priceRules. */}
@@ -643,7 +644,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
             <div className="bg-white/[0.03] rounded-xl border border-white/5 divide-y divide-white/5">
               <DetailRow
                 label="Elevation"
-                value={`${Math.round(elevationData.min_ft)} – ${Math.round(elevationData.max_ft)} ft${elevationData.relief_ft > 0 ? ` (${Math.round(elevationData.relief_ft)} ft relief)` : ''}`}
+                value={/* num-ok: elevation feet, not a land figure */ `${Math.round(elevationData.min_ft)} – ${Math.round(elevationData.max_ft)} ft${elevationData.relief_ft > 0 ? ` (${Math.round(elevationData.relief_ft)} ft relief)` : ''}`}
               />
               {elevationData.avg_slope_pct != null && (
                 <DetailRow label="Avg Slope" value={`${elevationData.avg_slope_pct}%`} />

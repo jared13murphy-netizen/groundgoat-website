@@ -13,6 +13,7 @@ import { localIsoDate } from '@/lib/localDate'
 import PopupCancel from '@/components/PopupCancel'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { priceWarning, priceConfirmMessage } from '@/lib/priceWarning'
+import { fmtAcres, fmtMoney, fmtRate, roundHalfUp } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -219,11 +220,13 @@ export default function ControlCenterPage() {
 
   const buildTractState = (tract: Tract): TractState => {
     const ppa = tract.price_per_acre || 0
-    // Display dollars-only by default — no cents. Auctions are
-    // never priced in fractions of a cent, but our DB used to
-    // contain 99999.99999998 because of float division. Round
-    // hard so the input field shows a clean integer string.
-    const initialStr = ppa > 0 ? Math.round(ppa).toString() : ''
+    // The saved $/acre to the cent (the database column's precision, and the
+    // same rounding the staging editor and the backend's price reconcile
+    // use). Never round it to whole dollars here: this screen PATCHes every
+    // tract on send, so a whole-dollar prefill rewrote a stored $8,123.46/ac
+    // to $8,123 and moved the sale price with it. "8123" stays "8123";
+    // 99999.99999998 still shows as "100000".
+    const initialStr = ppa > 0 ? String(roundHalfUp(ppa, 2)) : ''
     const status = normalizeStatus(tract.sale_status || 'listed')
     return {
       enteredPriceStr: initialStr,
@@ -239,7 +242,7 @@ export default function ControlCenterPage() {
       originalTotalAcres: tract.total_acres || 0,
       originalTillableAcres: tract.tillable_acres || 0,
       originalSoilRating: tract.soil_rating,
-      originalPricePerAcre: ppa > 0 ? Math.round(ppa) : null,
+      originalPricePerAcre: ppa > 0 ? roundHalfUp(ppa, 2) : null,
     }
   }
 
@@ -628,7 +631,7 @@ export default function ControlCenterPage() {
     const state = tractStates[tractId]
     if (!state) return
     const current = parseFloat(state.enteredPriceStr) || 0
-    const next = Math.round(current + state.bidIncrement)
+    const next = roundHalfUp(current + state.bidIncrement, 2) ?? 0
     updateTractState(tractId, { enteredPriceStr: next.toString() })
   }
 
@@ -643,16 +646,16 @@ export default function ControlCenterPage() {
   // Toggle between Per-Acre and Lump-Sum interpretation of the input.
   // The number in the field gets re-scaled by acres so the user's
   // economic intent is preserved (e.g. $2,950/acre × 152ac ↔ $448,400
-  // lump sum). Rounded to whole dollars on conversion.
+  // lump sum). Rounded to the cent on conversion (same as what is saved).
   const handleToggleBidMode = (tractId: string, acres: number) => {
     const state = tractStates[tractId]
     if (!state) return
     const current = parseFloat(state.enteredPriceStr) || 0
     let converted = current
     if (state.bidMode === 'per_acre' && acres > 0) {
-      converted = Math.round(current * acres)
+      converted = roundHalfUp(current * acres, 2) ?? 0
     } else if (state.bidMode === 'lump_sum' && acres > 0) {
-      converted = Math.round(current / acres)
+      converted = roundHalfUp(current / acres, 2) ?? 0
     }
     updateTractState(tractId, {
       bidMode: state.bidMode === 'per_acre' ? 'lump_sum' : 'per_acre',
@@ -727,20 +730,23 @@ export default function ControlCenterPage() {
 
   // Compute the canonical {sale_price, price_per_acre} pair from what
   // the user actually typed in the active mode + the tract's acres.
-  // All math is in JS floats but the final values are rounded to whole
-  // dollars before going to the backend — preventing the 99999.99998
-  // and similar artifacts that have corrupted saved prices.
+  // Both values are rounded ONCE, to the cent, before going to the backend —
+  // the database precision and exactly what the backend's price reconcile
+  // (sale = $/acre × acres, $/acre = sale ÷ acres, to 0.01) and the staging
+  // editor save. That still prevents the 99999.99998 artifacts, and the
+  // screen prints them with fmtMoney / fmtRate (whole dollars) like every
+  // other page.
   const computePrices = (state: TractState, acres: number): { salePrice: number; pricePerAcre: number } => {
     const parsed = parseFloat(state.enteredPriceStr) || 0
     if (parsed <= 0) return { salePrice: 0, pricePerAcre: 0 }
     if (state.bidMode === 'lump_sum') {
-      const salePrice = Math.round(parsed)
-      const pricePerAcre = acres > 0 ? Math.round(salePrice / acres) : 0
+      const salePrice = roundHalfUp(parsed, 2) ?? 0
+      const pricePerAcre = acres > 0 ? (roundHalfUp(salePrice / acres, 2) ?? 0) : 0
       return { salePrice, pricePerAcre }
     } else {
       // per_acre
-      const pricePerAcre = Math.round(parsed)
-      const salePrice = acres > 0 ? Math.round(pricePerAcre * acres) : 0
+      const pricePerAcre = roundHalfUp(parsed, 2) ?? 0
+      const salePrice = acres > 0 ? (roundHalfUp(pricePerAcre * acres, 2) ?? 0) : 0
       return { salePrice, pricePerAcre }
     }
   }
@@ -1174,7 +1180,7 @@ export default function ControlCenterPage() {
 
   const formatCurrency = (amount: number | null) => {
     if (amount === null || amount === undefined) return '-'
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(amount)
+    return fmtMoney(amount)
   }
 
   const getStatusColor = (status: string) => {
@@ -1367,7 +1373,7 @@ export default function ControlCenterPage() {
                     )}
                   </div>
                   <h3 className="text-white font-medium mt-1">
-                    {listing.county} County, {listing.state} • {listing.total_acres} acres
+                    {listing.county} County, {listing.state} • {fmtAcres(listing.total_acres)} acres
                   </h3>
                 </div>
                 <div className="flex items-center gap-4">
@@ -1655,8 +1661,8 @@ export default function ControlCenterPage() {
                               </div>
                               <p className="text-gg-gray-400 text-xs mt-1">
                                 {isPerAcre
-                                  ? `Total: ${formatCurrency(totalPrice)}`
-                                  : `${formatCurrency(derivedPerAcre)}/acre`
+                                  ? `Total: ${fmtMoney(totalPrice)}`
+                                  : `${fmtRate(derivedPerAcre)}/acre`
                                 }
                               </p>
                             </div>
@@ -1703,7 +1709,7 @@ export default function ControlCenterPage() {
                                         : 'btn-fill-gray'
                                     }`}
                                   >
-                                    ${inc.toLocaleString()}
+                                    {fmtMoney(inc)}
                                   </button>
                                 ))}
                               </div>

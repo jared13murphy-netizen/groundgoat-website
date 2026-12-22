@@ -34,6 +34,7 @@ import {
   BarChart, Bar, Legend,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fixed } from '@/lib/numberFormat'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
@@ -72,9 +73,9 @@ const PLAN_NAME: Record<Plan, string> = {
 
 const DASH = '—'
 const isNum = (v: any) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))
+/** Counts and metrics — the one rounding from numberFormat (same as every land figure). */
 const n0 = (v: any, d = 0) => !isNum(v) ? DASH
-  : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-const usd = (v: any) => !isNum(v) ? DASH : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 })
+  : (fixed(v, d) ?? DASH)
 /** Milliseconds as the mockup writes speed: 0.8 s, 2.4 s, 6 s, 22 s. */
 const secs = (ms: any) => {
   if (!isNum(ms)) return DASH
@@ -280,9 +281,9 @@ function Spark({ vals, color, bars, max }: { vals: (number | null)[]; color: str
       </svg>
     )
   }
-  const x = (i: number) => (i * 100 / (n - 1)).toFixed(2)
+  const x = (i: number) => (i * 100 / (n - 1)).toFixed(2) // num-ok: svg chart coordinates
   const first = vals.findIndex(v => v !== null)
-  const pts = vals.map((v, i) => (v === null ? null : `${x(i)},${y(v).toFixed(2)}`)).filter(Boolean) as string[]
+  const pts = vals.map((v, i) => (v === null ? null : `${x(i)},${y(v).toFixed(2)}`)).filter(Boolean) as string[] // num-ok: svg chart coordinates
   if (pts.length === 1) pts.push(pts[0])
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" width="100%" height="100%">
@@ -884,7 +885,7 @@ const since = (days: any) => {
   if (d < 60) return `${d} d`
   const mo = Math.floor(d / 30.44)
   if (mo < 12) return `${mo} mo`
-  const y = Math.floor(mo / 12), r = mo % 12
+  const y = Math.floor(mo / 12), r = mo % 12 // num-ok: account age years/months
   return r ? `${y} yr ${r} mo` : `${y} yr`
 }
 
@@ -966,7 +967,7 @@ const EV_NAME: Record<string, string> = {
 const dayTime = (iso?: string | null) => {
   if (!iso) return DASH
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-US',
+  return Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-US', // num-ok: timestamp
     { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: TZ })
 }
 /** +16185548611 -> (618) 554-8611; anything else as given. */
@@ -1298,7 +1299,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     return {
       big: n0(cur), label: `new users · last ${per} days · ${planName}`,
       delta: pri > 0
-        ? { v: cur - pri, text: `${Math.abs(Math.round((cur - pri) / pri * 100))}% vs prior ${per} days` }
+        ? { v: cur - pri, text: `${Math.abs(Math.round((cur - pri) / pri * 100))}% vs prior ${per} days` } // num-ok: user growth percent metric
         : null,
       note: pri > 0 ? '' : `no sign-ups in the prior ${per} days to compare`,
     }
@@ -1545,7 +1546,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
                 .map((f: any) => (
                   <button key={f.key} type="button" role="tab" aria-selected={emailFilter === f.key}
                     className={emailFilter === f.key ? 'on' : ''} onClick={() => setEmailFilter(f.key)}>
-                    {f.label} {isNum(f.sent) ? ((f.sent || 0) + (f.failed || 0)).toLocaleString('en-US') : ''}</button>
+                    {f.label} {isNum(f.sent) ? n0((f.sent || 0) + (f.failed || 0)) : ''}</button>
                 ))}
             </div>
             <div className="v-feed">
@@ -1559,7 +1560,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
                       onClick={() => setOpenEmail(r)} title="Click for details">
                       <span className={`v-ic ${EMAIL_IC[r.key] || 'i-map'}`}>{EMAIL_TAG[r.key] || 'EM'}</span>
                       {r.batch
-                        ? <span className="v-m"><b>{r.purpose}</b> to {(r.sent || 0).toLocaleString('en-US')} people
+                        ? <span className="v-m"><b>{r.purpose}</b> to {n0(r.sent || 0)} people
                             {r.failed ? <em className="e-bad"> · {r.failed} failed</em> : null}</span>
                         : <span className="v-m"><b>{r.name || r.email || 'Someone'}</b> {r.purpose}
                             {r.status === 'failed' ? <em className="e-bad"> · failed</em> : null}</span>}
@@ -1770,7 +1771,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
 // Same owner login as the dashboard's Financial Command Center tile; the
 // backend accepts the Sent change from the owner only.
 const CAMPAIGN_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
-const pct = (a: any, b: any) => (isNum(a) && isNum(b) && Number(b) > 0 ? `${Math.round((Number(a) / Number(b)) * 100)}%` : DASH)
+const pct = (a: any, b: any) => (isNum(a) && isNum(b) && Number(b) > 0 ? `${Math.round((Number(a) / Number(b)) * 100)}%` : DASH) // num-ok: conversion percent metric
 
 function SentCell({ c, owner, onSaved }: { c: any; owner: boolean; onSaved: (sent: number | null) => void }) {
   const [val, setVal] = useState(isNum(c.sent) ? String(c.sent) : '')

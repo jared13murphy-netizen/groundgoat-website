@@ -51,6 +51,7 @@ import {
 } from 'lucide-react'
 import { polygonAcres, polygonPerimeterFeet, formatPerimeter } from '@/lib/polygonGeometry'
 import { formatAcres } from '@/lib/format'
+import { fmtAcres, fmtRating } from '@/lib/numberFormat'
 import { pickStagingMapCenter, makeCountyCentreLookup } from '@/lib/stagingMapCenter'
 import { countyCentroids } from '@/data/countyCentroids'
 import { fetchWithAuth, fetchScraperProxy } from '@/lib/fetchWithAuth'
@@ -1921,7 +1922,7 @@ export default function TractMapEditor({
           const totalAc = pieces.reduce((s, r) => s + polygonAcres(r), 0)
           try { onPolygonChange?.(pieces[0], totalAc) } catch {}
           const tac = typeof d.total_acres === 'number' ? d.total_acres : totalAc
-          setSnapStatus(`Snapped ${pieces.length} pieces · ${tac.toFixed(0)} ac`)
+          setSnapStatus(`Snapped ${pieces.length} pieces · ${fmtAcres(tac)} ac`)
         } else {
           const ring = geojsonToRing(d.geojson)
           if (ring) {
@@ -2340,7 +2341,7 @@ export default function TractMapEditor({
       setStatus(
         `✓ Tillable saved (${data.acres != null ? formatAcres(data.acres) : '—'} ac` +
         (data.soil_rating != null
-          ? `, ${data.soil_rating.toFixed(1)} ${data.soil_rating_type})`
+          ? `, ${fmtRating(data.soil_rating)} ${data.soil_rating_type})`
           : ')')
       )
       // editedTillablePoints will be cleared by the tillablePolygon
@@ -2381,7 +2382,7 @@ export default function TractMapEditor({
       setStatus(
         `✓ Tillable saved (${data.acres != null ? formatAcres(data.acres) : '—'} ac` +
         (data.soil_rating != null
-          ? `, ${data.soil_rating.toFixed(1)} ${data.soil_rating_type})`
+          ? `, ${fmtRating(data.soil_rating)} ${data.soil_rating_type})`
           : ')')
       )
       // Exit draw mode + push the updated tract up to the parent so
@@ -2716,7 +2717,7 @@ export default function TractMapEditor({
     })
     setDirty(true)
     setStatus(
-      `✓ Aligned to ${target.toFixed(2)} ac (was ${current.toFixed(2)} ac)`
+      `✓ Aligned to ${fmtAcres(target)} ac (was ${fmtAcres(current)} ac)`
     )
   }
 
@@ -2739,7 +2740,7 @@ export default function TractMapEditor({
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
       if (!data.found) {
-        const best = typeof data.coverage_after === 'number' ? `${data.coverage_after.toFixed(0)}%` : '?'
+        const best = typeof data.coverage_after === 'number' ? `${data.coverage_after.toFixed(0)}%` : '?' // num-ok: field-fit coverage score, not a land-type percent
         setStatus(`No confident field alignment found (best ${best} coverage). Adjust the boundary by hand.`)
         return
       }
@@ -2758,8 +2759,8 @@ export default function TractMapEditor({
           map.fitBounds(bounds, { padding: 40, duration: 400, maxZoom: 18 })
         } catch {}
       }
-      const b = Number(data.coverage_before).toFixed(0)
-      const a = Number(data.coverage_after).toFixed(0)
+      const b = Number(data.coverage_before).toFixed(0) // num-ok: field-fit coverage score
+      const a = Number(data.coverage_after).toFixed(0) // num-ok: field-fit coverage score
       setStatus(`✓ Snapped to fields: field coverage ${b}% → ${a}%. Review the boundary, then click Save.`)
     } catch (e: any) {
       setStatus(`✗ Snap failed: ${e.message || e}`)
@@ -2890,7 +2891,7 @@ export default function TractMapEditor({
       }
       setStatus(
         data.gis_acres
-          ? `✓ Saved. GIS acres: ${data.gis_acres}`
+          ? `✓ Saved. GIS acres: ${fmtAcres(data.gis_acres)}`
           : '✓ Saved'
       )
       setDirty(false)
@@ -3527,7 +3528,7 @@ export default function TractMapEditor({
                   </span>
                 ) : tillablePreview?.soil_rating != null ? (
                   <span className="text-green-700 font-bold">
-                    Soil: {tillablePreview.soil_rating.toFixed(1)}
+                    Soil: {fmtRating(tillablePreview.soil_rating)}
                     {tillablePreview.soil_rating_type ? ` ${tillablePreview.soil_rating_type}` : ''}
                   </span>
                 ) : tillableDrawPoints.length >= 3 ? (

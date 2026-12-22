@@ -139,7 +139,7 @@ export function daysUntil(day: string, now: Date, timeZone: string): number {
 // ── Wording ──────────────────────────────────────────────────────────────
 
 export function money(v: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v) // num-ok: bill amount (Manage Users branch: annotate only)
 }
 
 /** "per year" / "per month" for the plan's own price. */
@@ -226,21 +226,21 @@ export function priceCell(np: NextPayment | null | undefined, totalMonthly: numb
 /** The total line under the filters. */
 export function summaryLine(s: ListSummary | null | undefined, allUsers: number): string {
   if (!s) return ''
-  const parts = [`${s.users.toLocaleString('en-US')} of ${allUsers.toLocaleString('en-US')} users`]
+  const parts = [`${s.users.toLocaleString('en-US')} of ${allUsers.toLocaleString('en-US')} users`] // num-ok: user counts (Manage Users branch: annotate only)
   if (s.upcoming_payments > 0) {
-    const pay = `${s.upcoming_payments.toLocaleString('en-US')} upcoming payment${s.upcoming_payments === 1 ? '' : 's'}`
+    const pay = `${s.upcoming_payments.toLocaleString('en-US')} upcoming payment${s.upcoming_payments === 1 ? '' : 's'}` // num-ok: payment counts (Manage Users branch: annotate only)
     const known = s.upcoming_payments - s.amount_unknown
     let total = `${money(s.known_amount_total)}`
     if (s.amount_unknown > 0) {
       total += known > 0
-        ? ` from ${known.toLocaleString('en-US')} (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)`
-        : ` (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)`
+        ? ` from ${known.toLocaleString('en-US')} (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)` // num-ok: payment counts (Manage Users branch: annotate only)
+        : ` (${s.amount_unknown.toLocaleString('en-US')} amount${s.amount_unknown === 1 ? '' : 's'} not known)` // num-ok: payment counts (Manage Users branch: annotate only)
     }
     parts.push(`${pay}: ${total}`)
   } else {
     parts.push('no upcoming payments')
   }
-  if (s.past_due > 0) parts.push(`${s.past_due.toLocaleString('en-US')} past due`)
+  if (s.past_due > 0) parts.push(`${s.past_due.toLocaleString('en-US')} past due`) // num-ok: payment counts (Manage Users branch: annotate only)
   return parts.join(' · ')
 }
 

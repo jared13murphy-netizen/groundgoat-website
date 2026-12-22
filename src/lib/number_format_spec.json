@@ -1,0 +1,2177 @@
+{
+ "version": 1,
+ "rule": "Every number is rounded ONCE: take the value to 15 significant digits, then round half away from zero to the kind's decimals (3.05 -> 3.1 at 1 decimal, -2.5 -> -3 whole). Matches Postgres round(x::float8::numeric, n). No -0. Empty/non-numeric -> null_text.",
+ "null_text": "—",
+ "kinds": {
+  "acres": {
+   "decimals": 2,
+   "group": true,
+   "prefix": "",
+   "suffix": "",
+   "scale": 1
+  },
+  "money": {
+   "decimals": 0,
+   "group": true,
+   "prefix": "$",
+   "suffix": "",
+   "scale": 1
+  },
+  "rate": {
+   "decimals": 0,
+   "group": true,
+   "prefix": "$",
+   "suffix": "",
+   "scale": 1
+  },
+  "tax": {
+   "decimals": 2,
+   "group": true,
+   "prefix": "$",
+   "suffix": "",
+   "scale": 1
+  },
+  "pct": {
+   "decimals": 0,
+   "group": true,
+   "prefix": "",
+   "suffix": "%",
+   "scale": 1
+  },
+  "pct_fraction": {
+   "decimals": 0,
+   "group": true,
+   "prefix": "",
+   "suffix": "%",
+   "scale": 100
+  },
+  "rating": {
+   "decimals": 1,
+   "group": false,
+   "prefix": "",
+   "suffix": "",
+   "scale": 1
+  },
+  "count": {
+   "decimals": 0,
+   "group": true,
+   "prefix": "",
+   "suffix": "",
+   "scale": 1
+  },
+  "miles": {
+   "decimals": 1,
+   "group": true,
+   "prefix": "",
+   "suffix": "",
+   "scale": 1
+  }
+ },
+ "vectors": [
+  {
+   "kind": "acres",
+   "in": 0,
+   "out": "0.00"
+  },
+  {
+   "kind": "acres",
+   "in": 3.05,
+   "out": "3.05"
+  },
+  {
+   "kind": "acres",
+   "in": 3.049,
+   "out": "3.05"
+  },
+  {
+   "kind": "acres",
+   "in": 3.0,
+   "out": "3.00"
+  },
+  {
+   "kind": "acres",
+   "in": 413.45,
+   "out": "413.45"
+  },
+  {
+   "kind": "acres",
+   "in": 413.45,
+   "out": "413.45"
+  },
+  {
+   "kind": "acres",
+   "in": 413.44,
+   "out": "413.44"
+  },
+  {
+   "kind": "acres",
+   "in": 1.005,
+   "out": "1.01"
+  },
+  {
+   "kind": "acres",
+   "in": 1.015,
+   "out": "1.02"
+  },
+  {
+   "kind": "acres",
+   "in": 2.675,
+   "out": "2.68"
+  },
+  {
+   "kind": "acres",
+   "in": 0.125,
+   "out": "0.13"
+  },
+  {
+   "kind": "acres",
+   "in": 0.135,
+   "out": "0.14"
+  },
+  {
+   "kind": "acres",
+   "in": 2.5,
+   "out": "2.50"
+  },
+  {
+   "kind": "acres",
+   "in": 3.5,
+   "out": "3.50"
+  },
+  {
+   "kind": "acres",
+   "in": -2.5,
+   "out": "-2.50"
+  },
+  {
+   "kind": "acres",
+   "in": -3.05,
+   "out": "-3.05"
+  },
+  {
+   "kind": "acres",
+   "in": -0.004,
+   "out": "0.00"
+  },
+  {
+   "kind": "acres",
+   "in": -0.4,
+   "out": "-0.40"
+  },
+  {
+   "kind": "acres",
+   "in": 0.5,
+   "out": "0.50"
+  },
+  {
+   "kind": "acres",
+   "in": 1234.565,
+   "out": "1,234.57"
+  },
+  {
+   "kind": "acres",
+   "in": 4999.495,
+   "out": "4,999.50"
+  },
+  {
+   "kind": "acres",
+   "in": 999999.5,
+   "out": "999,999.50"
+  },
+  {
+   "kind": "acres",
+   "in": 1234567.891,
+   "out": "1,234,567.89"
+  },
+  {
+   "kind": "acres",
+   "in": 95.35,
+   "out": "95.35"
+  },
+  {
+   "kind": "acres",
+   "in": 100.25,
+   "out": "100.25"
+  },
+  {
+   "kind": "acres",
+   "in": 142.75,
+   "out": "142.75"
+  },
+  {
+   "kind": "acres",
+   "in": 142.749,
+   "out": "142.75"
+  },
+  {
+   "kind": "acres",
+   "in": 84.35,
+   "out": "84.35"
+  },
+  {
+   "kind": "acres",
+   "in": 24.5,
+   "out": "24.50"
+  },
+  {
+   "kind": "acres",
+   "in": 28.499999999999996,
+   "out": "28.50"
+  },
+  {
+   "kind": "acres",
+   "in": 0.245,
+   "out": "0.25"
+  },
+  {
+   "kind": "acres",
+   "in": 0.285,
+   "out": "0.29"
+  },
+  {
+   "kind": "acres",
+   "in": 1e-07,
+   "out": "0.00"
+  },
+  {
+   "kind": "acres",
+   "in": 123456789.125,
+   "out": "123,456,789.13"
+  },
+  {
+   "kind": "acres",
+   "in": 0.30000000000000004,
+   "out": "0.30"
+  },
+  {
+   "kind": "acres",
+   "in": 59.94,
+   "out": "59.94"
+  },
+  {
+   "kind": "acres",
+   "in": 160,
+   "out": "160.00"
+  },
+  {
+   "kind": "acres",
+   "in": 1000000,
+   "out": "1,000,000.00"
+  },
+  {
+   "kind": "acres",
+   "in": 38.685,
+   "out": "38.69"
+  },
+  {
+   "kind": "acres",
+   "in": 79.62421,
+   "out": "79.62"
+  },
+  {
+   "kind": "acres",
+   "in": "3.05",
+   "out": "3.05"
+  },
+  {
+   "kind": "acres",
+   "in": "59.94",
+   "out": "59.94"
+  },
+  {
+   "kind": "acres",
+   "in": "413.45",
+   "out": "413.45"
+  },
+  {
+   "kind": "acres",
+   "in": "160.00",
+   "out": "160.00"
+  },
+  {
+   "kind": "acres",
+   "in": "-2.45",
+   "out": "-2.45"
+  },
+  {
+   "kind": "acres",
+   "in": " 12.5 ",
+   "out": "12.50"
+  },
+  {
+   "kind": "acres",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "acres",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "acres",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "money",
+   "in": 0,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 3.05,
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": 3.049,
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": 3.0,
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": 413.45,
+   "out": "$413"
+  },
+  {
+   "kind": "money",
+   "in": 413.45,
+   "out": "$413"
+  },
+  {
+   "kind": "money",
+   "in": 413.44,
+   "out": "$413"
+  },
+  {
+   "kind": "money",
+   "in": 1.005,
+   "out": "$1"
+  },
+  {
+   "kind": "money",
+   "in": 1.015,
+   "out": "$1"
+  },
+  {
+   "kind": "money",
+   "in": 2.675,
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": 0.125,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 0.135,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 2.5,
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": 3.5,
+   "out": "$4"
+  },
+  {
+   "kind": "money",
+   "in": -2.5,
+   "out": "-$3"
+  },
+  {
+   "kind": "money",
+   "in": -3.05,
+   "out": "-$3"
+  },
+  {
+   "kind": "money",
+   "in": -0.004,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": -0.4,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 0.5,
+   "out": "$1"
+  },
+  {
+   "kind": "money",
+   "in": 1234.565,
+   "out": "$1,235"
+  },
+  {
+   "kind": "money",
+   "in": 4999.495,
+   "out": "$4,999"
+  },
+  {
+   "kind": "money",
+   "in": 999999.5,
+   "out": "$1,000,000"
+  },
+  {
+   "kind": "money",
+   "in": 1234567.891,
+   "out": "$1,234,568"
+  },
+  {
+   "kind": "money",
+   "in": 95.35,
+   "out": "$95"
+  },
+  {
+   "kind": "money",
+   "in": 100.25,
+   "out": "$100"
+  },
+  {
+   "kind": "money",
+   "in": 142.75,
+   "out": "$143"
+  },
+  {
+   "kind": "money",
+   "in": 142.749,
+   "out": "$143"
+  },
+  {
+   "kind": "money",
+   "in": 84.35,
+   "out": "$84"
+  },
+  {
+   "kind": "money",
+   "in": 24.5,
+   "out": "$25"
+  },
+  {
+   "kind": "money",
+   "in": 28.499999999999996,
+   "out": "$29"
+  },
+  {
+   "kind": "money",
+   "in": 0.245,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 0.285,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 1e-07,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 123456789.125,
+   "out": "$123,456,789"
+  },
+  {
+   "kind": "money",
+   "in": 0.30000000000000004,
+   "out": "$0"
+  },
+  {
+   "kind": "money",
+   "in": 59.94,
+   "out": "$60"
+  },
+  {
+   "kind": "money",
+   "in": 160,
+   "out": "$160"
+  },
+  {
+   "kind": "money",
+   "in": 1000000,
+   "out": "$1,000,000"
+  },
+  {
+   "kind": "money",
+   "in": 38.685,
+   "out": "$39"
+  },
+  {
+   "kind": "money",
+   "in": 79.62421,
+   "out": "$80"
+  },
+  {
+   "kind": "money",
+   "in": "3.05",
+   "out": "$3"
+  },
+  {
+   "kind": "money",
+   "in": "59.94",
+   "out": "$60"
+  },
+  {
+   "kind": "money",
+   "in": "413.45",
+   "out": "$413"
+  },
+  {
+   "kind": "money",
+   "in": "160.00",
+   "out": "$160"
+  },
+  {
+   "kind": "money",
+   "in": "-2.45",
+   "out": "-$2"
+  },
+  {
+   "kind": "money",
+   "in": " 12.5 ",
+   "out": "$13"
+  },
+  {
+   "kind": "money",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "money",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "money",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "rate",
+   "in": 0,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 3.05,
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": 3.049,
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": 3.0,
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": 413.45,
+   "out": "$413"
+  },
+  {
+   "kind": "rate",
+   "in": 413.45,
+   "out": "$413"
+  },
+  {
+   "kind": "rate",
+   "in": 413.44,
+   "out": "$413"
+  },
+  {
+   "kind": "rate",
+   "in": 1.005,
+   "out": "$1"
+  },
+  {
+   "kind": "rate",
+   "in": 1.015,
+   "out": "$1"
+  },
+  {
+   "kind": "rate",
+   "in": 2.675,
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": 0.125,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 0.135,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 2.5,
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": 3.5,
+   "out": "$4"
+  },
+  {
+   "kind": "rate",
+   "in": -2.5,
+   "out": "-$3"
+  },
+  {
+   "kind": "rate",
+   "in": -3.05,
+   "out": "-$3"
+  },
+  {
+   "kind": "rate",
+   "in": -0.004,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": -0.4,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 0.5,
+   "out": "$1"
+  },
+  {
+   "kind": "rate",
+   "in": 1234.565,
+   "out": "$1,235"
+  },
+  {
+   "kind": "rate",
+   "in": 4999.495,
+   "out": "$4,999"
+  },
+  {
+   "kind": "rate",
+   "in": 999999.5,
+   "out": "$1,000,000"
+  },
+  {
+   "kind": "rate",
+   "in": 1234567.891,
+   "out": "$1,234,568"
+  },
+  {
+   "kind": "rate",
+   "in": 95.35,
+   "out": "$95"
+  },
+  {
+   "kind": "rate",
+   "in": 100.25,
+   "out": "$100"
+  },
+  {
+   "kind": "rate",
+   "in": 142.75,
+   "out": "$143"
+  },
+  {
+   "kind": "rate",
+   "in": 142.749,
+   "out": "$143"
+  },
+  {
+   "kind": "rate",
+   "in": 84.35,
+   "out": "$84"
+  },
+  {
+   "kind": "rate",
+   "in": 24.5,
+   "out": "$25"
+  },
+  {
+   "kind": "rate",
+   "in": 28.499999999999996,
+   "out": "$29"
+  },
+  {
+   "kind": "rate",
+   "in": 0.245,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 0.285,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 1e-07,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 123456789.125,
+   "out": "$123,456,789"
+  },
+  {
+   "kind": "rate",
+   "in": 0.30000000000000004,
+   "out": "$0"
+  },
+  {
+   "kind": "rate",
+   "in": 59.94,
+   "out": "$60"
+  },
+  {
+   "kind": "rate",
+   "in": 160,
+   "out": "$160"
+  },
+  {
+   "kind": "rate",
+   "in": 1000000,
+   "out": "$1,000,000"
+  },
+  {
+   "kind": "rate",
+   "in": 38.685,
+   "out": "$39"
+  },
+  {
+   "kind": "rate",
+   "in": 79.62421,
+   "out": "$80"
+  },
+  {
+   "kind": "rate",
+   "in": "3.05",
+   "out": "$3"
+  },
+  {
+   "kind": "rate",
+   "in": "59.94",
+   "out": "$60"
+  },
+  {
+   "kind": "rate",
+   "in": "413.45",
+   "out": "$413"
+  },
+  {
+   "kind": "rate",
+   "in": "160.00",
+   "out": "$160"
+  },
+  {
+   "kind": "rate",
+   "in": "-2.45",
+   "out": "-$2"
+  },
+  {
+   "kind": "rate",
+   "in": " 12.5 ",
+   "out": "$13"
+  },
+  {
+   "kind": "rate",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "rate",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "rate",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "tax",
+   "in": 0,
+   "out": "$0.00"
+  },
+  {
+   "kind": "tax",
+   "in": 3.05,
+   "out": "$3.05"
+  },
+  {
+   "kind": "tax",
+   "in": 3.049,
+   "out": "$3.05"
+  },
+  {
+   "kind": "tax",
+   "in": 3.0,
+   "out": "$3.00"
+  },
+  {
+   "kind": "tax",
+   "in": 413.45,
+   "out": "$413.45"
+  },
+  {
+   "kind": "tax",
+   "in": 413.45,
+   "out": "$413.45"
+  },
+  {
+   "kind": "tax",
+   "in": 413.44,
+   "out": "$413.44"
+  },
+  {
+   "kind": "tax",
+   "in": 1.005,
+   "out": "$1.01"
+  },
+  {
+   "kind": "tax",
+   "in": 1.015,
+   "out": "$1.02"
+  },
+  {
+   "kind": "tax",
+   "in": 2.675,
+   "out": "$2.68"
+  },
+  {
+   "kind": "tax",
+   "in": 0.125,
+   "out": "$0.13"
+  },
+  {
+   "kind": "tax",
+   "in": 0.135,
+   "out": "$0.14"
+  },
+  {
+   "kind": "tax",
+   "in": 2.5,
+   "out": "$2.50"
+  },
+  {
+   "kind": "tax",
+   "in": 3.5,
+   "out": "$3.50"
+  },
+  {
+   "kind": "tax",
+   "in": -2.5,
+   "out": "-$2.50"
+  },
+  {
+   "kind": "tax",
+   "in": -3.05,
+   "out": "-$3.05"
+  },
+  {
+   "kind": "tax",
+   "in": -0.004,
+   "out": "$0.00"
+  },
+  {
+   "kind": "tax",
+   "in": -0.4,
+   "out": "-$0.40"
+  },
+  {
+   "kind": "tax",
+   "in": 0.5,
+   "out": "$0.50"
+  },
+  {
+   "kind": "tax",
+   "in": 1234.565,
+   "out": "$1,234.57"
+  },
+  {
+   "kind": "tax",
+   "in": 4999.495,
+   "out": "$4,999.50"
+  },
+  {
+   "kind": "tax",
+   "in": 999999.5,
+   "out": "$999,999.50"
+  },
+  {
+   "kind": "tax",
+   "in": 1234567.891,
+   "out": "$1,234,567.89"
+  },
+  {
+   "kind": "tax",
+   "in": 95.35,
+   "out": "$95.35"
+  },
+  {
+   "kind": "tax",
+   "in": 100.25,
+   "out": "$100.25"
+  },
+  {
+   "kind": "tax",
+   "in": 142.75,
+   "out": "$142.75"
+  },
+  {
+   "kind": "tax",
+   "in": 142.749,
+   "out": "$142.75"
+  },
+  {
+   "kind": "tax",
+   "in": 84.35,
+   "out": "$84.35"
+  },
+  {
+   "kind": "tax",
+   "in": 24.5,
+   "out": "$24.50"
+  },
+  {
+   "kind": "tax",
+   "in": 28.499999999999996,
+   "out": "$28.50"
+  },
+  {
+   "kind": "tax",
+   "in": 0.245,
+   "out": "$0.25"
+  },
+  {
+   "kind": "tax",
+   "in": 0.285,
+   "out": "$0.29"
+  },
+  {
+   "kind": "tax",
+   "in": 1e-07,
+   "out": "$0.00"
+  },
+  {
+   "kind": "tax",
+   "in": 123456789.125,
+   "out": "$123,456,789.13"
+  },
+  {
+   "kind": "tax",
+   "in": 0.30000000000000004,
+   "out": "$0.30"
+  },
+  {
+   "kind": "tax",
+   "in": 59.94,
+   "out": "$59.94"
+  },
+  {
+   "kind": "tax",
+   "in": 160,
+   "out": "$160.00"
+  },
+  {
+   "kind": "tax",
+   "in": 1000000,
+   "out": "$1,000,000.00"
+  },
+  {
+   "kind": "tax",
+   "in": 38.685,
+   "out": "$38.69"
+  },
+  {
+   "kind": "tax",
+   "in": 79.62421,
+   "out": "$79.62"
+  },
+  {
+   "kind": "tax",
+   "in": "3.05",
+   "out": "$3.05"
+  },
+  {
+   "kind": "tax",
+   "in": "59.94",
+   "out": "$59.94"
+  },
+  {
+   "kind": "tax",
+   "in": "413.45",
+   "out": "$413.45"
+  },
+  {
+   "kind": "tax",
+   "in": "160.00",
+   "out": "$160.00"
+  },
+  {
+   "kind": "tax",
+   "in": "-2.45",
+   "out": "-$2.45"
+  },
+  {
+   "kind": "tax",
+   "in": " 12.5 ",
+   "out": "$12.50"
+  },
+  {
+   "kind": "tax",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "tax",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "tax",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "pct",
+   "in": 0,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 3.05,
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": 3.049,
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": 3.0,
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": 413.45,
+   "out": "413%"
+  },
+  {
+   "kind": "pct",
+   "in": 413.45,
+   "out": "413%"
+  },
+  {
+   "kind": "pct",
+   "in": 413.44,
+   "out": "413%"
+  },
+  {
+   "kind": "pct",
+   "in": 1.005,
+   "out": "1%"
+  },
+  {
+   "kind": "pct",
+   "in": 1.015,
+   "out": "1%"
+  },
+  {
+   "kind": "pct",
+   "in": 2.675,
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.125,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.135,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 2.5,
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": 3.5,
+   "out": "4%"
+  },
+  {
+   "kind": "pct",
+   "in": -2.5,
+   "out": "-3%"
+  },
+  {
+   "kind": "pct",
+   "in": -3.05,
+   "out": "-3%"
+  },
+  {
+   "kind": "pct",
+   "in": -0.004,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": -0.4,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.5,
+   "out": "1%"
+  },
+  {
+   "kind": "pct",
+   "in": 1234.565,
+   "out": "1,235%"
+  },
+  {
+   "kind": "pct",
+   "in": 4999.495,
+   "out": "4,999%"
+  },
+  {
+   "kind": "pct",
+   "in": 999999.5,
+   "out": "1,000,000%"
+  },
+  {
+   "kind": "pct",
+   "in": 1234567.891,
+   "out": "1,234,568%"
+  },
+  {
+   "kind": "pct",
+   "in": 95.35,
+   "out": "95%"
+  },
+  {
+   "kind": "pct",
+   "in": 100.25,
+   "out": "100%"
+  },
+  {
+   "kind": "pct",
+   "in": 142.75,
+   "out": "143%"
+  },
+  {
+   "kind": "pct",
+   "in": 142.749,
+   "out": "143%"
+  },
+  {
+   "kind": "pct",
+   "in": 84.35,
+   "out": "84%"
+  },
+  {
+   "kind": "pct",
+   "in": 24.5,
+   "out": "25%"
+  },
+  {
+   "kind": "pct",
+   "in": 28.499999999999996,
+   "out": "29%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.245,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.285,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 1e-07,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 123456789.125,
+   "out": "123,456,789%"
+  },
+  {
+   "kind": "pct",
+   "in": 0.30000000000000004,
+   "out": "0%"
+  },
+  {
+   "kind": "pct",
+   "in": 59.94,
+   "out": "60%"
+  },
+  {
+   "kind": "pct",
+   "in": 160,
+   "out": "160%"
+  },
+  {
+   "kind": "pct",
+   "in": 1000000,
+   "out": "1,000,000%"
+  },
+  {
+   "kind": "pct",
+   "in": 38.685,
+   "out": "39%"
+  },
+  {
+   "kind": "pct",
+   "in": 79.62421,
+   "out": "80%"
+  },
+  {
+   "kind": "pct",
+   "in": "3.05",
+   "out": "3%"
+  },
+  {
+   "kind": "pct",
+   "in": "59.94",
+   "out": "60%"
+  },
+  {
+   "kind": "pct",
+   "in": "413.45",
+   "out": "413%"
+  },
+  {
+   "kind": "pct",
+   "in": "160.00",
+   "out": "160%"
+  },
+  {
+   "kind": "pct",
+   "in": "-2.45",
+   "out": "-2%"
+  },
+  {
+   "kind": "pct",
+   "in": " 12.5 ",
+   "out": "13%"
+  },
+  {
+   "kind": "pct",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "pct",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "pct",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0,
+   "out": "0%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 3.05,
+   "out": "305%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 3.049,
+   "out": "305%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 3.0,
+   "out": "300%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 1.005,
+   "out": "101%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 1.015,
+   "out": "102%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 2.675,
+   "out": "268%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.125,
+   "out": "13%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.135,
+   "out": "14%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 2.5,
+   "out": "250%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 3.5,
+   "out": "350%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": -2.5,
+   "out": "-250%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": -3.05,
+   "out": "-305%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": -0.004,
+   "out": "0%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": -0.4,
+   "out": "-40%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.5,
+   "out": "50%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.245,
+   "out": "25%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.285,
+   "out": "29%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 1e-07,
+   "out": "0%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": 0.30000000000000004,
+   "out": "30%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "3.05",
+   "out": "305%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "59.94",
+   "out": "5,994%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "413.45",
+   "out": "41,345%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "160.00",
+   "out": "16,000%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "-2.45",
+   "out": "-245%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": " 12.5 ",
+   "out": "1,250%"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "pct_fraction",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "rating",
+   "in": 0,
+   "out": "0.0"
+  },
+  {
+   "kind": "rating",
+   "in": 3.05,
+   "out": "3.1"
+  },
+  {
+   "kind": "rating",
+   "in": 3.049,
+   "out": "3.0"
+  },
+  {
+   "kind": "rating",
+   "in": 3.0,
+   "out": "3.0"
+  },
+  {
+   "kind": "rating",
+   "in": 413.45,
+   "out": "413.5"
+  },
+  {
+   "kind": "rating",
+   "in": 413.45,
+   "out": "413.5"
+  },
+  {
+   "kind": "rating",
+   "in": 413.44,
+   "out": "413.4"
+  },
+  {
+   "kind": "rating",
+   "in": 1.005,
+   "out": "1.0"
+  },
+  {
+   "kind": "rating",
+   "in": 1.015,
+   "out": "1.0"
+  },
+  {
+   "kind": "rating",
+   "in": 2.675,
+   "out": "2.7"
+  },
+  {
+   "kind": "rating",
+   "in": 0.125,
+   "out": "0.1"
+  },
+  {
+   "kind": "rating",
+   "in": 0.135,
+   "out": "0.1"
+  },
+  {
+   "kind": "rating",
+   "in": 2.5,
+   "out": "2.5"
+  },
+  {
+   "kind": "rating",
+   "in": 3.5,
+   "out": "3.5"
+  },
+  {
+   "kind": "rating",
+   "in": -2.5,
+   "out": "-2.5"
+  },
+  {
+   "kind": "rating",
+   "in": -3.05,
+   "out": "-3.1"
+  },
+  {
+   "kind": "rating",
+   "in": -0.004,
+   "out": "0.0"
+  },
+  {
+   "kind": "rating",
+   "in": -0.4,
+   "out": "-0.4"
+  },
+  {
+   "kind": "rating",
+   "in": 0.5,
+   "out": "0.5"
+  },
+  {
+   "kind": "rating",
+   "in": 1234.565,
+   "out": "1234.6"
+  },
+  {
+   "kind": "rating",
+   "in": 4999.495,
+   "out": "4999.5"
+  },
+  {
+   "kind": "rating",
+   "in": 999999.5,
+   "out": "999999.5"
+  },
+  {
+   "kind": "rating",
+   "in": 1234567.891,
+   "out": "1234567.9"
+  },
+  {
+   "kind": "rating",
+   "in": 95.35,
+   "out": "95.4"
+  },
+  {
+   "kind": "rating",
+   "in": 100.25,
+   "out": "100.3"
+  },
+  {
+   "kind": "rating",
+   "in": 142.75,
+   "out": "142.8"
+  },
+  {
+   "kind": "rating",
+   "in": 142.749,
+   "out": "142.7"
+  },
+  {
+   "kind": "rating",
+   "in": 84.35,
+   "out": "84.4"
+  },
+  {
+   "kind": "rating",
+   "in": 24.5,
+   "out": "24.5"
+  },
+  {
+   "kind": "rating",
+   "in": 28.499999999999996,
+   "out": "28.5"
+  },
+  {
+   "kind": "rating",
+   "in": 0.245,
+   "out": "0.2"
+  },
+  {
+   "kind": "rating",
+   "in": 0.285,
+   "out": "0.3"
+  },
+  {
+   "kind": "rating",
+   "in": 1e-07,
+   "out": "0.0"
+  },
+  {
+   "kind": "rating",
+   "in": 123456789.125,
+   "out": "123456789.1"
+  },
+  {
+   "kind": "rating",
+   "in": 0.30000000000000004,
+   "out": "0.3"
+  },
+  {
+   "kind": "rating",
+   "in": 59.94,
+   "out": "59.9"
+  },
+  {
+   "kind": "rating",
+   "in": 160,
+   "out": "160.0"
+  },
+  {
+   "kind": "rating",
+   "in": 1000000,
+   "out": "1000000.0"
+  },
+  {
+   "kind": "rating",
+   "in": 38.685,
+   "out": "38.7"
+  },
+  {
+   "kind": "rating",
+   "in": 79.62421,
+   "out": "79.6"
+  },
+  {
+   "kind": "rating",
+   "in": "3.05",
+   "out": "3.1"
+  },
+  {
+   "kind": "rating",
+   "in": "59.94",
+   "out": "59.9"
+  },
+  {
+   "kind": "rating",
+   "in": "413.45",
+   "out": "413.5"
+  },
+  {
+   "kind": "rating",
+   "in": "160.00",
+   "out": "160.0"
+  },
+  {
+   "kind": "rating",
+   "in": "-2.45",
+   "out": "-2.5"
+  },
+  {
+   "kind": "rating",
+   "in": " 12.5 ",
+   "out": "12.5"
+  },
+  {
+   "kind": "rating",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "rating",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "rating",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "count",
+   "in": 0,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 3.05,
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": 3.049,
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": 3.0,
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": 413.45,
+   "out": "413"
+  },
+  {
+   "kind": "count",
+   "in": 413.45,
+   "out": "413"
+  },
+  {
+   "kind": "count",
+   "in": 413.44,
+   "out": "413"
+  },
+  {
+   "kind": "count",
+   "in": 1.005,
+   "out": "1"
+  },
+  {
+   "kind": "count",
+   "in": 1.015,
+   "out": "1"
+  },
+  {
+   "kind": "count",
+   "in": 2.675,
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": 0.125,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 0.135,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 2.5,
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": 3.5,
+   "out": "4"
+  },
+  {
+   "kind": "count",
+   "in": -2.5,
+   "out": "-3"
+  },
+  {
+   "kind": "count",
+   "in": -3.05,
+   "out": "-3"
+  },
+  {
+   "kind": "count",
+   "in": -0.004,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": -0.4,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 0.5,
+   "out": "1"
+  },
+  {
+   "kind": "count",
+   "in": 1234.565,
+   "out": "1,235"
+  },
+  {
+   "kind": "count",
+   "in": 4999.495,
+   "out": "4,999"
+  },
+  {
+   "kind": "count",
+   "in": 999999.5,
+   "out": "1,000,000"
+  },
+  {
+   "kind": "count",
+   "in": 1234567.891,
+   "out": "1,234,568"
+  },
+  {
+   "kind": "count",
+   "in": 95.35,
+   "out": "95"
+  },
+  {
+   "kind": "count",
+   "in": 100.25,
+   "out": "100"
+  },
+  {
+   "kind": "count",
+   "in": 142.75,
+   "out": "143"
+  },
+  {
+   "kind": "count",
+   "in": 142.749,
+   "out": "143"
+  },
+  {
+   "kind": "count",
+   "in": 84.35,
+   "out": "84"
+  },
+  {
+   "kind": "count",
+   "in": 24.5,
+   "out": "25"
+  },
+  {
+   "kind": "count",
+   "in": 28.499999999999996,
+   "out": "29"
+  },
+  {
+   "kind": "count",
+   "in": 0.245,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 0.285,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 1e-07,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 123456789.125,
+   "out": "123,456,789"
+  },
+  {
+   "kind": "count",
+   "in": 0.30000000000000004,
+   "out": "0"
+  },
+  {
+   "kind": "count",
+   "in": 59.94,
+   "out": "60"
+  },
+  {
+   "kind": "count",
+   "in": 160,
+   "out": "160"
+  },
+  {
+   "kind": "count",
+   "in": 1000000,
+   "out": "1,000,000"
+  },
+  {
+   "kind": "count",
+   "in": 38.685,
+   "out": "39"
+  },
+  {
+   "kind": "count",
+   "in": 79.62421,
+   "out": "80"
+  },
+  {
+   "kind": "count",
+   "in": "3.05",
+   "out": "3"
+  },
+  {
+   "kind": "count",
+   "in": "59.94",
+   "out": "60"
+  },
+  {
+   "kind": "count",
+   "in": "413.45",
+   "out": "413"
+  },
+  {
+   "kind": "count",
+   "in": "160.00",
+   "out": "160"
+  },
+  {
+   "kind": "count",
+   "in": "-2.45",
+   "out": "-2"
+  },
+  {
+   "kind": "count",
+   "in": " 12.5 ",
+   "out": "13"
+  },
+  {
+   "kind": "count",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "count",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "count",
+   "in": null,
+   "out": "—"
+  },
+  {
+   "kind": "miles",
+   "in": 0,
+   "out": "0.0"
+  },
+  {
+   "kind": "miles",
+   "in": 3.05,
+   "out": "3.1"
+  },
+  {
+   "kind": "miles",
+   "in": 3.049,
+   "out": "3.0"
+  },
+  {
+   "kind": "miles",
+   "in": 3.0,
+   "out": "3.0"
+  },
+  {
+   "kind": "miles",
+   "in": 413.45,
+   "out": "413.5"
+  },
+  {
+   "kind": "miles",
+   "in": 413.45,
+   "out": "413.5"
+  },
+  {
+   "kind": "miles",
+   "in": 413.44,
+   "out": "413.4"
+  },
+  {
+   "kind": "miles",
+   "in": 1.005,
+   "out": "1.0"
+  },
+  {
+   "kind": "miles",
+   "in": 1.015,
+   "out": "1.0"
+  },
+  {
+   "kind": "miles",
+   "in": 2.675,
+   "out": "2.7"
+  },
+  {
+   "kind": "miles",
+   "in": 0.125,
+   "out": "0.1"
+  },
+  {
+   "kind": "miles",
+   "in": 0.135,
+   "out": "0.1"
+  },
+  {
+   "kind": "miles",
+   "in": 2.5,
+   "out": "2.5"
+  },
+  {
+   "kind": "miles",
+   "in": 3.5,
+   "out": "3.5"
+  },
+  {
+   "kind": "miles",
+   "in": -2.5,
+   "out": "-2.5"
+  },
+  {
+   "kind": "miles",
+   "in": -3.05,
+   "out": "-3.1"
+  },
+  {
+   "kind": "miles",
+   "in": -0.004,
+   "out": "0.0"
+  },
+  {
+   "kind": "miles",
+   "in": -0.4,
+   "out": "-0.4"
+  },
+  {
+   "kind": "miles",
+   "in": 0.5,
+   "out": "0.5"
+  },
+  {
+   "kind": "miles",
+   "in": 1234.565,
+   "out": "1,234.6"
+  },
+  {
+   "kind": "miles",
+   "in": 4999.495,
+   "out": "4,999.5"
+  },
+  {
+   "kind": "miles",
+   "in": 999999.5,
+   "out": "999,999.5"
+  },
+  {
+   "kind": "miles",
+   "in": 1234567.891,
+   "out": "1,234,567.9"
+  },
+  {
+   "kind": "miles",
+   "in": 95.35,
+   "out": "95.4"
+  },
+  {
+   "kind": "miles",
+   "in": 100.25,
+   "out": "100.3"
+  },
+  {
+   "kind": "miles",
+   "in": 142.75,
+   "out": "142.8"
+  },
+  {
+   "kind": "miles",
+   "in": 142.749,
+   "out": "142.7"
+  },
+  {
+   "kind": "miles",
+   "in": 84.35,
+   "out": "84.4"
+  },
+  {
+   "kind": "miles",
+   "in": 24.5,
+   "out": "24.5"
+  },
+  {
+   "kind": "miles",
+   "in": 28.499999999999996,
+   "out": "28.5"
+  },
+  {
+   "kind": "miles",
+   "in": 0.245,
+   "out": "0.2"
+  },
+  {
+   "kind": "miles",
+   "in": 0.285,
+   "out": "0.3"
+  },
+  {
+   "kind": "miles",
+   "in": 1e-07,
+   "out": "0.0"
+  },
+  {
+   "kind": "miles",
+   "in": 123456789.125,
+   "out": "123,456,789.1"
+  },
+  {
+   "kind": "miles",
+   "in": 0.30000000000000004,
+   "out": "0.3"
+  },
+  {
+   "kind": "miles",
+   "in": 59.94,
+   "out": "59.9"
+  },
+  {
+   "kind": "miles",
+   "in": 160,
+   "out": "160.0"
+  },
+  {
+   "kind": "miles",
+   "in": 1000000,
+   "out": "1,000,000.0"
+  },
+  {
+   "kind": "miles",
+   "in": 38.685,
+   "out": "38.7"
+  },
+  {
+   "kind": "miles",
+   "in": 79.62421,
+   "out": "79.6"
+  },
+  {
+   "kind": "miles",
+   "in": "3.05",
+   "out": "3.1"
+  },
+  {
+   "kind": "miles",
+   "in": "59.94",
+   "out": "59.9"
+  },
+  {
+   "kind": "miles",
+   "in": "413.45",
+   "out": "413.5"
+  },
+  {
+   "kind": "miles",
+   "in": "160.00",
+   "out": "160.0"
+  },
+  {
+   "kind": "miles",
+   "in": "-2.45",
+   "out": "-2.5"
+  },
+  {
+   "kind": "miles",
+   "in": " 12.5 ",
+   "out": "12.5"
+  },
+  {
+   "kind": "miles",
+   "in": "abc",
+   "out": "—"
+  },
+  {
+   "kind": "miles",
+   "in": "",
+   "out": "—"
+  },
+  {
+   "kind": "miles",
+   "in": null,
+   "out": "—"
+  }
+ ]
+}

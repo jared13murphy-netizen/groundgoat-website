@@ -30,6 +30,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Sparkles, Save, Loader2, RotateCcw, ImageIcon } from 'lucide-react'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fmtAcres, fmtRating } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -639,7 +640,7 @@ export default function UploadBoundaryTractPage() {
         return
       }
       setNeedsAnchor(null)
-      setStatusMsg(`✓ Anchor set to (${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}). Re-running extract…`)
+      setStatusMsg(`✓ Anchor set to (${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}). Re-running extract…`) // num-ok: map coordinates
       // Re-run extraction now that the anchor is fixed
       setTimeout(() => extract(), 400)
     } catch (e: any) {
@@ -760,7 +761,7 @@ export default function UploadBoundaryTractPage() {
         'polygon (kind unknown)'
       setStatusMsg(
         `✓ Surety extracted a ${kindLabel} — ${body.confidence}-confidence, ` +
-        `snap cost ${body.snap_cost?.toFixed(2)}, anchor: ${body.anchor_method}. ` +
+        `snap cost ${body.snap_cost?.toFixed(2)}, anchor: ${body.anchor_method}. ` + // num-ok: snap cost score
         `Drag vertices to fix drift, then Save.`
       )
     } catch (e: any) {
@@ -800,9 +801,9 @@ export default function UploadBoundaryTractPage() {
         const body = await res.json()
         if (!res.ok || !body.success) throw new Error(body.error || 'save failed')
         setStatusMsg(
-          `✓ Tillable polygon saved! ${body.tillable_acres}ac` +
+          `✓ Tillable polygon saved! ${fmtAcres(body.tillable_acres)}ac` +
           (body.soil_rating != null
-            ? ` · ${body.soil_rating_type}: ${body.soil_rating}` : '') +
+            ? ` · ${body.soil_rating_type}: ${fmtRating(body.soil_rating)}` : '') +
           '. Returning…'
         )
         setTimeout(() => router.push('/admin/missing-boundaries'), 1500)
@@ -885,8 +886,8 @@ export default function UploadBoundaryTractPage() {
             return (
               <div className="text-xs text-gg-gray-400 truncate">
                 {tract.county}, {tract.state}
-                {tract.total_acres ? ` · ${tract.total_acres} ac` : ''}
-                {haveCoord ? ` · centroid (${lat.toFixed(4)}, ${lng.toFixed(4)})` : ' · no centroid yet'}
+                {tract.total_acres ? ` · ${fmtAcres(tract.total_acres)} ac` : ''}
+                {haveCoord ? ` · centroid (${lat.toFixed(4)}, ${lng.toFixed(4)})` : ' · no centroid yet'}{/* num-ok: map coordinates */}
               </div>
             )
           })()}
