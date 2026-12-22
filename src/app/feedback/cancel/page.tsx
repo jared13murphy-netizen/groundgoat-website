@@ -8,7 +8,7 @@ import { buildAnswer, TEXT_MAX } from '@/lib/cancelFeedback'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
-type Reason = { key: string; label: string }
+type Reason = { key: string; label: string; follow_up?: string }
 type Status = 'loading' | 'ready' | 'saving' | 'saved' | 'expired'
 
 function FeedbackInner() {
@@ -18,6 +18,8 @@ function FeedbackInner() {
   const [picked, setPicked] = useState<string[]>([])
   const [comeBack, setComeBack] = useState('')
   const [comments, setComments] = useState('')
+  const [featureText, setFeatureText] = useState('')
+  const [toolText, setToolText] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -43,7 +45,7 @@ function FeedbackInner() {
 
   const send = async () => {
     setError('')
-    const answer = buildAnswer(token, picked, reasons.map(r => r.key), comeBack, comments)
+    const answer = buildAnswer(token, picked, reasons.map(r => r.key), comeBack, comments, featureText, toolText)
     if (!answer) { setError('Pick a reason or write a few words.'); return }
     setStatus('saving')
     try {
@@ -94,11 +96,19 @@ function FeedbackInner() {
               <legend className="font-semibold mb-3">Why did you cancel? Pick any that fit.</legend>
               <div className="flex flex-col gap-2">
                 {reasons.map(r => (
-                  <label key={r.key} className="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" className="h-5 w-5 accent-gg-pink" checked={picked.includes(r.key)}
-                           onChange={() => toggle(r.key)} />
-                    <span>{r.label}</span>
-                  </label>
+                  <div key={r.key}>
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input type="checkbox" className="h-5 w-5 accent-gg-pink" checked={picked.includes(r.key)}
+                             onChange={() => toggle(r.key)} />
+                      <span>{r.label}</span>
+                    </label>
+                    {r.follow_up && picked.includes(r.key) && (
+                      <input type="text" aria-label={r.follow_up} placeholder={r.follow_up} maxLength={TEXT_MAX}
+                             value={r.key === 'missing_feature' ? featureText : toolText}
+                             onChange={e => (r.key === 'missing_feature' ? setFeatureText(e.target.value) : setToolText(e.target.value))}
+                             className="mt-2 ml-8 w-[calc(100%-2rem)] border border-gray-300 rounded-lg p-2 text-gray-900" />
+                    )}
+                  </div>
                 ))}
               </div>
             </fieldset>
@@ -108,7 +118,7 @@ function FeedbackInner() {
                       onChange={e => setComeBack(e.target.value)}
                       className="w-full border border-gray-300 rounded-lg p-3 mb-5 text-gray-900" />
 
-            <label className="block font-semibold mb-2" htmlFor="comments">Anything else?</label>
+            <label className="block font-semibold mb-2" htmlFor="comments">Anything else you want us to know?</label>
             <textarea id="comments" rows={3} maxLength={TEXT_MAX} value={comments}
                       onChange={e => setComments(e.target.value)}
                       className="w-full border border-gray-300 rounded-lg p-3 mb-5 text-gray-900" />
