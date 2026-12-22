@@ -14,11 +14,8 @@
  * genuine 0 — via explicit numeric coercion (toNum / subjectTillableAcres),
  * not truthiness checks. See src/lib/subjectStats.ts for why that matters.
  */
-import { toNum } from '@/lib/format'
-import { subjectTillableAcres } from '@/lib/subjectStats'
-import { soilRatingLabel } from '@/lib/soilRatingLabel'
-import { UPDATING, figDisplay, figShown, DASH, type ServerDisplay } from '@/lib/parcelFigures'
-import { fmtAcres, fmtPct, fmtRating } from '@/lib/numberFormat'
+import { subjectStripTiles } from '@/lib/subjectStripTiles'
+import type { ServerDisplay } from '@/lib/parcelFigures'
 
 interface SubjectStripProps {
   totalAcres?: number | string | null
@@ -58,36 +55,9 @@ export default function SubjectStrip({
   serverOnly,
   variant = 'grid',
 }: SubjectStripProps) {
-  const totalNum = toNum(totalAcres)
-  const tillable = subjectTillableAcres(totalAcres, tillableAcres, pctTillable)
-
-  const explicitPct = toNum(pctTillable)
-  const derivedPct = tillable != null && totalNum != null && totalNum !== 0
-    ? (tillable / totalNum) * 100
-    : null
-  // A parcel subject always carries the server's pct (parcelFigures), so the
-  // derived fallback only runs for tract subjects / old API payloads.
-  const pct = explicitPct != null ? explicitPct : derivedPct  // 0-100, rounded once at print (fmtPct)
-
-  const soil = toNum(soilRating)
-  const soilLabel = soilRatingLabel({ soil_rating_type: soilRatingType })
-
-  const fromServer = !!display || !!serverOnly
-  const d = { display: display ?? null }
-  const serverLabel = figDisplay(d, 'rating_label')
-  const tiles: [string, string][] = fromServer
-    ? [
-        ['Total Acres', figDisplay(d, 'acres')],
-        ['Tillable Acres', figDisplay(d, 'tillable_acres')],
-        ['% Tillable', figDisplay(d, 'pct_tillable')],
-        [figShown(serverLabel) ? serverLabel : soilLabel, figDisplay(d, 'rating')],
-      ]
-    : [
-        ['Total Acres', fmtAcres(totalAcres)],  // owner 12/21: 2 decimals, same as the PDF and the app
-        ['Tillable Acres', remeasuring ? UPDATING : fmtAcres(tillable)],
-        ['% Tillable', remeasuring ? UPDATING : pct != null ? fmtPct(pct) : DASH],
-        [soilLabel, remeasuring ? UPDATING : fmtRating(soil)],
-      ]
+  const tiles = subjectStripTiles({
+    totalAcres, tillableAcres, pctTillable, soilRating, soilRatingType, remeasuring, display, serverOnly,
+  })
 
   if (variant === 'flex') {
     return (
