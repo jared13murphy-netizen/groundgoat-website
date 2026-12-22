@@ -22,6 +22,7 @@ import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { buyShownFor, sendSeen } from '@/lib/mailingsFunnel'
+import { dismissIdFor, isDismissed, sendDismiss, wasClosed, forgetClosed } from '@/lib/mailingsDismiss'
 import { openReportUpgrade } from '@/lib/reportGate'
 import PopupCancel from '@/components/PopupCancel'
 import { mailingsPinElement, MAIL_PIN_TIP_OFFSET } from './mailingsPin'
@@ -41,6 +42,8 @@ const R_MILES = 3958.7613
 type Order = {
   id: string
   status: 'counting' | 'quoted' | 'paying' | 'paid' | 'failed' | 'too_big'
+  /** Cancelled or closed unbought (the server remembers): never shown again. */
+  dismissed?: boolean
   center: { lat: number; lng: number; label: string | null }
   radius_miles: number
   min_acres: number
@@ -165,6 +168,12 @@ export default function MailingsPanel({
   const resizingRef = useRef(false)     // dragging the circle's edge
   const justResizedRef = useRef(false)  // swallow the click that ends a drag
   pickingRef.current = !order
+  // The list on screen, for the close paths below (read at close time).
+  const orderRef = useRef<Order | null>(null)
+  orderRef.current = order
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const leavingToPayRef = useRef(false)    // heading to the card page: not a close
   // The parcel under the pin: owner, parcel ID, address.
   const [parcel, setParcel] = useState<{ owner: string; parcelId: string; address: string } | null>(null)
   const [parcelLoading, setParcelLoading] = useState(false)
@@ -383,6 +392,8 @@ export default function MailingsPanel({
         const o: Order = await r.json()
         // A paid list whose file is already cleared: nothing left to show.
         if (o.status === 'paid' && !o.can_download) { clearUrl(); setOrder(null); return }
+        // Cancelled or closed before (here or on another device): stay closed.
+        if (isDismissed(o)) { clearUrl(); setOrder(null); onCloseRef.current(); return }
         setOrder(o)
         if (o.status === 'counting' || (o.status === 'paying' && n < 40)) poll(id, n + 1)
       } catch {
@@ -395,9 +406,14 @@ export default function MailingsPanel({
   // Back from the card page.
   useEffect(() => {
     if (!resumeOrderId) return
+    // Closed in this page already: a stale ?mailing= must not bring it back.
+    if (wasClosed(resumeOrderId)) { clearUrl(); return }
     setOrder({ id: resumeOrderId, status: 'paying' } as Order)
     // No paid=1 means they backed out of the card page: return to the quote.
     const paid = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('paid') === '1'
+    // The link has done its job: drop it from the address so a remembered tab
+    // or a back/forward restore cannot open this quote again.
+    clearUrl()
     poll(resumeOrderId, 0, !paid)
   }, [resumeOrderId, poll])
 
@@ -456,6 +472,7 @@ export default function MailingsPanel({
       }
       if (!r.ok) throw new Error(String(r.status))
       const o = await r.json()
+      forgetClosed(o.id)   // the same list asked for again is open again
       setOrder({ ...o, center: { ...center, label: null }, radius_miles: milesNum, min_acres: acresNum } as Order)
       poll(o.id)
     } catch {
@@ -478,7 +495,7 @@ export default function MailingsPanel({
         setOrder(o); setErr('The price changed because your free addresses were used on another list.'); return
       }
       if (o.client_secret && o.publishable_key) { setOrder(o); setPay({ secret: o.client_secret, key: o.publishable_key }); return }
-      if (o.checkout_url) { window.location.href = o.checkout_url; return }
+      if (o.checkout_url) { leavingToPayRef.current = true; window.location.href = o.checkout_url; return }
       setOrder(o)
     } catch (e: any) {
       setErr(typeof e?.message === 'string' && e.message.length > 3 && !/^\d+$/.test(e.message) ? e.message : "The payment didn't go through. Try again.")
@@ -566,7 +583,36 @@ export default function MailingsPanel({
     } finally { setBusy(false) }
   }
 
-  const backToEdit = () => { if (pollRef.current) clearTimeout(pollRef.current); setOrder(null); setErr('') }
+  // Cancel / Close / outside tap / leaving: the list is finished for good.
+  // Tells the server (same on every device) and drops ?mailing= from the
+  // address bar. A list that was bought or is being paid is never touched.
+  const dismissCurrent = useCallback(() => {
+    if (leavingToPayRef.current) return
+    const id = dismissIdFor(orderRef.current)
+    if (!id) return
+    sendDismiss(fetchWithAuth, API_URL, id)
+    clearUrl()
+  }, [])
+
+  const backToEdit = () => { dismissCurrent(); if (pollRef.current) clearTimeout(pollRef.current); setOrder(null); setErr('') }
+  const closePanel = () => { dismissCurrent(); onClose() }
+
+  // Leaving the page, or the panel going away by any route (top-bar
+  // button, another tab): same as Cancel. On pagehide in EVERY case, also
+  // when the page is frozen in the back-forward cache. If the page comes
+  // back from that cache, the sheet is closed and the state reset.
+  useEffect(() => {
+    const leave = () => dismissCurrent()
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      if (leavingToPayRef.current) { leavingToPayRef.current = false; return }   // came back from the card page
+      if (pollRef.current) clearTimeout(pollRef.current)
+      clearUrl(); setOrder(null); setPay(null); setErr(''); onCloseRef.current()
+    }
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', back)
+    return () => { window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', back); dismissCurrent() }
+  }, [dismissCurrent])
 
   const inputStyle: React.CSSProperties = {
     background: '#fff', color: '#111', border: 'none', borderRadius: 8, height: 34, width: 84,
@@ -669,12 +715,13 @@ export default function MailingsPanel({
         <button type="button" data-testid="mailings-count" style={{ ...pinkBtn, opacity: busy || order ? 0.7 : 1 }} disabled={busy || !!order} onClick={() => count()}>
           Continue
         </button>
-        <PopupCancel onClick={onClose} label="Close" />
+        <PopupCancel onClick={closePanel} label="Close" />
       </div>
 
       {/* Count + price, then the download */}
       {popup && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 700, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div data-testid="mailings-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy && ['quoted', 'counting', 'failed', 'too_big'].includes(popup.status)) backToEdit() }}
+             style={{ position: 'absolute', inset: 0, zIndex: 700, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div data-testid="mailings-popup" style={{ background: '#141414', color: '#fff', borderRadius: 20, padding: '22px 20px 10px', width: pay ? 'min(460px, 94vw)' : 320, maxHeight: '92vh', overflowY: 'auto', textAlign: 'center', boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}>
             {popup.status === 'failed' && (
               <>
