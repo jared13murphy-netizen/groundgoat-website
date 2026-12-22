@@ -3,6 +3,9 @@
 # built on gg-app-1 (owner rule 2026-09-02). Run it by hand for any ref:
 #   gh workflow run build-image.yml -r <branch> -f tag=<tag> -f api_url=... -f deploy_sandbox=true
 # The optional deploy_sandbox step pulls the image into the SANDBOX stack only.
+#
+# Same no-outside-download rules as deploy-aws.yml: BuildKit and the Node base
+# image come from our ECR, pinned by digest; build cache in ECR; retries.
 name: Build image
 on:
   workflow_dispatch:
@@ -42,52 +45,123 @@ permissions:
 concurrency:
   group: build-image-${{ inputs.tag }}
   cancel-in-progress: false
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_CI_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_CI_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: us-east-1
+  GHCR_USER: ${{ github.actor }}
+  GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GG_DEPLOY_KEY: ${{ secrets.GG_DEPLOY_KEY }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/groundgoat-website
+  BUILDKIT_IMAGE: 137982683164.dkr.ecr.us-east-1.amazonaws.com/ecr-public/vend/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+  NODE_IMAGE: 137982683164.dkr.ecr.us-east-1.amazonaws.com/ecr-public/docker/library/node@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+  BUILD_CACHE: 137982683164.dkr.ecr.us-east-1.amazonaws.com/groundgoat-website-buildcache
+  DOCKER_BUILD_SUMMARY: "false"
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Log in to ECR and GHCR; fetch BuildKit from our ECR
+        run: |
+          . .github/scripts/deploy_lib.sh
+          ecr_login
+          ghcr_login
+          retry 5 10 "pull BuildKit from ECR" docker pull -q "$BUILDKIT_IMAGE"
+
+      - id: buildx
+        continue-on-error: true
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
-          driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1
-      - uses: docker/login-action@v3
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+      - name: Set up the builder (second try)
+        if: steps.buildx.outcome == 'failure'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+
+      # Sandbox builds read the production cache too, but write only their own.
+      - id: build
+        continue-on-error: true
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/groundgoat-website:${{ inputs.tag }}
-            ghcr.io/${{ github.repository_owner }}/groundgoat-website:${{ inputs.tag }}-${{ github.sha }}
+            ${{ env.IMAGE }}:${{ inputs.tag }}
+            ${{ env.IMAGE }}:${{ inputs.tag }}-${{ github.sha }}
           build-args: |
+            NODE_IMAGE=${{ env.NODE_IMAGE }}
             NEXT_PUBLIC_API_URL=${{ inputs.api_url }}
             NEXT_PUBLIC_TILES_URL=${{ inputs.tiles_url }}
             NEXT_PUBLIC_SCRAPER_URL=${{ inputs.scraper_url }}
             NEXT_PUBLIC_IS_SANDBOX=${{ inputs.is_sandbox }}
             NEXT_PUBLIC_LIVE_URL=${{ inputs.live_url }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=registry,ref=${{ env.BUILD_CACHE }}:sandbox
+            type=registry,ref=${{ env.BUILD_CACHE }}:main
+            type=gha
+          cache-to: type=registry,ref=${{ env.BUILD_CACHE }}:sandbox,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+      - name: Build and publish (second try)
+        id: build_retry
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ inputs.tag }}
+            ${{ env.IMAGE }}:${{ inputs.tag }}-${{ github.sha }}
+          build-args: |
+            NODE_IMAGE=${{ env.NODE_IMAGE }}
+            NEXT_PUBLIC_API_URL=${{ inputs.api_url }}
+            NEXT_PUBLIC_TILES_URL=${{ inputs.tiles_url }}
+            NEXT_PUBLIC_SCRAPER_URL=${{ inputs.scraper_url }}
+            NEXT_PUBLIC_IS_SANDBOX=${{ inputs.is_sandbox }}
+            NEXT_PUBLIC_LIVE_URL=${{ inputs.live_url }}
+          cache-from: |
+            type=registry,ref=${{ env.BUILD_CACHE }}:sandbox
+            type=registry,ref=${{ env.BUILD_CACHE }}:main
+            type=gha
+          cache-to: type=registry,ref=${{ env.BUILD_CACHE }}:sandbox,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+
       - name: Open SSH on gg-app-1 for this runner only
         if: ${{ inputs.deploy_sandbox == 'true' }}
         run: |
-          export AWS_ACCESS_KEY_ID='${{ secrets.AWS_CI_ACCESS_KEY_ID }}' AWS_SECRET_ACCESS_KEY='${{ secrets.AWS_CI_SECRET_ACCESS_KEY }}' AWS_DEFAULT_REGION=us-east-1
-          RUNNER_IP=$(curl -s https://checkip.amazonaws.com)
-          echo "RUNNER_IP=$RUNNER_IP" >> "$GITHUB_ENV"
-          aws ec2 authorize-security-group-ingress --group-id sg-007dd60b54833d70b --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$RUNNER_IP/32,Description=github-actions-run-${{ github.run_id }}}]" >/dev/null 2>&1 || true
-          sleep 5
+          . .github/scripts/deploy_lib.sh
+          open_ssh_door
+          ssh_setup
+          cat >> ~/.ssh/config <<EOF
+          Host sbxtarget
+            HostName ${{ inputs.host }}
+            ProxyJump app1
+            StrictHostKeyChecking accept-new
+          EOF
+          ssh_connect app1 sbxtarget
+
       - name: Deploy to sandbox (pull only, no build on the host)
         if: ${{ inputs.deploy_sandbox == 'true' }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.GG_DEPLOY_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H 100.63.171.136 >> ~/.ssh/known_hosts 2>/dev/null
-          ssh -o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new -J ubuntu@100.63.171.136 ubuntu@'${{ inputs.host }}' "echo '${{ secrets.GITHUB_TOKEN }}' | sudo docker login ghcr.io -u '${{ github.actor }}' --password-stdin && cd /opt/gg/sandbox && sudo docker compose pull sandbox-web && sudo docker compose up -d --no-build sandbox-web && sudo docker logout ghcr.io"
+          . .github/scripts/deploy_lib.sh
+          _sandbox_pull() {
+            on sbxtarget "
+            $(remote_ghcr_login)
+            cd /opt/gg/sandbox
+            sudo docker compose pull -q sandbox-web
+            "
+          }
+          retry 4 10 "pull on sandbox" _sandbox_pull
+          on sbxtarget "
+          cd /opt/gg/sandbox
+          sudo docker compose up -d --no-build sandbox-web
+          sudo docker logout ghcr.io
+          "
+
       - name: Close SSH for this runner (always)
         if: ${{ always() && inputs.deploy_sandbox == 'true' }}
         run: |
-          export AWS_ACCESS_KEY_ID='${{ secrets.AWS_CI_ACCESS_KEY_ID }}' AWS_SECRET_ACCESS_KEY='${{ secrets.AWS_CI_SECRET_ACCESS_KEY }}' AWS_DEFAULT_REGION=us-east-1
-          [ -n "$RUNNER_IP" ] && aws ec2 revoke-security-group-ingress --group-id sg-007dd60b54833d70b --protocol tcp --port 22 --cidr "$RUNNER_IP/32" >/dev/null 2>&1 || true
+          . .github/scripts/deploy_lib.sh
+          close_ssh_door
