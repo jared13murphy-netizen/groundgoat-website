@@ -204,6 +204,9 @@ upstream_matches() {
 
 # pull_on <alias> <compose_dir> <expected_digest> <image_repo> <services...>
 # Pull (retried) and prove the server now holds exactly the image we built.
+# <image_repo> is the repository without a tag (e.g. ghcr.io/o/ground-goat-backend);
+# every image the named services use from that repository - whatever tag the
+# server's compose file gives it - must resolve to <expected_digest>.
 # Nothing is restarted.
 _pull_once() {
   local host=$1 dir=$2 digest=$3 repo=$4; shift 4
@@ -211,9 +214,13 @@ _pull_once() {
 $(remote_ghcr_login)
 cd '$dir'
 sudo docker compose --profile green pull -q $*
-sudo docker image inspect '$repo' --format '{{join .RepoDigests \" \"}}' | grep -q '@$digest' \
-  || { echo 'pulled image is not the one this run built'; exit 1; }
-echo \"pulled \$(hostname): $digest\"
+imgs=\$(sudo docker compose --profile green config --images $* | grep -F '$repo:' | sort -u)
+[ -n \"\$imgs\" ] || { echo 'none of these services use $repo'; exit 1; }
+for img in \$imgs; do
+  sudo docker image inspect \"\$img\" --format '{{join .RepoDigests \" \"}}' | grep -q '@$digest' \\
+    || { echo \"\$img on this server is not the image this run built\"; exit 1; }
+done
+echo \"pulled \$(hostname): \$(echo \$imgs) = $digest\"
 "
 }
 pull_on() { retry 4 10 "pull on $1" _pull_once "$@"; }

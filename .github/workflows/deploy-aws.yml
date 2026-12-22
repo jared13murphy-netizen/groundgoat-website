@@ -131,7 +131,7 @@ jobs:
       - name: Pull image and restart (no build on the host)
         run: |
           . .github/scripts/deploy_lib.sh
-          pull_on app1 /opt/gg "$DIGEST" "$IMAGE:main" website
+          pull_on app1 /opt/gg "$DIGEST" "$IMAGE" website
           on app1 "
           cd /opt/gg
           sudo docker compose up -d --no-build website
