@@ -22,9 +22,9 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import {
   Feed, Entity, XRow, Stats, prepare, stats, overlap, monthsBetween, monthLabel, neighborMatches, median, countyKey,
-  n0, n1, ac2, rating1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, DASH,
+  n0, n1, ac2, rating1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, csvValue, DASH,
 } from './analysis'
-import { acresValue, roundHalfUp } from '@/lib/numberFormat'
+import { acresValue } from '@/lib/numberFormat'
 import type { CountyPick, MapShade } from './AcqMap'
 
 const AcqMap = dynamic(() => import('./AcqMap'), { ssr: false, loading: () => <div className="aq-note">Loading the map…</div> })
@@ -194,7 +194,7 @@ export default function AuctionCompanyAnalysis() {
   const clickCol = (k: string) => setSort(s => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: -1 }))
   const csv = () => download('auction-company-summary.csv', toCsv(
     ['Company', 'First auction on file', ...metrics.map(c => c.label)],
-    tableRows.map(e => [e.label, firstSeen[e.id] || '', ...metrics.map(c => { const v = c.v(e.id); return v == null ? '' : roundHalfUp(v, 2) })]),
+    tableRows.map(e => [e.label, firstSeen[e.id] || '', ...metrics.map(c => csvValue(c.f, c.v(e.id)) ?? '')]),
   ))
   const maxCell = Math.max(1, ...tableRows.flatMap(e => months.map(m => S(e.id).months[m]?.[grid] || 0)))
   const top = stack[stack.length - 1]

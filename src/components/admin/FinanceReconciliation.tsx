@@ -14,6 +14,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { fixed } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -57,7 +58,7 @@ function debitStatus(x: any): [string, string] {
 
 const csvCell = (v: any) => {
   let s = v == null ? '' : String(v)
-  if (/^[=+\-@\t\r]/.test(s) && typeof v !== 'number') s = "'" + s   // never let a spreadsheet run a name as a formula
+  if (/^[=+\-@\t\r]/.test(s) && typeof v !== 'number' && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s   // never let a spreadsheet run a name as a formula
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
 }
 
@@ -144,7 +145,10 @@ export default function FinanceReconciliation() {
     const lines = [['Month', 'Paid date', 'Customer', 'Type', 'What they bought', 'Paid', 'Fee', 'Net', 'QuickBooks'].join(',')]
     months.forEach(m => (m.rows || []).forEach((r: any) => {
       if (type !== 'All' && r.type !== type) return
-      lines.push([m.label, r.date, r.customer, r.type, r.what, r.paid, r.fee, r.net, rowStatus(r)[1]].map(csvCell).join(','))
+      // paid / fee / net exactly as the page prints them (2 decimals, owner 12/21 one number rule),
+      // without the $ and thousands commas so a spreadsheet reads them as numbers
+      const cents = (v: any) => fixed(typeof v === 'number' && isFinite(v) ? v : 0, 2, false)
+      lines.push([m.label, r.date, r.customer, r.type, r.what, cents(r.paid), cents(r.fee), cents(r.net), rowStatus(r)[1]].map(csvCell).join(','))
     }))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a')
