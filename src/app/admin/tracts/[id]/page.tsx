@@ -9,6 +9,7 @@ import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { priceConfirmMessage } from '@/lib/priceWarning'
 import { formatTillable } from '@/lib/tillable'
+import { fmtAcres } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -344,7 +345,7 @@ export default function EditTractPage() {
             </Link>
             <div>
               <h1 className="font-display text-3xl font-bold text-white">Edit Tract {tract.tract_number}</h1>
-              <p className="text-gg-gray-400">{tract.total_acres} acres</p>
+              <p className="text-gg-gray-400">{fmtAcres(tract.total_acres)} acres</p>
             </div>
           </div>
           <button

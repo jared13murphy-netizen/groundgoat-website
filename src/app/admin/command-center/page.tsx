@@ -44,6 +44,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatTillable } from '@/lib/tillable'
+import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
 import CommandCenterV7 from '@/components/admin/CommandCenterV7'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
@@ -76,13 +77,17 @@ const EMPTY: Snapshot = { ready: false, generated_at: null, revision: 0, alerts:
 
 /* ── Formatting. Every number on this screen goes through one of these ── */
 
+/** Counts and metrics (the one rounding from numberFormat). Land numbers
+    (acres, prices, $/acre, ratings) use fmtAcres / fmtMoney / fmtRate /
+    fmtRating directly so they print exactly as the user pages do. */
 const num = (v: any, d = 0) =>
   v === null || v === undefined || Number.isNaN(Number(v))
     ? '—'
-    : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+    : (fixed(v, d) ?? '—')
 
+/** Subscription / bill amounts only (not land prices). */
 const money = (v: any) =>
-  v === null || v === undefined ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 })
+  v === null || v === undefined ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) // num-ok: subscription/bill money, not a land price
 
 /** Money that may be small. Whole dollars above ten, cents below — the AWS
     breakdown was printing "$0" against six real cents of Cost Explorer
@@ -91,18 +96,18 @@ const moneyFine = (v: any) => {
   if (v === null || v === undefined) return '—'
   const n = Number(v)
   if (n === 0) return '$0'
-  if (Math.abs(n) < 10) return '$' + n.toFixed(2)
-  return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+  if (Math.abs(n) < 10) return '$' + n.toFixed(2) // num-ok: cloud bill cents
+  return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 }) // num-ok: cloud bill money
 }
 
 /** Plain English. Nobody should have to read a timestamp off this screen. */
 function ago(iso: string | null | undefined): string {
   if (!iso) return '—'
   const s = (Date.now() - new Date(iso).getTime()) / 1000
-  if (s < 60) return `${Math.max(0, Math.round(s))}s`
-  if (s < 3600) return `${Math.round(s / 60)} min`
-  if (s < 86400) return `${Math.round(s / 3600)} hr`
-  return `${Math.round(s / 86400)} days`
+  if (s < 60) return `${Math.max(0, Math.round(s))}s` // num-ok: elapsed time
+  if (s < 3600) return `${Math.round(s / 60)} min` // num-ok: elapsed time
+  if (s < 86400) return `${Math.round(s / 3600)} hr` // num-ok: elapsed time
+  return `${Math.round(s / 86400)} days` // num-ok: elapsed time
 }
 
 /* ── Small shared pieces ──────────────────────────────────────────── */
@@ -289,9 +294,9 @@ function Spark({ values, color, hours, unit }:
 
   const x = (i: number) => PAD_L + (i / (values.length - 1)) * plotW
   const y = (v: number) => PAD_T + plotH - (v / axisMax) * plotH
-  const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ') // num-ok: svg pixels
   const lastI = values.length - 1
-  const fmt = (n: number) => n >= 1000 ? n.toLocaleString('en-US') : String(n)
+  const fmt = (n: number) => n >= 1000 ? n.toLocaleString('en-US') : String(n) // num-ok: chart axis request counts
 
   /* A tick for every point, and a LABEL on every point that fits. At a
      narrow width it thins to every other hour rather than overlapping. */
@@ -393,7 +398,7 @@ function Visitors({ d }: { d: any }) {
   if (!d.since) {
     return <div className="drawer-empty">No visits recorded yet. The counter starts the day it goes live.</div>
   }
-  const pct = (a: number, b: number) => (b ? ` · ${Math.round((a / b) * 100)}%` : '')
+  const pct = (a: number, b: number) => (b ? ` · ${Math.round((a / b) * 100)}%` : '') // num-ok: signup funnel percent metric
   return (
     <>
       <div className="kpis" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
@@ -547,7 +552,7 @@ function Backups({ d }: { d: any }) {
           <Kpi v={bad.length === 0 ? 'All backed up' : num(bad.length)}
             k={bad.length === 0 ? 'every database, AWS nightly snapshot' : 'databases without a recent snapshot'}
             tone={bad.length === 0 ? '' : 'red'} />
-          <Kpi small v={ages.length ? `${Math.round(Math.min(...ages))}h` : '—'} k="since the most recent snapshot" />
+          <Kpi small v={ages.length ? `${Math.round(Math.min(...ages))}h` : '—'} k="since the most recent snapshot" />{/* num-ok: backup age hours */}
         </div>
         <table>
           <thead><tr><th>Database server</th><th className="n">Last snapshot</th><th className="n">Kept</th><th className="n">State</th></tr></thead>
@@ -560,7 +565,7 @@ function Backups({ d }: { d: any }) {
                     ? <div className="more" style={{ marginTop: 1 }}>can restore to {Math.round(x.restore_lag_minutes)} min ago</div>
                     : null}
                 </td>
-                <td className="n dim">{x.snapshot_age_hours == null ? 'never' : `${Math.round(x.snapshot_age_hours)}h ago`}</td>
+                <td className="n dim">{x.snapshot_age_hours == null ? 'never' : `${Math.round(x.snapshot_age_hours)}h ago`}</td>{/* num-ok: backup age hours */}
                 <td className="n dim">{x.retention_days ? `${x.retention_days} days` : 'off'}</td>
                 <td className="n" style={{ color: awsBad(x) ? 'var(--red)' : undefined }}>{awsBad(x) ? (x.retention_days ? 'stale' : 'off') : 'ok'}</td>
               </tr>
@@ -572,7 +577,7 @@ function Backups({ d }: { d: any }) {
             <Row label="Old Railway dump job (retired)"
               value={<span className="dim">{(() => {
                 const h = runs.map(r => r.hours_ago).filter((v: any) => v != null) as number[]
-                return h.length ? `last ${Math.round(Math.min(...h) / 24)}d ago` : 'never ran'
+                return h.length ? `last ${Math.round(Math.min(...h) / 24)}d ago` : 'never ran' // num-ok: backup age days
               })()}</span>} />
           </div>
         )}
@@ -590,7 +595,7 @@ function Backups({ d }: { d: any }) {
           v={(() => {
             const ok = runs.filter(r => r.verdict === 'ok' && r.hours_ago !== null)
             if (!ok.length) return '—'
-            return `${Math.round(Math.min(...ok.map(r => r.hours_ago)))}h`
+            return `${Math.round(Math.min(...ok.map(r => r.hours_ago)))}h` // num-ok: backup age hours
           })()}
           k="since the most recent one" />
       </div>
@@ -608,8 +613,8 @@ function Backups({ d }: { d: any }) {
                 {r.hours_ago === null || r.hours_ago === undefined
                   ? 'never'
                   : r.hours_ago < 48
-                    ? `${Math.round(r.hours_ago)}h ago`
-                    : `${Math.round(r.hours_ago / 24)}d ago`}
+                    ? `${Math.round(r.hours_ago)}h ago` // num-ok: backup age hours
+                    : `${Math.round(r.hours_ago / 24)}d ago`}{/* num-ok: backup age days */}
               </td>
               <td className="n" style={{
                 color: r.verdict === 'ok' ? undefined
@@ -1259,8 +1264,8 @@ function Crashes({ d }: { d: any }) {
                 rows={(d.who || []).map((w: any) => ({
                   l: w.name || w.email,
                   r: `${num(w.crashes)}×`,
-                  note: `${new Date(w.last_hit).toLocaleString()}${
-                    w.crashes > 1 ? ` · first ${new Date(w.first_hit).toLocaleString()}` : ''
+                  note: `${new Date(w.last_hit).toLocaleString()}${ // num-ok: timestamp
+                    w.crashes > 1 ? ` · first ${new Date(w.first_hit).toLocaleString()}` : '' // num-ok: timestamp
                   }${w.device_model ? ` · ${w.device_model}` : ''}${
                     w.app_version ? ` · v${w.app_version}` : ''}`,
                 }))} />
@@ -1531,9 +1536,9 @@ function usedText(iso: string | null | undefined, since?: string | null): string
   if (Number.isNaN(t)) return 'No use recorded'
   const s = Math.max(0, (Date.now() - t) / 1000)
   const rel = s < 60 ? 'just now'
-    : s < 3600 ? `${Math.round(s / 60)} min ago`
-    : s < 86400 ? `${Math.round(s / 3600)} hr ago`
-    : `${Math.round(s / 86400)} days ago`
+    : s < 3600 ? `${Math.round(s / 60)} min ago` // num-ok: elapsed time
+    : s < 86400 ? `${Math.round(s / 3600)} hr ago` // num-ok: elapsed time
+    : `${Math.round(s / 86400)} days ago` // num-ok: elapsed time
   return `${rel} · ${shortDate(iso)}`
 }
 
@@ -1866,7 +1871,7 @@ function AllDatabases({ state, storage, trend, backups }: {
                 const kept = b?.retention_days ?? srv?.backup_retention_days
                 return (
                   <div className="dbmeta">
-                    <span>Last backup {b ? (b.snapshot_age_hours == null ? 'never' : `${num(Math.round(b.snapshot_age_hours))}h ago`) : '—'}</span>
+                    <span>Last backup {b ? (b.snapshot_age_hours == null ? 'never' : `${num(Math.round(b.snapshot_age_hours))}h ago`) : '—'}</span>{/* num-ok: backup age hours */}
                     <span>{kept ? `Backups kept ${num(kept)} days` : 'Backups are off'}</span>
                     {b?.restore_lag_minutes != null
                       ? <span>Can restore to {num(Math.round(b.restore_lag_minutes))} min ago</span> : null}
@@ -2529,7 +2534,7 @@ function InfoPop({ id, title, onClose, panel }:
             <dd>
               every {panel.refresh_seconds < 60
                 ? `${panel.refresh_seconds} seconds`
-                : `${Math.round(panel.refresh_seconds / 60)} minutes`}
+                : `${Math.round(panel.refresh_seconds / 60)} minutes`}{/* num-ok: refresh interval minutes */}
               {panel.at && ` · last ${ago(panel.at)} ago`}
             </dd>
           </>
@@ -2564,7 +2569,7 @@ function TrendChart({ points, unit }: { points: any[]; unit?: string }) {
   const span = max - min || 1
   const x = (i: number) => (i / (points.length - 1)) * W
   const y = (v: number) => H - PAD - ((v - min) / span) * (H - PAD * 2)
-  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
+  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') // num-ok: svg pixels
   const last = points[points.length - 1]
   return (
     <svg className="plot" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
@@ -4032,7 +4037,6 @@ function LiveMap({ points, full, onToggleFull, tv }: {
 
   const toggle = (k: keyof typeof show) => () => setShow(s => ({ ...s, [k]: !s[k] }))
 
-  const money0 = (v: any) => v == null ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 })
   const activeMeasure = MEASURES.find(x => x.id === measure)
 
   return (
@@ -4202,7 +4206,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               <>
                 <b>{activeMeasure?.label}</b> · {num(counties.data.counties_drawn)} counties ·
                 {' '}{num(counties.data.totals?.auctions)} auctions ·
-                {' '}{num(counties.data.totals?.acres, 0)} acres
+                {' '}{fmtAcres(counties.data.totals?.acres)} acres
                 {counties.data.counties_without_an_outline?.length
                   ? ` · ${num(counties.data.counties_with_sales - counties.data.counties_drawn)} could not be drawn`
                   : ''}
@@ -4240,25 +4244,25 @@ function LiveMap({ points, full, onToggleFull, tv }: {
 
           <div className="kpirow tight">
             <Kpi v={num(pickedCounty.auctions)} k="auctions" small />
-            <Kpi v={num(pickedCounty.acres, 0)} k="acres" small />
-            <Kpi v={money0(pickedCounty.ppa)} k="$ per acre" small />
+            <Kpi v={fmtAcres(pickedCounty.acres)} k="acres" small />
+            <Kpi v={fmtRate(pickedCounty.ppa)} k="$ per acre" small />
           </div>
 
           <div className="more">By what the ground mostly is</div>
           <Row label="Mostly cropland"
             value={pickedCounty.ppa_tillable == null
               ? <span className="dim">no priced sales</span>
-              : <>{money0(pickedCounty.ppa_tillable)}<span className="dim"> · {num(pickedCounty.tillable_tracts)} tracts</span></>} />
+              : <>{fmtRate(pickedCounty.ppa_tillable)}<span className="dim"> · {num(pickedCounty.tillable_tracts)} tracts</span></>} />
           <Row label="Mostly pasture"
             value={pickedCounty.ppa_pasture == null
               ? <span className="dim">no priced sales</span>
-              : <>{money0(pickedCounty.ppa_pasture)}<span className="dim"> · {num(pickedCounty.pasture_tracts)} tracts</span></>} />
+              : <>{fmtRate(pickedCounty.ppa_pasture)}<span className="dim"> · {num(pickedCounty.pasture_tracts)} tracts</span></>} />
           <Row label="Mostly timber"
             value={pickedCounty.ppa_timber == null
               ? <span className="dim">no priced sales</span>
-              : <>{money0(pickedCounty.ppa_timber)}<span className="dim"> · {num(pickedCounty.timber_tracts)} tracts</span></>} />
+              : <>{fmtRate(pickedCounty.ppa_timber)}<span className="dim"> · {num(pickedCounty.timber_tracts)} tracts</span></>} />
 
-          <Row label="Total sold" value={money0(pickedCounty.dollars)} />
+          <Row label="Total sold" value={fmtMoney(pickedCounty.dollars)} />
           <Row label="Priced tracts"
             value={<>{num(pickedCounty.priced_tracts)} of {num(pickedCounty.tracts)}</>} />
 
@@ -4294,18 +4298,18 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               <div className="pk">
                 {[picked.county && `${picked.county} County`, picked.state].filter(Boolean).join(', ')}
               </div>
-              <Row label="Sells" value={picked.at ? new Date(picked.at).toLocaleString('en-US', {
+              <Row label="Sells" value={picked.at ? new Date(picked.at).toLocaleString('en-US', { // num-ok: sale date/time (unchanged format)
                 month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'} />
-              {picked.acres != null && <Row label="Acres" value={num(picked.acres, 1)} />}
+              {picked.acres != null && <Row label="Acres" value={fmtAcres(picked.acres)} />}
               {picked.tillable_acres != null &&
                 <Row label="Tillable acres" value={(() => {
                   const pctText = formatTillable(picked.acres, picked.tillable_acres, null).pctText
-                  return <>{num(picked.tillable_acres, 1)}{pctText ? <span className="dim"> · {pctText}</span> : null}</>
+                  return <>{fmtAcres(picked.tillable_acres)}{pctText ? <span className="dim"> · {pctText}</span> : null}</>
                 })()} />}
               {picked.soil_rating != null &&
-                <Row label="Soil rating" value={num(picked.soil_rating, 1)} />}
+                <Row label="Soil rating" value={fmtRating(picked.soil_rating)} />}
               <Row label="Coordinates"
-                value={<span className="mono">{Number(picked.lat).toFixed(5)}, {Number(picked.lng).toFixed(5)}</span>} />
+                value={<span className="mono">{Number(picked.lat).toFixed(5)}, {Number(picked.lng).toFixed(5)}</span>} />{/* num-ok: map coordinates */}
               {picked.url && <a className="popl" href={picked.url} target="_blank" rel="noreferrer">Open the sale ↗</a>}
             </>
           )}
@@ -4373,7 +4377,7 @@ function AwsSpend({ d }: { d: any }) {
         {(s.daily || []).map((x: any) => (
           <span key={x.day} className={`d ${x.partial ? 'partial' : ''}`}
             style={{ height: `${Math.max(3, x.amount / peak * 100)}%` }}
-            title={`${x.day} — $${x.amount.toFixed(2)}${x.partial ? ' (today, still running)' : ''}`} />
+            title={`${x.day} — $${x.amount.toFixed(2)}${x.partial ? ' (today, still running)' : ''}`} /> /* num-ok: cloud bill cents */
         ))}
       </div>
       <div className="dailyfoot">

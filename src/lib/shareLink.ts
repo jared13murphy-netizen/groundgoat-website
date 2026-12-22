@@ -113,8 +113,8 @@ const GO_BASE_URL = 'https://www.groundgoat.com/go'
  */
 export function buildGoLink(params: GoLinkParams): string {
   const qs = new URLSearchParams()
-  qs.set('lat', params.lat.toFixed(6))
-  qs.set('lng', params.lng.toFixed(6))
+  qs.set('lat', params.lat.toFixed(6)) // num-ok: map coordinate in URL
+  qs.set('lng', params.lng.toFixed(6)) // num-ok: map coordinate in URL
   if (params.z != null) qs.set('z', String(params.z))
   if (params.area && params.area.length > 0) {
     qs.set('area', encodeArea(params.area))

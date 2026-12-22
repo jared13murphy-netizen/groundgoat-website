@@ -8,6 +8,7 @@ import { ArrowLeft, Save, Loader2, Trash2, ExternalLink, Pencil, Plus, CheckCirc
 import { getCountiesForState } from '@/data/counties'
 import TractCleanupEditor from '@/components/admin/TractCleanupEditor'
 import { formatTillable } from '@/lib/tillable'
+import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { listingPriceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
@@ -48,7 +49,6 @@ const STATUS_PILL: Record<string, string> = {
   sold: 'bg-gg-pink/20 text-gg-pink',
   no_sale: 'bg-gray-500/20 text-gray-300',
 }
-const fmtMoney = (n: any) => (n != null && n !== '' ? `$${Math.round(Number(n)).toLocaleString()}` : '—')
 
 interface Listing {
   id: string
@@ -1133,8 +1133,8 @@ export default function EditListingPage() {
                             <span className="font-semibold text-white shrink-0">Tract {tract.tract_number || '—'}</span>
                             <span className={`text-xs font-semibold px-2 py-0.5 rounded capitalize shrink-0 ${STATUS_PILL[st] || ''}`}>{st.replace('_', ' ')}</span>
                             <span className="text-sm text-gg-gray-400 truncate">
-                              {tract.total_acres != null ? `${tract.total_acres} ac` : '— ac'}
-                              {' · '}{fmtMoney(tract.price_per_acre)}/ac
+                              {tract.total_acres != null ? `${fmtAcres(tract.total_acres)} ac` : '— ac'}
+                              {' · '}{fmtRate(tract.price_per_acre)}/ac
                               {tract.sale_price != null ? ` · ${fmtMoney(tract.sale_price)} total` : ''}
                             </span>
                             <span className={`ml-auto text-xs px-2 py-0.5 rounded shrink-0 ${reviewed ? 'bg-green-500/20 text-green-300' : 'bg-gg-gray-800 text-gg-gray-400'}`}>

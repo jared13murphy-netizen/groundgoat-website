@@ -1,5 +1,7 @@
 /** priceRules — run: node --experimental-strip-types src/lib/priceRules.test.ts */
 import assert from 'node:assert/strict'
+// @ts-ignore TS5097 (counted once for this file already; keep the tsc baseline)
+import { fmtRate } from './numberFormat.ts'
 import { pptaOk, ppratingOk, shownPctOk, tractRates, gatedPpta, resolveTractPrice, totalLabelFor } from './priceRules.ts'
 
 let passed = 0
@@ -29,11 +31,13 @@ test('rating gate: >= 25% only', () => {
   assert.equal(ppratingOk(null, 40), false)
 })
 
-test('tractRates mirrors backend tract_rates', () => {
+test('tractRates: unrounded rates, rounded once where printed (owner 12/21)', () => {
   const r = tractRates({ sale_price: 1737400, total_acres: 120, tillable_acres: 110, soil_rating: 80 })
-  assert.equal(r.pricePerAcre, 14478.33)
-  assert.equal(r.pricePerTillableAcre, 15794.55)
-  assert.equal(r.pricePerSoilRating, 180.98)
+  assert.equal(fmtRate(r.pricePerAcre), '$14,478')
+  assert.equal(fmtRate(r.pricePerTillableAcre), '$15,795')
+  assert.equal(fmtRate(r.pricePerSoilRating), '$181')
+  // $/rating = sale / acres / rating — never from a cents-rounded $/acre
+  assert.equal(r.pricePerSoilRating, 1737400 / 120 / 80)
   const timber = tractRates({ sale_price: 190000, total_acres: 38.9, tillable_acres: 0.5, soil_rating: 60 })
   assert.equal(timber.pricePerTillableAcre, null)
   assert.equal(timber.pricePerSoilRating, null)

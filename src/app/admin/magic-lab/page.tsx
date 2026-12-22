@@ -25,6 +25,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
+import { fixed, fmtAcres, fmtPctFraction } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -452,7 +453,7 @@ export default function MagicLabPage() {
               </span>
               {elapsedSec != null && (
                 <span className="text-base font-mono text-gg-pink">
-                  {Math.floor(elapsedSec / 60)}:{String(elapsedSec % 60).padStart(2, '0')}
+                  {Math.floor(elapsedSec / 60)}:{String(elapsedSec % 60).padStart(2, '0')}{/* num-ok: elapsed time */}
                 </span>
               )}
               {(() => {
@@ -646,7 +647,7 @@ export default function MagicLabPage() {
                   : p.confidence === 'low'
                   ? 'text-red-300'
                   : 'text-gg-gray-500'
-                const ts = new Date((p.at || 0) * 1000).toLocaleString()
+                const ts = new Date((p.at || 0) * 1000).toLocaleString() // num-ok: timestamp
                 const nt = p.tract_polygon_matches?.length || 0
                 // How many polygons did Stage 2 actually return (with
                 // a non-null polygon field)? Used to flag listings
@@ -690,7 +691,7 @@ export default function MagicLabPage() {
                               {tractCountMismatch ? ' ⚠ MISSING' : ''}
                             </span>
                           ) : nt > 0 ? ` · ${nt} tract${nt > 1 ? 's' : ''}` : ''}
-                          {p.elapsed_ms ? ` · ${(p.elapsed_ms / 1000).toFixed(1)}s` : ''}
+                          {p.elapsed_ms ? ` · ${(p.elapsed_ms / 1000).toFixed(1)}s` : ''}{/* num-ok: elapsed time */}
                         </span>
                       </div>
                       <div className="flex flex-col items-end gap-0.5 shrink-0">
@@ -749,8 +750,8 @@ export default function MagicLabPage() {
                             : v.match === 'loose' ? 'text-amber-300'
                             : 'text-gg-gray-400'
                           }>
-                            T{v.tract_number}: tract={v.tract_acres}ac ·
-                            poly={v.polygon_acres ?? '—'}ac
+                            T{v.tract_number}: tract={fmtAcres(v.tract_acres)}ac ·
+                            poly={fmtAcres(v.polygon_acres)}ac
                             {v.diff_pct != null ? ` (${v.diff_pct}% off)` : ''} · {v.match || v.status}
                           </div>
                         ))}
@@ -908,7 +909,8 @@ function TractComparisonPanel({ stage5, merged }: {
   const m = merged || {}
   const tracts4 = m.tracts || []
   const isSingleTract = (tracts4.length === 0)
-  const fmt = (n: any, dec = 2) => n != null ? (+n).toFixed(dec) : '—'
+  // acres 2 decimals / soil rating 1 decimal — the one rounding (numberFormat)
+  const fmt = (n: any, dec = 2) => n != null ? (fixed(n, dec) ?? '—') : '—'
 
   return (
     <div className="bg-black border border-gg-pink/40 rounded-lg p-3 mb-4">
@@ -961,7 +963,7 @@ function TractComparisonPanel({ stage5, merged }: {
                 {tr.tract_label || `T${i+1}`}
                 {' · '}fields={tr.field_count ?? 0}
                 {tr.tillable_fraction != null
-                  ? ` · ${(+tr.tillable_fraction*100).toFixed(0)}% tillable`
+                  ? ` · ${fmtPctFraction(tr.tillable_fraction)} tillable`
                   : ''}
               </div>
               <table className="text-[11px] leading-tight">
@@ -982,7 +984,7 @@ function TractComparisonPanel({ stage5, merged }: {
                     <td className="text-gg-gray-200 pr-2 whitespace-nowrap">· listing <span className="text-gg-pink">{fmt(listingTill)}</span></td>
                     <td className={`${tillClass} whitespace-nowrap`}>
                       {tillDiff != null
-                        ? `Δ ${tillDiff > 0 ? '+' : ''}${tillDiff.toFixed(2)}ac`
+                        ? `Δ ${tillDiff > 0 ? '+' : ''}${fmtAcres(tillDiff)}ac`
                         : ''}
                     </td>
                   </tr>
@@ -998,7 +1000,7 @@ function TractComparisonPanel({ stage5, merged }: {
                     </td>
                     <td className={`${soilClass} whitespace-nowrap`}>
                       {soilDiff != null
-                        ? `Δ ${soilDiff > 0 ? '+' : ''}${soilDiff.toFixed(1)}`
+                        ? `Δ ${soilDiff > 0 ? '+' : ''}${fixed(soilDiff, 1)}`
                         : ''}
                     </td>
                   </tr>
@@ -1575,9 +1577,9 @@ function ResultVisuals({ result }: { result: any }) {
                 <div key={ti} className="mb-1 last:mb-0">
                   <div className="text-cyan-300">
                     {t.tract_label || `T${ti+1}`}:
-                    {' '}tillable={cc.tillable_acres ?? '—'}ac
-                    {' '}· non-till={cc.non_tillable_acres ?? '—'}ac
-                    {' '}/ tract={cc.tract_acres ?? '—'}ac
+                    {' '}tillable={fmtAcres(cc.tillable_acres)}ac
+                    {' '}· non-till={fmtAcres(cc.non_tillable_acres)}ac
+                    {' '}/ tract={fmtAcres(cc.tract_acres)}ac
                   </div>
                   {rows.map(([code, info]) => (
                     <div key={code} className="ml-3 text-gg-gray-400">

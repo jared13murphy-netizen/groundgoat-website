@@ -21,6 +21,7 @@
  * every other layer here is a free overlay that stacks.
  */
 import type maplibregl from 'maplibre-gl'
+import { fmtAcres } from '@/lib/numberFormat'
 
 const TILES_BASE_URL = process.env.NEXT_PUBLIC_TILES_URL || 'https://tiles.groundgoat.com'
 
@@ -659,7 +660,7 @@ export function describeNationalFeature(key: NationalLayerKey, p: Record<string,
     case 'hel':
       return { heading: p.hel_class || 'HEL', lines: ['Computed from soil data; verify with NRCS'] }
     case 'public': case 'protected': {
-      const lines = [p.designation, p.manager, p.access ? `Access: ${p.access}` : null, p.acres ? `${Number(p.acres).toLocaleString()} ac` : null]
+      const lines = [p.designation, p.manager, p.access ? `Access: ${p.access}` : null, p.acres ? `${fmtAcres(p.acres)} ac` : null]
       if (key === 'protected' && p.gap) lines.push(`GAP status ${p.gap}`)
       return { heading: p.name || (key === 'public' ? 'Public land' : 'Protected area'), lines: lines.filter(Boolean) as string[] }
     }
@@ -674,7 +675,7 @@ export function describeNationalFeature(key: NationalLayerKey, p: Record<string,
     case 'grazing':
       return {
         heading: p.name ? String(p.name).trim() : 'Grazing allotment',
-        lines: [p.allot_no ? `Allotment ${p.allot_no}` : null, p.acres ? `${Number(p.acres).toLocaleString()} ac` : null, p.state ? `BLM ${p.state}` : null].filter(Boolean) as string[],
+        lines: [p.allot_no ? `Allotment ${p.allot_no}` : null, p.acres ? `${fmtAcres(p.acres)} ac` : null, p.state ? `BLM ${p.state}` : null].filter(Boolean) as string[],
       }
     case 'airports':
       return {

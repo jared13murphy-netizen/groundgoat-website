@@ -16,6 +16,7 @@ import { soilRatingLabel } from '@/lib/soilRatingLabel'
 import { formatStateList } from '@/lib/stateAccess'
 import { listingPriceMode, totalPriceOf, totalPriceLabel } from '@/lib/priceDisplay'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
+import { fmtCount, fmtMoney, fmtRating } from '@/lib/numberFormat'
 
 type TabType = 'auctions' | 'private_treaty' | 'results'
 
@@ -113,7 +114,7 @@ function formatTime(listing: Listing): string {
 
 function formatPrice(price?: number): string {
   if (!price) return '—'
-  return '$' + Math.round(price).toLocaleString()
+  return fmtMoney(price)
 }
 
 export function getListingTillableAcres(tracts?: { tillable_acres?: number; total_acres?: number }[]): number | null {
@@ -152,7 +153,8 @@ export function getListingSoilRating(tracts?: { tillable_acres?: number; total_a
     totalWeight += w
   }
   if (totalWeight === 0) return null
-  return Math.round((weightedSum / totalWeight) * 10) / 10
+  // Unrounded; printed once with fmtRating (owner 12/21).
+  return weightedSum / totalWeight
 }
 
 function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatchlist, isAdmin }: { listing: Listing; activeTab: TabType; onClick: () => void; isWatchlisted?: boolean; onToggleWatchlist?: (id: string) => void; isAdmin?: boolean }) {
@@ -318,7 +320,7 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
               </div>
               <div>
                 <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(null, listing.tracts)}</div>
-                <div className="text-sm font-semibold text-white">{listing.is_incomplete ? '—' : (getListingSoilRating(listing.tracts) ?? '—')}</div>
+                <div className="text-sm font-semibold text-white">{listing.is_incomplete ? '—' : fmtRating(getListingSoilRating(listing.tracts))}</div>
               </div>
             </>
           ) : (
@@ -505,7 +507,7 @@ export default function PortalListPanel({ listings, loading, activeTab, onClose,
           <p className="text-[11px] text-gg-gray-500 mt-2">
             {searching
               ? 'Searching…'
-              : `${Math.min(listings.length, total as number).toLocaleString()} of ${(total as number).toLocaleString()}`}
+              : `${fmtCount(Math.min(listings.length, total as number))} of ${fmtCount(total)}`}
           </p>
         )}
         {/* Active filters display with clear button */}

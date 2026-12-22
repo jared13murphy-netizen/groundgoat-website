@@ -162,7 +162,7 @@ export function money(n: number | null | undefined, opts?: { cents?: boolean }):
   // Null-safe: a figure the server could not give shows as a dash.
   if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
   const whole = Number.isInteger(n) && !opts?.cents
-  return `$${whole ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `$${whole ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` // num-ok: bill amount
 }
 
 export const cycleShort = (cycle: Cycle) => (cycle === 'monthly' ? 'mo' : 'yr')

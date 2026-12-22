@@ -17,6 +17,7 @@ import { parcelLabelSegments } from '@/lib/parcelLabel'
 import {
   parcelSourceSpecs, parcelLayerId, setParcelFeatureState, type StateTilesConfig,
 } from '@/lib/parcelSources'
+import { fmtMoney as nfMoney, fmtAcres as nfAcres, fmtCount } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -85,12 +86,12 @@ function fmtMoney(n: any): string | null {
   const v = typeof n === 'number' ? n : (n ? Number(n) : NaN)
   // $0 → null: a recorded $0 deed isn't a market sale.
   if (!isFinite(v) || v === 0) return null
-  return '$' + Math.round(v).toLocaleString('en-US')
+  return nfMoney(v)
 }
 function fmtAcres(n: any): string | null {
   const v = typeof n === 'number' ? n : (n ? Number(n) : NaN)
   if (!isFinite(v) || v <= 0) return null
-  return v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' ac'
+  return nfAcres(v) + ' ac'
 }
 function esc(s: any): string {
   if (s === null || s === undefined) return ''
@@ -322,7 +323,7 @@ function regridPopupHTML(record: any): string {
 
   const buildingRows: string[] = []
   if (buildings) buildingRows.push(detailRow('Count', String(buildings)))
-  if (bldgSqft) buildingRows.push(detailRow('Footprint', `${Math.round(bldgSqft).toLocaleString()} sq ft`))
+  if (bldgSqft) buildingRows.push(detailRow('Footprint', `${fmtCount(bldgSqft)} sq ft`))
   if (yearbuilt) buildingRows.push(detailRow('Year Built', String(yearbuilt)))
 
   const mailadrHTML = mailadd

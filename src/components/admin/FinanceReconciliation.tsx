@@ -19,7 +19,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
 const money = (v: any) => {
   const n = typeof v === 'number' && isFinite(v) ? v : 0
-  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) // num-ok: bill money (cents)
   return (n < 0 ? '-$' : '$') + s
 }
 const day = (d: any) => {

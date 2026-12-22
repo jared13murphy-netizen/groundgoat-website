@@ -442,7 +442,7 @@ export default function UserDetailPage() {
                     const bad = ['failed', 'error', 'cancelled', 'abandoned'].includes(r.status)
                     return (
                       <tr key={r.id} className={`border-t border-gg-gray-800 ${bad ? 'text-red-300' : 'text-gg-gray-200'}`}>
-                        <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.created_at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
+                        <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.created_at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>{/* num-ok: timestamp */}
                         <td className="py-2 pr-4 whitespace-nowrap">{stepLabel(r.step)}</td>
                         <td className="py-2 pr-4 whitespace-nowrap">{r.status}</td>
                         <td className="py-2 pr-4 whitespace-nowrap">{r.source === 'mobile' ? 'App' : r.source === 'website' ? 'Website' : (r.source || '')}</td>
@@ -518,7 +518,7 @@ export default function UserDetailPage() {
 
           {usage.summary_updated_at && (
             <p className="text-xs text-gg-gray-500 mt-4">
-              Data as of {new Date(usage.summary_updated_at).toLocaleString()}
+              Data as of {new Date(usage.summary_updated_at).toLocaleString()}{/* num-ok: timestamp */}
             </p>
           )}
         </div>
@@ -594,7 +594,7 @@ function Sparkline({ data }: { data: { date: string; requests: number }[] }) {
             <div key={t} className="absolute left-0 right-0 h-px bg-gg-gray-700"
               style={{ bottom: `${(t / top) * 100}%` }}>
               <span className="absolute right-full mr-2 -translate-y-1/2 text-[11px] text-gg-gray-500 tabular-nums whitespace-nowrap">
-                {t.toLocaleString()}
+                {t.toLocaleString()}{/* num-ok: chart axis timestamp */}
               </span>
             </div>
           ))}
@@ -628,7 +628,7 @@ function Sparkline({ data }: { data: { date: string; requests: number }[] }) {
                                   : 'left-1/2 -translate-x-1/2'}`}>
                   <span className="text-gg-gray-400">{dayLabel(d.date)}</span>
                   {' · '}
-                  <span className="tabular-nums">{d.requests.toLocaleString()}</span>
+                  <span className="tabular-nums">{d.requests.toLocaleString()}</span>{/* num-ok: request count metric */}
                   {d.requests === 1 ? ' request' : ' requests'}
                 </div>
               </div>

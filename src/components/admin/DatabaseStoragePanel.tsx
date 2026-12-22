@@ -36,13 +36,13 @@ function fmtBytes(b: number | null | undefined): string {
   let v = b / 1024
   let i = 0
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-  return `${v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)} ${units[i]}`
+  return `${v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)} ${units[i]}` // num-ok: bytes
 }
 
 function fmtRows(r: number | null): string {
   if (r === null || r === undefined) return '—'
-  if (r >= 1_000_000) return (r / 1_000_000).toFixed(1) + 'M'
-  if (r >= 1_000)     return (r / 1_000).toFixed(1) + 'k'
+  if (r >= 1_000_000) return (r / 1_000_000).toFixed(1) + 'M' // num-ok: row count metric
+  if (r >= 1_000)     return (r / 1_000).toFixed(1) + 'k' // num-ok: row count metric
   return r.toString()
 }
 
@@ -95,7 +95,7 @@ export default function DatabaseStoragePanel() {
         </div>
         {data?.snapshot_at && (
           <div className="text-[11px] text-gg-gray-500">
-            Last snapshot: {new Date(data.snapshot_at).toLocaleString('en-US', {
+            Last snapshot: {new Date(data.snapshot_at).toLocaleString('en-US', { // num-ok: timestamp
               month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
             })}
           </div>
@@ -182,7 +182,7 @@ export default function DatabaseStoragePanel() {
                     <YAxis
                       tick={{ fill: '#888', fontSize: 11 }}
                       stroke="#444"
-                      tickFormatter={(v) => `${v >= 1024 ? (v / 1024).toFixed(1) + ' GB' : Math.round(v) + ' MB'}`}
+                      tickFormatter={(v) => `${v >= 1024 ? (v / 1024).toFixed(1) + ' GB' : Math.round(v) + ' MB'}`} /* num-ok: chart axis bytes */
                     />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#1a1a1a', border: '1px solid #333', borderRadius: 8 }}
@@ -233,7 +233,7 @@ export default function DatabaseStoragePanel() {
                                 style={{ width: `${Math.min(100, pct)}%` }}
                               />
                             </div>
-                            <span className="tabular-nums">{pct.toFixed(1)}%</span>
+                            <span className="tabular-nums">{pct.toFixed(1)}%</span>{/* num-ok: storage percent metric */}
                           </div>
                         </td>
                         <td className="py-2 text-right text-gg-gray-300">{fmtRows(t.rows)}</td>

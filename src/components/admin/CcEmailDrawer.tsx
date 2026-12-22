@@ -20,7 +20,7 @@ const when = (iso?: string | null) => {
   if (!iso) return DASH
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? DASH
-    : d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ })
+    : d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }) // num-ok: timestamp
 }
 const FAIL: Record<string, string> = { send_failed: 'Our email service refused it' }
 
@@ -42,8 +42,8 @@ export default function CcEmailDrawer({ row, onClose }: { row: EmailRow | null; 
           <div className="q-why">{row.subject ? <>Subject: <b>{row.subject}</b></> : null}</div>
           {row.batch ? <>
             <div className="v-dk">
-              <div><span>Sent</span><b>{(row.sent || 0).toLocaleString('en-US')}</b></div>
-              <div><span>Failed</span><b style={{ color: row.failed ? '#ffb0ae' : undefined }}>{(row.failed || 0).toLocaleString('en-US')}</b></div>
+              <div><span>Sent</span><b>{(row.sent || 0).toLocaleString('en-US')}</b></div>{/* num-ok: email count metric */}
+              <div><span>Failed</span><b style={{ color: row.failed ? '#ffb0ae' : undefined }}>{(row.failed || 0).toLocaleString('en-US')}</b></div>{/* num-ok: email count metric */}
               <div><span>When</span><b style={{ fontSize: '.9em' }}>{when(row.t)}</b></div>
             </div>
             <div className="v-cp">

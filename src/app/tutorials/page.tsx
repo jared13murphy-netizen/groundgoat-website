@@ -32,7 +32,7 @@ interface Tutorial {
 function formatLength(seconds: number | null | undefined): string {
   if (!seconds || seconds <= 0) return ''
   const s = Math.round(seconds)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` // num-ok: video length
 }
 
 const circle =

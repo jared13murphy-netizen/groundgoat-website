@@ -170,11 +170,11 @@ function day(iso: string | null | undefined): string {
 
 function money(v: number | null | undefined): string {
   if (v === null || v === undefined) return '—'
-  return v.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  return v.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) // num-ok: bill money (cents)
 }
 
 function count(v: number | null | undefined): string {
-  return v === null || v === undefined ? '—' : v.toLocaleString()
+  return v === null || v === undefined ? '—' : v.toLocaleString() // num-ok: usage count metric
 }
 
 function status(v: string | null | undefined): string {

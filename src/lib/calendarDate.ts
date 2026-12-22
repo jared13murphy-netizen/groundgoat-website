@@ -40,3 +40,16 @@ export function fmtRowDate(s: unknown): string | null {
   const d = new Date(str)
   return isNaN(d.getTime()) ? str : d.toLocaleDateString('en-US', OPTS)
 }
+
+/** A deed/parcel sale date as MM/DD/YYYY — the server's figures.display.sale_date
+ *  style (owner 12/21: one date never prints two ways on the same panel).
+ *  Calendar day, no time-zone shift. Unparseable input comes back unchanged. */
+export function fmtSaleDateMDY(s: unknown): string | null {
+  if (!s) return null
+  const str = String(s).trim()
+  const p = calendarParts(str, true)
+  if (p) return `${String(p[1]).padStart(2, '0')}/${String(p[2]).padStart(2, '0')}/${p[0]}`
+  const d = new Date(str)
+  if (isNaN(d.getTime())) return str
+  return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`
+}

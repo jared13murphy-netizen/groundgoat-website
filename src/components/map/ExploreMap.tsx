@@ -145,6 +145,7 @@ import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
+import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -395,10 +396,8 @@ function acresFromRing(ring: { lat: number; lng: number }[]): number {
 // 3 decimals under 100 acres, 1 decimal at/above, both with thousands
 // separators.
 function formatDrawAcres(n: number): string {
-  const opts = n < 100
-    ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
-    : { minimumFractionDigits: 1, maximumFractionDigits: 1 }
-  return n.toLocaleString('en-US', opts)
+  // Owner 12/21: acres print exactly 2 decimals everywhere (numberFormat.ts).
+  return fmtAcres(n)
 }
 
 // Generalized 2026-08-17 (Tract Spotlight, extending the shipped Parcel
@@ -812,7 +811,7 @@ function isAcceptableMapTract(t: ApiMapTract, isUpcomingFilter: boolean, now: Da
 
 function formatCurrency(amount: number | null | undefined): string {
   if (!amount) return '—'
-  return '$' + Math.round(amount).toLocaleString('en-US')
+  return fmtMoney(amount)
 }
 
 // ───────────────────────────────────────────────────────────────
@@ -993,7 +992,7 @@ function featureToSvgPath(feature: any): string | null {
       const [lng, lat] = ring[i]
       const x = (lng - minLng) * sx
       const y = (maxLat - lat) * sy
-      cmds.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
+      cmds.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`) // num-ok: SVG path pixels
     }
     cmds.push('Z')
     parts.push(cmds.join(' '))
@@ -1878,7 +1877,7 @@ function MyMapsRow({ icon, label, count, onClick, testId, last = false }: {
                      textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}>
       {icon}
       <span style={{ flex: 1 }}>{label}</span>
-      {count != null && <span data-testid={`${testId}-count`} style={{ fontSize: 13, color: '#A1A1AA' }}>{count.toLocaleString()}</span>}
+      {count != null && <span data-testid={`${testId}-count`} style={{ fontSize: 13, color: '#A1A1AA' }}>{fmtCount(count)}</span>}
       <ChevronRightIcon size={16} color="#71717A" />
     </button>
   )
@@ -3030,7 +3029,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [pinLatKey, pinLngKey])
 
   const pinLink = pin
-    ? `https://www.groundgoat.com/access?focusLat=${pin.lat.toFixed(6)}&focusLng=${pin.lng.toFixed(6)}&focusZoom=16&pin=1`
+    ? `https://www.groundgoat.com/access?focusLat=${pin.lat.toFixed(6)}&focusLng=${pin.lng.toFixed(6)}&focusZoom=16&pin=1` // num-ok: map coordinate in URL
     : ''
 
   const handleCopyPinLink = useCallback(async () => {
@@ -3049,7 +3048,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!pin || typeof navigator === 'undefined' || !navigator.share) return
     const addressLine = pinAddressLine(pinParcel) || pinCityLine(pinParcel)
     const countyLine = pinGeo?.county ? `${pinGeo.county} County${pinGeo.state_name ? `, ${pinGeo.state_name}` : ''}` : ''
-    const text = [`${pin.lat.toFixed(6)}, ${pin.lng.toFixed(6)}`, addressLine || countyLine].filter(Boolean).join(' — ')
+    const text = [`${pin.lat.toFixed(6)}, ${pin.lng.toFixed(6)}`, addressLine || countyLine].filter(Boolean).join(' — ') // num-ok: map coordinates
     try {
       await navigator.share({ title: 'Ground Goat pin', text, url: pinLink })
     } catch {
@@ -3499,7 +3498,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }
     const lat = drawPoints.reduce((s, p) => s + p.lat, 0) / drawPoints.length
     const lng = drawPoints.reduce((s, p) => s + p.lng, 0) / drawPoints.length
-    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)}` // num-ok: map coordinate key
     if (drawGeoKeyRef.current === key) return
     const t = setTimeout(() => {
       drawGeoKeyRef.current = key
@@ -3577,13 +3576,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const lines = [
       `Acres: ${formatDrawAcres(drawAcres)}`,
       ...(drawEngine?.covered ? [
-        `Tillable: ${Number(drawEngine.tillable_acres || 0).toFixed(1)} ac`,
-        `Timber: ${Number(drawEngine.timber_acres || 0).toFixed(1)} ac`,
-        `Water: ${Number(drawEngine.water_acres || 0).toFixed(1)} ac`,
-        ...(drawEngine.rating != null ? [`Soil rating (${drawEngine.rating_type}): ${drawEngine.rating}`] : []),
+        `Tillable: ${fmtAcres(drawEngine.tillable_acres || 0)} ac`,
+        `Timber: ${fmtAcres(drawEngine.timber_acres || 0)} ac`,
+        `Water: ${fmtAcres(drawEngine.water_acres || 0)} ac`,
+        ...(drawEngine.rating != null ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
       ] : []),
       `Points: ${drawPoints.length}`,
-      `Center: ${drawCentroid.lat.toFixed(6)}, ${drawCentroid.lng.toFixed(6)}`,
+      `Center: ${drawCentroid.lat.toFixed(6)}, ${drawCentroid.lng.toFixed(6)}`, // num-ok: map coordinates
     ]
     if (drawGeo?.civil_township) lines.push(`Township: ${drawGeo.civil_township}${drawGeo.plss ? ` · ${drawGeo.plss.label}` : ''}`)
     if (drawGeo?.county) lines.push(`County: ${drawGeo.county} County${drawGeo.state_name ? `, ${drawGeo.state_name}` : ''}`)
@@ -7063,7 +7062,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // available (nice-to-have — they often won't be populated for
       // parcels coming from local cache rather than a live Regrid call).
       const rows: string[] = []
-      if (props.acres) rows.push(`<div style="color:#6b7280;">${props.acres} ac</div>`)
+      if (props.acres) rows.push(`<div style="color:#6b7280;">${fmtAcres(props.acres)} ac</div>`)
       if (props.county) {
         const cs = `${props.county} County${props.state ? `, ${props.state}` : ''}`
         rows.push(`<div style="color:#6b7280;">${cs}</div>`)
@@ -11212,7 +11211,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               // Bake the display string here so the label expression
               // doesn't have to do a to-string round-trip per render.
               r: typeof f.properties?.r === 'number'
-                ? f.properties.r.toFixed(1)
+                ? fmtRating(f.properties.r)
                 : f.properties?.r,
             },
           })),
@@ -11286,7 +11285,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               properties: {
                 ...(f.properties || {}),
                 r: typeof f.properties?.r === 'number'
-                  ? f.properties.r.toFixed(1)
+                  ? fmtRating(f.properties.r)
                   : f.properties?.r,
               },
             })),
@@ -12607,7 +12606,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const pp: any = pf?.properties || {}
       if (!dotUuid && (!pf || !isRegridPropsInAllowedState(pp))) return null
       const uuid = dotUuid || (pp.ll_uuid as string) || null
-      const reportId = uuid || (pp.path as string) || `parcel:${lngLat.lng.toFixed(6)},${lngLat.lat.toFixed(6)}`
+      const reportId = uuid || (pp.path as string) || `parcel:${lngLat.lng.toFixed(6)},${lngLat.lat.toFixed(6)}` // num-ok: map coordinate id
       const county = (dp.county || pp.county || '') as string
       const st = (dp.state || pp.state2 || pp.state || '') as string
       // Acres in the drag chip: the server's string (dot display from the
@@ -13007,7 +13006,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           onReports={savedPopup?.project && tractEditor.savedId ? () => {
             openReports({
               target: { type: 'farm', parcelId: tractEditor.savedId!, title: savedPopup.tractName || tractEditor.defaultName || 'Farm',
-                        meta: `${tractEditor.boundaryAcres.toFixed(2)} ac`, projectId: savedPopup.project!.id, projectName: savedPopup.project!.name },
+                        meta: `${fmtAcres(tractEditor.boundaryAcres)} ac`, projectId: savedPopup.project!.id, projectName: savedPopup.project!.name },
               backLabel: 'Map It', canUseReports: Boolean(canUseReports), canUseMapIt: true,
             })
             // Owner 12/7: the "saved" question goes away once Reports opens.
@@ -13576,7 +13575,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     <GoatPinIcon height={16} />
                     <span style={{ flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>My Pins</span>
                     {savedPinsLoaded && !savedPinsError && (
-                      <span data-testid="mymaps-my-pins-count" style={{ fontSize: 13, color: '#A1A1AA', marginRight: 4 }}>{savedPins.length.toLocaleString()}</span>
+                      <span data-testid="mymaps-my-pins-count" style={{ fontSize: 13, color: '#A1A1AA', marginRight: 4 }}>{fmtCount(savedPins.length)}</span>
                     )}
                     <button
                       role="switch"
@@ -13634,7 +13633,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                         ? elevatorPinsError
                         : !elevatorPins
                         ? 'Loading elevators…'
-                        : `${elevatorPins.length.toLocaleString()} elevators · zoom in to see pins`}
+                        : `${fmtCount(elevatorPins.length)} elevators · zoom in to see pins`}
                     </div>
                   )}
                 </>
@@ -13678,7 +13677,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     onChange={e => setTerrainExaggeration(Number(e.target.value))}
                     style={{ flex: 1, accentColor: '#F58CDE', cursor: 'pointer' }}
                   />
-                  <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: 9, flexShrink: 0, minWidth: 28, textAlign: 'right' }}>{terrainExaggeration.toFixed(1)}×</span>
+                  <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: 9, flexShrink: 0, minWidth: 28, textAlign: 'right' }}>{terrainExaggeration.toFixed(1)}×{/* num-ok: 3D exaggeration factor */}</span>
                 </div>
               )}
               {/* Tract Status dot key (owner 11/16: moved here from Layers). */}
@@ -13732,7 +13731,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   ? elevatorPinsError
                   : !elevatorPins
                   ? 'Loading elevators…'
-                  : `${elevatorPins.length.toLocaleString()} elevators · zoom in to see pins`,
+                  : `${fmtCount(elevatorPins.length)} elevators · zoom in to see pins`,
               }}
               aerialYear={aerialYear}
               onSelectSatellite={() => selectAerialYear(null)}
@@ -13826,7 +13825,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               )}
               <div>
                 <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>Coordinates</div>
-                <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{pin.lat.toFixed(6)}, {pin.lng.toFixed(6)}</div>
+                <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{pin.lat.toFixed(6)}, {pin.lng.toFixed(6)}{/* num-ok: map coordinates */}</div>
               </div>
 
               <div>
@@ -13926,7 +13925,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     <div key={label}>
                       <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>{label}</div>
                       <div style={{ color: '#fff', fontSize: 13 }}>
-                        {drawEngineLoading ? '…' : drawEngine?.covered && v != null ? `${Number(v).toFixed(1)} ac` : '—'}
+                        {drawEngineLoading ? '…' : drawEngine?.covered && v != null ? `${fmtAcres(v)} ac` : '—'}
                       </div>
                     </div>
                   ))}
@@ -13935,7 +13934,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                       Soil rating{drawEngine?.rating_type ? ` (${drawEngine.rating_type})` : ''}
                     </div>
                     <div style={{ color: '#fff', fontSize: 13 }}>
-                      {drawEngineLoading ? '…' : drawEngine?.covered && drawEngine.rating != null ? drawEngine.rating : '—'}
+                      {drawEngineLoading ? '…' : drawEngine?.covered && drawEngine.rating != null ? fmtRating(drawEngine.rating) : '—'}
                     </div>
                     {!drawEngineLoading && drawEngine && !drawEngine.covered && (
                       <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>
@@ -13959,7 +13958,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               {drawCentroid && (
                 <div>
                   <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>Center</div>
-                  <div style={{ color: '#fff', fontSize: 13 }}>{drawCentroid.lat.toFixed(6)}, {drawCentroid.lng.toFixed(6)}</div>
+                  <div style={{ color: '#fff', fontSize: 13 }}>{drawCentroid.lat.toFixed(6)}, {drawCentroid.lng.toFixed(6)}{/* num-ok: map coordinates */}</div>
                 </div>
               )}
 
@@ -14609,7 +14608,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           padding: '6px 12px',
           borderRadius: 9999,
         }}>
-          {tracts.length.toLocaleString()} tracts
+          {fmtCount(tracts.length)} tracts
         </div>
       )}
 
@@ -14726,7 +14725,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 <span className="sale-modal-label">{soilRatingLabel(selectedSale)}</span>
                 <span className="sale-modal-value">
                   {selectedSale.soilRating && tillablePctShown(selectedSale.totalAcres, selectedSale.tillableAcres, selectedSale.pctTillable)
-                    ? selectedSale.soilRating : '—'}
+                    ? fmtRating(selectedSale.soilRating) : '—'}
                 </span>
               </div>
               {saleModalPrice.pricePerTillableAcre ? (
@@ -14776,7 +14775,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     <div className="sale-modal-row">
                       <span className="sale-modal-label">Elevation</span>
                       <span className="sale-modal-value">
-                        {Math.round(elevationData.min_ft)} - {Math.round(elevationData.max_ft)} ft
+                        {/* num-ok: elevation feet, not a land figure */}{Math.round(elevationData.min_ft)} - {Math.round(elevationData.max_ft)} ft
                         {elevationData.relief_ft > 0 ? ` (${Math.round(elevationData.relief_ft)} ft relief)` : ''}
                       </span>
                     </div>

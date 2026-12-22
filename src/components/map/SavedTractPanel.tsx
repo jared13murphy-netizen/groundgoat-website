@@ -22,6 +22,7 @@ import { savedTractFigures, fmtFigAcres, fmtFigPct, fmtFigRating, UPDATING } fro
 import { DetailRow, Section } from './parcelDetailFields'
 import { ACTION_BTN, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import NotesTimeline from '@/components/notes/NotesTimeline'
+import { fmtPct, fmtRating } from '@/lib/numberFormat'
 
 const PINK = '#F58CDE'
 
@@ -123,6 +124,8 @@ export default function SavedTractPanel({
   const landRows: [string, number | null | undefined][] = [
     ['Tillable', fig.tillableAcres], ['Timber', fig.timberAcres],
     ['Water', fig.waterAcres], ['Other', detail?.other_acres],
+    // Same rows as the Map It Summary report (owner 12/21: no screen differs).
+    ['Unclassified', detail?.unclassified_acres],
   ]
   const soils = detail?.soil?.breakdown || []
   const sources = detail?.source_parcels || []
@@ -238,8 +241,8 @@ export default function SavedTractPanel({
                   <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, padding: '4px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ flex: 1, minWidth: 0, color: '#1a1a1a', fontWeight: 500, wordBreak: 'break-word' }}>{s.name || 'Soil'}</span>
                     <span style={{ width: 58, textAlign: 'right', color: '#1a1a1a' }}>{s.acres != null ? formatAcres(s.acres) : '—'}</span>
-                    <span style={{ width: 44, textAlign: 'right', color: 'rgba(0,0,0,0.6)' }}>{s.pct_of_tillable != null ? `${Math.round(s.pct_of_tillable)}%` : '—'}</span>
-                    <span style={{ width: 38, textAlign: 'right', fontWeight: 700, color: '#1a1a1a' }}>{s.rating != null ? s.rating : '—'}</span>
+                    <span style={{ width: 44, textAlign: 'right', color: 'rgba(0,0,0,0.6)' }}>{s.pct_of_tillable != null ? fmtPct(s.pct_of_tillable) : '—'}</span>
+                    <span style={{ width: 38, textAlign: 'right', fontWeight: 700, color: '#1a1a1a' }}>{s.rating != null ? fmtRating(s.rating) : '—'}</span>
                   </div>
                 ))}
               </Section>

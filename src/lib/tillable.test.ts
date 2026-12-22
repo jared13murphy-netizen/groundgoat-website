@@ -16,9 +16,9 @@ function test(name: string, fn: () => void) {
 
 test('tillable + total present -> acres and pct both computed', () => {
   const r = formatTillable(100, 52, null)
-  assert.equal(r.acresText, '52 ac')
+  assert.equal(r.acresText, '52.00 ac')
   assert.equal(r.pctText, '52%')
-  assert.equal(r.inlineText, '52 ac · 52%')
+  assert.equal(r.inlineText, '52.00 ac · 52%')
 })
 
 test('API pct_tillable is preferred over the locally-computed value', () => {
@@ -29,25 +29,25 @@ test('API pct_tillable is preferred over the locally-computed value', () => {
 
 test('tillable missing, falls back to total * pct/100 for the acres text', () => {
   const r = formatTillable(200, null, 75)
-  assert.equal(r.acresText, '150 ac')
+  assert.equal(r.acresText, '150.00 ac')
   assert.equal(r.pctText, '75%')
-  assert.equal(r.inlineText, '150 ac · 75%')
+  assert.equal(r.inlineText, '150.00 ac · 75%')
 })
 
 test('genuine 0% tillable is not treated as missing', () => {
   const r = formatTillable(100, 0, null)
-  assert.equal(r.acresText, '0 ac')
+  assert.equal(r.acresText, '0.00 ac')
   assert.equal(r.pctText, '0%')
 })
 
 test('total missing/zero hides the percent but still shows acres', () => {
   const a = formatTillable(null, 40, null)
-  assert.equal(a.acresText, '40 ac')
+  assert.equal(a.acresText, '40.00 ac')
   assert.equal(a.pctText, null)
-  assert.equal(a.inlineText, '40 ac')
+  assert.equal(a.inlineText, '40.00 ac')
 
   const b = formatTillable(0, 40, 40)
-  assert.equal(b.acresText, '40 ac')
+  assert.equal(b.acresText, '40.00 ac')
   assert.equal(b.pctText, null)
 })
 

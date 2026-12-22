@@ -48,7 +48,7 @@ export async function buildParcelReportRow(input: ParcelRowInput): Promise<Tract
   const resolvedUuid: string | null = ll_uuid || parcel?.ll_uuid || null
   const id = input.reportId || resolvedUuid
     || (tileProps?.path as string | undefined)
-    || (lat != null && lng != null ? `parcel:${lng.toFixed(6)},${lat.toFixed(6)}` : null)
+    || (lat != null && lng != null ? `parcel:${lng.toFixed(6)},${lat.toFixed(6)}` : null) // num-ok: map coordinate id
   if (!id) return null
   const saledate = derived.saledate ?? undefined
 

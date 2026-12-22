@@ -126,7 +126,7 @@ function fmtAge(iso: string | null): string {
 
 function fmtNum(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  return n.toLocaleString('en-US')
+  return n.toLocaleString('en-US') // num-ok: metric count
 }
 
 function StatusDot({ status }: { status: string }) {
@@ -233,8 +233,8 @@ function RegridUsagePanel({ regrid }: { regrid?: RegridSummary }) {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <RegridStat label="API calls" value={calls.toLocaleString()} />
-        <RegridStat label="Parcels returned" value={parcels.toLocaleString()} />
+        <RegridStat label="API calls" value={calls.toLocaleString()} />{/* num-ok: API call count */}
+        <RegridStat label="Parcels returned" value={parcels.toLocaleString()} />{/* num-ok: vendor parcel count metric */}
         <RegridStat
           label="Cache hit rate"
           value={`${cachePct}%`}
@@ -242,7 +242,7 @@ function RegridUsagePanel({ regrid }: { regrid?: RegridSummary }) {
         />
         <RegridStat
           label="Errors"
-          value={`${errors.toLocaleString()}${errorPct > 0 ? ` (${errorPct.toFixed(1)}%)` : ''}`}
+          value={`${errors.toLocaleString()}${errorPct > 0 ? ` (${errorPct.toFixed(1)}%)` : ''}`} /* num-ok: error rate metric */
           accent={errorPct > 20 ? 'bad' : errorPct > 5 ? 'ok' : 'good'}
         />
         <RegridStat
@@ -317,7 +317,7 @@ function ServiceHealthPanel({ services }: { services: ServiceStatus[] }) {
               <StatusDot status={s.status} />
             </div>
             <div className="text-[11px] text-gg-gray-400 leading-snug">
-              {s.latency_ms != null ? `${s.latency_ms.toFixed(0)}ms` : '—'}
+              {s.latency_ms != null ? `${s.latency_ms.toFixed(0)}ms` : '—'}{/* num-ok: latency ms */}
               {s.http_status != null ? ` · HTTP ${s.http_status}` : ''}
             </div>
             {s.message && (
@@ -373,7 +373,7 @@ function SubscriptionPanel({ subs }: { subs?: SubscriptionData }) {
 
         <div className="bg-gg-gray-800/60 rounded-xl p-4">
           <div className="text-[10px] uppercase tracking-wider text-gg-gray-400 mb-1">Trial conversion (30d)</div>
-          <div className="text-2xl font-bold text-white">{subs.trial_conversion_pct.toFixed(1)}%</div>
+          <div className="text-2xl font-bold text-white">{subs.trial_conversion_pct.toFixed(1)}%</div>{/* num-ok: conversion percent metric */}
           <div className="text-[11px] text-gg-gray-500 mt-1">
             {fmtNum(subs.trial_converted_30d)} of {fmtNum(subs.trial_started_30d)} converted to paid
           </div>
@@ -446,7 +446,7 @@ function JobsPanel({ jobs }: { jobs: JobRun[] }) {
                     <td className={`py-2 text-xs ${statusColor}`}>{j.last_status || '—'}</td>
                     <td className="py-2 text-gg-gray-300 text-xs">{fmtAge(j.last_finished_at)}</td>
                     <td className="py-2 text-gg-gray-300 text-xs">
-                      {j.last_duration_ms != null ? `${(j.last_duration_ms / 1000).toFixed(1)}s` : '—'}
+                      {j.last_duration_ms != null ? `${(j.last_duration_ms / 1000).toFixed(1)}s` : '—'}{/* num-ok: duration */}
                     </td>
                     <td className={`py-2 text-xs ${j.consecutive_failures > 0 ? 'text-red-400' : 'text-gg-gray-500'}`}>
                       {j.consecutive_failures > 0 ? `${j.consecutive_failures} fail${j.consecutive_failures !== 1 ? 's' : ''}` : 'ok'}
@@ -509,7 +509,7 @@ function ExternalApisPanel({ apis }: { apis: ExternalApi[] }) {
                     <td className="py-2 text-xs font-mono text-white">{a.operation}</td>
                     <td className="py-2 text-right text-white text-xs">{fmtNum(a.calls_24h)}</td>
                     <td className={`py-2 text-right text-xs ${errClass}`}>
-                      {a.error_rate_pct.toFixed(1)}%
+                      {a.error_rate_pct.toFixed(1)}%{/* num-ok: error rate metric */}
                     </td>
                     <td className="py-2 text-xs text-green-300">{fmtAge(a.last_success_at)}</td>
                     <td className={`py-2 text-xs ${a.last_error_at ? 'text-red-300' : 'text-gg-gray-500'}`}>

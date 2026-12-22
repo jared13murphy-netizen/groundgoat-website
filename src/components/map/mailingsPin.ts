@@ -38,7 +38,7 @@ function svg(kind: 'pin' | 'circle', maskId: string): string {
 <defs>
 <filter id="${maskId}-blur" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="1.4"/></filter>
 <mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">
-<image href="/goat-icon-white.png" x="${gx.toFixed(2)}" y="${gy.toFixed(2)}" width="${GOAT_W}" height="${GOAT_H.toFixed(2)}" preserveAspectRatio="xMidYMid meet"/>
+<image href="/goat-icon-white.png" x="${gx.toFixed(2)}" y="${gy.toFixed(2)}" width="${GOAT_W}" height="${GOAT_H.toFixed(2)}" preserveAspectRatio="xMidYMid meet"/><!-- num-ok: SVG pixels -->
 </mask>
 </defs>
 ${shadow}

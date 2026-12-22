@@ -12,6 +12,9 @@
  * essentially machine precision. Plenty for staging-screen display.
  */
 
+// @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
+import { fmtCount, fmtMiles } from './numberFormat.ts'
+
 export type LngLatPt = [number, number]
 
 /** WGS84 ellipsoid (the spheroid PostGIS measures `geography` on). */
@@ -122,5 +125,5 @@ export function polygonPerimeterFeet(poly: LngLatPt[] | null | undefined): numbe
  *  parentheses, per user 2026-05-25. Always include both. */
 export function formatPerimeter(ft: number): string {
   if (!isFinite(ft) || ft <= 0) return '—'
-  return `${Math.round(ft).toLocaleString()} ft (${(ft / 5280).toFixed(2)} mi)`
+  return `${fmtCount(ft)} ft (${fmtMiles(ft / 5280)} mi)`
 }

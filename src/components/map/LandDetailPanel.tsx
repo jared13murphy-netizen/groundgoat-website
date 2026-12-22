@@ -30,6 +30,7 @@ import {
 } from './parcelDetailFields'
 import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
+import { fmtAcres, fmtRating } from '@/lib/numberFormat'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -387,7 +388,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
   // (record-resolved) case.
   const reportId = clickData?.ll_uuid
     || (clickData?.parcelProps?.path as string | undefined)
-    || (reportPoint ? `parcel:${reportPoint.lng.toFixed(6)},${reportPoint.lat.toFixed(6)}` : null)
+    || (reportPoint ? `parcel:${reportPoint.lng.toFixed(6)},${reportPoint.lat.toFixed(6)}` : null) // num-ok: map coordinate id
   const isInReport = !!(reportId && reportIds?.has(reportId))
 
   const handleToggleReport = () => {
@@ -901,7 +902,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                   {soilBreakdown.slice(0, 5).map((s, i) => {
                     const name = s.soil ? String(s.soil) : (s.mukey ? `Mukey ${s.mukey}` : 'Soil')
                     const ac = typeof s.acres === 'number' ? `${formatAcres(s.acres)} ac` : ''
-                    const pi = typeof s.pi === 'number' ? `${ratingLabel} ${s.pi}` : ''
+                    const pi = typeof s.pi === 'number' ? `${ratingLabel} ${fmtRating(s.pi)}` : ''
                     const suffix = [ac, pi].filter(Boolean).join(' · ') || '—'
                     return <DetailRow key={i} label={name} value={suffix} />
                   })}
@@ -1007,7 +1008,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                         {(expanded ? crops : crops.slice(0, 2)).map((c: any) => (
                           <span key={c.code} style={{ fontSize: 11, color: 'rgba(255,255,255,0.72)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <span style={{ width: 8, height: 8, borderRadius: 4, background: CDL_PALETTE[c.code]?.color || '#B0B0B0', display: 'inline-block' }} />
-                            {c.name}{expanded ? ` · ${Number(c.acres).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ac` : ''}
+                            {c.name}{expanded ? ` · ${fmtAcres(c.acres)} ac` : ''}
                           </span>
                         ))}
                         {!expanded && expandable && (
@@ -1051,7 +1052,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                       <div style={{ flex: 1, height: 8, background: 'rgba(255,255,255,0.08)', borderRadius: 4, overflow: 'hidden' }}>
                         <div style={{ width: `${Math.max(2, (y.inches / max) * 100)}%`, height: '100%', background: '#4FA3E0', borderRadius: 4 }} />
                       </div>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF', width: 52, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{y.inches.toFixed(2)} in</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF', width: 52, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{y.inches.toFixed(2)} in{/* num-ok: rainfall inches, not a land figure */}</span>
                     </div>
                   )
                 })}

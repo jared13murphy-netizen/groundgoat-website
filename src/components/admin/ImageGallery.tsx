@@ -39,7 +39,7 @@ function formatLength(seconds: number | null): string {
   if (!seconds || !isFinite(seconds) || seconds <= 0) return ''
   const total = Math.round(seconds)
   const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
+  const m = Math.floor((total % 3600) / 60) // num-ok: duration
   const sec = String(total % 60).padStart(2, '0')
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
@@ -157,7 +157,7 @@ function formatWhen(iso: string): string {
   const s = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : iso + 'Z'
   const d = new Date(s)
   if (isNaN(d.getTime())) return ''
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) // num-ok: timestamp
 }
 
 function splitTags(text: string): string[] {
@@ -719,7 +719,7 @@ export default function ImageGallery({ onClose }: { onClose: () => void }) {
         await giveUp()
         return { cancelled: true }
       }
-      setProgress(`${label}: ${Math.floor(((n - 1) / count) * 100)}%`)
+      setProgress(`${label}: ${Math.floor(((n - 1) / count) * 100)}%`) // num-ok: upload progress
       const piece = f.slice((n - 1) * size, Math.min(f.size, n * size))
       let sent = false
       let reason = NETWORK_ERROR

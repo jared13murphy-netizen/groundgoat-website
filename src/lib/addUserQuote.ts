@@ -73,7 +73,7 @@ export function quoteFromRejection(body: unknown): AddUserQuote | null {
 
 // Quotes always show cents (same as money(n, { cents: true }) in planSwitch).
 const money = (n: number): string =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` // num-ok: bill amount
 
 /** "$32/mo after your 20% off discount ($40/mo list price)" / "$40/mo" / null. */
 export function quoteUserPrice(q: AddUserQuote): string | null {

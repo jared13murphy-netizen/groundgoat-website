@@ -35,6 +35,7 @@ import MyMapsShell, {
 import NotesTimeline from '@/components/notes/NotesTimeline'
 import { openReports } from '@/lib/reportsPanel'
 import { projectHit, tractHit, tractLine } from '@/lib/savedProjectCards'
+import { fmtAcres } from '@/lib/numberFormat'
 
 const PINK = '#F58CDE'
 
@@ -99,7 +100,7 @@ const section: CSSProperties = {
   background: 'rgba(255,255,255,0.06)', borderRadius: 8, padding: '8px 10px', marginBottom: 4,
 }
 
-const fmt = (n: unknown) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '0')
+const fmt = (n: unknown) => fmtAcres(typeof n === 'number' && isFinite(n) ? n : 0)
 
 type Detail = { loading: boolean; error?: string; parcels: SavedParcelRow[] }
 
