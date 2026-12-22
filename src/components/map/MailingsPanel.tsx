@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { buyShownFor, sendSeen } from '@/lib/mailingsFunnel'
 import { openReportUpgrade } from '@/lib/reportGate'
 import PopupCancel from '@/components/PopupCancel'
 import { mailingsPinElement, MAIL_PIN_TIP_OFFSET } from './mailingsPin'
@@ -579,6 +580,17 @@ export default function MailingsPanel({
 
   const n = order?.address_count || 0
   const popup = order || null
+
+  // Funnel (12/21): the panel opened (once per open) and the priced Buy
+  // button shown (once per list). Fire-and-forget.
+  useEffect(() => { sendSeen(fetchWithAuth, API_URL, 'screen-opened') }, [])
+  const buyShownRef = useRef<Set<string>>(new Set())
+  const buyShownId = buyShownFor(order)
+  useEffect(() => {
+    if (!buyShownId || buyShownRef.current.has(buyShownId)) return
+    buyShownRef.current.add(buyShownId)
+    sendSeen(fetchWithAuth, API_URL, 'buy-shown', { order_id: buyShownId })
+  }, [buyShownId])
   // Paid count: what the server says; if an older answer lacks it, work it
   // out from the price so the free line can never be missing or wrong.
   const unitC = order?.unit_cents || 0
