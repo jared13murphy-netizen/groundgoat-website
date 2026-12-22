@@ -12,6 +12,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, DollarSign, Users, RefreshCw, Check, ChevronDown, ChevronUp } from 'lucide-react'
 
+import { referralLabel, referralCountsLine, type ReferralCounts } from '@/lib/referralRows'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
 interface Referrer {
@@ -25,6 +27,7 @@ interface Referrer {
   sharing_enabled?: boolean
   referred_count: number
   paying_count: number
+  trial_count?: number
   gross_collected: number
   earned: number
   paid_out: number
@@ -49,7 +52,8 @@ interface Payout {
 }
 
 interface Detail {
-  referred: { user_id: string; email: string; name: string; signed_up_at: string; first_paid_at: string | null; gross_collected: number; earned: number; status: string }[]
+  referred: { user_id: string; email: string; name: string; signed_up_at: string; first_paid_at: string | null; gross_collected: number; earned: number; status: string; label?: string | null; group?: string }[]
+  counts?: ReferralCounts
   earnings: { id: string; source: string; charge_id: string; charged_at: string; gross: number; rate: number; earning: number; status: string; note: string | null }[]
   payouts: Payout[]
 }
@@ -212,7 +216,7 @@ export default function AdminReferralsPage() {
   const ReferrerTable = ({ rows }: { rows: Referrer[] }) => (
       <table className="w-full text-sm">
         <thead><tr className="text-gg-gray-400 text-left border-b border-gg-gray-800">
-          <th className="pb-3">Referrer</th><th className="pb-3">Code</th><th className="pb-3 text-right">Signed up</th><th className="pb-3 text-right">Paying</th>
+          <th className="pb-3">Referrer</th><th className="pb-3">Code</th><th className="pb-3 text-right">Signed up</th><th className="pb-3 text-right">Paying</th><th className="pb-3 text-right">On free trial</th>
           <th className="pb-3 text-right">Collected</th><th className="pb-3 text-right">Earned</th><th className="pb-3 text-right">Paid</th><th className="pb-3 text-right">Owed</th>
           <th className="pb-3 text-right">Rate</th><th className="pb-3"></th>
         </tr></thead>
@@ -224,6 +228,7 @@ export default function AdminReferralsPage() {
                 <td className="py-3 font-mono text-gg-gray-300">{r.referral_code}</td>
                 <td className="py-3 text-right text-gg-gray-300">{r.referred_count}</td>
                 <td className="py-3 text-right text-gg-gray-300">{r.paying_count}</td>
+                <td className="py-3 text-right text-gg-gray-300">{r.trial_count ?? 0}</td>
                 <td className="py-3 text-right text-gg-gray-300">{money(r.gross_collected)}</td>
                 <td className="py-3 text-right text-white">{money(r.earned)}</td>
                 <td className="py-3 text-right text-gg-gray-300">{money(r.paid_out)}</td>
@@ -262,11 +267,12 @@ export default function AdminReferralsPage() {
                       <div className="grid md:grid-cols-2 gap-6">
                         <div>
                           <p className="text-gg-gray-400 text-xs uppercase tracking-wide mb-2">People they referred</p>
+                          {detail[r.user_id].counts && <p className="text-gg-gray-400 text-xs mb-2">{referralCountsLine(detail[r.user_id].counts)}</p>}
                           {detail[r.user_id].referred.length === 0 ? <p className="text-gg-gray-500 text-sm">None yet</p> : (
                             <ul className="space-y-1">
                               {detail[r.user_id].referred.map(u => (
                                 <li key={u.user_id} className="flex justify-between text-sm">
-                                  <span className="text-white">{u.name || u.email}<span className="text-gg-gray-500 ml-2 text-xs">{u.status.replace('_', ' ')}</span></span>
+                                  <span className="text-white">{u.name || u.email}<span className="text-gg-gray-500 ml-2 text-xs">{referralLabel(u)}</span></span>
                                   <span className="text-gg-gray-300">{money(u.gross_collected)} → <span className="text-white">{money(u.earned)}</span></span>
                                 </li>
                               ))}
