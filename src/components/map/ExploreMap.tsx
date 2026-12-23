@@ -14086,11 +14086,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     <div style={{ color: '#fff', fontSize: 13 }}>
                       {drawEngineLoading ? '…' : drawEngine?.covered && drawEngine.rating != null ? fmtRating(drawEngine.rating) : '—'}
                     </div>
-                    {!drawEngineLoading && drawEngine && !drawEngine.covered && (
-                      <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>
-                        Land types and soil are available in IL, IA, IN, MO, NE and KS.
-                      </div>
-                    )}
                     {!drawEngineLoading && !drawEngine && drawPoints.length >= 3 && (
                       <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>
                         Land types could not be loaded for this area — try a smaller area.
@@ -14660,14 +14655,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               </div>
             ))}
 
-            {/* Land Type — registry-gated map filters (2026-08-15). Only
-                shown once the applied state resolves to a single
-                parcel_data_states entry (parcelDataScope) — outside that
-                scope the backend silently ignores land_types on the parcel
-                endpoints, so a control the user can't tell is a no-op would
-                be misleading. Wired straight to filters.landTypes, already
+            {/* Land Type — every state (owner 12/23). The server answers it
+                everywhere: exact land types where the land is mapped, all
+                land over 10 acres where it isn't yet, so the control is
+                never a no-op. Wired straight to filters.landTypes, already
                 sent unconditionally by buildFilterParams. */}
-            {parcelDataScope && (
+            {(
               <div style={{ marginBottom: 24 }}>
                 <div style={{ color: '#CCCCCC', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>Land Type</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
