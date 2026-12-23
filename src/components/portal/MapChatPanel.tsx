@@ -671,6 +671,14 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         setOpen(false)
         // Same stale-bubbles fix as out-of-scope above.
         onChatReportResult?.()
+      } else if (body.keep_input === true) {
+        // "washington county": several states have it, so Goat Search asks
+        // which one (owner 12/22, never a guess). The question stays on
+        // screen (30 s, or until the next search) and the panel stays open
+        // with the words typed, so the user only adds the state.
+        const askText = body.reply || 'Which state do you mean?'
+        setToast({ kind: 'info', text: askText })
+        scheduleToastDismiss('info', askText)
       } else {
         const af = body.applied_filters || {}
         if (af && Object.keys(af).length > 0) {
