@@ -20,10 +20,20 @@ export type CountScope = 'view' | 'all' | 'states' | 'partial'
 /** Round to 4 decimals (about 11 m): the same view gives the same URL. */
 const r4 = (n: number) => Math.round(n * 10000) / 10000
 
+/** Four finite numbers with min < max on both axes (copy of lib/mapBox.ts
+ *  isUsableBox — this file stays import-free for its node test). */
+export function usableView(b: ViewBounds | null | undefined): b is ViewBounds {
+  if (!b) return false
+  const v = [b.min_lat, b.max_lat, b.min_lng, b.max_lng]
+  return v.every((x) => typeof x === 'number' && Number.isFinite(x)) && b.min_lat < b.max_lat && b.min_lng < b.max_lng
+}
+
 /** The URL, state scope first exactly as today, then the bounds, then the filters. */
 export function countyCountsUrl(apiUrl: string, opts: { stateFilter: string; filterParamString: string; bounds: ViewBounds | null }): string {
   const stateScope = opts.stateFilter ? `state=${opts.stateFilter}&` : ''
-  const b = opts.bounds
+  // An inside-out, zero-area or non-number view is never sent (owner 12/23,
+  // same rule as lib/mapBox.ts): the request falls back to the state scope.
+  const b = usableView(opts.bounds) ? opts.bounds : null
   const view = b ? `min_lat=${r4(b.min_lat)}&max_lat=${r4(b.max_lat)}&min_lng=${r4(b.min_lng)}&max_lng=${r4(b.max_lng)}&` : ''
   return `${apiUrl}/api/map/county-tract-counts?${stateScope}${view}${opts.filterParamString}`
 }

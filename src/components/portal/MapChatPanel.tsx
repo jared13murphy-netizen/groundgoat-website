@@ -16,6 +16,7 @@ import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { beginGoatSearch, chatFilterBody, createSearchLock } from '@/lib/goatSearchLock'
+import { hideCountPart, hiddenCells } from '@/lib/zeroCounts'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -157,7 +158,11 @@ function buildAnalyticsAnswer(a: AnalyticsResponse | null): string {
   if (a.summary) lines.push(a.summary)
   if (a.stats?.length) {
     lines.push('')
-    for (const s of a.stats) lines.push(`• ${s.label}: ${s.value}`)
+    for (const s of a.stats) {
+      // Never a zero auction / tract count line (owner 12/23, lib/zeroCounts).
+      if (hideCountPart(s.label, s.value)) continue
+      lines.push(`• ${s.label}: ${s.value}`)
+    }
   }
   if (a.table?.rows?.length) {
     lines.push('')
@@ -167,7 +172,10 @@ function buildAnalyticsAnswer(a: AnalyticsResponse | null): string {
     // recovery path for chart bars 11+, whose axis labels are
     // truncated with no reliable hover on touch devices.
     a.table.rows.forEach((r, i) => {
-      const parts = cols.map((c, j) => `${c}: ${r[j]}`)
+      const hidden = hiddenCells(cols, r)
+      const parts = cols
+        .map((c, j) => `${c}: ${r[j]}`)
+        .filter((_c, j) => !hidden.has(j))
       lines.push(`${i + 1}. ${parts.join(' · ')}`)
     })
   }
