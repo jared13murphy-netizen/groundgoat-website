@@ -146,6 +146,6 @@ export function unionArea(a: AreaBounds, b: AreaBounds): AreaBounds {
 export function noMatchMessage(askedSellerOrBuyer: boolean, salesShown: boolean): string | null {
   if (salesShown) return null
   return askedSellerOrBuyer
-    ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
-    : 'No tracts matched that search.'
+    ? 'Nothing matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
+    : 'Nothing matched that search.'
 }

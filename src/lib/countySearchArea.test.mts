@@ -127,7 +127,7 @@ console.log(`countySearchArea: ok (${checked} counties)`)
   assert.equal(noMatchMessage(false, true), null)
   assert.equal(noMatchMessage(true, true), null)
   const none = noMatchMessage(false, false)
-  assert.equal(none, 'No tracts matched that search.')
+  assert.equal(none, 'Nothing matched that search.')
   assert.ok(noMatchMessage(true, false))
   const MISSING = /no auction tracts matched|recorded parcel sales|\b(0|no|zero) auctions?\b/i
   for (const sales of [true, false]) for (const seller of [true, false]) {
