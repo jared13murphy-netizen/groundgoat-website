@@ -10,9 +10,10 @@ import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
 import { safeRedirect } from '@/lib/safeRedirect'
 import { hasAnyPlan } from '@/lib/freeAccount'
 import { hasNoPlan } from '@/lib/upgradeLanding'
-import { signinErrorText, signinLanding, SIGNIN_PROFILE_RETRY } from '@/lib/signinRoute'
+import { signinErrorText, forgotPasswordErrorText, signinLanding, SIGNIN_PROFILE_RETRY } from '@/lib/signinRoute'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { rememberAppOrigin } from '@/lib/appOrigin'
+import { reach, isReachError, reachErrorText, flushPending } from '@/lib/apiReach'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -28,6 +29,8 @@ function SignInContent() {
   // Opened by the app (?app=android|ios): remembered for this tab (lib/appOrigin).
   const appParam = searchParams.get('app')
   useEffect(() => { rememberAppOrigin(appParam) }, [appParam])
+  // Log rows a visit could not send (nothing answered) go now.
+  useEffect(() => { void flushPending(API_URL, 'site') }, [])
   const tutorialsDest = tutorialsRedirect(redirectParam)
   
   const [showPassword, setShowPassword] = useState(false)
@@ -56,14 +59,14 @@ function SignInContent() {
   const routeAfterSignIn = async (accessToken: string) => {
     let userData: any
     try {
-      const userResponse = await fetch(`${API_URL}/api/auth/me`, {
+      const userResponse = await reach(API_URL, '/api/auth/me', {
         headers: { 'Authorization': `Bearer ${accessToken}` },
-      })
+      }, { action: 'signin_profile', email: formData.email })
       if (!userResponse.ok) throw new Error(`me HTTP ${userResponse.status}`)
       userData = await userResponse.json()
-    } catch {
+    } catch (e) {
       setPendingToken(accessToken)
-      setError(SIGNIN_PROFILE_RETRY)
+      setError(isReachError(e) ? reachErrorText(e.kind) : SIGNIN_PROFILE_RETRY)
       return
     }
     localStorage.setItem('user', JSON.stringify(userData))
@@ -74,9 +77,9 @@ function SignInContent() {
     let noPlan = false
     if (isIndividual && !tutorialsDest) {
       try {
-        const subsResponse = await fetch(`${API_URL}/api/subscriptions/areas`, {
+        const subsResponse = await reach(API_URL, '/api/subscriptions/areas', {
           headers: { 'Authorization': `Bearer ${accessToken}` },
-        })
+        }, { action: 'signin_plans', email: formData.email })
         if (!subsResponse.ok) throw new Error(`areas HTTP ${subsResponse.status}`)
         const subsData = await subsResponse.json()
         // Live plan = active / trialing / past_due (lib/upgradeLanding); a
@@ -120,7 +123,9 @@ function SignInContent() {
 
     let response: Response
     try {
-      response = await fetch(`${API_URL}/api/auth/login`, {
+      // Sent again by itself, by the second route too, when no answer comes
+      // back (lib/apiReach, 12/23).
+      response = await reach(API_URL, '/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -128,10 +133,11 @@ function SignInContent() {
           email: formData.email.trim(),
           password: formData.password,
         }),
-      })
-    } catch {
-      // No answer at all: a network problem, not a wrong password (12/20).
-      setError(signinErrorText(null))
+      }, { action: 'login', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      setError('')
+    } catch (e) {
+      // No answer by any route: a network problem, not a wrong password.
+      setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))
       setLoading(false)
       return
     }
@@ -164,18 +170,24 @@ function SignInContent() {
     setLoading(true)
     setError('')
 
+    // "Check your email" only when our server said so (12/23: a bank's work
+    // network never let five requests through and the page said "sent" five
+    // times). The server's answer is the same whether or not an account
+    // exists, so this still says nothing about the address.
     try {
-      const response = await fetch(`${API_URL}/api/auth/forgot-password`, {
+      const response = await reach(API_URL, '/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email.trim() }),
-      })
-
-      // Always show success to prevent email enumeration
-      setResetEmailSent(true)
-      
-    } catch (err) {
-      setResetEmailSent(true)
+      }, { action: 'forgot_password', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      if (response.ok) {
+        setError('')
+        setResetEmailSent(true)
+      } else {
+        setError(forgotPasswordErrorText(response.status))
+      }
+    } catch (e) {
+      setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))
     } finally {
       setLoading(false)
     }

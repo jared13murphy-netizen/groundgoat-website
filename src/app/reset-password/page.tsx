@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
+import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -35,6 +36,8 @@ function ResetPasswordForm() {
   const [homeState, setHomeState] = useState('')
   const [homeCounty, setHomeCounty] = useState('')
   const [counties, setCounties] = useState<string[]>([])
+  // The link check's answer: true = the link was good when the page opened.
+  const [linkGood, setLinkGood] = useState<boolean | null>(null)
 
   useEffect(() => {
     if (!token) {
@@ -42,9 +45,14 @@ function ResetPasswordForm() {
       return
     }
     let live = true
-    fetch(`${API_URL}/api/auth/reset-password/check?token=${encodeURIComponent(token)}`)
+    reach(API_URL, `/api/auth/reset-password/check?token=${encodeURIComponent(token)}`, {},
+          { action: 'reset_check' })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (live && d?.needs_home) setNeedsHome(true) })
+      .then(d => {
+        if (!live || !d) return
+        setLinkGood(d.valid === true)
+        if (d.needs_home) setNeedsHome(true)
+      })
       .catch(() => {})
     return () => { live = false }
   }, [token])
@@ -89,7 +97,10 @@ function ResetPasswordForm() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/reset-password`, {
+      // Sent again by itself (and by the second route) when no answer comes
+      // back (lib/apiReach, 12/23).
+      const info: { repeated?: boolean } = {}
+      const response = await reach(API_URL, '/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +108,14 @@ function ResetPasswordForm() {
           new_password: password,
           ...(needsHome ? { home_state: getStateAbbreviation(homeState), home_county: homeCounty } : {}),
         }),
-      })
+      }, { action: 'reset_password', info, onOffline: () => setError(reachErrorText('offline')) })
+      // The first try's answer was lost but it got through: the link was
+      // good when the page opened and is used up now, so the new password
+      // is saved. Say so (the "Password Reset!" screen), never "expired".
+      if (response.status === 400 && info.repeated && linkGood === true) {
+        setSuccess(true)
+        return
+      }
 
       if (response.ok) {
         // Owner 2026-09-01: setting a password signs you in — never hand
@@ -112,9 +130,9 @@ function ResetPasswordForm() {
             localStorage.setItem('refresh_token', data.refresh_token)
           }
           try {
-            const userResponse = await fetch(`${API_URL}/api/auth/me`, {
+            const userResponse = await reach(API_URL, '/api/auth/me', {
               headers: { 'Authorization': `Bearer ${data.access_token}` },
-            })
+            }, { action: 'reset_profile' })
             if (userResponse.ok) {
               localStorage.setItem('user', JSON.stringify(await userResponse.json()))
             }
@@ -134,7 +152,8 @@ function ResetPasswordForm() {
         setError(detail || 'Failed to reset password. The link may have expired.')
       }
     } catch (err) {
-      setError('Something went wrong. Please try again.')
+      setError(isReachError(err) ? reachErrorText(err.kind)
+        : "Something went wrong on our side. Email info@groundgoat.com and we'll get you in.")
     } finally {
       setLoading(false)
     }
