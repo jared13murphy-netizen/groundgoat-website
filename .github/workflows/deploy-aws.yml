@@ -118,7 +118,13 @@ jobs:
           free=\$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
           [ \"\$free\" -ge 5 ] || { echo \"only \${free} GB free on / (need 5 GB)\"; exit 1; }
           sudo docker compose config -q || { echo 'compose file does not parse'; exit 1; }
-          sudo docker compose config --services | grep -qx website || { echo 'no website service in compose'; exit 1; }
+          # Read the whole list first, then search it. Piping straight into
+          # 'grep -q' gave a false 'no website service' (run 51381328568):
+          # compose prints one service per write in random order, grep -q
+          # exits at the match, compose's next write hits a closed pipe and
+          # it exits 255, and pipefail turns that into a failure.
+          services=\$(sudo docker compose config --services) || { echo 'compose could not list its services'; exit 1; }
+          grep -qx website <<<\"\$services\" || { echo \"no website service in compose (it lists: \$(echo \$services))\"; exit 1; }
           echo \"ok: \$(hostname) free=\${free}GB\"
           "
 
