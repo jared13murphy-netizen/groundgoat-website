@@ -138,6 +138,34 @@ export function unionArea(a: AreaBounds, b: AreaBounds): AreaBounds {
   return { south: Math.min(a.south, b.south), north: Math.max(a.north, b.north), west: Math.min(a.west, b.west), east: Math.max(a.east, b.east) }
 }
 
+/** Where a search with no auction tracts goes to show its parcel sales: its
+ *  counties, else its states (owner 12/23: "hunting land sales in Kentucky"
+ *  said "Nothing matched" while Kentucky has 1,234 sales). `stateBounds` is
+ *  abbr → [[west, south], [east, north]] (mapConstants STATE_BOUNDS).
+ *  null = nowhere to go. */
+export function searchAreaBounds(
+  countyArea: AreaBounds | null,
+  stateFilter: string,
+  stateBounds: Record<string, [[number, number], [number, number]]>,
+): AreaBounds | null {
+  if (countyArea) return countyArea
+  let b: AreaBounds | null = null
+  for (const st of String(stateFilter || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean)) {
+    const bb = stateBounds?.[st]
+    if (!bb) continue
+    const a = { west: bb[0][0], south: bb[0][1], east: bb[1][0], north: bb[1][1] }
+    b = b ? unionArea(b, a) : a
+  }
+  return b
+}
+
+/** The one rule for the empty-search message (owner 12/23: a message that
+ *  says we found nothing when we did is forbidden): never while the map is
+ *  still loading results, never when results are on the map. */
+export function mayShowNoMatch({ stillLoading, resultsShown }: { stillLoading: boolean; resultsShown: boolean }): boolean {
+  return !stillLoading && !resultsShown
+}
+
 /** What to tell the user when a search matched no auction tracts (owner
  *  12/23: "we're not just an auction website, all land sales are good").
  *  When the county's parcel sales are on the map that is a complete answer, so
