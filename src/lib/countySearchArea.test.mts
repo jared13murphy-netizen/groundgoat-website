@@ -3,7 +3,7 @@
 // way Goat Search and people write it, and as a "Name (ST)" pair.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countyNameKey, countyFilterTargets, countySearchBounds, padArea, unionArea, type CountyFeature } from './countySearchArea.ts'
+import { countyNameKey, countyFilterTargets, countySearchBounds, noMatchMessage, padArea, unionArea, type CountyFeature } from './countySearchArea.ts'
 
 const FIPS: Record<string, string> = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC',
@@ -119,4 +119,23 @@ console.log(`countySearchArea: ok (${checked} counties)`)
     assert.notDeepEqual(city, county, `${n} city vs county`)
   }
   console.log(`countySearchArea: every counties-table row framed (${rows.length})`)
+}
+
+// Owner 12/23: parcel sales on screen are a complete answer — no message, and
+// no message anywhere says auctions are missing. Nothing matched keeps its line.
+{
+  assert.equal(noMatchMessage(false, true), null)
+  assert.equal(noMatchMessage(true, true), null)
+  const none = noMatchMessage(false, false)
+  assert.equal(none, 'No tracts matched that search.')
+  assert.ok(noMatchMessage(true, false))
+  const MISSING = /no auction tracts matched|recorded parcel sales|\b(0|no|zero) auctions?\b/i
+  for (const sales of [true, false]) for (const seller of [true, false]) {
+    const m = noMatchMessage(seller, sales)
+    if (sales) assert.equal(m, null)
+    else assert.ok(!MISSING.test(m || ''), String(m))
+  }
+  const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+  assert.ok(!/No auction tracts matched\.? ?Showing/.test(src), 'old yellow banner text is gone')
+  console.log('countySearchArea: sales shown means no auction-missing message')
 }
