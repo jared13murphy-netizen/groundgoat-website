@@ -3,7 +3,7 @@
 // way Goat Search and people write it, and as a "Name (ST)" pair.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countyNameKey, countyFilterTargets, countySearchBounds, noMatchMessage, padArea, unionArea, type CountyFeature } from './countySearchArea.ts'
+import { countyNameKey, countyFilterTargets, countySearchBounds, noMatchMessage, padArea, unionArea, searchAreaBounds, mayShowNoMatch, type CountyFeature } from './countySearchArea.ts'
 
 const FIPS: Record<string, string> = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC',
@@ -138,4 +138,34 @@ console.log(`countySearchArea: ok (${checked} counties)`)
   const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
   assert.ok(!/No auction tracts matched\.? ?Showing/.test(src), 'old yellow banner text is gone')
   console.log('countySearchArea: sales shown means no auction-missing message')
+}
+
+{
+  // Owner 12/23: "hunting land sales in Kentucky" (no auctions in Kentucky)
+  // said "Nothing matched that search." while Kentucky has 1,234 sales. A state
+  // search with no auction tracts goes to the state and loads its sales.
+  const KY: Record<string, [[number, number], [number, number]]> = { KY: [[-89.57, 36.5], [-81.96, 39.15]], TN: [[-90.31, 34.98], [-81.65, 36.68]] }
+  assert.deepEqual(searchAreaBounds(null, 'ky', KY), { west: -89.57, south: 36.5, east: -81.96, north: 39.15 })
+  const two = searchAreaBounds(null, 'KY,TN', KY)!
+  assert.equal(two.south, 34.98); assert.equal(two.north, 39.15)
+  const county = { south: 1, north: 2, west: 3, east: 4 }
+  assert.equal(searchAreaBounds(county, 'KY', KY), county)
+  assert.equal(searchAreaBounds(null, '', KY), null)
+  assert.equal(searchAreaBounds(null, 'ZZ', KY), null)
+  // Every state has a box to go to, the same numbers as the app's.
+  const data = readFileSync(new URL('../data/stateSearchBounds.ts', import.meta.url), 'utf8')
+  const boxes = [...data.matchAll(/^  ([A-Z]{2}): \[\[(-?[\d.]+), (-?[\d.]+)\], \[(-?[\d.]+), (-?[\d.]+)\]\],$/gm)]
+  assert.equal(boxes.length, 51, 'all 50 states + DC')
+  for (const m of boxes) assert.ok(+m[2] < +m[4] && +m[3] < +m[5], m[1])
+  // The one rule: never while loading, never when results are on the map.
+  assert.equal(mayShowNoMatch({ stillLoading: true, resultsShown: false }), false)
+  assert.equal(mayShowNoMatch({ stillLoading: false, resultsShown: true }), false)
+  assert.equal(mayShowNoMatch({ stillLoading: false, resultsShown: false }), true)
+  // The map: one place that says it, after the wait, through the rule.
+  const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+  const zero = src.slice(src.indexOf('const sayNoMatch = '), src.indexOf('.catch(e => {', src.indexOf('const sayNoMatch = ')))
+  assert.ok(zero.includes("searchAreaBounds(countyArea, nextFilters.stateFilter || '', STATE_SEARCH_BOUNDS)"))
+  assert.equal((zero.match(/sayNoMatch\(/g) || []).length, 1, 'one call site, after the wait')
+  assert.ok(zero.indexOf('for (let waited = 0;') < zero.indexOf('mayShowNoMatch('))
+  console.log('countySearchArea: state search area + empty-message rule')
 }

@@ -147,8 +147,9 @@ import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
-import { countySearchBounds, noMatchMessage, padArea, unionArea, type CountyFeature } from '@/lib/countySearchArea'
+import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
+import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -5339,38 +5340,40 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             const msg = noMatchMessage(askedSellerOrBuyer, salesShown)
             if (msg) onChatSearchError?.(msg, 'info')
           }
-          if (!hasCountyFilter) {
-            sayNoMatch(false)
-          } else {
-            // A county with no auction tracts still has its parcel sales
-            // (owner 12/22: "Contra Costa County, CA" left the camera on the
-            // whole country and never asked for its sales — the county dots
-            // were only fetched from the tract results' box, and the map's
-            // county list only knew Midwest counties). Find the county's
-            // outline anywhere in the country, go there, and load its sales.
-            void (async () => {
-              const outlines = await loadCountyOutlines()
-              if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-              const area = countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', outlines, STATE_FIPS_TO_ABBR)
-              if (!area) { sayNoMatch(false); return }
+          // A county or state with no auction tracts still has its parcel
+          // sales (owner 12/22: "Contra Costa County, CA" left the camera on
+          // the whole country and never asked for its sales; owner 12/23:
+          // "hunting land sales in Kentucky" said "Nothing matched" while
+          // Kentucky has 1,234 sales). Find the county's outline anywhere in
+          // the country, else the state's box, go there, and load its sales.
+          // Nothing is said until the sales have answered.
+          void (async () => {
+            const countyArea = hasCountyFilter
+              ? countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', await loadCountyOutlines(), STATE_FIPS_TO_ABBR)
+              : null
+            if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+            const area = searchAreaBounds(countyArea, nextFilters.stateFilter || '', STATE_SEARCH_BOUNDS)
+            if (area) {
               const box = padArea(area)
               if (!preserveCamera && !restoring) {
                 map.fitBounds([[box.west, box.south], [box.east, box.north]], { padding: 60, duration: 900, maxZoom: 12 })
               }
               await fetchDurableDotsForBounds(box, { bypassZoomGate: true })
-              // The camera's own move asks for the same county's dots again;
-              // wait until every dots request has answered before saying
-              // what is on the map (at most 20 s, the dots request's limit).
-              for (let waited = 0; durableDotsInflightRef.current > 0 && waited < 20_000; waited += 250) {
-                await new Promise(r => setTimeout(r, 250))
-                if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-              }
+            }
+            // The camera's own move asks for the same place's dots again;
+            // wait until every dots request has answered before saying
+            // what is on the map (at most 20 s, the dots request's limit).
+            for (let waited = 0; durableDotsInflightRef.current > 0 && waited < 20_000; waited += 250) {
+              await new Promise(r => setTimeout(r, 250))
               if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-              let dotsVisible = false
-              try { dotsVisible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
-              sayNoMatch(dotsVisible && durableDotsByIdRef.current.size > 0)
-            })()
-          }
+            }
+            if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+            let dotsVisible = false
+            try { dotsVisible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
+            const resultsShown = dotsVisible && durableDotsByIdRef.current.size > 0
+            if (!mayShowNoMatch({ stillLoading: durableDotsInflightRef.current > 0, resultsShown })) return
+            sayNoMatch(false)
+          })()
         }
       })
       .catch(e => {
