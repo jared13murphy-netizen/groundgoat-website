@@ -8,7 +8,7 @@ import {
   createApiRouter, apiPathOf, siteUrlFor, SITE_ROUTE_PREFIX,
   ACCOUNT_READS, isAccountRead, isRealAccountAnswer, accountReadWaitMs,
 } from './apiRoute.ts'
-import { RELAY_AREAS, RELAY_CLOSED_AREAS, RELAY_PREFIX, relaySitePath } from './authRelay.ts'
+import { RELAY_AREAS, RELAY_CLOSED_AREAS, RELAY_PREFIX, RELAY_UPLOAD_MAX_BODY, relaySitePath } from './authRelay.ts'
 import { whoAmIOutcome, whoAmIWaitMs } from './signinRoute.ts'
 import { mayLeavePage, SIGNED_OUT } from './signedOut.ts'
 
@@ -270,6 +270,12 @@ const files: string[] = []
   assert.match(read('../components/portal/PortalTractDetail.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/tracts\//)
   assert.match(read('./liveEvents.ts'), /new WebSocket\(`\$\{sameOriginSocket\(WS_PATH\)\}\?token=/)
   assert.match(readFileSync(new URL('../../next.config.js', import.meta.url), 'utf8'), /source: '\/ws\/listings', destination: `\$\{api\}\/ws\/listings`/)
+
+  // the largest single upload stays well under what the website's server lets through (measured 12/23:
+  // 26 MB passes on the live site): note files go one a request (15 MB each), never ten in one
+  const notes = read('./notes.ts')
+  assert.match(notes, /for \(const f of files\) \{\n    const fd = new FormData\(\)\n    fd\.append\('files', f, f\.name\)/)
+  assert.ok(RELAY_UPLOAD_MAX_BODY >= 26 * 1024 * 1024)
 
   // fetchWithAuth never gives up on an account read by itself (no 20 s limit, no "3 tries then fail")
   const fwa = read('./fetchWithAuth.ts')
