@@ -137,3 +137,15 @@ export function padArea(b: AreaBounds, frac = 0.05): AreaBounds {
 export function unionArea(a: AreaBounds, b: AreaBounds): AreaBounds {
   return { south: Math.min(a.south, b.south), north: Math.max(a.north, b.north), west: Math.min(a.west, b.west), east: Math.max(a.east, b.east) }
 }
+
+/** What to tell the user when a search matched no auction tracts (owner
+ *  12/23: "we're not just an auction website, all land sales are good").
+ *  When the county's parcel sales are on the map that is a complete answer, so
+ *  no message at all (null): never wording that says auctions are missing.
+ *  Only when nothing at all matched is there something to say. */
+export function noMatchMessage(askedSellerOrBuyer: boolean, salesShown: boolean): string | null {
+  if (salesShown) return null
+  return askedSellerOrBuyer
+    ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
+    : 'No tracts matched that search.'
+}

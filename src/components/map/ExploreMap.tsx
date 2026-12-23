@@ -147,7 +147,7 @@ import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
-import { countySearchBounds, padArea, unionArea, type CountyFeature } from '@/lib/countySearchArea'
+import { countySearchBounds, noMatchMessage, padArea, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -5334,14 +5334,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           // search the user just ran.
           const sayNoMatch = (salesShown: boolean) => {
             if (restoring || Object.keys(incoming || {}).length === 0) return
-            onChatSearchError?.(
-              askedSellerOrBuyer
-                ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
-                : salesShown
-                  ? 'No auction tracts matched. Showing the recorded parcel sales in that county.'
-                  : 'No tracts matched that search.',
-              'info'
-            )
+            // The county's parcel sales on the map are a complete answer:
+            // no message (owner 12/23), never "no auction tracts matched".
+            const msg = noMatchMessage(askedSellerOrBuyer, salesShown)
+            if (msg) onChatSearchError?.(msg, 'info')
           }
           if (!hasCountyFilter) {
             sayNoMatch(false)
