@@ -35,11 +35,14 @@ export async function GET(request: NextRequest) {
     
     let html = await viewerResponse.text();
 
-    // Inject apiUrl so the viewer fetches tract data from the backend, not groundgoat.com
-    html = html.replace(
-      "const apiUrl = params.get('apiUrl') || '';",
-      `const apiUrl = '${API_URL}';`
-    );
+    // The viewer asks for its tract data at the website's own address (12/23):
+    // /api/<path> -> /api/relay/<path>, the same route every page uses, so the
+    // browser never talks to a second address. If the viewer file ever stops
+    // matching these two lines, it falls back to our server's address as before.
+    const own = html.includes("const apiUrl = params.get('apiUrl') || '';") && html.includes('const url = `${apiUrl}${path}`;')
+    html = own
+      ? html.replace('const url = `${apiUrl}${path}`;', "const url = path.replace(/^\\/api\\//, '/api/relay/');")
+      : html.replace("const apiUrl = params.get('apiUrl') || '';", `const apiUrl = '${API_URL}';`)
 
     return new NextResponse(html, {
       headers: {

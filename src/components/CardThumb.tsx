@@ -7,6 +7,7 @@
 // saves it for next time. Hidden until it has loaded; hidden for good if
 // there is no boundary to draw (404).
 
+import { sameOrigin } from '@/lib/apiRouteInstall'
 import { useEffect, useRef, useState } from 'react'
 import { requestSlot } from '@/lib/requestSlots'
 
@@ -30,7 +31,7 @@ export default function CardThumb({ kind, id, size = 72, className = '' }: Props
     setOk(false)
     setSrc(null)
     if (!id) return
-    const url = `${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}`
+    const url = sameOrigin(`${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}`)
     const slot = requestSlot()
     let live = true
     slot.ready.then((release) => {

@@ -5,6 +5,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, ArrowLeft, ShieldCheck, AlertTriangle, AlertCircle, Check, Pencil, MapPin } from 'lucide-react'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -69,12 +70,12 @@ export default function AdminAuditPage() {
   const checkAuth = async () => {
     try {
       const res = await fetchWithAuth(`${API_URL}/api/auth/me`)
-      if (!res.ok) throw new Error('unauth')
+      if (!res.ok) throw new Error('Not authenticated')
       const u = await res.json()
       if (u.account_type !== 'groundgoat_admin') { router.push('/account'); return }
       await load()
-    } catch {
-      router.push('/signin')
+    } catch (err) {
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

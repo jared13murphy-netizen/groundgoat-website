@@ -1,6 +1,7 @@
 'use client'
 
 import '@/lib/timezoneHeader'
+import { sameOrigin } from '@/lib/apiRouteInstall'
 
 /**
  * First-party page-view beacon (owner 2026-10-20, "build our own").
@@ -80,7 +81,7 @@ export default function SiteAnalytics() {
     }
     landed.current = true
 
-    const url = `${API_URL}/api/analytics/visit`
+    const url = sameOrigin(`${API_URL}/api/analytics/visit`, 'POST')
     const json = JSON.stringify(body)
     try {
       // text/plain keeps this a "simple" request: no CORS preflight.

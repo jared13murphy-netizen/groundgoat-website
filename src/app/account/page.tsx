@@ -19,6 +19,7 @@ import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 import { appPlatform, appReturnUrl } from '@/lib/appOrigin'
 import { planPolls, confirmPlan, appReturnView, checkoutFinished, type CheckoutFacts } from '@/lib/checkoutReturn'
 import DialogKeys from '@/components/DialogKeys'
+import { mayLeavePage, SIGNED_OUT } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -104,7 +105,7 @@ function AccountContent() {
       const userResponse = await fetchWithAuth(`${API_URL}/api/auth/me`)
 
       if (!userResponse.ok) {
-        throw new Error('Session expired')
+        throw new Error(SIGNED_OUT) // only our server's own 401/403 gets here (lib/apiRoute)
       }
 
       const userData = await userResponse.json()
@@ -149,7 +150,10 @@ function AccountContent() {
       const { areas, hasPlan } = await confirmPlan(planPolls(subscriptionSuccess, facts), {
         readAreas: async () => {
           const subsResponse = await fetchWithAuth(`${API_URL}/api/subscriptions/areas`)
-          return subsResponse.ok ? await subsResponse.json() : null
+          // "No plan" may only come from our server's own 200 answer (12/23):
+          // anything else leaves the page as it is, never the "choose a plan" card.
+          if (!subsResponse.ok) throw new Error('plan not known')
+          return await subsResponse.json()
         },
         // A free account (owner 12/17) has a plan even with no rows.
         hasPlan: (a) => hasAnyPlan(a),
@@ -158,9 +162,11 @@ function AccountContent() {
       if (areas !== null) setSubscriptionData(areas)
       setHasSubscription(hasPlan)
     } catch (err) {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user')
-      router.push('/signin')
+      if (mayLeavePage(err)) {
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('user')
+        router.push('/signin')
+      }
     } finally {
       setLoading(false)
     }

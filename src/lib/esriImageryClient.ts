@@ -15,6 +15,7 @@
  * source's tiles are swapped once. Token refreshes change nothing on the
  * map: transformRequest reads the current token.
  */
+import { sameOrigin } from './apiRouteInstall'
 import maplibregl from 'maplibre-gl'
 import {
   ImagerySessionManager, KEYLESS_IMAGERY_ATTRIBUTION, KEYLESS_IMAGERY_TILE_URL,
@@ -112,8 +113,15 @@ export function esriImagery(): ImagerySessionManager | null {
 /** Start the session early (e.g. at app load) without building a map. */
 export function warmEsriImagery(): void { esriImagery() }
 
-export const esriTransformRequest = (url: string, resourceType?: string) =>
-  esriImagery()?.transformRequest(url, resourceType)
+// Also every map's one place for "which address": tiles from our own server
+// are asked for at the website's own address (lib/apiRoute; the map's worker
+// fetches them, not window.fetch).
+export const esriTransformRequest = (url: string, resourceType?: string) => {
+  const esri = esriImagery()?.transformRequest(url, resourceType)
+  if (esri) return esri
+  const own = sameOrigin(url)
+  return own !== url ? { url: own } : undefined
+}
 
 export function currentImagery(): ImageryState {
   return esriImagery()?.state() ?? {

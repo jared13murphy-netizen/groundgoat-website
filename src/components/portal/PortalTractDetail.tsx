@@ -1,5 +1,6 @@
 'use client'
 
+import { sameOrigin } from '@/lib/apiRouteInstall'
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Loader2, Mountain, BarChart3, FileText, Check, Play, Maximize2, Plus, Layers } from 'lucide-react'
@@ -261,7 +262,7 @@ export function TractMediaSlot({ tract }: { tract: TractSaleData }) {
 
   if (!hasBoundaries || !mediaTractId) return null
 
-  const tractImageUrl = `${API_URL}/api/tracts/${mediaTractId}/image?w=600&q=80`
+  const tractImageUrl = sameOrigin(`${API_URL}/api/tracts/${mediaTractId}/image?w=600&q=80`)
   const videoUrl = media?.video_url || null
   const wideUrl = wideMarketingImage(media?.marketing_image_url)
   const showVideo = !!videoUrl && !videoFailed

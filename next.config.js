@@ -88,6 +88,13 @@ const nextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
   },
+  // The live socket (watch counts) at the website's own address (12/23): the
+  // browser never talks to a second address. Only this one path is passed on;
+  // everything else for our server goes through src/app/api/relay.
+  async rewrites() {
+    const api = (process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com').replace(/\/+$/, '')
+    return [{ source: '/ws/listings', destination: `${api}/ws/listings` }]
+  },
   async redirects() {
     return [
       // One URL per plan page (owner 12/17 evening): /premium and /basic are

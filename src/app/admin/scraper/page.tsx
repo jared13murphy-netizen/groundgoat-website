@@ -5,6 +5,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { fmtAcres, fmtMoney, fmtRating } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { mayLeavePage } from '@/lib/signedOut'
 import { 
   ArrowLeft, 
   Play, 
@@ -92,7 +93,7 @@ export default function AdminScraperPage() {
 
       setUser(userData)
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     } finally {
       setLoading(false)
     }
