@@ -31,6 +31,7 @@ import {
 import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
 import { fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { announceMapVersions, mapVersionOfParcel, MAP_VERSION_MOVED_EVENT } from '@/lib/parcelSources'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -278,6 +279,28 @@ export const ACTION_BTN: React.CSSProperties = {
   cursor: 'pointer',
 }
 
+
+/** /api/regrid/parcel query of one click (also used to read the record again after a map version move). */
+function regridParcelQuery(data: LandDetailClickData): { qs: URLSearchParams; lat: number | null; lng: number | null } {
+  const { ll_uuid, parcelProps, clickLat, clickLng } = data
+  // Fall back to the raw click coordinate (bug fix 2026-07-15) when the
+  // tile carried no centroid — an ordinary Regrid parcel-fill click has
+  // neither ll_uuid nor centroid_lat/lng on parcelProps, which previously
+  // left `qs` empty below and skipped this fetch entirely (so
+  // fetchedLlUuid never got set and the report footer never resolved).
+  const lat = parcelProps?.centroid_lat ?? clickLat ?? null
+  const lng = parcelProps?.centroid_lng ?? clickLng ?? null
+  const qs = new URLSearchParams()
+  if (ll_uuid) qs.set('ll_uuid', ll_uuid)
+  else if (lat != null && lng != null) { qs.set('lat', String(lat)); qs.set('lng', String(lng)) }
+  // The clicked tile feature's own path (11/20): stacked parcels (condo units
+  // share one outline — 1,133 at one Niles IL lot) made the point lookup open
+  // a DIFFERENT unit than the one whose label the map shows. The backend
+  // resolves path before point, so the panel is always the clicked parcel.
+  if (!ll_uuid && typeof parcelProps?.path === 'string' && parcelProps.path) qs.set('path', parcelProps.path)
+  return { qs, lat, lng }
+}
+
 export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onGeometryResolved, onToggleReport, reportIds, canUseReports = true, compMode = false, onShowOwnedGround, onFindComparables, onMapIt }: LandDetailPanelProps) {
   // Show Owned Ground fetch is async and can take a moment on a large
   // owner; without a spinner the button looks dead and gets double-clicked
@@ -436,23 +459,8 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
     setExpandedCropYears(new Set())
     setLoading(true)
 
-    const { ll_uuid, parcelProps, clickLat, clickLng } = data
-    // Fall back to the raw click coordinate (bug fix 2026-07-15) when the
-    // tile carried no centroid — an ordinary Regrid parcel-fill click has
-    // neither ll_uuid nor centroid_lat/lng on parcelProps, which previously
-    // left `qs` empty below and skipped this fetch entirely (so
-    // fetchedLlUuid never got set and the report footer never resolved).
-    const lat = parcelProps?.centroid_lat ?? clickLat ?? null
-    const lng = parcelProps?.centroid_lng ?? clickLng ?? null
-
-    const qs = new URLSearchParams()
-    if (ll_uuid) qs.set('ll_uuid', ll_uuid)
-    else if (lat != null && lng != null) { qs.set('lat', String(lat)); qs.set('lng', String(lng)) }
-    // The clicked tile feature's own path (11/20): stacked parcels (condo units
-    // share one outline — 1,133 at one Niles IL lot) made the point lookup open
-    // a DIFFERENT unit than the one whose label the map shows. The backend
-    // resolves path before point, so the panel is always the clicked parcel.
-    if (!ll_uuid && typeof parcelProps?.path === 'string' && parcelProps.path) qs.set('path', parcelProps.path)
+    const { ll_uuid } = data
+    const { qs, lat, lng } = regridParcelQuery(data)
 
     // Crops planted by year — non-blocking; the section simply appears when
     // it resolves. 'by-point' is a deliberate never-matching path id: the
@@ -502,6 +510,10 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
         // `figures` may ride on the envelope instead of the record.
         const parcel = rec && !rec.figures && body?.figures ? { ...rec, figures: body.figures } : rec
         setRegridData(parcel)
+        // The map shows this record's map version (tiles, dots, labels); a flip during the read:
+        // read once more, on the version the map now shows.
+        announceMapVersions(parcel)
+        if (mapVersionOfParcel(parcel)?.changed) void rereadRecordRef.current?.(data)
         // Fallback report id — see fetchedLlUuid's declaration comment.
         // Only matters when the tile gave us no ll_uuid at all (the
         // lat/lng branch above); harmless to set otherwise since the
@@ -526,6 +538,33 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
       onGeometryResolvedRef.current?.(resolvedGeometry, data)
     }
   }, [])
+
+  // Map versions: the map moved this parcel's state to a newer version -> read the record again,
+  // quietly (what is on screen stays until the new record lands), so panel and map never differ.
+  const rereadRecordRef = useRef<((data: LandDetailClickData) => Promise<void>) | null>(null)
+  rereadRecordRef.current = async (data: LandDetailClickData) => {
+    const { qs } = regridParcelQuery(data)
+    if (!qs.toString()) return
+    try {
+      const res = await fetchWithAuth(`${API_URL}/api/regrid/parcel?${qs.toString()}`)
+      if (!res.ok || settledForRef.current !== data) return
+      const body = await res.json()
+      const rec = body?.parcel || null
+      const parcel = rec && !rec.figures && body?.figures ? { ...rec, figures: body.figures } : rec
+      if (parcel && settledForRef.current === data) { setRegridData(parcel); announceMapVersions(parcel) }
+    } catch {/* the record on screen stays */}
+  }
+  useEffect(() => {
+    const onMoved = (e: Event) => {
+      const states: string[] = (e as CustomEvent).detail?.states || []
+      const data = settledForRef.current
+      if (!data || !clickData || data !== clickData) return
+      const st = String(regridData?.state2 || data.parcelProps?.state2 || String(data.parcelProps?.path || '').slice(4, 6)).toLowerCase()
+      if (states.includes(st)) void rereadRecordRef.current?.(data)
+    }
+    window.addEventListener(MAP_VERSION_MOVED_EVENT, onMoved)
+    return () => window.removeEventListener(MAP_VERSION_MOVED_EVENT, onMoved)
+  }, [clickData, regridData])
 
   useEffect(() => {
     if (!clickData) {

@@ -92,7 +92,8 @@ import { REGRID_PARCEL_LAYER_IDS } from '@/lib/regridParcelFilter'
 import {
   parcelSourceSpecs, parcelLayerId, parcelLayers, expandParcelLayerIds, isParcelSourceId,
   setParcelFeatureState, removeParcelFeatureState, parcelSourceLayer, parcelConfigRefreshDelayMs, refreshParcelSourceTiles,
-  type StateTilesConfig,
+  withMapVersions, MAP_VERSION_POLL_MS, MAP_VERSIONS_EVENT, MAP_VERSION_MOVED_EVENT, announceMapVersions,
+  type StateTilesConfig, type MapVersions,
 } from '@/lib/parcelSources'
 import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY } from '@/lib/parcelHover'
 import {
@@ -3038,6 +3039,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     ]).then(([parcelBody, geoBody]) => {
       if (cancelled) return
       setPinParcel(parcelBody?.parcel || null)
+      announceMapVersions(parcelBody?.parcel)
       setPinGeo(geoBody || null)
     }).finally(() => {
       if (!cancelled) setPinLoading(false)
@@ -9498,6 +9500,57 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchActive, subjectTractId, mapLoaded])
+
+  // Map versions (public_sources/map_flip.py): a county update moves its state's map pointer in the
+  // SAME database commit as the parcels, dots and labels. Every minute while the map is open (and
+  // whenever a parcel response names a newer version) a state on screen whose version moved switches
+  // its tiles to that version's file in place (setTiles: tiles on screen stay until the new ones are
+  // drawn), the API dots are read again, and the open panel re-reads its record — tiles, dots, labels
+  // and panel all come from the one committed version. Off unless the config names versions.
+  const fetchDurableDotsRef = useRef(fetchDurableDotsForBounds)
+  fetchDurableDotsRef.current = fetchDurableDotsForBounds
+  useEffect(() => {
+    if (!mapLoaded) return
+    let cancelled = false
+    const apply = (versions: MapVersions | null | undefined) => {
+      const prev = latestRegridConfigRef.current
+      const map = mapRef.current
+      if (!prev || !map || !versions) return
+      const next = withMapVersions(prev, versions)
+      if (next === prev) return
+      const moved = Object.keys(next.state_tiles?.states || {}).filter(
+        (st) => next.state_tiles!.states[st]?.version !== prev.state_tiles?.states?.[st]?.version)
+      latestRegridConfigRef.current = next
+      if (!refreshParcelSourceTiles(map, prev, next)) setRegridConfig(next)
+      try {
+        const b = map.getBounds()
+        void fetchDurableDotsRef.current({ south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() })
+      } catch {/* torn down */}
+      try { window.dispatchEvent(new CustomEvent(MAP_VERSION_MOVED_EVENT, { detail: { states: moved } })) } catch {/* old browser */}
+    }
+    const poll = async () => {
+      const cfg = latestRegridConfigRef.current
+      if (cancelled || !cfg?.state_tiles?.url_template_versioned) return
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      try {
+        const res = await fetchWithAuth(`${API_URL}/api/regrid/map-versions`)
+        if (!res.ok || cancelled) return
+        const body = await res.json()
+        apply(body?.versions)
+      } catch {/* the next poll tries again */}
+    }
+    const onParcel = (e: Event) => apply((e as CustomEvent).detail?.versions)
+    const timer = setInterval(() => { void poll() }, MAP_VERSION_POLL_MS)
+    const onVisible = () => { if (document.visibilityState === 'visible') void poll() }
+    window.addEventListener(MAP_VERSIONS_EVENT, onParcel)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      window.removeEventListener(MAP_VERSIONS_EVENT, onParcel)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [mapLoaded])
 
   // Fetch durable dots on moveend at every zoom >= DURABLE_DOT_MIN_ZOOM, no
   // upper bound, in BOTH explore and comp mode (AUDIT FIX 2026-07-04 round
