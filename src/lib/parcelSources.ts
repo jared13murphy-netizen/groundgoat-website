@@ -27,6 +27,10 @@ export const PARCEL_LABEL_POINT_LAYER_DEFAULT = 'gg_label_points'
 export interface StateTileEntry {
   token: string
   bounds?: [number, number, number, number] | number[] | null
+  /** map version (public_sources/map_flip.py); absent = versions off */
+  version?: number
+  /** that version's never-overwritten file, e.g. 'ia-v12' ('ia' = version 0) */
+  archive?: string
 }
 
 export interface StateTilesConfig {
@@ -38,6 +42,8 @@ export interface StateTilesConfig {
   /** unix seconds */
   expires_at?: number
   states: Record<string, StateTileEntry>
+  /** {archive} in place of {st}: the address of one committed version (never changes content) */
+  url_template_versioned?: string
 }
 
 /** The slice of /api/regrid/config this helper reads. */
@@ -98,10 +104,64 @@ export function usesStateTiles(config: ParcelSourcesConfig | null | undefined): 
   return !!(st && st.url_template && st.states && Object.keys(st.states).length > 0)
 }
 
-/** The tile URL for one state: {st} and {token} filled, {z}/{x}/{y} kept. */
+/** The tile URL for one state: {st} and {token} filled, {z}/{x}/{y} kept. With map versions the
+ * versioned address of the state's committed version (same token: nginx signs the 2-letter state). */
 export function stateTileUrl(stateTiles: StateTilesConfig, st: string): string {
-  const token = stateTiles.states[st]?.token ?? ''
+  const entry = stateTiles.states[st]
+  const token = entry?.token ?? ''
+  const archive = entry?.archive
+  if (stateTiles.url_template_versioned && typeof archive === 'string' && /^[a-z]{2}(-v[0-9]+)?$/.test(archive)) {
+    return stateTiles.url_template_versioned.split('{archive}').join(archive).split('{token}').join(token)
+  }
   return stateTiles.url_template.split('{st}').join(st).split('{token}').join(token)
+}
+
+/** GET /api/regrid/map-versions body: {versions: {st: {version, archive}}}. */
+export interface MapVersions {
+  [st: string]: { version: number; archive: string }
+}
+
+/** How often an open map asks for map versions (one row per state; no-store). */
+export const MAP_VERSION_POLL_MS = 60 * 1000
+
+/**
+ * The config with every state moved to a NEWER map version from `versions` (never an older one, never a
+ * state the config does not carry). Returns the SAME object when nothing is newer, so callers can test
+ * `next !== config`. Only configs that already name versions (url_template_versioned) are changed.
+ */
+export function withMapVersions<T extends ParcelSourcesConfig>(config: T, versions: MapVersions | null | undefined): T {
+  const stc = config?.state_tiles
+  if (!stc || !stc.url_template_versioned || !versions) return config
+  let states: Record<string, StateTileEntry> | null = null
+  for (const [raw, v] of Object.entries(versions)) {
+    const st = raw.toLowerCase()
+    const cur = stc.states[st]
+    if (!cur || !v || typeof v.version !== 'number' || typeof v.archive !== 'string') continue
+    if (!/^[a-z]{2}(-v[0-9]+)?$/.test(v.archive)) continue
+    if (typeof cur.version === 'number' && v.version <= cur.version) continue
+    states = states || { ...stc.states }
+    states[st] = { ...cur, version: v.version, archive: v.archive }
+  }
+  if (!states) return config
+  return { ...config, state_tiles: { ...stc, states } }
+}
+
+/** The map version a parcel response belongs to (backend `parcel.map_version`) as MapVersions. */
+export function mapVersionOfParcel(parcel: any): { versions: MapVersions; changed: boolean } | null {
+  const mv = parcel?.map_version
+  if (!mv || typeof mv.st !== 'string' || typeof mv.version !== 'number' || typeof mv.archive !== 'string') return null
+  return { versions: { [mv.st.toLowerCase()]: { version: mv.version, archive: mv.archive } }, changed: !!mv.changed }
+}
+
+/** The map switched states to a newer version (detail.states): an open panel of one of them reads again. */
+export const MAP_VERSION_MOVED_EVENT = 'gg-map-version-moved'
+
+/** One event every map listens to: a parcel response named a map version (see mapVersionOfParcel). */
+export const MAP_VERSIONS_EVENT = 'gg-map-versions'
+export function announceMapVersions(parcel: any): void {
+  const got = mapVersionOfParcel(parcel)
+  if (!got || typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return
+  try { window.dispatchEvent(new CustomEvent(MAP_VERSIONS_EVENT, { detail: got })) } catch {/* old browser */}
 }
 
 /** config → the sources to add. Empty when the config has no tiles at all. */
