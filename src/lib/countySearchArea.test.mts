@@ -3,7 +3,7 @@
 // way Goat Search and people write it, and as a "Name (ST)" pair.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countyNameKey, countyFilterTargets, countySearchBounds, padArea, type CountyFeature } from './countySearchArea.ts'
+import { countyNameKey, countyFilterTargets, countySearchBounds, padArea, unionArea, type CountyFeature } from './countySearchArea.ts'
 
 const FIPS: Record<string, string> = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC',
@@ -68,7 +68,32 @@ assert.equal(countySearchBounds(['Costa'], 'CA', features, FIPS), null)
 assert.equal(countySearchBounds([], 'CA', features, FIPS), null)
 assert.equal(countySearchBounds(['Contra Costa'], 'CA', null, FIPS), null)
 
+// ── Independent cities (VA, MO St. Louis, MD Baltimore): "X City" is the city,
+//    the plain name is the county, a city with no county twin is found plain.
+const area = (b: any) => (b.north - b.south) * (b.east - b.west)
+const ricC = countySearchBounds(['Richmond City'], 'VA', features, FIPS)!
+const ricK = countySearchBounds(['Richmond'], 'VA', features, FIPS)!
+assert.ok(ricC && ricK && ricC.south > 37.4 && ricC.north < 37.65 && ricC.west > -77.65, JSON.stringify(ricC))
+assert.ok(ricK.north > 37.8 && ricK.east > -76.9, JSON.stringify(ricK))   // Northern Neck, not the city
+const stlC = countySearchBounds(['St. Louis City'], 'MO', features, FIPS)!
+const stlK = countySearchBounds(['St. Louis'], 'MO', features, FIPS)!
+assert.ok(area(stlC) < area(stlK) / 4, 'St. Louis city vs county')
+assert.ok(countySearchBounds(['Baltimore City'], 'MD', features, FIPS))
+assert.ok(countySearchBounds(['St Louis city'], 'MO', features, FIPS))
+assert.ok(countySearchBounds(['Alexandria'], 'VA', features, FIPS), 'city with no county twin')
+assert.ok(countySearchBounds(['Alexandria City'], 'VA', features, FIPS))
+const chc = countySearchBounds(['Charles City'], 'VA', features, FIPS)!
+assert.ok(chc && chc.north < 37.5 && chc.east > -77.3, 'Charles City County')
+assert.ok(countySearchBounds(['Carson City'], 'NV', features, FIPS))
+assert.equal(countySearchBounds(['Peoria City'], 'IL', features, FIPS), null)
+
 const p = padArea({ south: 1, north: 2, west: 3, east: 5 })
 assert.ok(p.south < 1 && p.north > 2 && p.west < 3 && p.east > 5)
 
+assert.deepEqual(unionArea({ south: 1, north: 2, west: 3, east: 4 }, { south: 0, north: 1.5, west: 3.5, east: 6 }), { south: 0, north: 2, west: 3, east: 6 })
+// ExploreMap wiring: a county search with tracts frames the whole county
+// (outline + tracts) and loads the county's sales for that box.
+const em = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+assert.ok(em.includes('? unionArea(padArea(county), t0)'), 'county + tracts box')
+assert.ok(/fetchDurableDotsForBounds\(box, \{ bypassZoomGate: true \}\)\n\s*\}\)\(\)/.test(em), 'county sales for the framed box')
 console.log(`countySearchArea: ok (${checked} counties)`)
