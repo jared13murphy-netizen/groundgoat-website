@@ -14,7 +14,7 @@
 export interface AreaBounds { south: number; north: number; west: number; east: number }
 
 export interface CountyFeature {
-  properties?: { STATE?: string; NAME?: string } | null
+  properties?: { STATE?: string; NAME?: string; LSAD?: string } | null
   geometry?: { type?: string; coordinates?: unknown } | null
 }
 
@@ -68,15 +68,31 @@ export function countySearchBounds(
 ): AreaBounds | null {
   const targets = countyFilterTargets(countyFilters, stateFilter)
   if (!targets.length || !features || !features.length) return null
+  // An independent city's outline carries the bare name ("Richmond", LSAD
+  // "city") next to a county of the same name, so it is keyed with "city"
+  // added: "Richmond City, VA" finds the city, "Richmond, VA" the county, and
+  // names that really end in City ("Charles City", "Carson City") are
+  // unchanged. A plain name with no county of that name in the state
+  // ("Alexandria, VA") still finds the city.
+  const featureKey = (f: CountyFeature): string | null => {
+    const st = fipsToAbbr[String(f?.properties?.STATE || '')]
+    const name = f?.properties?.NAME
+    if (!st || !name) return null
+    const isCity = String(f?.properties?.LSAD || '').toLowerCase() === 'city'
+    return `${st}|${countyNameKey(name)}${isCity ? 'city' : ''}`
+  }
+  const have = new Set<string>()
+  for (const f of features) { const k = featureKey(f); if (k) have.add(k) }
   const want = new Set<string>()
-  for (const t of targets) for (const st of t.states) want.add(`${st}|${countyNameKey(t.county)}`)
+  for (const t of targets) for (const st of t.states) {
+    const k = `${st}|${countyNameKey(t.county)}`
+    want.add(have.has(k) || !have.has(`${k}city`) ? k : `${k}city`)
+  }
   if (!want.size) return null
   let b: AreaBounds | null = null
   for (const f of features) {
-    const st = fipsToAbbr[String(f?.properties?.STATE || '')]
-    const name = f?.properties?.NAME
-    if (!st || !name) continue
-    if (!want.has(`${st}|${countyNameKey(name)}`)) continue
+    const k = featureKey(f)
+    if (!k || !want.has(k)) continue
     b = extendWith(b, f?.geometry?.coordinates)
   }
   return b
@@ -87,4 +103,9 @@ export function padArea(b: AreaBounds, frac = 0.05): AreaBounds {
   const dLat = Math.max((b.north - b.south) * frac, 0.01)
   const dLng = Math.max((b.east - b.west) * frac, 0.01)
   return { south: b.south - dLat, north: b.north + dLat, west: b.west - dLng, east: b.east + dLng }
+}
+
+/** One box around both. */
+export function unionArea(a: AreaBounds, b: AreaBounds): AreaBounds {
+  return { south: Math.min(a.south, b.south), north: Math.max(a.north, b.north), west: Math.min(a.west, b.west), east: Math.max(a.east, b.east) }
 }

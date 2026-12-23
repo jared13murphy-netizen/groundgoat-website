@@ -146,7 +146,7 @@ import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
-import { countySearchBounds, padArea, type CountyFeature } from '@/lib/countySearchArea'
+import { countySearchBounds, padArea, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -5286,28 +5286,38 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             // caller is about to zoom to the subject tract itself. A
             // restore never moves it either: the user has been looking at
             // this map since.
-            if (!preserveCamera && !restoring) {
-              map.fitBounds([[minLng, minLat], [maxLng, maxLat]], {
-                padding: 100, duration: 900, maxZoom: 12,
-              })
-            }
-
-            // County-scoped dots (see the hasCountyFilter branch above):
-            // fire it now that we have a tight bbox, padded 20% per side
-            // so it comfortably covers the fitBounds view (which itself
-            // adds screen-space padding) without ever ballooning back up
-            // to state size. Background fetch — NOT awaited, doesn't
-            // block or extend the chatSearching overlay.
-            if (hasCountyFilter) {
-              const latPad = (maxLat - minLat) * 0.2 || 0.05
-              const lngPad = (maxLng - minLng) * 0.2 || 0.05
-              fetchDurableDotsForBounds(
-                {
-                  south: minLat - latPad, north: maxLat + latPad,
-                  west: minLng - lngPad, east: maxLng + lngPad,
-                },
-                { bypassZoomGate: true },
-              )
+            if (!hasCountyFilter) {
+              if (!preserveCamera && !restoring) {
+                map.fitBounds([[minLng, minLat], [maxLng, maxLat]], {
+                  padding: 100, duration: 900, maxZoom: 12,
+                })
+              }
+            } else {
+              // A county search frames the WHOLE county (owner 12/22: "Blue
+              // Earth MN" zoomed tight on its 3 tracts and none of the
+              // county's sales were on screen until zooming out) — the box is
+              // the county outline plus the tracts, and the county's sales
+              // are loaded for that same box. Background work — NOT awaited,
+              // doesn't block or extend the chatSearching overlay. If the
+              // outline can't be found the tracts' box (padded 20% per side)
+              // is used, as before.
+              const t0 = { south: minLat, north: maxLat, west: minLng, east: maxLng }
+              void (async () => {
+                const outlines = await loadCountyOutlines()
+                if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+                const county = countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', outlines, STATE_FIPS_TO_ABBR)
+                const latPad = (maxLat - minLat) * 0.2 || 0.05
+                const lngPad = (maxLng - minLng) * 0.2 || 0.05
+                const box = county
+                  ? unionArea(padArea(county), t0)
+                  : { south: minLat - latPad, north: maxLat + latPad, west: minLng - lngPad, east: maxLng + lngPad }
+                if (!preserveCamera && !restoring) {
+                  map.fitBounds(county ? [[box.west, box.south], [box.east, box.north]] : [[minLng, minLat], [maxLng, maxLat]], {
+                    padding: county ? 60 : 100, duration: 900, maxZoom: 12,
+                  })
+                }
+                fetchDurableDotsForBounds(box, { bypassZoomGate: true })
+              })()
             }
           }
         } else {

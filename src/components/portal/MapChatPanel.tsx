@@ -398,8 +398,12 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
   // reading time; 'info'/'err' toasts are sticky — the user dismisses
   // them via the X, a new search, or Clear search — but still get a
   // 30s defensive fallback so nothing can get stuck on screen forever.
-  const scheduleToastDismiss = (kind: ToastKind, text: string) => {
+  const scheduleToastDismiss = (kind: ToastKind, text: string, sticky = false) => {
     clearToastTimer()
+    // A Goat Search answer that changed nothing on the map ("There is no
+    // Grovermoor County in Iowa.", "Which state?") stays until the user
+    // closes it or searches again (owner 12/22: it vanished after ~6 s).
+    if (sticky) return
     if (kind === 'ok') {
       const wordCount = text.trim().split(/\s+/).filter(Boolean).length
       const duration = Math.min(4200, Math.max(2200, 2200 + wordCount * 140))
@@ -674,11 +678,11 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       } else if (body.keep_input === true) {
         // "washington county": several states have it, so Goat Search asks
         // which one (owner 12/22, never a guess). The question stays on
-        // screen (30 s, or until the next search) and the panel stays open
+        // screen (until closed or the next search) and the panel stays open
         // with the words typed, so the user only adds the state.
         const askText = body.reply || 'Which state do you mean?'
         setToast({ kind: 'info', text: askText })
-        scheduleToastDismiss('info', askText)
+        scheduleToastDismiss('info', askText, true)
       } else {
         const af = body.applied_filters || {}
         if (af && Object.keys(af).length > 0) {
@@ -689,8 +693,15 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         }
         setInput('')
         const okText = body.reply || 'Filters applied.'
-        setToast({ kind: 'ok', text: okText })
-        scheduleToastDismiss('ok', okText)
+        if (af && Object.keys(af).length > 0) {
+          setToast({ kind: 'ok', text: okText })
+          scheduleToastDismiss('ok', okText)
+        } else {
+          // Nothing was searched (no such county, a question back): the
+          // answer is a notice that stays until closed or the next search.
+          setToast({ kind: 'info', text: okText })
+          scheduleToastDismiss('info', okText, true)
+        }
         // Auto-collapse after a successful filter so the pill gets out of the way
         setTimeout(() => setOpen(false), 600)
       }

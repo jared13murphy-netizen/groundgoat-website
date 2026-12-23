@@ -11,5 +11,16 @@ const branch = panel.slice(i, panel.indexOf('} else {', i))
 assert.ok(!branch.includes("setInput('')"), 'keeps the words typed')
 assert.ok(!branch.includes('setOpen(false)'), 'stays open')
 assert.ok(!branch.includes('onApplyFilters('), 'never changes the map')
-assert.ok(branch.includes("scheduleToastDismiss('info'"), 'question stays on screen')
+assert.ok(branch.includes("scheduleToastDismiss('info', askText, true)"), 'question stays until closed or the next search')
+
+// "There is no X County in State" (no filters back) stays until closed or the
+// next search, never auto-dismissed (owner 12/22: it vanished after ~6 s).
+const sched = panel.slice(panel.indexOf('const scheduleToastDismiss ='), panel.indexOf('// The map\'s wide-bbox fetch'))
+assert.ok(/if \(sticky\) return/.test(sched), 'sticky toasts get no timer')
+const els = panel.slice(panel.indexOf("const okText = body.reply || 'Filters applied.'"))
+const noFilters = els.slice(els.indexOf('} else {'), els.indexOf('} else {') + 450)
+assert.ok(noFilters.includes("kind: 'info'") && noFilters.includes('scheduleToastDismiss(\'info\', okText, true)'), 'no-filter answer is a sticky notice')
+// a new search clears any notice first
+const send = panel.slice(panel.indexOf('const searchId = beginGoatSearch('))
+assert.ok(send.indexOf('setToast(null)') > 0 && send.indexOf('setToast(null)') < 800, 'new search clears the notice')
 console.log('goatSearchWhichState: ok')
