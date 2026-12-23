@@ -18,3 +18,17 @@ export function planRowNote(
     : []
   return prev.length ? `previously: ${prev.join(', ')}` : null
 }
+
+// The "Where" cell of a plan row. A firm plan and (switch ON) a live Basic /
+// Premium plan cover every state; the state on a Basic / Premium row is only
+// the home state picked at sign-up, so it is never printed as the plan's
+// place. `nationwide` is the server's plan.nationwide (same rule as the app).
+export function planRowWhere(
+  row: { plan?: string | null; state?: string | null; county?: string | null } | null | undefined,
+  nationwide: boolean | null | undefined,
+): string {
+  if (!row) return '—'
+  if (row.plan === 'firm') return 'All states'
+  if (nationwide === true && (row.plan === 'basic_state' || row.plan === 'premium_state')) return 'All states'
+  return row.county ? `${row.county} County, ${row.state}` : row.state || '—'
+}
