@@ -32,3 +32,26 @@ export function planRowWhere(
   if (nationwide === true && (row.plan === 'basic_state' || row.plan === 'premium_state')) return 'All states'
   return row.county ? `${row.county} County, ${row.state}` : row.state || '—'
 }
+
+export function isNationwideRow(
+  sub: { subscription_type?: string | null } | null | undefined,
+  nationwideOn: boolean | null | undefined,
+): boolean {
+  return nationwideOn === true && (sub?.subscription_type === 'basic_state' || sub?.subscription_type === 'premium_state')
+}
+
+// Where a subscription (or a payment for one) says it applies. With the
+// nationwide switch ON a Basic / Premium row covers every state: its state is
+// only the home state picked at sign-up, so it is never printed as the plan's
+// place. Legacy state / county rows keep their place. `allStates` is the label
+// for the nationwide case (staff: "All states", customers: "Every U.S. state").
+export function subWhere(
+  sub: { subscription_type?: string | null; state?: string | null; county?: string | null } | null | undefined,
+  nationwideOn: boolean | null | undefined,
+  allStates = 'All states',
+  countySuffix = '',
+): string {
+  if (!sub) return ''
+  if (isNationwideRow(sub, nationwideOn)) return allStates
+  return sub.county ? `${sub.county}${countySuffix}, ${sub.state}` : sub.state || ''
+}

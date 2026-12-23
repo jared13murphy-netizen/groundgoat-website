@@ -1,5 +1,6 @@
 'use client'
 
+import { subWhere } from '@/lib/userPlanNote'
 import { useState, useEffect, useRef } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { websiteHref, websiteLabel, firmWebsiteProblem, firmPhoneProblem, phoneLabel } from '@/lib/firmWebsite'
@@ -1350,7 +1351,7 @@ export default function AdminUsersPage() {
                                       <div key={idx} className="bg-gg-gray-800 rounded px-3 py-2">
                                         <div className="flex items-center justify-between">
                                           <span className="text-white">
-                                            {sub.county ? `${sub.county} County, ${sub.state}` : sub.state}
+                                            {subWhere(sub, planSwitch.nationwide, 'All states', ' County')}
                                           </span>
                                           <div className="flex items-center gap-2">
                                             <span className={`px-2 py-0.5 rounded text-xs ${
@@ -1421,7 +1422,7 @@ export default function AdminUsersPage() {
                                           {history.payments.map((p, idx) => {
                                             const amount = p.amount_paid ?? p.amount_due ?? 0
                                             const desc = p.source === 'apple'
-                                              ? [p.subscription_type, p.county ? `${p.county} County, ${p.state}` : p.state].filter(Boolean).join(' — ')
+                                              ? [p.subscription_type, subWhere(p, planSwitch.nationwide, 'All states', ' County')].filter(Boolean).join(' — ')
                                               : (p.description || p.number || '—')
                                             return (
                                               <tr key={`${p.source}-${p.id}-${idx}`} className="border-t border-gg-gray-800">

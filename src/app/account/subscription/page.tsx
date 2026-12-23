@@ -5,6 +5,7 @@ import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, useRef } from 'react'
 import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/trialCancel'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
@@ -1367,7 +1368,7 @@ export default function SubscriptionPage() {
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <h3 className="font-medium text-white">
-                          {sub.county ? `${sub.county}, ${getStateName(sub.state)}` : getStateName(sub.state)}
+                          {isNationwideRow(sub, sellNationwide) ? 'Every U.S. state' : sub.county ? `${sub.county}, ${getStateName(sub.state)}` : getStateName(sub.state)}
                         </h3>
                         {getStatusBadge(sub.status)}
                       </div>
