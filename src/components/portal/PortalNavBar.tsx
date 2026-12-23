@@ -1,7 +1,8 @@
 'use client'
 
 import useSlide from '@/lib/useSlide'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { usePanelInsets, navNeedsCompact } from '@/lib/useRightPanelInset'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
@@ -47,6 +48,8 @@ interface PortalNavBarProps {
     email?: string
   }
 }
+
+const NAV_BAND = [0, 64] as const
 
 export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, filterOpen, filterCount = 0, onAnalyticsToggle, analyticsOpen, onWatchlistToggle, watchlistOpen, watchlistCount = 0, onGoatSearchToggle, onMailingsToggle, mailingsActive = false, onUtilitiesToggle, utilitiesActive = false, user }: PortalNavBarProps) {
   const router = useRouter()
@@ -102,6 +105,19 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
     { key: 'results', label: 'Results', icon: <BarChart3 size={15} /> },
   ]
 
+  // Only panels that reach the bar's own strip (top 16 + ~44 px) move it.
+  const panelInsets = usePanelInsets(NAV_BAND)
+  const navBarRef = useRef<HTMLDivElement>(null)
+  const navFullWidth = useRef(0)
+  const [navCompact, setNavCompact] = useState(false)
+  useLayoutEffect(() => {
+    const el = navBarRef.current
+    if (!el) return
+    if (!navCompact) navFullWidth.current = el.offsetWidth
+    const want = navNeedsCompact(navFullWidth.current, panelInsets)
+    if (want !== navCompact) setNavCompact(want)
+  })
+
   return (
     <>
     {/* pointer-events-none on the full-width container so clicks pass
@@ -113,9 +129,14 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
         engine sometimes fails to draw a blurred bar that floats over the
         map until something else redraws (Cody Holst 12/7: the menu vanished
         until he zoomed). Its own layer keeps it painted. */}
-    <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none [transform:translateZ(0)]">
+    {/* Centred in the space the docked side panels leave, labels dropped
+        when the full bar would not fit there (owner 12/23: an open Filters
+        panel covered the Mailings button; nothing may cover a button). */}
+    <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none [transform:translateZ(0)]"
+         data-nav-compact={navCompact ? 'true' : undefined}
+         style={{ left: panelInsets.left, right: panelInsets.right }}>
       {/* Centered Nav Bar */}
-      <div className="bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
+      <div ref={navBarRef} className="bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
         <nav className="flex items-center gap-1">
           {tabs.map(tab => (
             <button
@@ -128,7 +149,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               }`}
             >
               {tab.icon}
-              <span className="hidden md:inline">{tab.label}</span>
+              <span className="hidden md:inline gg-nav-label">{tab.label}</span>
             </button>
           ))}
 
@@ -144,7 +165,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
             }`}
           >
             <Filter size={14} className={filterOpen ? undefined : 'text-gg-pink'} />
-            <span className="hidden md:inline">Filters</span>
+            <span className="hidden md:inline gg-nav-label">Filters</span>
             <FilterCountBadge count={filterCount} onPink={filterOpen} />
           </button>
 
@@ -159,7 +180,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               }`}
             >
               <Bookmark size={14} />
-              <span className="hidden md:inline">Watchlist</span>
+              <span className="hidden md:inline gg-nav-label">Watchlist</span>
               {watchlistCount > 0 && (
                 <span className={`absolute -top-1.5 right-0.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${watchlistOpen ? 'bg-black text-white' : 'bg-gg-pink text-gg-black'}`}
                   data-testid="watchlist-count">
@@ -183,7 +204,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               className="px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all btn-fill-pink"
             >
               <Search size={14} />
-              <span className="hidden md:inline">Goat Search</span>
+              <span className="hidden md:inline gg-nav-label">Goat Search</span>
             </button>
           )}
 
@@ -201,7 +222,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
               }`}
             >
               <Mail size={14} className={mailingsActive ? undefined : 'text-gg-pink'} />
-              <span className="hidden md:inline">Mailings</span>
+              <span className="hidden md:inline gg-nav-label">Mailings</span>
             </button>
           )}
 
@@ -230,7 +251,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
                   <Wrench size={7} strokeWidth={2.5} color="#FFFFFF" />
                 </span>
               </span>
-              <span className="hidden md:inline">My Maps</span>
+              <span className="hidden md:inline gg-nav-label">My Maps</span>
             </button>
           )}
 
@@ -262,6 +283,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           behaviour intact: the closed pill still sits under the
           slide-out panels. */}
       <div
+        data-gg-nav-avoid=""
         className={`fixed top-4 right-14 pointer-events-auto [transform:translateZ(0)] ${
           menuSlide.mounted ? 'z-[1100]' : 'z-[15]'
         }`}

@@ -559,3 +559,6 @@ select:-webkit-autofill {
 .btn-fill-red:where(:disabled) {
   opacity: 0.5;
 }
+
+/* Top bar between open side panels (PortalNavBar, owner 12/23): icons only. */
+[data-nav-compact="true"] .gg-nav-label { display: none !important; }

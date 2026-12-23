@@ -665,8 +665,10 @@ export default function MailingsPanel({
 
   return (
     <>
-      {/* The side panel */}
-      <div data-testid="mailings-panel" style={{
+      {/* The side panel. Marked as a right panel (owner 12/23: nothing covers
+          a button) so the Goat Search bar centres itself left of it instead of
+          sitting over Continue, and the top bar keeps clear of it. */}
+      <div data-testid="mailings-panel" data-gg-right-panel="" style={{
         position: 'absolute', top: 64, right: 12, zIndex: 600, width: 300, background: '#141414',
         color: '#fff', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.45)', fontSize: 13,
       }}>

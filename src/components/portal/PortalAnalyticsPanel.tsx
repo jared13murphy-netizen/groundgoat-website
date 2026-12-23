@@ -101,7 +101,7 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
       animate={{ x: 0 }}
       exit={{ x: 480 }}
       transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-      className="fixed top-0 right-0 bottom-0 w-[440px] z-[400] bg-gg-gray-900/95 backdrop-blur-xl border-l border-white/10 shadow-2xl flex flex-col"
+      data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 w-[440px] z-[400] bg-gg-gray-900/95 backdrop-blur-xl border-l border-white/10 shadow-2xl flex flex-col"
     >
       {/* Header */}
       <div className="pt-8 px-5 pb-4 border-b border-white/5 shrink-0">

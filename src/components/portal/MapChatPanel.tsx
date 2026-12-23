@@ -969,7 +969,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               onDragEnd={(_, info) => {
                 if (info.offset.x > 100 || info.velocity.x > 600) setAnalytics(null)
               }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
               style={{
                 background:
                   'linear-gradient(155deg, #F58CDE 0%, #EC4899 18%, #7B2455 55%, #2a0a1c 100%)',
@@ -1181,7 +1181,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               data-testid="goat-search-feedback-panel"
               initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 240 }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
             >
               <div className="relative flex items-start justify-between gap-3 px-7 pt-7 pb-4">
                 <div className="flex-1 min-w-0">
@@ -1260,7 +1260,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               onDragEnd={(_, info) => {
                 if (info.offset.x > 100 || info.velocity.x > 600) setOutOfScope(null)
               }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
             >
               <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing z-10">
                 <div className="w-1.5 h-12 rounded-full bg-white/25" />
