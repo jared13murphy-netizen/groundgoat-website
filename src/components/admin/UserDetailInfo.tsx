@@ -7,7 +7,7 @@
  * GET /api/admin/users/{id}/details.
  */
 import Link from 'next/link'
-import { planRowNote } from '@/lib/userPlanNote'
+import { planRowNote, planRowWhere } from '@/lib/userPlanNote'
 import { websiteHref, websiteLabel, phoneLabel } from '@/lib/firmWebsite'
 import FirmLogo from '@/components/admin/FirmLogo'
 import { billDate } from '@/lib/billDate'
@@ -89,6 +89,8 @@ export interface UserDetails {
     states: string[]
     // Newer servers: states the plan had before it moved to every state.
     previously_states?: string[] | null
+    // Newer servers: a live Basic / Premium plan covers every state (switch ON).
+    nationwide?: boolean
     subscriptions: {
       plan: string | null
       state: string | null
@@ -250,7 +252,7 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
       <div className="card mb-6" data-testid="user-plan-card">
         <h2 className="text-lg font-semibold text-white mb-1">Plan</h2>
         <p className="text-sm text-gg-gray-400 mb-4">
-          States on the plan: <span className="text-white">{firm ? 'Every state (management firm)' : (d.plan.states.join(', ') || 'None')}</span>
+          States on the plan: <span className="text-white">{firm ? 'Every state (management firm)' : d.plan.nationwide ? 'Every state' : (d.plan.states.join(', ') || 'None')}</span>
         </p>
         {d.plan.next_payment && (() => {
           const c = nextPaymentCell(d.plan.next_payment, billDate)
@@ -287,7 +289,7 @@ export default function UserDetailInfo({ d }: { d: UserDetails }) {
                   <tr key={i} className="border-t border-gg-gray-800 text-gg-gray-200">
                     <td className="py-2 pr-4 whitespace-nowrap">{(s.plan && PLAN_LABELS[s.plan]) || s.plan || '—'}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">
-                      {s.plan === 'firm' ? 'All states' : (s.county ? `${s.county} County, ${s.state}` : s.state || '—')}
+                      {planRowWhere(s, d.plan.nationwide)}
                       {planRowNote(s, d.plan, i) && (
                         <div className="text-xs text-gg-gray-500 whitespace-normal">{planRowNote(s, d.plan, i)}</div>
                       )}
