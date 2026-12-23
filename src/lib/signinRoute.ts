@@ -9,8 +9,15 @@ export function signinErrorText(status: number | null): string {
   if (status === null) return "We couldn't reach Ground Goat. Check your connection and try again."
   if (status === 429) return 'Too many tries. Wait a minute, then try again.'
   if (status === 403) return 'This account is turned off. Email info@groundgoat.com and we will help.'
-  if (status >= 500) return 'Something went wrong on our side. Please try again in a moment.'
+  if (status >= 500) return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
   return 'Incorrect email or password'
+}
+
+/** "Reset password" when our server answered something other than OK. */
+export function forgotPasswordErrorText(status: number): string {
+  if (status === 429) return 'Too many tries. Wait a minute, then try again.'
+  if (status === 422 || status === 400) return 'Please enter a valid email address.'
+  return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
 }
 
 /** Signed in, but the profile or plan check could not be read. */

@@ -23,6 +23,7 @@ import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack } from '@/lib/signinRoute'
+import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
 import { saveResume, loadResume, clearResume, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -624,7 +625,9 @@ function SignUpContent() {
     try {
       const trimmedEmail = formData.email.trim().toLowerCase()
 
-      const response = await fetch(`${API_URL}/api/auth/send-code`, {
+      // Sent again by itself (and by the second route) when no answer comes
+      // back; a repeat gets the same code (lib/apiReach, 12/23).
+      const response = await reach(API_URL, '/api/auth/send-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -647,9 +650,10 @@ function SignUpContent() {
           ...adClickForSignup(),
           ...firstTouchForSignup(),
         }),
-      })
+      }, { action: 'send_code', email: trimmedEmail, onOffline: () => setError(reachErrorText('offline')) })
 
       if (response.ok) {
+        setError('')
         const data = await response.json().catch(() => ({}))
         const rt = typeof data.resume_token === 'string' ? data.resume_token : null
         setResumeToken(rt)
@@ -660,11 +664,11 @@ function SignUpContent() {
         setResendCountdown(60)
         setVerificationCode('')
       } else {
-        const data = await response.json()
+        const data = await response.json().catch(() => ({}))
         throw new Error(parseApiError(data, 'Failed to send verification code'))
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to send verification code')
+      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Failed to send verification code'))
     } finally {
       setLoading(false)
     }
@@ -678,17 +682,18 @@ function SignUpContent() {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch(`${API_URL}/api/auth/resend-code`, {
+      const response = await reach(API_URL, '/api/auth/resend-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
-      })
+      }, { action: 'resend_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(parseApiError(data, 'Failed to send verification code'))
+      setError('')
       setResendCountdown(60)
       setVerificationCode('')
     } catch (err: any) {
-      setError(err.message || 'Failed to send verification code')
+      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Failed to send verification code'))
     } finally {
       setLoading(false)
     }
@@ -715,16 +720,17 @@ function SignUpContent() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/verify-code`, {
+      const response = await reach(API_URL, '/api/auth/verify-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email.trim().toLowerCase(),
           code: code,
         }),
-      })
+      }, { action: 'verify_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
 
       if (response.ok) {
+        setError('')
         const data = await response.json()
         setVerificationToken(data.verification_token)
         clearResume()
@@ -794,7 +800,7 @@ function SignUpContent() {
         throw new Error(parseApiError(data, 'Invalid verification code'))
       }
     } catch (err: any) {
-      setError(err.message || 'Verification failed')
+      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Verification failed'))
     } finally {
       setLoading(false)
     }

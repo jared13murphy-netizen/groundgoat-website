@@ -24,6 +24,7 @@ import TractDataCompare from '@/components/admin/TractDataCompare'
 import SaleStatusChips from '@/components/admin/SaleStatusChips'
 import { toRings } from '@/lib/polygonRings'
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
+import { methodForLand } from '@/lib/landSoilMethod'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1630,13 +1631,8 @@ export default function TractDataCleanupPage() {
                                             // D12: derive soil_rating_type from the tract's state so a
                                             // manual rating entry doesn't leave a stale mismatched type.
                                             if (value != null) {
-                                              const STATE_SOIL_LABELS: Record<string, string> = {
-                                                IL: 'PI', IA: 'CSR2', IN: 'WAPI', MO: 'NCCPI', MN: 'CPI',
-                                                NE: 'NCCPI', SD: 'PI', ND: 'PI', KS: 'NCCPI', OH: 'NCCPI',
-                                                MI: 'NCCPI', WI: 'PI', KY: 'NCCPI', TN: 'NCCPI', WV: 'NCCPI', VA: 'NCCPI',
-                                              }
-                                              const st = (tract.state_abbr || '').toUpperCase()
-                                              fields.soil_rating_type = STATE_SOIL_LABELS[st] ?? tract.soil_rating_type ?? null
+                                              // THE land-state rule (owner 12/23): the tract's own state, one shared map.
+                                              fields.soil_rating_type = methodForLand(tract.state_abbr) ?? tract.soil_rating_type ?? null
                                             } else {
                                               fields.soil_rating_type = null
                                             }
