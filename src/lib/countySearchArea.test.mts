@@ -97,3 +97,26 @@ const em = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.
 assert.ok(em.includes('? unionArea(padArea(county), t0)'), 'county + tracts box')
 assert.ok(/fetchDurableDotsForBounds\(box, \{ bypassZoomGate: true \}\)\n\s*\}\)\(\)/.test(em), 'county sales for the framed box')
 console.log(`countySearchArea: ok (${checked} counties)`)
+
+// Every row of the counties table (production, read 12/22: 3,147 rows, plus
+// Virginia's four "<name> City" places that share a county's name) frames the
+// whole place, by the one rule above: counties, parishes, independent cities,
+// boroughs and census areas, planning regions (owner 12/22).
+{
+  const rows: Array<[string, string]> = JSON.parse(readFileSync(new URL('./__fixtures__/counties_table.json', import.meta.url), 'utf8'))
+  assert.equal(rows.length, 3147)
+  rows.push(['VA', 'Richmond City'], ['VA', 'Roanoke City'], ['VA', 'Fairfax City'], ['VA', 'Franklin City'])
+  const missing: string[] = []
+  for (const [st, name] of rows) {
+    const b = countySearchBounds([name], st, features, FIPS)
+    if (!b || !(b.north > b.south) || !(b.east > b.west) || b.north - b.south > 12) missing.push(`${name}, ${st}`)
+  }
+  assert.deepEqual(missing, [], 'every counties-table place has its own outline')
+  // A city and the county of its name are two different boxes.
+  for (const [st, n] of [['VA', 'Richmond'], ['VA', 'Roanoke'], ['VA', 'Fairfax'], ['VA', 'Franklin'], ['MD', 'Baltimore'], ['MO', 'St. Louis']]) {
+    const city = countySearchBounds([`${n} City`], st, features, FIPS)!
+    const county = countySearchBounds([n], st, features, FIPS)!
+    assert.notDeepEqual(city, county, `${n} city vs county`)
+  }
+  console.log(`countySearchArea: every counties-table row framed (${rows.length})`)
+}
