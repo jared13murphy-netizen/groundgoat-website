@@ -14,6 +14,7 @@ import PopupCancel from '@/components/PopupCancel'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { priceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 import { fmtAcres, fmtMoney, fmtRate, roundHalfUp } from '@/lib/numberFormat'
+import { tractRatingLabel } from '@/lib/landSoilMethod'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -49,6 +50,9 @@ interface Tract {
   // /api/listings/today payload; soil_rating_type is populated only after a
   // CLU save this session (not part of the /today projection).
   soil_rating_type?: string | null
+  // The LAND's own state (owner 12/23): labels the rating when no type is
+  // stored — never the listing's state.
+  state_abbr?: string | null
   price_per_tillable_acre?: number | null
   price_per_soil_rating?: number | null
 }
@@ -1195,16 +1199,6 @@ export default function ControlCenterPage() {
     }
   }
 
-  const getSoilRatingLabel = (state: string | undefined): string => {
-    const labels: Record<string, string> = {
-      'IL': 'PI', 'MO': 'NCCPI', 'IA': 'CSR2', 'MN': 'CPI',
-      'NE': 'NCCPI', 'IN': 'WAPI', 'SD': 'PI', 'ND': 'PI',
-    }
-    // Every other state (Ohio since 12/17, Kentucky, Wisconsin, ...) is NCCPI,
-    // the backend soil_rating_registry's default.
-    if (!state) return 'Soil'
-    return labels[state.toUpperCase()] || 'NCCPI'
-  }
 
   // The Save button is enabled whenever ANY editable field has drifted
   // from its last-saved value. Note we compare the raw entered string —
@@ -1618,7 +1612,7 @@ export default function ControlCenterPage() {
                                   className={`w-16 bg-gg-gray-800 border border-gg-gray-700 rounded px-2 py-0.5 text-sm ${isLocked ? 'text-gg-gray-500 cursor-not-allowed' : 'text-white'}`}
                                   step="0.1"
                                 />
-                                <span className="text-gg-gray-400 text-sm">{getSoilRatingLabel(listing.state)}</span>
+                                <span className="text-gg-gray-400 text-sm">{tractRatingLabel(tract)}</span>
                               </div>
                               <span className="text-gg-gray-400 text-sm">{tract.land_type || ''}</span>
                               </div>
