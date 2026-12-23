@@ -10,8 +10,8 @@
 // password, send / re-send / check the sign-up code):
 //   - only a real answer from our server counts; success only when it says so
 //   - no answer: send it again by itself, first by the other route —
-//     www.groundgoat.com/gg-api (nginx on the website's own address, straight
-//     to the same server, same limits, the visitor's own address kept) — then
+//     www.groundgoat.com/api/relay (the website's own server passes it to ours,
+//     same limits, the visitor's own address kept; lib/authRelay) — then
 //     both routes once more; the person never has to press the button again
 //   - a route that worked is used first for the rest of the visit
 //   - a repeat is marked X-GG-Repeat: 1, so the server gives the same answer
@@ -22,7 +22,7 @@
 //
 // Import-free, so node runs its tests directly.
 
-export const SITE_API_PREFIX = '/gg-api'
+export const SITE_API_PREFIX = '/api/relay'
 export const ROUTE_KEY = 'gg_api_route'
 export const PENDING_KEY = 'gg_reach_pending'
 export const REPEAT_HEADER = 'X-GG-Repeat'
@@ -241,7 +241,7 @@ export async function reach(apiUrl: string, path: string, init: RequestInit, opt
         const r = await once(d, urlFor(route, apiUrl, d.siteOrigin, path), init, timeoutMs, attempt > 0)
         attempt++
         // The www route answers 404/405 only when the relay is not there
-        // (nothing on www serves /gg-api/ but it): no answer either.
+        // (an older website build): no answer either.
         if (isNoAnswerStatus(r.status) || (route === 'site' && (r.status === 404 || r.status === 405))) {
           tries.push(`${route} ${r.status}`)
           continue

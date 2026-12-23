@@ -45,8 +45,8 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
 
 // ---- pure rules ------------------------------------------------------------
 {
-  assert.equal(siteUrl(SITE, '/api/auth/login'), `${SITE}/gg-api/auth/login`)
-  assert.equal(siteUrl(SITE + '/', '/api/auth/reset-password/check?token=a'), `${SITE}/gg-api/auth/reset-password/check?token=a`)
+  assert.equal(siteUrl(SITE, '/api/auth/login'), `${SITE}/api/relay/auth/login`)
+  assert.equal(siteUrl(SITE + '/', '/api/auth/reset-password/check?token=a'), `${SITE}/api/relay/auth/reset-password/check?token=a`)
   assert.deepEqual(routeOrder('api'), ['api', 'site', 'api', 'site'])
   assert.deepEqual(routeOrder('site'), ['site', 'api', 'site', 'api'])
   assert.ok(isNoAnswerStatus(502) && isNoAnswerStatus(503) && isNoAnswerStatus(504))
@@ -85,19 +85,19 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   await flush()
   assert.equal(r.status, 200)
   assert.equal(n.calls[0].url, `${API}/api/auth/forgot-password`)
-  assert.equal(n.calls[1].url, `${SITE}/gg-api/auth/forgot-password`)
+  assert.equal(n.calls[1].url, `${SITE}/api/relay/auth/forgot-password`)
   assert.equal(n.calls[1].repeat, '1')
   assert.deepEqual(info, { repeated: true, route: 'site' })
   assert.equal(d.session.getItem(ROUTE_KEY), 'site')
   const log = n.calls.find(c => c.url.endsWith('/signup-events/anon'))!
-  assert.equal(log.url, `${SITE}/gg-api/signup-events/anon`)
+  assert.equal(log.url, `${SITE}/api/relay/signup-events/anon`)
   assert.equal(log.body.event, 'auth_route_fallback')
   assert.match(log.body.detail, /^forgot_password: api TypeError -> answered by www\.groundgoat\.com; typed farmer@bank\.example$/)
 
   // the next step of the visit goes by www first
   const before = n.calls.length
   await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: d })
-  assert.equal(n.calls[before].url, `${SITE}/gg-api/auth/login`)
+  assert.equal(n.calls[before].url, `${SITE}/api/relay/auth/login`)
   assert.equal(n.calls[before].repeat, null)
 }
 
@@ -161,7 +161,7 @@ for (const status of [400, 401, 422, 429, 500]) {
   // later the network works: the waiting row is sent, then removed
   const n2 = net(() => ok())
   await flushPending(API, 'site', { ...d, fetch: n2.fetch })
-  assert.equal(n2.calls[0].url, `${SITE}/gg-api/signup-events/anon`)
+  assert.equal(n2.calls[0].url, `${SITE}/api/relay/signup-events/anon`)
   assert.equal(n2.calls[0].body.event, 'auth_unreachable')
   assert.equal(d.local.getItem(PENDING_KEY), null)
 }
@@ -205,22 +205,6 @@ for (const status of [400, 401, 422, 429, 500]) {
   for (const p of ['send-code', 'resend-code', 'verify-code']) {
     assert.match(signup, new RegExp(`reach\\(API_URL, '/api/auth/${p}'`), p)
   }
-}
-
-// ---- the nginx relay allows exactly the paths the helper sends ------------
-{
-  const conf = readFileSync(new URL('../../deploy/nginx/gg-site-api-relay.conf', import.meta.url), 'utf8')
-  const m = conf.match(/location ~ (\S+) \{/)!
-  const re = new RegExp(m[1].replace(/^\^/, '^'))
-  for (const p of ['auth/login', 'auth/forgot-password', 'auth/reset-password', 'auth/reset-password/check',
-    'auth/send-code', 'auth/resend-code', 'auth/verify-code', 'auth/me', 'subscriptions/areas', 'signup-events/anon']) {
-    assert.ok(re.test(`/gg-api/${p}`), p)
-  }
-  for (const p of ['admin/users', 'auth/register', 'auth/me/../../admin', 'listings', 'auth/login/x']) {
-    assert.ok(!re.test(`/gg-api/${p}`), p)
-  }
-  assert.match(conf, /X-Forwarded-For \$proxy_add_x_forwarded_for/)
-  assert.match(conf, /rewrite \^\/gg-api\/\(\.\*\)\$ \/api\/\$1 break;/)
 }
 
 console.log('apiReach: all passed')
