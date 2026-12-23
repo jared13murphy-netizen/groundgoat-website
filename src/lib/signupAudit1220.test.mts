@@ -192,12 +192,15 @@ const API = 'https://api.example'
   assert.deepEqual(r2, { areas: null, hasPlan: false })
 }
 
-// Network failure on sign-in: the message says try again, and the Sign In
-// button is usable again at once (loading off, no pending profile retry).
+// Network failure on sign-in (no answer by any route, lib/apiReach 12/23):
+// the message says so, and the Sign In button is usable again at once
+// (loading off, no pending profile retry).
 {
   const si = page('signin/page.tsx')
-  const net = si.slice(si.indexOf('setError(signinErrorText(null))'))
-  assert.ok(net.slice(0, 80).includes('setLoading(false)') && net.slice(0, 120).includes('return'))
+  const login = si.slice(si.indexOf("reach(API_URL, '/api/auth/login'"))
+  const net = login.slice(login.indexOf('setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))'))
+  assert.ok(net.startsWith('setError('))
+  assert.ok(net.slice(0, 120).includes('setLoading(false)') && net.slice(0, 160).includes('return'))
   assert.match(signinErrorText(null), /try again/)
 }
 
