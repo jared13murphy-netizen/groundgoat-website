@@ -11863,7 +11863,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Click/hover mirror the today-pin-core GL layer's behavior exactly
       // (via the shared handleTodayPinClick callback) so switching between
       // 2D DOM markers and 3D GL circles never changes what a click does.
-      el.addEventListener('click', () => handleTodayPinClick(tractId))
+      // Mailings / Set Pin / Draw Area (owner 12/18): a click here is a plain
+      // map click, so it must NOT open the tract panel. This DOM marker sits
+      // above the map canvas, so it does not go through the layer handlers'
+      // mapInteractionSuspendedRef check unless it does it itself. Returning
+      // without stopPropagation lets the click reach the map and set or move
+      // the Mailing pin.
+      el.addEventListener('click', () => {
+        if (mapInteractionSuspendedRef.current) return
+        handleTodayPinClick(tractId)
+      })
       el.addEventListener('mouseenter', () => { if (mapInteractionSuspendedRef.current) return; map.getCanvas().style.cursor = 'pointer' })
       el.addEventListener('mouseleave', () => { if (mapInteractionSuspendedRef.current) return; map.getCanvas().style.cursor = '' })
 
@@ -12216,6 +12225,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       el.appendChild(inner)
 
       el.addEventListener('click', (ev) => {
+        // Mailings (owner 12/18): zoomed far out the state badge sits under
+        // the click, so it must neither zoom nor open the filter — the click
+        // goes on to the map and sets or moves the Mailing pin.
+        if (mapInteractionSuspendedRef.current) return
         const target = ev.target as HTMLElement
         const isFilterLink = target?.closest('[data-action="filter"]')
         ev.stopPropagation()
