@@ -146,8 +146,25 @@ import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
+import { countySearchBounds, padArea, type CountyFeature } from '@/lib/countySearchArea'
+import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+
+// County outlines for finding a searched county anywhere in the country
+// (owner 12/22: a California county search never moved the map). The same
+// file the county-lines source loads, so the browser serves it from cache.
+let countyOutlinesPromise: Promise<CountyFeature[] | null> | null = null
+function loadCountyOutlines(): Promise<CountyFeature[] | null> {
+  if (!countyOutlinesPromise) {
+    countyOutlinesPromise = fetch('/data/us-counties.json')
+      .then(r => (r.ok ? r.json() : null))
+      .then((g: any) => (Array.isArray(g?.features) ? g.features as CountyFeature[] : null))
+      .catch(() => null)
+      .then(f => { if (!f) countyOutlinesPromise = null; return f })   // a failed load is tried again next time
+  }
+  return countyOutlinesPromise
+}
 
 // Empty FeatureCollection used to initialize native GeoJSON sources
 // before their setData effects fire.
@@ -5303,12 +5320,49 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           const askedSellerOrBuyer = !!(nextFilters.seller || nextFilters.buyer)
           // A restore stays quiet: the toast on screen is about the newer
           // search the user just ran.
-          if (!restoring && Object.keys(incoming || {}).length > 0) onChatSearchError?.(
-            askedSellerOrBuyer
-              ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
-              : 'No tracts matched that search.',
-            'info'
-          )
+          const sayNoMatch = (salesShown: boolean) => {
+            if (restoring || Object.keys(incoming || {}).length === 0) return
+            onChatSearchError?.(
+              askedSellerOrBuyer
+                ? 'No tracts matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
+                : salesShown
+                  ? 'No auction tracts matched. Showing the recorded parcel sales in that county.'
+                  : 'No tracts matched that search.',
+              'info'
+            )
+          }
+          if (!hasCountyFilter) {
+            sayNoMatch(false)
+          } else {
+            // A county with no auction tracts still has its parcel sales
+            // (owner 12/22: "Contra Costa County, CA" left the camera on the
+            // whole country and never asked for its sales — the county dots
+            // were only fetched from the tract results' box, and the map's
+            // county list only knew Midwest counties). Find the county's
+            // outline anywhere in the country, go there, and load its sales.
+            void (async () => {
+              const outlines = await loadCountyOutlines()
+              if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+              const area = countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', outlines, STATE_FIPS_TO_ABBR)
+              if (!area) { sayNoMatch(false); return }
+              const box = padArea(area)
+              if (!preserveCamera && !restoring) {
+                map.fitBounds([[box.west, box.south], [box.east, box.north]], { padding: 60, duration: 900, maxZoom: 12 })
+              }
+              await fetchDurableDotsForBounds(box, { bypassZoomGate: true })
+              // The camera's own move asks for the same county's dots again;
+              // wait until every dots request has answered before saying
+              // what is on the map (at most 20 s, the dots request's limit).
+              for (let waited = 0; durableDotsInflightRef.current > 0 && waited < 20_000; waited += 250) {
+                await new Promise(r => setTimeout(r, 250))
+                if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+              }
+              if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+              let dotsVisible = false
+              try { dotsVisible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
+              sayNoMatch(dotsVisible && durableDotsByIdRef.current.size > 0)
+            })()
+          }
         }
       })
       .catch(e => {
@@ -5718,6 +5772,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         }
         map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 80, duration: 1000, maxZoom: 11 })
         targetBounds = { min_lat: minLat, max_lat: maxLat, min_lng: minLng, max_lng: maxLng }
+      } else {
+        // Not in the Midwest list (owner 12/22: a California county never
+        // moved the map): find its outline anywhere in the country.
+        const wantCounties = filters.countyFilters
+        const wantStates = filters.stateFilter
+        void loadCountyOutlines().then(outlines => {
+          if (filtersRef.current.countyFilters !== wantCounties) return   // a newer Apply
+          const area = countySearchBounds(wantCounties, wantStates, outlines, STATE_FIPS_TO_ABBR)
+          const m = mapRef.current
+          if (!area || !m) return
+          const box = padArea(area)
+          m.fitBounds([[box.west, box.south], [box.east, box.north]], { padding: 60, duration: 1000, maxZoom: 11 })
+          loadTractsForBounds({ min_lat: box.south, max_lat: box.north, min_lng: box.west, max_lng: box.east })
+          void fetchDurableDotsForBounds(box, { bypassZoomGate: true })
+        })
+        targetBounds = null
       }
     } else if (!inCompMode && map && filters.stateFilter) {
       // State-only filter (no county narrowing) — fit across every
@@ -5934,6 +6004,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // comment) so this combines them client-side for the website's own
   // (word-free) bubble label.
   const countyCountGeoJSON = useMemo((): GeoJSON.FeatureCollection => {
+    // Owner 12/22 ("it fills the map with circles and numbers"): the
+    // unfiltered nationwide counts loaded with the page sat in this source
+    // while the circles were hidden. A search that matched nothing turned the
+    // circles on in the same moment it emptied the data, and the map drew the
+    // old 2,405 counties until the next zoom. With no filter the circles are
+    // never shown, so the source holds nothing then.
+    if (!hasActiveFilters) return EMPTY_FC
     return {
       type: 'FeatureCollection',
       features: countyCounts
@@ -5952,7 +6029,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           },
         })),
     }
-  }, [countyCounts])
+  }, [countyCounts, hasActiveFilters])
+  const countyCirclesHaveData = countyCountGeoJSON.features.length > 0
 
   // Load tracts for a bounding box
   const CELL_LIMIT = 1000
@@ -12249,7 +12327,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded) return
-    const countVis = hasActiveFilters ? 'visible' : 'none'
+    // Nothing to count = no circle layer at all, so no circle drawn from
+    // older data can ever stay on screen (owner 12/22).
+    const countVis = hasActiveFilters && countyCirclesHaveData ? 'visible' : 'none'
     // Owner 2026-07-27: county NAME badges must stay visible even when a
     // filter is active (was hidden here so only the count circles showed).
     // Their own minzoom/maxzoom tier still governs WHEN they appear; this
@@ -12277,7 +12357,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         map.setLayoutProperty('county-labels', 'icon-allow-overlap', hasActiveFilters)
       } catch {/* */}
     }
-  }, [mapLoaded, hasActiveFilters])
+  }, [mapLoaded, hasActiveFilters, countyCirclesHaveData])
 
   // ─────────────────────────────────────────────────────────────────
   // Parcel Spotlight veil (owner-approved 2026-08-15). Sources/layers are
