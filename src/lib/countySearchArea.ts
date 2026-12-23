@@ -59,6 +59,32 @@ function extendWith(b: AreaBounds | null, coords: unknown): AreaBounds | null {
   return b
 }
 
+// County-level places the bundled outlines (Census 2010-era) do not have:
+// Connecticut's nine planning regions (2022), Alaska's Chugach / Copper River
+// (2019) and Kusilvak (renamed 2015), South Dakota's Oglala Lakota (renamed
+// 2015). Each is its box (west, south, east, north) from the Census TIGER
+// outline, so a search frames the whole place (owner 12/22). Only used when
+// the outlines have no place of that name.
+const EXTRA_PLACE_BOXES: Array<[string, string, string, number, number, number, number]> = [
+  ['02', 'Chugach', 'Census Area', -148.7459, 59.7639, -141.9627, 61.4263],
+  ['02', 'Copper River', 'Census Area', -147.7443, 60.3917, -140.9978, 63.2178],
+  ['02', 'Kusilvak', 'Census Area', -166.1827, 60.9225, -160.1867, 63.2723],
+  ['09', 'Capitol Planning Region', 'Planning Region', -72.9539, 41.5464, -72.1563, 42.0377],
+  ['09', 'Greater Bridgeport Planning Region', 'Planning Region', -73.3688, 41.1175, -73.0867, 41.3917],
+  ['09', 'Lower Connecticut River Valley Planning Region', 'Planning Region', -72.7529, 41.2557, -72.2488, 41.647],
+  ['09', 'Naugatuck Valley Planning Region', 'Planning Region', -73.327, 41.2546, -72.8463, 41.7232],
+  ['09', 'Northeastern Connecticut Planning Region', 'Planning Region', -72.2349, 41.5057, -71.787, 42.0311],
+  ['09', 'Northwest Hills Planning Region', 'Planning Region', -73.5182, 41.5044, -72.8636, 42.0496],
+  ['09', 'South Central Connecticut Planning Region', 'Planning Region', -73.1214, 41.1687, -72.5378, 41.5789],
+  ['09', 'Southeastern Connecticut Planning Region', 'Planning Region', -72.4667, 41.2914, -71.7936, 41.7552],
+  ['09', 'Western Connecticut Planning Region', 'Planning Region', -73.7278, 40.9852, -73.1833, 41.6833],
+  ['46', 'Oglala Lakota', 'County', -103.001, 42.9994, -102.0814, 43.7062]
+]
+export const EXTRA_COUNTY_OUTLINES: CountyFeature[] = EXTRA_PLACE_BOXES.map(([st, name, lsad, w, s, e, n]) => ({
+  properties: { STATE: st, NAME: name, LSAD: lsad },
+  geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
+}))
+
 /** The box around every searched county's outline; null when none is found
  *  (no state known, or no such county). `fipsToAbbr` maps the outline's
  *  STATE code ('06') to 'CA'. */
@@ -83,6 +109,8 @@ export function countySearchBounds(
   }
   const have = new Set<string>()
   for (const f of features) { const k = featureKey(f); if (k) have.add(k) }
+  const all = features.concat(EXTRA_COUNTY_OUTLINES.filter(f => { const k = featureKey(f); return !!k && !have.has(k) }))
+  for (const f of all) { const k = featureKey(f); if (k) have.add(k) }
   const want = new Set<string>()
   for (const t of targets) for (const st of t.states) {
     const k = `${st}|${countyNameKey(t.county)}`
@@ -90,7 +118,7 @@ export function countySearchBounds(
   }
   if (!want.size) return null
   let b: AreaBounds | null = null
-  for (const f of features) {
+  for (const f of all) {
     const k = featureKey(f)
     if (!k || !want.has(k)) continue
     b = extendWith(b, f?.geometry?.coordinates)
