@@ -35,6 +35,7 @@ HOST_HDR=${GG_WEB_HOST:-www.groundgoat.com}  # Host the health check sends
 STANDBY=${GG_WEB_STANDBY:-gg-website-standby}
 LIVE_PORT=3000
 STANDBY_PORT=3001
+UP_FLAGS=${GG_SWAP_UP_FLAGS:---no-build}  # proof runs add --force-recreate
 WAIT_S=${GG_SWAP_WAIT_S:-120}
 DRAIN_S=${GG_SWAP_DRAIN_S:-10}
 
@@ -59,7 +60,7 @@ reload_nginx() {
 }
 in_place_restart() { # the old way, only when the safe way cannot be set up
   echo "::warning::website swap: $1 — restarting in place (old behaviour)"
-  sudo docker compose up -d --no-build "$SERVICE"
+  sudo docker compose up -d $UP_FLAGS "$SERVICE"
 }
 
 # ── 1. nginx -> upstream gg_website (once) ───────────────────────────────
@@ -120,7 +121,7 @@ reload_nginx
 sleep "$DRAIN_S"
 
 # ── 4. the real website container, new image, on 3000 ───────────────────
-sudo docker compose up -d --no-build "$SERVICE"
+sudo docker compose up -d $UP_FLAGS "$SERVICE"
 if ! wait_answers "$LIVE_PORT" "$WAIT_S"; then
   echo "::error::the recreated website never answered on $LIVE_PORT; visitors stay on the standby (new image) until this is fixed"
   exit 1
