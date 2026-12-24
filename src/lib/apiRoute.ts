@@ -16,8 +16,10 @@
 // It is one wrapper around window.fetch (as lib/timezoneHeader already is),
 // so every page, present and future, follows it without knowing. Requests
 // the browser makes without fetch (a picture, a map tile inside the map's
-// worker, the page-view beacon, the live socket) ask sameOrigin() for the
-// address.
+// worker, the page-view beacon) ask sameOrigin() for the address. The one
+// exception is the live socket (lib/liveEvents): the website's nginx does not
+// pass a socket through, so it still connects to our server's address; a
+// page works without it.
 //
 // THE SIGN-OUT RULE, in this same one place for every page: the two reads
 // every page uses to decide "is this person signed in?" and "do they have a

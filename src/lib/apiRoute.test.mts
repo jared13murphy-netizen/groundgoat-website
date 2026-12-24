@@ -255,7 +255,8 @@ const files: string[] = []
       if (t.startsWith('//') || t.startsWith('*')) return
       const bad =
         /(src|href|poster|action)=\{[^}]*\$\{(API_URL|API_BASE|apiUrl)\}/.test(line) ||          // straight into markup
-        /new (WebSocket|EventSource)\([^)]*(API_URL|WS_URL)/.test(line) ||
+        /new EventSource\([^)]*API_URL/.test(line) ||
+        (/new WebSocket\(/.test(line) && rel !== 'lib/liveEvents.ts') ||
         /sendBeacon\(\s*`\$\{API_URL\}/.test(line) ||
         /window\.open\(\s*`\$\{API_URL\}/.test(line) ||
         /location\.(href|assign|replace)\s*(=|\()\s*`\$\{API_URL\}/.test(line) ||
@@ -271,8 +272,12 @@ const files: string[] = []
   assert.match(read('../components/CardThumb.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)
   assert.match(read('../components/mapping/MyMapsShell.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)
   assert.match(read('../components/portal/PortalTractDetail.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/tracts\//)
-  assert.match(read('./liveEvents.ts'), /new WebSocket\(`\$\{sameOriginSocket\(WS_PATH\)\}\?token=/)
-  assert.match(readFileSync(new URL('../../next.config.js', import.meta.url), 'utf8'), /source: '\/ws\/listings', destination: `\$\{api\}\/ws\/listings`/)
+  assert.match(read('../app/api/3d-viewer/route.ts'), /'\/api\/relay\/' \+ u\.slice\(5\)/)
+  // THE ONE EXCEPTION (12/23): the live socket (watch counts changing while a page is open) still
+  // connects to our server's address. The website's nginx does not pass a socket through (measured on
+  // sandbox: 404 at the website's address, 101 at our server's), and that file is not ours to change
+  // here. Where the address is blocked the page works without it, exactly as before.
+  assert.match(read('./liveEvents.ts'), /const WS_URL = API_URL\.replace\(\/\^http\/, 'ws'\) \+ '\/ws\/listings'/)
 
   // the largest single upload stays well under what the website's server lets through (measured 12/23:
   // 26 MB passes on the live site): note files go one a request (15 MB each), never ten in one

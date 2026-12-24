@@ -7,11 +7,8 @@
 // localStorage, pong on the server's ping, exponential backoff, listeners
 // keyed by the event's `type`.
 
-import { sameOriginSocket } from './apiRouteInstall'
-
-// The website's own address (12/23): next.config.js passes /ws/listings on
-// to our server, so the browser never talks to a second address.
-const WS_PATH = '/ws/listings'
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+const WS_URL = API_URL.replace(/^http/, 'ws') + '/ws/listings'
 const INITIAL_DELAY = 1000
 const MAX_DELAY = 30000
 const PING_TIMEOUT = 45000 // server pings every 30 s + grace
@@ -35,7 +32,7 @@ class LiveEvents {
     if (!token) return
     this.closedOnPurpose = false
     try {
-      const ws = new WebSocket(`${sameOriginSocket(WS_PATH)}?token=${encodeURIComponent(token)}`)
+      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`)
       this.ws = ws
       ws.onopen = () => { console.debug('[liveEvents] open'); this.delay = INITIAL_DELAY; this.resetPingTimer(); this.emit('connection_status', { connected: true }) }
       ws.onmessage = (ev) => {

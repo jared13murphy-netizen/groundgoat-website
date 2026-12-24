@@ -2,7 +2,7 @@
 // window.fetch, installed at module load (lib/timezoneHeader imports this
 // first, so it runs before any page asks for anything), plus the address for
 // the requests fetch does not make: pictures, map tiles, the page-view
-// beacon, the live socket.
+// beacon.
 import { createApiRouter, siteUrlFor, type ApiRouter } from './apiRoute'
 import { relaySitePath } from './authRelay'
 
@@ -76,13 +76,6 @@ export function sameOrigin(url: string, method: string = 'GET'): string {
   if (router) return router.sameOrigin(url, method)
   if (typeof window === 'undefined') return url
   return siteUrlFor(url, method, API_URL, window.location.origin, relaySitePath) || url
-}
-
-/** The live socket at the website's own address (next.config.js passes
- *  /ws/listings on to our server). */
-export function sameOriginSocket(path: string): string {
-  if (typeof window === 'undefined') return `${API_URL.replace(/^http/, 'ws')}${path}`
-  return `${window.location.origin.replace(/^http/, 'ws')}${path}`
 }
 
 installApiRoute()
