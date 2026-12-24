@@ -152,6 +152,40 @@ export function saveLocalSettings(userId: string | null, s: ExploreMapSettings, 
   try { setItem(MAP_SETTINGS_LOCAL_PREFIX + userId, JSON.stringify(toStored(s))) } catch { /* private mode / full */ }
 }
 
+/**
+ * What Show Sales lets the map draw (owner 12/24: "With sales toggled off, no
+ * pink dots should be showing" — the same rule as the app).
+ *   sales                    parcel sale dots + pink tract boundaries
+ *   soldPins                 the pink Sold listing pins (dot, "$/ac · ac"
+ *                            label, click). Auction, Listed, Today's Auctions
+ *                            and No Sale pins are not sales and always stay.
+ *   countyCountCircles       the pink county count circles. Their number adds
+ *                            sold parcels and sold tracts, so with Sales off
+ *                            they show only when the Status filter itself
+ *                            leaves sold out (the number is then all non-sale
+ *                            tracts) — never a total that counts hidden sales.
+ *   countyCountAddsSaleDots  add the sold-parcel dot_count into that number.
+ * Find Comps (its "+" dots are the report) and a live Goat Search show their
+ * results whatever the switch says; the saved switch is untouched.
+ */
+export function deriveSalesVisibility(opts: {
+  showSales: boolean
+  compMode?: boolean
+  searchActive?: boolean
+  statusFilter?: readonly string[] | null
+}): { sales: boolean; soldPins: boolean; countyCountCircles: boolean; countyCountAddsSaleDots: boolean } {
+  const sales = !!opts.showSales || !!opts.compMode || !!opts.searchActive
+  const statuses = (Array.isArray(opts.statusFilter) ? opts.statusFilter : [])
+    .flatMap((v) => String(v || '').split(',')).map((v) => v.trim().toLowerCase()).filter(Boolean)
+  const filterExcludesSold = statuses.length > 0 && !statuses.includes('sold')
+  return { sales, soldPins: sales, countyCountCircles: sales || filterExcludesSold, countyCountAddsSaleDots: sales }
+}
+
+/** A tract pin's status is Sold (pink) — the pins Show Sales off hides. */
+export function isSoldPinStatus(status: string | null | undefined): boolean {
+  return String(status || '').trim().toLowerCase() === 'sold'
+}
+
 /** The server's answer to GET → settings to apply, or null when there is
  *  nothing saved (or the answer is not one we understand). */
 export function settingsFromServer(body: unknown): Record<string, unknown> | null {
