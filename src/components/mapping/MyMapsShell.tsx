@@ -15,6 +15,7 @@
  * Search, chips and sort combine: useListControls() owns the three and
  * applies them to any list.
  */
+import { sameOrigin } from '@/lib/apiRouteInstall'
 import useSlide from '@/lib/useSlide'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowUpDown, Check, ChevronLeft, MoreVertical, Plus, Search, X } from 'lucide-react'
@@ -226,7 +227,7 @@ export function CardPicture({ kind, id, icon }: { kind?: 'saved' | 'tract' | 'pa
   const [ok, setOk] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => { setOk(false); setFailed(false) }, [kind, id])
-  const src = kind && id && !failed ? `${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}` : null
+  const src = kind && id && !failed ? sameOrigin(`${API_URL}/api/card-image/${kind}/${encodeURIComponent(id)}`) : null
   return (
     <div style={{ width: 84, height: 64, borderRadius: 8, overflow: 'hidden', flex: 'none', background: '#1F2A1C',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.7)', position: 'relative' }}>

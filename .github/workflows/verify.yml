@@ -29,3 +29,14 @@ jobs:
 
       - name: Production build (next build)
         run: npm run build
+
+      # The website's own rule tests (12/23): every src/**/*.test.mts, among
+      # them "the website asks for its data at its own address" and "a failed
+      # answer never signs anyone out" (src/lib/apiRoute.test.mts). They are
+      # plain node files and need a newer node than the build does.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "25"
+
+      - name: Rule tests (node)
+        run: npm test

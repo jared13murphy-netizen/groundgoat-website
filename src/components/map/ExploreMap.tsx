@@ -6,6 +6,7 @@ import Link from 'next/link'
 import maplibregl from 'maplibre-gl'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
+import { sameOrigin } from '@/lib/apiRouteInstall'
 import { addTownships } from '@/components/map/townships'
 import { addHighways } from './highways'
 import { goatSetPinMarkerOptions, goatSetPinCursor, GoatPinIcon, SET_PIN_CURSOR_FALLBACK } from './goatSetPin'
@@ -6247,9 +6248,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (esri) return esri
         if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) {
           const token = localStorage.getItem('auth_token')
-          return { url, headers: token ? { Authorization: `Bearer ${token}` } : {} }
+          return { url: sameOrigin(url), headers: token ? { Authorization: `Bearer ${token}` } : {} }
         }
-        return { url }
+        return { url: sameOrigin(url) }
       },
     })
 

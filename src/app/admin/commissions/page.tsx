@@ -5,6 +5,7 @@ import StaffCommissions from '@/components/admin/StaffCommissions'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { mayLeavePage } from '@/lib/signedOut'
 import { 
   ArrowLeft, 
   DollarSign, 
@@ -116,7 +117,7 @@ export default function CommissionsPage() {
         fetchSalesTeam(token)
       ])
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     } finally {
       setLoading(false)
     }

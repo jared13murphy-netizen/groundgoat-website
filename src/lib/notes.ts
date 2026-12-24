@@ -393,10 +393,18 @@ export async function deleteNote(id: string): Promise<void> {
 }
 
 export async function uploadNoteFiles(id: string, files: File[]): Promise<NoteEntry> {
-  const fd = new FormData()
-  for (const f of files) fd.append('files', f, f.name)
-  const res = await fetchWithAuth(`${API_URL}/api/notes/${id}/attachments`, { method: 'POST', body: fd }, 120_000)
-  return (await json<{ entry: NoteEntry }>(res)).entry
+  // One file a request (12/23). Ten 15 MB files in one request is 150 MB,
+  // more than the website's own server lets through in one piece; our server
+  // adds each file to the same note, so the result is the same.
+  let entry: NoteEntry | null = null
+  for (const f of files) {
+    const fd = new FormData()
+    fd.append('files', f, f.name)
+    const res = await fetchWithAuth(`${API_URL}/api/notes/${id}/attachments`, { method: 'POST', body: fd }, 120_000)
+    entry = (await json<{ entry: NoteEntry }>(res)).entry
+  }
+  if (!entry) throw new Error('No files to upload')
+  return entry
 }
 
 export async function removeNoteFile(id: string, attachmentId: string): Promise<NoteEntry> {

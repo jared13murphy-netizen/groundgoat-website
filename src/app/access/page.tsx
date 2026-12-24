@@ -4,6 +4,7 @@ import { homeStateCode } from '@/lib/homeState'
 import { pickDotsToAdd, addAllLabel, reportRoom, REPORT_MAX } from '@/lib/addAllLimit'
 import AddToCalendarButton from '@/components/AddToCalendarButton'
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
+import { whoAmIOutcome, whoAmIWaitMs } from '@/lib/signinRoute'
 import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
@@ -38,6 +39,7 @@ import { isAllowedForExplore, isAppOnlySubscriber, getAllowedStates, formatState
 import { countyFilterMatches } from '@/lib/countyFilter'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { parseFocusParams } from '@/lib/focusTarget'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const ExploreMap = dynamic(() => import('@/components/map/ExploreMap'), { ssr: false })
 const Tract3DModal = dynamic(() => import('@/components/Tract3DModal'), { ssr: false })
@@ -486,8 +488,11 @@ function AccessPortalPageInner() {
   const [viewer3DTractName, setViewer3DTractName] = useState('')
 
   // Auth check
+  const authCheckLive = useRef(true)
   useEffect(() => {
+    authCheckLive.current = true
     checkAuth()
+    return () => { authCheckLive.current = false }
   }, [])
 
   // Fetch analytics for home county on load + watchlist. The county
@@ -553,10 +558,21 @@ function AccessPortalPageInner() {
         return
       }
 
-      const response = await fetchWithAuth(`${API_URL}/api/auth/me`)
-      if (!response.ok) throw new Error('Not authenticated')
+      // Only our server saying "not signed in" sends anyone away (12/23). No
+      // answer at all (a network that blocks us, a dropped connection) or a
+      // failure on our side is not "signed out": the page keeps its loading
+      // state and asks again by itself until it gets a real answer.
+      let response: Response | null = null
+      for (let attempt = 0; ; attempt++) {
+        try { response = await fetchWithAuth(`${API_URL}/api/auth/me`) } catch { response = null }
+        const outcome = whoAmIOutcome(response ? response.status : null)
+        if (outcome === 'ok') break
+        if (outcome === 'signed_out') throw new Error('Not authenticated')
+        await new Promise(r => setTimeout(r, whoAmIWaitMs(attempt)))
+        if (!authCheckLive.current) return
+      }
 
-      const userData = await response.json()
+      const userData = await response!.json()
 
       // Fail closed: an individual only gets past this gate with the
       // website map AND a non-empty allowed_states array or a nationwide
@@ -576,8 +592,8 @@ function AccessPortalPageInner() {
       }
 
       setUser(userData)
-    } catch {
-      router.replace('/')
+    } catch (err) {
+      if (mayLeavePage(err)) router.replace('/')
     } finally {
       setAuthLoading(false)
     }

@@ -13,6 +13,7 @@ import { rowPrice } from '@/lib/billedPrice'
 import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { mayLeavePage } from '@/lib/signedOut'
 import {
   PLAN_FILTERS, QUICK_PICKS, userListQuery, quickPickRange, activeQuickPick, nextPaymentCell, summaryLine,
   priceCell, daysUntil, OWN_LIVE_KINDS,
@@ -315,7 +316,7 @@ export default function AdminUsersPage() {
 
       fetchUsers(token, '')
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

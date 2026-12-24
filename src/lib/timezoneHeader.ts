@@ -10,6 +10,10 @@
  * Installed once at module load (before any component effect fires) by
  * wrapping window.fetch; only requests to our own API get the header.
  */
+// The route wrapper (lib/apiRoute) goes on first, so this one stays outermost
+// and still sees our server's address on every request.
+import './apiRouteInstall'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 export function browserTimeZone(): string | null {

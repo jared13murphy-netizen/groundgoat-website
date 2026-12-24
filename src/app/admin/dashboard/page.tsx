@@ -31,6 +31,7 @@ import type { ApiListing } from '@/components/map/mapTypes'
 import type { CountySalesData } from '@/components/map/CountySalesMap'
 import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
 import ImageGallery from '@/components/admin/ImageGallery'
+import { mayLeavePage } from '@/lib/signedOut'
 
 // The Financial Command Center tile is shown only to the owner's login.
 const FINANCE_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
@@ -150,7 +151,7 @@ export default function AdminDashboard() {
       if (userData.account_type === 'groundgoat_admin') fetchAuditCount()
       if (userData.id === FINANCE_OWNER_ID) fetchFinanceSummary()
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

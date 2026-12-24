@@ -35,10 +35,14 @@ export async function GET(request: NextRequest) {
     
     let html = await viewerResponse.text();
 
-    // Inject apiUrl so the viewer fetches tract data from the backend, not groundgoat.com
+    // The viewer asks for its data at the website's own address (12/23), by the
+    // same route every page uses, so the browser never talks to a second
+    // address: its apiUrl is left empty (so it asks for /api/<path> here) and
+    // every such request is sent to /api/relay/<path>.
     html = html.replace(
       "const apiUrl = params.get('apiUrl') || '';",
-      `const apiUrl = '${API_URL}';`
+      "const apiUrl = ''; (function () { const f = window.fetch.bind(window); window.fetch = function (u, i) { " +
+      "return f(typeof u === 'string' && u.indexOf('/api/') === 0 && u.indexOf('/api/relay/') !== 0 ? '/api/relay/' + u.slice(5) : u, i); }; })();"
     );
 
     return new NextResponse(html, {

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { mayLeavePage } from '@/lib/signedOut'
 import {
   ArrowLeft,
   Tractor,
@@ -62,7 +63,7 @@ export default function EquipmentScraperPage() {
       }
       setLoading(false)
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

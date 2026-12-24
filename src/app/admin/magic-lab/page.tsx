@@ -27,6 +27,7 @@ import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
 import { fixed, fmtAcres, fmtPctFraction } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -267,14 +268,14 @@ export default function MagicLabPage() {
     ;(async () => {
       try {
         const r = await fetchWithAuth(`${API_URL}/api/auth/me`)
-        if (!r.ok) throw new Error('not authed')
+        if (!r.ok) throw new Error('Not authenticated')
         const u = await r.json()
         if (u.account_type !== 'groundgoat_admin' && u.account_type !== 'groundgoat_sales') {
           router.push('/account'); return
         }
         setUser(u)
-      } catch {
-        router.push('/signin')
+      } catch (err) {
+        if (mayLeavePage(err)) router.push('/signin')
       } finally {
         setAuthLoading(false)
       }
