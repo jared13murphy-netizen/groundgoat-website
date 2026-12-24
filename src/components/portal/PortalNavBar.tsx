@@ -2,7 +2,7 @@
 
 import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { usePanelInsets, navNeedsCompact } from '@/lib/useRightPanelInset'
+import { usePanelInsets, navNeedsCompact, navFits } from '@/lib/useRightPanelInset'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
@@ -110,12 +110,17 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
   const navBarRef = useRef<HTMLDivElement>(null)
   const navFullWidth = useRef(0)
   const [navCompact, setNavCompact] = useState(false)
+  const [navFree, setNavFree] = useState(false)
   useLayoutEffect(() => {
     const el = navBarRef.current
     if (!el) return
     if (!navCompact) navFullWidth.current = el.offsetWidth
     const want = navNeedsCompact(navFullWidth.current, panelInsets)
-    if (want !== navCompact) setNavCompact(want)
+    if (want !== navCompact) { setNavCompact(want); return }
+    // Icons only and still wider than the space left (a phone; a list panel
+    // and Filters both open on a small window): never off the screen.
+    const free = want && !navFits(el.offsetWidth, panelInsets)
+    if (free !== navFree) setNavFree(free)
   })
 
   return (
@@ -134,7 +139,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
         panel covered the Mailings button; nothing may cover a button). */}
     <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none [transform:translateZ(0)]"
          data-nav-compact={navCompact ? 'true' : undefined}
-         style={{ left: panelInsets.left, right: panelInsets.right }}>
+         style={navFree ? undefined : { left: panelInsets.left, right: panelInsets.right }}>
       {/* Centered Nav Bar */}
       <div ref={navBarRef} className="bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
         <nav className="flex items-center gap-1">

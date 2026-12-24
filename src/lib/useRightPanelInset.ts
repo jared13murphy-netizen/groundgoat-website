@@ -88,3 +88,13 @@ export function navNeedsCompact(fullWidth: number, insets: PanelInsets, margin =
   if (!fullWidth || !insets.width) return false
   return fullWidth > insets.width - insets.left - insets.right - margin
 }
+
+/** The bar is never pushed off the screen (12/24, seen on a 390 px phone:
+ *  keeping clear of the user menu pill left 241 px for a 391 px icons-only
+ *  bar, so it hung 75 px off the left edge and the Map button was gone).
+ *  When the bar as it is shown now is wider than the space the panels and
+ *  the pill leave, it centres on the whole window, as it did before. */
+export function navFits(barWidth: number, insets: PanelInsets): boolean {
+  if (!barWidth || !insets.width) return true
+  return barWidth <= insets.width - insets.left - insets.right
+}
