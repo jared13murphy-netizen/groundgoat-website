@@ -143,6 +143,14 @@ const H = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase(
   const up = relayLimits('/api/notes/1/photos', 'POST', 'multipart/form-data; boundary=x')
   assert.deepEqual(up, { kind: 'upload', maxBody: RELAY_UPLOAD_MAX_BODY, timeoutMs: 300000 })
   assert.equal(relayLimits('/api/firm/logo', 'PUT', 'image/png').kind, 'upload')
+  // a picture sent as text inside JSON (firm logo up to 5 MB = ~7 MB of JSON, map pictures, drawn boundaries)
+  assert.deepEqual(relayLimits('/api/firm/logo', 'PUT', 'application/json', '7000000'),
+    { kind: 'upload', maxBody: RELAY_UPLOAD_MAX_BODY, timeoutMs: 300000 })
+  assert.equal(relayLimits('/api/firm/logo', 'PUT', 'application/json', String(RELAY_DATA_MAX_BODY)).kind, 'data')
+  assert.equal(relayLimits('/api/admin/staging/1', 'POST', 'application/json', 30 * 1024 * 1024).kind, 'upload')
+  assert.equal(relayLimits('/api/listings', 'GET', null, '9000000').kind, 'data')            // a read has no body
+  assert.equal(relayLimits('/api/auth/login', 'POST', 'application/json', '9000000').kind, 'signin')  // sign-in steps stay small
+  assert.ok(RELAY_UPLOAD_MAX_BODY >= 8 * 1024 * 1024)
 }
 
 // ---- how many at once ------------------------------------------------------------
@@ -223,7 +231,7 @@ const H = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase(
   assert.match(r, /relayUpstream\(relaySegments\(new URL\(req\.url\)\.pathname\) \?\? undefined, req\.method\)/)
   assert.match(r, /headers: relayRequestHeaders\(req\.headers\)/)
   assert.match(r, /relayResponseHeaders\(up\.headers, kind, up\.status\)/)
-  assert.match(r, /relayLimits\(target, req\.method, req\.headers\.get\('content-type'\)\)/)
+  assert.match(r, /relayLimits\(target, req\.method, req\.headers\.get\('content-type'\), req\.headers\.get\('content-length'\)\)/)
   assert.match(r, /relayEnter\(gate, kind\)/)
   assert.match(r, /plain\(503, 'Busy', \{ 'retry-after': '2' \}\)/)
   assert.match(r, /cache: 'no-store'/)

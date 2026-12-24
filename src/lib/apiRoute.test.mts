@@ -234,6 +234,9 @@ const files: string[] = []
   assert.match(inst, /window\.fetch = \(\(input: any, init\?: any\) => r\.fetch\(input, init\)\) as typeof fetch/)
   assert.match(inst, /sitePath: relaySitePath,/)
   assert.match(inst, /\ninstallApiRoute\(\)\n/)
+  // pictures get the website's own address when their address is set (a firm logo's address comes from our server's answer)
+  assert.match(inst, /Object\.defineProperty\(proto, 'src', \{/)
+  assert.match(inst, /proto\.setAttribute = function \(name: string, value: string\)/)
   // installed BEFORE the time-zone wrapper, so that one stays outermost and still sees our server's address
   const tz = read('./timezoneHeader.ts')
   assert.ok(tz.indexOf("import './apiRouteInstall'") >= 0 && tz.indexOf("import './apiRouteInstall'") < tz.indexOf('const API_URL'))

@@ -30,15 +30,36 @@ export function installApiRoute(): void {
   installPictureRoute()
 }
 
-/** A safety net for pictures: an <img> that still points at our server's
- *  address (a new page that forgot sameOrigin) and fails to load is asked
- *  for once more at the website's own address. */
+/** Pictures: an <img> is not a fetch, so the wrapper never sees it. Every
+ *  picture whose address is our server's (built by a page, or handed back in
+ *  one of our server's answers, like a firm logo) is given the website's own
+ *  address at the moment its address is set, on every page, in this one
+ *  place. A picture that still fails at our server's address (written into
+ *  the page some other way) is asked for once more at the website's own. */
 function installPictureRoute(): void {
+  const own = (v: unknown): unknown =>
+    typeof v === 'string' ? (siteUrlFor(v, 'GET', API_URL, window.location.origin, relaySitePath) || v) : v
+  try {
+    const proto = HTMLImageElement.prototype
+    const desc = Object.getOwnPropertyDescriptor(proto, 'src')
+    if (desc?.set && desc.get) {
+      const set = desc.set, get = desc.get
+      Object.defineProperty(proto, 'src', {
+        configurable: true, enumerable: desc.enumerable,
+        get() { return get.call(this) },
+        set(v) { set.call(this, own(v)) },
+      })
+    }
+    const setAttr = proto.setAttribute
+    proto.setAttribute = function (name: string, value: string) {
+      return setAttr.call(this, name, String(name).toLowerCase() === 'src' ? (own(value) as string) : value)
+    }
+  } catch { /* an old browser: the retry below still covers it */ }
   try {
     document.addEventListener('error', (ev) => {
       const el = ev.target as any
       if (!el || el.tagName !== 'IMG' || el.dataset?.ggRouted) return
-      const src: string = el.currentSrc || el.src || ''
+      const src: string = el.currentSrc || el.getAttribute?.('src') || ''
       const via = siteUrlFor(src, 'GET', API_URL, window.location.origin, relaySitePath)
       if (!via) return
       el.dataset.ggRouted = '1'

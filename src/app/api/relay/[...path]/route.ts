@@ -44,7 +44,7 @@ async function relay(req: NextRequest) {
   // The address is fixed here: nothing in the request chooses it.
   const base = API_URL
   const target = upstream.path
-  const limits = relayLimits(target, req.method, req.headers.get('content-type'))
+  const limits = relayLimits(target, req.method, req.headers.get('content-type'), req.headers.get('content-length'))
   const kind: RelayKind = limits.kind
 
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD'

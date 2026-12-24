@@ -198,7 +198,9 @@ export const RELAY_UPLOAD_MAX_BODY = 50 * 1024 * 1024
 export const RELAY_DATA_TIMEOUT_MS = 300000
 export const RELAY_TILE_TIMEOUT_MS = 20000
 
-export function relayLimits(target: string, method: string, contentType: string | null | undefined): RelayLimits {
+export function relayLimits(
+  target: string, method: string, contentType: string | null | undefined, contentLength?: string | number | null,
+): RelayLimits {
   const p = target.replace(/^\/api\//, '')
   const m = method.toUpperCase()
   if (target === '/health' || RELAY_PATHS[p]) return { kind: 'signin', maxBody: RELAY_MAX_BODY, timeoutMs: RELAY_TIMEOUT_MS }
@@ -209,7 +211,10 @@ export function relayLimits(target: string, method: string, contentType: string 
   const ct = String(contentType || '').toLowerCase()
   const isText = !ct || ct.startsWith('application/json') || ct.startsWith('text/')
     || ct.startsWith('application/x-www-form-urlencoded')
-  if (m !== 'GET' && m !== 'HEAD' && !isText) {
+  // A big write is an upload whatever it is called: a logo, a map picture or
+  // a drawn boundary is sent as text inside JSON (a 5 MB logo is ~7 MB of it).
+  const big = Number(contentLength || 0) > RELAY_DATA_MAX_BODY
+  if (m !== 'GET' && m !== 'HEAD' && (!isText || big)) {
     return { kind: 'upload', maxBody: RELAY_UPLOAD_MAX_BODY, timeoutMs: RELAY_DATA_TIMEOUT_MS }
   }
   return { kind: 'data', maxBody: RELAY_DATA_MAX_BODY, timeoutMs: RELAY_DATA_TIMEOUT_MS }
@@ -224,7 +229,7 @@ export function relayLimits(target: string, method: string, contentType: string 
 // they pass, so only a few at once.
 
 export const RELAY_MAX_INFLIGHT = 600
-export const RELAY_MAX_UPLOADS = 6
+export const RELAY_MAX_UPLOADS = 12
 
 export interface RelayGate { total: number; uploads: number }
 
