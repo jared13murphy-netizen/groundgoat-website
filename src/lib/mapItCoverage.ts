@@ -40,6 +40,14 @@ export interface ClassifyAnswerLike {
   state?: string | null
   state_name?: string | null
   state_mapped?: boolean | null
+  /** The parcel's own figures (the tract panel's numbers), sent when the
+   *  outline is still exactly that parcel's (server `parcel_id`). While the
+   *  shapes on screen are the ones the map loaded, the totals show these. */
+  parcel?: {
+    acres?: Record<string, unknown> | null
+    soil_rating?: unknown
+    soil_rating_type?: string | null
+  } | null
   saved?: {
     /** false = acres on file for the tract but no land-type shapes saved */
     shapes?: boolean | null
@@ -114,13 +122,27 @@ export function savedFiguresOf(r: ClassifyAnswerLike | null | undefined): SavedF
 }
 
 function figuresOf(r: ClassifyAnswerLike): SavedFigures {
+  return blockFigures(r.saved!)
+}
+
+function blockFigures(b: { acres?: Record<string, unknown> | null; soil_rating?: unknown; soil_rating_type?: string | null }): SavedFigures {
   const acres: Record<string, number> = {}
-  for (const c of LAND_CLASS_KEYS) acres[c] = num(r.saved!.acres![c]) ?? 0
-  const rating = num(r.saved!.soil_rating)
+  for (const c of LAND_CLASS_KEYS) acres[c] = num(b.acres?.[c]) ?? 0
+  const rating = num(b.soil_rating)
   const soil = rating != null && acres.tillable > 0
-    ? { rating, rating_type: r.saved!.soil_rating_type || null }
+    ? { rating, rating_type: b.soil_rating_type || null }
     : null
   return { acres, soil }
+}
+
+/** The parcel's own figures from an engine answer for that parcel's
+ *  untouched outline, or null. Map It's bar then reads the tract panel's
+ *  numbers while the loaded shapes are unchanged (owner rule: no screen
+ *  differs; AR 97b5ddf2 showed 89.91 ac tillable in the bar against 89.49
+ *  on the panel, the bar adding up the tidied shapes itself). */
+export function parcelFiguresOf(r: ClassifyAnswerLike | null | undefined): SavedFigures | null {
+  if (!r || isSavedAnswer(r) || !r.parcel || !r.parcel.acres) return null
+  return blockFigures(r.parcel)
 }
 
 /** Acres on file but no land-type shapes saved, and the map had nothing

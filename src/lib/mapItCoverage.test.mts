@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   coverageOf, coverageNote, shouldStartDrawing, savedFiguresOf, pickTotals, isSavedAnswer,
-  acresOnFileOf, acresOnFileNote,
+  acresOnFileOf, acresOnFileNote, parcelFiguresOf,
 } from './mapItCoverage.ts'
 
 const sq = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }
@@ -98,7 +98,10 @@ assert.match(hook, /setNotice\(note\)/)
 assert.match(hook, /shouldStartDrawing\(fresh\)/)
 assert.match(hook, /pickTotals\(t, savedFig, showingSaved\)/)
 // the tract id goes to classify on the tract's prewarm and on the Land Types call
-assert.equal(hook.split('\n').filter((l) => /classifyBoundary\(/.test(l) && /startTractIdRef\.current\)/.test(l)).length, 2)
+assert.equal(hook.split('\n').filter((l) => /classifyBoundary\(/.test(l) && /startTractIdRef\.current[,)]/.test(l)).length, 2)
+// the parcel id goes to classify on the parcel prewarm and on the Land Types call
+assert.equal(hook.split('\n').filter((l) => /classifyBoundary\(/.test(l) && /parcelIdOf\(/.test(l)).length, 2)
+assert.match(hook, /else figs = parcelFiguresOf\(fresh\)/)
 // saved shapes are opened as saved: no simplify / tidy on that path
 const savedPath = hook.slice(hook.indexOf('if (isSavedAnswer(fresh))'), hook.indexOf('} else {', hook.indexOf('if (isSavedAnswer(fresh))')))
 assert.ok(savedPath.length > 0 && !/simplifyShapes|autoTidy|normalizeGeometry/.test(savedPath))
@@ -139,3 +142,23 @@ assert.ok(!/core|regrid|ssurgo|esri|engine|error/i.test(coverageNote(onFile)!))
 assert.match(hook, /if \(!loaded\.length\) figs = acresOnFileOf\(fresh\)/)
 
 console.log('PASS Map It: saved land types first, calm note for unmapped ground')
+
+// ── a parcel's untouched outline: the bar reads the parcel panel's figures ──
+// (AR 97b5ddf2, 12/24: bar 89.91 ac tillable from the tidied shapes, panel 89.49)
+const arParcel = { polygons: [poly], source: 'engine', engine_covered: true, coverage: 'full', state: 'AR',
+  parcel: { acres: { tillable: 89.49, timber: 3.76, water: 50.28, pasture: 7.82 }, soil_rating: 65.1, soil_rating_type: 'NCCPI' } }
+const pf = parcelFiguresOf(arParcel)!
+assert.deepEqual(pf.acres, { tillable: 89.49, pasture: 7.82, timber: 3.76, water: 50.28, other: 0 })
+assert.deepEqual(pf.soil, { rating: 65.1, rating_type: 'NCCPI' })
+assert.deepEqual(pickTotals({ tillable: 89.91, pasture: 0, timber: 3.8, water: 50.1, other: 0 }, pf, true),
+  { tillable: 89.49, pasture: 7.82, timber: 3.76, water: 50.28, other: 0 })
+// once a shape changes, the bar measures the shapes again
+assert.equal(pickTotals({ tillable: 80, pasture: 0, timber: 0, water: 0, other: 0 }, pf, false).tillable, 80)
+// no parcel block (outline changed, or an older server): measured as before
+assert.equal(parcelFiguresOf({ ...arParcel, parcel: null }), null)
+assert.equal(parcelFiguresOf({ polygons: [poly], source: 'engine' }), null)
+// no tillable on the parcel: no rating (a dash), never a whole-parcel number
+assert.equal(parcelFiguresOf({ ...arParcel, parcel: { acres: { timber: 40 }, soil_rating: 70, soil_rating_type: 'NCCPI' } })!.soil, null)
+// a saved answer keeps its own figures
+assert.equal(parcelFiguresOf({ ...arParcel, source: 'saved' }), null)
+console.log('mapItCoverage parcel figures ok')

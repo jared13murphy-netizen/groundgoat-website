@@ -857,23 +857,29 @@ export function drawStats(boundary: any) {
   })
 }
 
-/** `tractId`: the auction tract Map It was opened on. When that tract has
+/** `parcelId`: the parcel Map It was opened on (see `parcel` in the answer).
+ *  `tractId`: the auction tract Map It was opened on. When that tract has
  *  saved land types and `boundary` is still its outline, the server answers
  *  with them (source 'saved', figures in `saved`). `coverage`,
  *  `state_name` and `state_mapped` say how much of the outline is mapped;
  *  older servers leave them out (see mapItCoverage.ts). */
-export function classifyBoundary(boundary: any, state?: string | null, tractId?: string | null) {
+export function classifyBoundary(boundary: any, state?: string | null, tractId?: string | null, parcelId?: string | null) {
   return j<{ polygons: { cls: LandClass; acres?: number; geometry: any }[]
              source: string; engine_covered: boolean; state: string | null
              coverage?: 'full' | 'part' | 'none'; state_name?: string | null; state_mapped?: boolean
              saved?: { source?: string; shapes?: boolean; acres: Record<string, number>
-                       soil_rating: number | null; soil_rating_type: string | null } }>(
+                       soil_rating: number | null; soil_rating_type: string | null }
+             parcel?: { acres: Record<string, number>; soil_rating: number | null; soil_rating_type: string | null } | null }>(
     '/api/mapping/geometry/classify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(tractId
-        ? { boundary, state: state || null, tract_id: tractId }
-        : { boundary, state: state || null }),
+      body: JSON.stringify({
+        boundary, state: state || null,
+        ...(tractId ? { tract_id: tractId } : {}),
+        // the parcel Map It was opened on: while `boundary` is still exactly
+        // its outline the server adds the parcel panel's figures (`parcel`)
+        ...(parcelId ? { parcel_id: parcelId } : {}),
+      }),
     })
 }
 
