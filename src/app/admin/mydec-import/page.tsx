@@ -140,11 +140,11 @@ function TractDetail({
     { label: 'NCCPI', value: fmtRating(tract.nccpi, null), source: sources.soil, warn: !tract.nccpi },
     { label: '$/NCCPI', value: tract.price_per_nccpi ? fmtRate(tract.price_per_nccpi) : null, source: sources.soil },
     ...(isIowa ? [
-      { label: 'Soil Rating (CSR2)', value: tract.soil_rating ? fmtRating(tract.soil_rating) : 'N/A', source: sources.soil_rating || null },
+      { label: 'Soil Rating (CSR2)', value: fmtRating(tract.soil_rating, null), source: sources.soil_rating || null },
       { label: '$/CSR', value: tract.price_per_soil_rating ? fmtRate(tract.price_per_soil_rating) : null, source: sources.soil_rating || null },
       { label: 'Total CSR', value: sd.iowa_total_csr, source: dataSource },
     ] : [
-      { label: `Soil Rating (${tract.soil_rating_type || 'PI'})`, value: tract.soil_rating ? fmtRating(tract.soil_rating) : 'N/A', source: null },
+      { label: `Soil Rating (${tract.soil_rating_type || 'PI'})`, value: fmtRating(tract.soil_rating, null), source: null },
     ]) as FieldRow[],
     { label: '---', value: '', source: null },
     { label: 'Tillable Acres', value: fmtAcres(tract.tillable_acres, null), source: sources.tillable, warn: !tract.tillable_acres },
@@ -1236,7 +1236,7 @@ export default function MyDecImportPage() {
                             <Wheat size={14} className="text-gg-gray-500" />
                             <span>
                               {tract.soil_rating ? `${tract.soil_rating_type || (item.source_type === 'iowa' ? 'CSR2' : 'PI')}: ${fmtRating(tract.soil_rating)} · ` : ''}
-                              NCCPI: {tract.nccpi ? fmtRating(tract.nccpi) : '?'}
+                              NCCPI: {fmtRating(tract.nccpi)}
                               {tract.tillable_acres ? ` · ${fmtAcres(tract.tillable_acres)} tillable` : ''}
                             </span>
                           </div>

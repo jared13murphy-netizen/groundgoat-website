@@ -147,7 +147,7 @@ import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
-import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
@@ -3601,7 +3601,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         `Tillable: ${fmtAcres(drawEngine.tillable_acres || 0)} ac`,
         `Timber: ${fmtAcres(drawEngine.timber_acres || 0)} ac`,
         `Water: ${fmtAcres(drawEngine.water_acres || 0)} ac`,
-        ...(drawEngine.rating != null ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
+        ...(!isNoRating(drawEngine.rating) ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
       ] : []),
       `Points: ${drawPoints.length}`,
       `Center: ${drawCentroid.lat.toFixed(6)}, ${drawCentroid.lng.toFixed(6)}`, // num-ok: map coordinates
@@ -11352,7 +11352,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return {
           tillable: data?.tillable?.features || [],
           fsa: data?.fsa_clu?.features || [],
-          labels: (data?.labels?.features || []).map((f: any) => ({
+          labels: (data?.labels?.features || [])
+              // owner 12/24: a 0 rating is no rating: no label, like a missing one
+              .filter((f: any) => typeof f.properties?.r !== 'number' || !isNoRating(f.properties.r))
+              .map((f: any) => ({
             ...f,
             properties: {
               ...(f.properties || {}),
@@ -11428,7 +11431,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           const data = await res.json()
           return {
             tillable: data?.tillable?.features || [],
-            labels: (data?.labels?.features || []).map((f: any) => ({
+            labels: (data?.labels?.features || [])
+              // owner 12/24: a 0 rating is no rating: no label, like a missing one
+              .filter((f: any) => typeof f.properties?.r !== 'number' || !isNoRating(f.properties.r))
+              .map((f: any) => ({
               ...f,
               properties: {
                 ...(f.properties || {}),
@@ -14108,7 +14114,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                       Soil rating{drawEngine?.rating_type ? ` (${drawEngine.rating_type})` : ''}
                     </div>
                     <div style={{ color: '#fff', fontSize: 13 }}>
-                      {drawEngineLoading ? '…' : drawEngine?.covered && drawEngine.rating != null ? fmtRating(drawEngine.rating) : '—'}
+                      {drawEngineLoading ? '…' : drawEngine?.covered ? fmtRating(drawEngine.rating) : '—'}
                     </div>
                     {!drawEngineLoading && !drawEngine && drawPoints.length >= 3 && (
                       <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>

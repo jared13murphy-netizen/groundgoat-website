@@ -14,7 +14,7 @@
  */
 
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
-import { fmtRating } from './numberFormat.ts'
+import { fmtRating, isNoRating } from './numberFormat.ts'
 
 interface SoilTypeRecord {
   soil_rating_type?: string | null
@@ -77,12 +77,12 @@ export function keptTypedRatingNote(data: {
   const who = data?.soil_rating_source === 'scraped' ? "the auction company's" : 'typed'
   // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
   // The typed number stays on file and returns when tillable ground is drawn.
-  if (data?.soil_rating == null && data?.held_soil_rating != null) {
+  if (isNoRating(data?.soil_rating) && data?.held_soil_rating != null && !isNoRating(data.held_soil_rating)) {
     return ` · no tillable ground, so no soil rating (${who} ${fmtRating(data.held_soil_rating)} kept on file)`
   }
-  if (!data?.soil_rating_kept || data.soil_rating == null) return ''
+  if (!data?.soil_rating_kept || data.soil_rating == null || isNoRating(data.soil_rating)) return ''
   const typed = fmtRating(data.soil_rating)
-  if (data.calculated_soil_rating == null) return ` · kept ${who} soil rating ${typed}`
+  if (isNoRating(data.calculated_soil_rating)) return ` · kept ${who} soil rating ${typed}`
   const calc = fmtRating(data.calculated_soil_rating)
   const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
   return ` · kept ${who} soil rating ${typed} (calculated ${calc}${type})`

@@ -24,7 +24,7 @@ import {
   Feed, Entity, XRow, Stats, prepare, stats, overlap, monthsBetween, monthLabel, neighborMatches, median, countyKey,
   n0, n1, ac2, rating1, usd0, usdM, pct0, signedPct, fmtDate, toCsv, csvValue, DASH,
 } from './analysis'
-import { acresValue } from '@/lib/numberFormat'
+import { acresValue, isNoRating } from '@/lib/numberFormat'
 import type { CountyPick, MapShade } from './AcqMap'
 
 const AcqMap = dynamic(() => import('./AcqMap'), { ssr: false, loading: () => <div className="aq-note">Loading the map…</div> })
@@ -553,7 +553,7 @@ function AuctionPanel({ ctx, l }: { ctx: Ctx; l: string }) {
       <table className="aq-table aq-wrap">
         <thead><tr><th className="l">Tract</th><th>Acres</th><th>Tillable</th><th>Soil rating</th><th>$/acre</th><th>Total</th></tr></thead>
         <tbody>{rows.map((r, i) => (
-          <tr key={i}><td className="l">{r.tn || `Tract ${i + 1}`}{!r.g && <span className="aq-dim"> (approximate spot)</span>}</td><td>{ac2(r.a)}</td><td>{pct0(r.tillPct)}</td><td>{r.r != null ? `${rating1(r.r)} ${r.rt}` : DASH}</td>
+          <tr key={i}><td className="l">{r.tn || `Tract ${i + 1}`}{!r.g && <span className="aq-dim"> (approximate spot)</span>}</td><td>{ac2(r.a)}</td><td>{pct0(r.tillPct)}</td><td>{!isNoRating(r.r) ? `${rating1(r.r)} ${r.rt}` : DASH}</td>
             <td>{r.s ? usd0(r.p) : 'No sale'}</td><td>{r.s ? usdM(r.sp) : DASH}</td></tr>
         ))}</tbody>
       </table>

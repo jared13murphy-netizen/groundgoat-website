@@ -40,7 +40,7 @@ import { Check } from 'lucide-react'
 import LandTypeButtons from '@/components/admin/LandTypeButtons'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatTillable } from '@/lib/tillable'
-import { fmtAcres as nfAcres, fmtRating as nfRating } from '@/lib/numberFormat'
+import { fmtAcres as nfAcres, fmtRating as nfRating, isNoRating } from '@/lib/numberFormat'
 
 interface ScrapedComputed {
   acres?: number | null
@@ -128,7 +128,7 @@ function fmtAcres(v?: number | null): string {
 }
 
 function fmtSoil(rating?: number | null, type?: string | null): string {
-  if (rating == null) return '—'
+  if (isNoRating(rating)) return '—'
   const n = Number(rating)
   if (!isFinite(n)) return '—'
   return type ? `${nfRating(n)} ${type}` : nfRating(n)

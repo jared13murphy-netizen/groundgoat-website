@@ -219,7 +219,8 @@ test('soil: tillable pieces go as manual_polygons (Polygons) with selections []'
 
 test('soilText', () => {
   assert.equal(soilText(72.3, 'CSR2'), '72.3 (CSR2)')
-  assert.equal(soilText(61, null), '61')
+  assert.equal(soilText(61, null), '61.0')
+  assert.equal(soilText(0, 'CSR2'), 'no rating')
   assert.equal(soilText(null, 'CSR2'), 'no rating')
   assert.equal(soilText(undefined, null, '—'), '—')
 })

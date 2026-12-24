@@ -30,7 +30,7 @@ import {
 } from './parcelDetailFields'
 import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
-import { fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { announceMapVersions, mapVersionOfParcel, MAP_VERSION_MOVED_EVENT } from '@/lib/parcelSources'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -927,7 +927,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                 {/* Point-specific soil from tile */}
                 {clickedMuname && <DetailRow label="Soil Type" value={clickedMuname} />}
                 {clickedMusym && <DetailRow label="Symbol" value={clickedMusym} />}
-                {clickedNccpi != null && <DetailRow label="NCCPI" value={String(clickedNccpi)} />}
+                {clickedNccpi != null && <DetailRow label="NCCPI" value={fmtRating(clickedNccpi)} />}
 
                 {/* Parcel-wide from enrichment */}
                 {soilRating != null && (
@@ -941,7 +941,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                   {soilBreakdown.slice(0, 5).map((s, i) => {
                     const name = s.soil ? String(s.soil) : (s.mukey ? `Mukey ${s.mukey}` : 'Soil')
                     const ac = typeof s.acres === 'number' ? `${formatAcres(s.acres)} ac` : ''
-                    const pi = typeof s.pi === 'number' ? `${ratingLabel} ${fmtRating(s.pi)}` : ''
+                    const pi = !isNoRating(s.pi) ? `${ratingLabel} ${fmtRating(s.pi)}` : ''
                     const suffix = [ac, pi].filter(Boolean).join(' · ') || '—'
                     return <DetailRow key={i} label={name} value={suffix} />
                   })}

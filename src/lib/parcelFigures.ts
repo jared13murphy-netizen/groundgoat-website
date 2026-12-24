@@ -27,7 +27,7 @@
 // `node src/lib/parcelFigures.test.ts`.
 
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
-import { fmtAcres, fmtMoney, fmtPct, fmtRating } from './numberFormat.ts'
+import { fmtAcres, fmtMoney, fmtPct, fmtRating, isNoRating } from './numberFormat.ts'
 export type RatingLabel = 'PI' | 'CSR2' | 'CPI' | 'WAPI' | 'NCCPI'
 
 /** Ready-to-print strings from the backend's one formatter (contract keys). */
@@ -429,7 +429,7 @@ export function fmtFigPct(n: unknown): string | null {
 /** Rating to 1 decimal, "131.2". */
 export function fmtFigRating(n: unknown): string | null {
   const v = num(n)
-  return v === null ? null : fmtRating(v)
+  return isNoRating(v) ? null : fmtRating(v)
 }
 
 /** "$/PI", "$/CSR2" … or "$/Soil Rating" — never "soil point". */
