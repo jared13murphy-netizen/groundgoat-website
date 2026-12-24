@@ -51,6 +51,10 @@ export interface RouteDeps {
   sitePath: SitePathFn
   setTimer: (fn: () => void, ms: number) => unknown
   clearTimer: (t: unknown) => void
+  /** Told after every ask of an account read: the path and the answer's
+   *  status (null = no answer). For lib/pageOutcome's "asked again N times" only;
+   *  it decides nothing, and whatever it does cannot change the read. */
+  onAccountAsk?: (pathname: string, status: number | null) => void
 }
 
 function trimSlash(s: string): string { return s.replace(/\/+$/, '') }
@@ -148,7 +152,7 @@ export function createApiRouter(deps: RouteDeps): ApiRouter {
   }
 
   /** An account read (THE SIGN-OUT RULE): only a real answer is handed back. */
-  async function accountRead(input: any, init: any, url: string, method: string): Promise<Response> {
+  async function accountRead(input: any, init: any, url: string, method: string, pathname: string): Promise<Response> {
     const caller: AbortSignal | undefined = init?.signal ?? undefined
     for (let attempt = 0; ; attempt++) {
       let r: Response | null = null
@@ -159,6 +163,7 @@ export function createApiRouter(deps: RouteDeps): ApiRouter {
       const limit = d.setTimer(stop, ACCOUNT_READ_TIMEOUT_MS)
       try { r = await send(input, { ...(init || {}), signal: ctrl.signal }, url, method) } catch (e) { if (caller?.aborted) throw e }
       d.clearTimer(limit)
+      if (d.onAccountAsk && !caller?.aborted) { try { d.onAccountAsk(pathname, r ? r.status : null) } catch { /* counting only */ } }
       if (r && isRealAccountAnswer(r.status)) return r
       if (caller?.aborted) { if (r) return r; throw new DOMException('Aborted', 'AbortError') }
       await new Promise<void>(resolve => {
@@ -175,7 +180,7 @@ export function createApiRouter(deps: RouteDeps): ApiRouter {
     const p = apiPathOf(url, d.apiUrl)
     if (!p) return d.fetch(input, init)
     const plain = typeof input === 'string' || (input && typeof input.href === 'string')
-    if (plain && isAccountRead(p.pathname, method) && authOf(input, init)) return accountRead(input, init, url, method)
+    if (plain && isAccountRead(p.pathname, method) && authOf(input, init)) return accountRead(input, init, url, method, p.pathname)
     return send(input, init, url, method)
   }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useMemo, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -14,6 +14,7 @@ import { signinErrorText, forgotPasswordErrorText, signinLanding, SIGNIN_PROFILE
 import { funnelEvent } from '@/lib/funnelEvent'
 import { rememberAppOrigin } from '@/lib/appOrigin'
 import { reach, isReachError, reachErrorText, flushPending } from '@/lib/apiReach'
+import { createPageReporter, whoReason, signinOutcome } from '@/lib/pageOutcome'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -49,6 +50,11 @@ function SignInContent() {
   // the page used to do nothing at all).
   const [pendingToken, setPendingToken] = useState<string | null>(null)
 
+  // What this page ended up showing, told to our server (lib/pageOutcome,
+  // 12/23). Observation only: it decides nothing below.
+  const pageReport = useMemo(() => createPageReporter('signin', API_URL), [])
+  useEffect(() => () => pageReport.stop(), [pageReport])
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
     setError('')
@@ -67,6 +73,7 @@ function SignInContent() {
     } catch (e) {
       setPendingToken(accessToken)
       setError(isReachError(e) ? reachErrorText(e.kind) : SIGNIN_PROFILE_RETRY)
+      pageReport.report('account_not_loaded', isReachError(e) ? `who am I: no answer (${e.kind})` : `account read failed: ${(e as any)?.message || 'not read'}`)
       return
     }
     localStorage.setItem('user', JSON.stringify(userData))
@@ -98,13 +105,17 @@ function SignInContent() {
       plansKnown,
       noPlan,
     })
+    const why = `${whoReason(200, userData, { map: isAllowedForExplore(userData) })}, plan: ${
+      !isIndividual || tutorialsDest ? 'not asked' : !plansKnown ? 'not read' : noPlan ? 'none' : 'yes'}`
     if ('retry' in landing) {
       setPendingToken(accessToken)
       setError(SIGNIN_PROFILE_RETRY)
+      pageReport.report('account_not_loaded', why)
       return
     }
     setPendingToken(null)
     if (landing.toPlanStep) funnelEvent(API_URL, 'signin_sent_to_plan_step', { token: accessToken })
+    pageReport.report(signinOutcome(landing.go, landing.toPlanStep), `${why}, go ${landing.go}`, { left: true })
     router.push(landing.go)
   }
 
@@ -112,6 +123,7 @@ function SignInContent() {
     if (!pendingToken) return
     setLoading(true)
     setError('')
+    pageReport.begin()
     try { await routeAfterSignIn(pendingToken) } finally { setLoading(false) }
   }
 
@@ -120,6 +132,7 @@ function SignInContent() {
     setLoading(true)
     setError('')
     setPendingToken(null)
+    pageReport.begin()
 
     let response: Response
     try {
@@ -137,6 +150,7 @@ function SignInContent() {
       setError('')
     } catch (e) {
       // No answer by any route: a network problem, not a wrong password.
+      pageReport.report('signin_failed', `sign-in: no answer (${isReachError(e) ? e.kind : 'error'}), shown: ${isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null)}`)
       setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))
       setLoading(false)
       return
@@ -145,6 +159,7 @@ function SignInContent() {
     try {
       if (!response.ok) {
         setError(signinErrorText(response.status))
+        pageReport.report('signin_failed', `sign-in: ${response.status}, shown: ${signinErrorText(response.status)}`)
         return
       }
       const data = await response.json()
@@ -155,6 +170,7 @@ function SignInContent() {
       await routeAfterSignIn(data.access_token)
     } catch {
       setError(signinErrorText(500))
+      pageReport.report('signin_failed', `sign-in: ${response.status}, page error, shown: ${signinErrorText(500)}`)
     } finally {
       setLoading(false)
     }

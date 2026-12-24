@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -20,6 +20,7 @@ import { appPlatform, appReturnUrl } from '@/lib/appOrigin'
 import { planPolls, confirmPlan, appReturnView, checkoutFinished, type CheckoutFacts } from '@/lib/checkoutReturn'
 import DialogKeys from '@/components/DialogKeys'
 import { mayLeavePage, SIGNED_OUT } from '@/lib/signedOut'
+import { createPageReporter, whoReason } from '@/lib/pageOutcome'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -82,9 +83,27 @@ function AccountContent() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  // What this page ended up showing, told to our server (lib/pageOutcome,
+  // 12/23). Observation only: it decides nothing on this page.
+  const pageReport = useMemo(() => createPageReporter('account', API_URL), [])
+  const meStatusRef = useRef<number | null>(null)
+  useEffect(() => () => pageReport.stop(), [pageReport])
+  useEffect(() => {
+    if (loading) return
+    const why = `${whoReason(meStatusRef.current, user, { map: hasWebMap })}, plan: ${
+      hasSubscription === null ? 'not read' : hasSubscription ? 'yes' : 'none'}`
+    const pastDue = !subscriptionData?.unlimited && subscriptionData?.areas?.some((a: any) => a.status === 'past_due')
+    if (appReturn) pageReport.report('app_return', why)
+    else if (hasSubscription === false) pageReport.report(pastDue ? 'payment_due_card' : 'no_plan_card', why)
+    else if (hasWebMap) pageReport.report('map_button', why)
+    else pageReport.report(hasSubscription === null ? 'plan_unknown' : 'no_map_button', why)
+  }, [loading, hasSubscription, hasWebMap, appReturn, user, subscriptionData, pageReport])
+
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
+    pageReport.begin()
     if (!token) {
+      pageReport.report('to_signin', 'no sign-in on this browser', { left: true })
       router.push('/signin')
       return
     }
@@ -103,6 +122,7 @@ function AccountContent() {
     try {
       // Fetch user data
       const userResponse = await fetchWithAuth(`${API_URL}/api/auth/me`)
+      meStatusRef.current = userResponse.status
 
       if (!userResponse.ok) {
         throw new Error(SIGNED_OUT) // only our server's own 401/403 gets here (lib/apiRoute)
@@ -163,6 +183,7 @@ function AccountContent() {
       setHasSubscription(hasPlan)
     } catch (err) {
       if (mayLeavePage(err)) {
+        pageReport.report('to_signin', `${whoReason(meStatusRef.current)}, our server said not signed in`, { left: true })
         localStorage.removeItem('auth_token')
         localStorage.removeItem('user')
         router.push('/signin')

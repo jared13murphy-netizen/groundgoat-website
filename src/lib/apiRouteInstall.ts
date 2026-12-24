@@ -3,7 +3,7 @@
 // first, so it runs before any page asks for anything), plus the address for
 // the requests fetch does not make: pictures, map tiles, the page-view
 // beacon.
-import { createApiRouter, siteUrlFor, type ApiRouter } from './apiRoute'
+import { createApiRouter, siteUrlFor, isRealAccountAnswer, type ApiRouter } from './apiRoute'
 import { relaySitePath } from './authRelay'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -23,6 +23,14 @@ export function installApiRoute(): void {
     sitePath: relaySitePath,
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (t) => clearTimeout(t as any),
+    // lib/pageOutcome's "asked again N times, last answer S": how often an
+    // account read got no real answer and was asked again (a count, nothing else).
+    onAccountAsk: (_path, status) => {
+      if (isRealAccountAnswer(status)) return
+      const a = (w.__ggAccountAsks ||= { n: 0, last: null })
+      a.n += 1
+      a.last = status
+    },
   })
   router = r
   w.__ggApiRoute = r

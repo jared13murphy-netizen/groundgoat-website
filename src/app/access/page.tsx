@@ -40,6 +40,7 @@ import { countyFilterMatches } from '@/lib/countyFilter'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { parseFocusParams } from '@/lib/focusTarget'
 import { mayLeavePage } from '@/lib/signedOut'
+import { createPageReporter, whoReason } from '@/lib/pageOutcome'
 
 const ExploreMap = dynamic(() => import('@/components/map/ExploreMap'), { ssr: false })
 const Tract3DModal = dynamic(() => import('@/components/Tract3DModal'), { ssr: false })
@@ -489,10 +490,14 @@ function AccessPortalPageInner() {
 
   // Auth check
   const authCheckLive = useRef(true)
+  // What this page ended up showing, told to our server (lib/pageOutcome,
+  // 12/23). Observation only: it decides nothing in checkAuth.
+  const pageReport = useMemo(() => createPageReporter('access', API_URL), [])
   useEffect(() => {
     authCheckLive.current = true
+    pageReport.begin()
     checkAuth()
-    return () => { authCheckLive.current = false }
+    return () => { authCheckLive.current = false; pageReport.stop() }
   }, [])
 
   // Fetch analytics for home county on load + watchlist. The county
@@ -544,6 +549,7 @@ function AccessPortalPageInner() {
   }, [user])
 
   const checkAuth = async () => {
+    let meStatus: number | null = null // for the page report only
     try {
       const token = localStorage.getItem('auth_token')
       if (!token) {
@@ -551,8 +557,10 @@ function AccessPortalPageInner() {
         // Listing") goes through sign-in and comes back here; a bare /access
         // still goes home as before.
         if (searchParams.get('listing') || searchParams.get('comparablesTractId')) {
+          pageReport.report('to_signin', 'no sign-in on this browser, a link to one listing', { left: true })
           router.replace(`/signin?redirect=${encodeURIComponent(`/access?${searchParams.toString()}`)}`)
         } else {
+          pageReport.report('to_home', 'no sign-in on this browser', { left: true })
           router.replace('/')
         }
         return
@@ -565,6 +573,7 @@ function AccessPortalPageInner() {
       let response: Response | null = null
       for (let attempt = 0; ; attempt++) {
         try { response = await fetchWithAuth(`${API_URL}/api/auth/me`) } catch { response = null }
+        meStatus = response ? response.status : null
         const outcome = whoAmIOutcome(response ? response.status : null)
         if (outcome === 'ok') break
         if (outcome === 'signed_out') throw new Error('Not authenticated')
@@ -582,18 +591,27 @@ function AccessPortalPageInner() {
       // /me says so via can_use_web_map (premium/firm/staff). Checked
       // first: the gate below turns Basic away too, but to the home page,
       // and a subscriber belongs on their account page.
+      const why = whoReason(meStatus, userData, { map: isAllowedForExplore(userData), appOnly: isAppOnlySubscriber(userData) })
       if (isAppOnlySubscriber(userData)) {
+        pageReport.report('to_account', why, { left: true })
         router.replace('/account')
         return
       }
       if (!isAllowedForExplore(userData)) {
+        pageReport.report('to_home', why, { left: true })
         router.replace('/')
         return
       }
 
       setUser(userData)
+      pageReport.report('map_shown', why)
     } catch (err) {
-      if (mayLeavePage(err)) router.replace('/')
+      if (mayLeavePage(err)) {
+        pageReport.report('to_home', `${whoReason(meStatus)}, our server said not signed in`, { left: true })
+        router.replace('/')
+      } else {
+        pageReport.report('blank_page', `${whoReason(meStatus)}, page error ${(err as any)?.name || 'unknown'}`)
+      }
     } finally {
       setAuthLoading(false)
     }
