@@ -1417,7 +1417,7 @@ function AccessPortalPageInner() {
             animate={{ x: 0 }}
             exit={{ x: -500 }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed top-0 left-0 bottom-0 w-[480px] z-[520] bg-black border-r border-white/10 shadow-2xl flex flex-col"
+            data-gg-left-panel="" className="fixed top-0 left-0 bottom-0 w-[480px] z-[520] bg-black border-r border-white/10 shadow-2xl flex flex-col"
           >
             {/* Header matches the Tract Detail pane: Back button left
                 of a bold "Listing Detail" title with the listing's
@@ -1469,7 +1469,7 @@ function AccessPortalPageInner() {
             animate={{ x: 0 }}
             exit={{ x: -500 }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed top-0 left-0 bottom-0 w-[480px] z-[530] bg-black border-r border-white/10 shadow-2xl flex flex-col"
+            data-gg-left-panel="" className="fixed top-0 left-0 bottom-0 w-[480px] z-[530] bg-black border-r border-white/10 shadow-2xl flex flex-col"
           >
             {/* Media slot (fly-over video / wide marketing image / tract
                 satellite image) — owner ruling for parity with the mobile

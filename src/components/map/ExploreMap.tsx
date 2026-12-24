@@ -151,6 +151,7 @@ import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
 import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
+import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -5193,15 +5194,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const vb = map.getBounds()
       const padLat = (vb.getNorth() - vb.getSouth()) * 0.25 || 0.1
       const padLng = (vb.getEast() - vb.getWest()) * 0.25 || 0.1
-      fetchDurableDotsForBounds(
-        {
-          south: Math.max(vb.getSouth() - padLat, qSouth),
-          north: Math.min(vb.getNorth() + padLat, qNorth),
-          west: Math.max(vb.getWest() - padLng, qWest),
-          east: Math.min(vb.getEast() + padLng, qEast),
-        },
-        { bypassZoomGate: true },
+      // The view clipped to the search area — or, when the map is still
+      // somewhere else (owner 12/23: the map was on Story County, IA when
+      // "hunting land sales in kentucky" ran, and the clip came out
+      // inside-out: min_lat 41.71 > max_lat 39.15, 0 dots), the search area
+      // itself. Never an inside-out box (lib/mapBox.ts).
+      const firstBox = searchDotsBox(
+        { south: vb.getSouth() - padLat, north: vb.getNorth() + padLat, west: vb.getWest() - padLng, east: vb.getEast() + padLng },
+        { south: qSouth, north: qNorth, west: qWest, east: qEast },
       )
+      if (firstBox) fetchDurableDotsForBounds(firstBox, { bypassZoomGate: true })
     }
 
     // Single wide-bbox query with the new filter set. The backend always
@@ -6050,6 +6052,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     min_lat: number; max_lat: number; min_lng: number; max_lng: number
   }) => {
     const { min_lat, max_lat, min_lng, max_lng } = bounds
+    // Never an inside-out, zero-area or non-number box (owner 12/23).
+    if (!isUsableBox({ south: min_lat, north: max_lat, west: min_lng, east: max_lng })) return
 
     // Skip the tract API call if we're below the tract-pin zoom.
     // Tract pins / polygons don't render below z=9 (TRACT_TIER_MIN),
@@ -9234,6 +9238,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // comp mode — see the mount effect above). Gating the fetch itself
     // (not just the layer's minzoom) avoids firing bbox requests below
     // the zoom range the layer will actually render.
+    // Never an inside-out, zero-area or non-number box (owner 12/23) — the
+    // settled camera's moveend asks again with a real one.
+    if (!isUsableBox(bounds)) return
     const zoomFloor = durableDotMinZoom()
     if (!opts?.bypassZoomGate && map.getZoom() < zoomFloor) return
     // Zoomed far out during a search: never ask for a continent of dots.
@@ -14275,7 +14282,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
       {/* Filter Panel */}
       {filterSlide.mounted && (
-        <div style={{
+        <div data-gg-right-panel="" style={{
           position: portalMode ? 'fixed' : 'absolute',
           top: 0,
           right: 0,

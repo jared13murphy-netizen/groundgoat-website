@@ -16,6 +16,7 @@ import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { beginGoatSearch, chatFilterBody, createSearchLock } from '@/lib/goatSearchLock'
+import { hideCountPart, hiddenCells } from '@/lib/zeroCounts'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -157,7 +158,11 @@ function buildAnalyticsAnswer(a: AnalyticsResponse | null): string {
   if (a.summary) lines.push(a.summary)
   if (a.stats?.length) {
     lines.push('')
-    for (const s of a.stats) lines.push(`• ${s.label}: ${s.value}`)
+    for (const s of a.stats) {
+      // Never a zero auction / tract count line (owner 12/23, lib/zeroCounts).
+      if (hideCountPart(s.label, s.value)) continue
+      lines.push(`• ${s.label}: ${s.value}`)
+    }
   }
   if (a.table?.rows?.length) {
     lines.push('')
@@ -167,7 +172,10 @@ function buildAnalyticsAnswer(a: AnalyticsResponse | null): string {
     // recovery path for chart bars 11+, whose axis labels are
     // truncated with no reliable hover on touch devices.
     a.table.rows.forEach((r, i) => {
-      const parts = cols.map((c, j) => `${c}: ${r[j]}`)
+      const hidden = hiddenCells(cols, r)
+      const parts = cols
+        .map((c, j) => `${c}: ${r[j]}`)
+        .filter((_c, j) => !hidden.has(j))
       lines.push(`${i + 1}. ${parts.join(' · ')}`)
     })
   }
@@ -961,7 +969,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               onDragEnd={(_, info) => {
                 if (info.offset.x > 100 || info.velocity.x > 600) setAnalytics(null)
               }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
               style={{
                 background:
                   'linear-gradient(155deg, #F58CDE 0%, #EC4899 18%, #7B2455 55%, #2a0a1c 100%)',
@@ -1173,7 +1181,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               data-testid="goat-search-feedback-panel"
               initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 240 }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
             >
               <div className="relative flex items-start justify-between gap-3 px-7 pt-7 pb-4">
                 <div className="flex-1 min-w-0">
@@ -1252,7 +1260,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
               onDragEnd={(_, info) => {
                 if (info.offset.x > 100 || info.velocity.x > 600) setOutOfScope(null)
               }}
-              className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
+              data-gg-right-panel="" className="fixed top-0 right-0 bottom-0 z-[690] w-full max-w-md rounded-l-3xl shadow-[-14px_0_50px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden bg-[#0a0a0a]"
             >
               <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing z-10">
                 <div className="w-1.5 h-12 rounded-full bg-white/25" />
