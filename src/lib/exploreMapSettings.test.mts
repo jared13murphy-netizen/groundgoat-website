@@ -5,6 +5,7 @@ import {
   MAP_SETTINGS_PATH, MAP_SETTINGS_LOCAL_PREFIX, MAP_SETTINGS_SAVE_DELAY_MS, NATIONAL_OVERLAYS, BASE_OVERLAYS,
   defaultMapSettings, toStored, fromStored, sameSettings, userIdFromToken, fromLegacy, loadLocalSettings,
   saveLocalSettings, settingsFromServer, createSettingsSync, LEGACY_KEYS,
+  deriveSalesVisibility, isSoldPinStatus,
   type ExploreMapSettings,
 } from './exploreMapSettings.ts'
 import { relaySitePath } from './authRelay.ts'
@@ -226,6 +227,32 @@ for (const get of [
   await h.sync.load(d)
 }
 
+// ---- Show Sales: what it lets the map draw (owner 12/24, same rule as the app) ------
+{
+  const off = deriveSalesVisibility({ showSales: false })
+  assert.deepEqual(off, { sales: false, soldPins: false, countyCountCircles: false, countyCountAddsSaleDots: false })
+  const on = deriveSalesVisibility({ showSales: true })
+  assert.deepEqual(on, { sales: true, soldPins: true, countyCountCircles: true, countyCountAddsSaleDots: true })
+  // Find Comps and a live Goat Search keep their sold results (switch untouched)
+  assert.equal(deriveSalesVisibility({ showSales: false, compMode: true }).soldPins, true)
+  assert.equal(deriveSalesVisibility({ showSales: false, searchActive: true }).soldPins, true)
+  assert.equal(deriveSalesVisibility({ showSales: false, searchActive: true }).countyCountAddsSaleDots, true)
+  // county circles with Sales off: only when the Status filter leaves sold out
+  const circles = (statusFilter: string[]) => deriveSalesVisibility({ showSales: false, statusFilter }).countyCountCircles
+  assert.equal(circles([]), false, 'all statuses = counts sold')
+  assert.equal(circles(['sold']), false)
+  assert.equal(circles(['listed', 'sold']), false)
+  assert.equal(circles(['listed']), true)
+  assert.equal(circles(['auction,live,pending']), true)
+  assert.equal(deriveSalesVisibility({ showSales: false, statusFilter: ['listed'] }).countyCountAddsSaleDots, false)
+  // only Sold pins are sales
+  assert.equal(isSoldPinStatus('sold'), true)
+  assert.equal(isSoldPinStatus('Sold'), true)
+  for (const st of ['auction', 'listed', 'active', 'pending', 'live', 'no_sale', '', null, undefined]) {
+    assert.equal(isSoldPinStatus(st), false, String(st))
+  }
+}
+
 // ---- the requests go through the website's own route --------------------------------
 assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'GET'), '/api/relay/users/me/map-settings/web')
 assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/me/map-settings/web')
@@ -256,7 +283,13 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   // modes that need parcels show them (switch untouched): Find Comps, Map It / tract editor, Choose Parcel
   assert.ok(src.includes('const parcelsShown = showParcels || !!subjectTractId || !!mappingMode || chooseArmed'))
   // a live Goat Search shows its sale dots + pink boundaries; Find Comps always
-  assert.ok(src.includes('const salesShown = showSales || !!subjectTractId || searchActive || chatSearching'))
+  assert.ok(src.includes('const salesShown = deriveSalesVisibility({ showSales, compMode: !!subjectTractId, searchActive: searchActive || chatSearching }).sales'))
+  // sales off: pink Sold listing pins dropped from the pin data (dot, label, click together)
+  assert.ok(src.includes('if (!soldPinsOn && isSoldPinStatus(derivePinStatus(t.sale_status, t.listing_type))) return false'))
+  assert.ok(src.includes('}, [tracts, todayTracts, subjectTractId, soldPinsOn])'))
+  assert.ok(src.includes('statusFilter: appliedFilters.statuses,'))
+  // sales off: county count circles never count hidden sales
+  assert.ok(src.includes('if (!salesVis.countyCountCircles) return EMPTY_FC'))
   // no special "hidden sales" message or one-off download any more
   assert.ok(!src.includes('HIDDEN_SALES_MESSAGE') && !src.includes('Show Sales is off'))
   // staff parcel overlay follows Show Parcels
