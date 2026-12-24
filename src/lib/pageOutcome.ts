@@ -124,6 +124,7 @@ export function outcomeDetail(page: string, outcome: string, reason: unknown,
   const why = cleanReason(reason)
   const n = Math.max(0, Math.floor(Number(asks?.n) || 0))
   const last = n > 0 ? `, last answer ${asks.last === null || asks.last === undefined ? 'none' : asks.last}` : ''
+  // num-ok: milliseconds since the page opened and a count of asks, not land numbers
   const tail = `asked again ${n} times${last}; ${Math.max(0, Math.round(Number(ms) || 0))} ms; page signed in: ${signedIn ? 'yes' : 'no'}`
   return `${page} ${outcome}; ${why ? `${why}; ` : ''}${tail}`.slice(0, DETAIL_MAX)
 }
