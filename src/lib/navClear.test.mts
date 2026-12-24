@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { navNeedsCompact, navFits } from './useRightPanelInset.ts'
+import { navNeedsCompact, navFits, navTightOrOver } from './useRightPanelInset.ts'
 
 test('labels drop only when the full bar does not fit between the panels', () => {
   // 1280 window, Filters open (480): 800 - 24 px left for an 800 px bar -> icons only
@@ -23,7 +23,9 @@ test('every docked side panel tells the top bar where it is', () => {
   for (const f of ['../components/portal/PortalReportPanel.tsx', '../components/portal/PortalAnalyticsPanel.tsx'])
     assert.match(src(f), /data-gg-right-panel="" className="fixed top-0 right-0/, f)
   const nav = src('../components/portal/PortalNavBar.tsx')
-  assert.match(nav, /style=\{navFree \? undefined : \{ left: panelInsets\.left, right: panelInsets\.right \}\}/)
+  assert.match(nav, /style=\{navFree \? undefined : navOver \? \{ left: panelInsets\.left \+ 8, right: 0 \} : \{ left: panelInsets\.left, right: panelInsets\.right \}\}/)
+  assert.match(nav, /navOver \? 'z-\[700\] justify-start' : 'z-\[500\] justify-center'/)
+  assert.match(nav, /\[&\[data-nav-tight\]_nav>button\]:px-1\.5/)
   assert.equal((nav.match(/gg-nav-label/g) || []).length, 6)
 })
 
@@ -36,4 +38,16 @@ test('the bar is never pushed off the screen', () => {
   assert.equal(navFits(391, { left: 0, right: 480, width: 1280 }), true)
   assert.equal(navFits(0, { left: 0, right: 480, width: 1280 }), true)
   assert.equal(navFits(391, { left: 0, right: 0, width: 0 }), true)
+})
+
+test('desktop windows: buttons closer, then above the panels; phones unchanged', () => {
+  // 1024 window, list panel (480) + user pill (~170): 374 px for a 391 px bar -> closer
+  assert.equal(navTightOrOver(391, { left: 480, right: 170, width: 1024 }), true)
+  // 1280 window, list panel + Filters: 320 px -> closer
+  assert.equal(navTightOrOver(391, { left: 480, right: 480, width: 1280 }), true)
+  // 1440 window, list panel + Filters: 480 px -> as before
+  assert.equal(navTightOrOver(391, { left: 480, right: 480, width: 1440 }), false)
+  // 390 px phone: whole-window rule, as before
+  assert.equal(navTightOrOver(391, { left: 0, right: 149, width: 390 }), false)
+  assert.equal(navTightOrOver(0, { left: 480, right: 480, width: 1024 }), false)
 })
