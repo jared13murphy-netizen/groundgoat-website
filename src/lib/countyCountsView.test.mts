@@ -137,5 +137,5 @@ assert.ok(map.includes('setCountyCounts(prev => mergeCountyCounts(prev, d?.count
 assert.ok(map.includes('controllers.forEach((c) => c.abort())'), 'older request aborted; aborted on unmount')
 assert.ok(map.includes('}, 500)') && map.includes('loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))'))
 assert.ok(map.includes('clearReask()') && map.includes('const req = loader.onReask(viewNow())'))
-assert.ok(map.includes('count: countyCircleCount(c) as number,'))
+assert.ok(map.includes('count: circleCount(c) as number,') && map.includes('countyCircleCount(addDots ? c : { ...c, dot_count: null })'))
 console.log('PASS county counts by view')

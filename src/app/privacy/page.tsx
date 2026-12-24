@@ -90,7 +90,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="font-display text-2xl font-bold text-white mb-4">Data Retention</h2>
-            <p>We retain your personal information for as long as your account is active or as needed to provide you services. You may request deletion of your account and associated data at any time by contacting us.</p>
+            <p>We retain your personal information for as long as your account is active or as needed to provide you services. You may request deletion of your account and associated data at any time by contacting us. After an account is deleted, we keep a scrambled, non-readable fingerprint of its email address so that a free trial cannot be claimed more than once; it cannot be turned back into your email address.</p>
           </section>
 
           <section>

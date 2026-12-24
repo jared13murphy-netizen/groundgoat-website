@@ -98,8 +98,13 @@ import {
 } from '@/lib/parcelSources'
 import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY } from '@/lib/parcelHover'
 import {
-  MAP_LABELS_PREF_KEY, labelsOnFromStored, labelLayerVisibility, parcelTractLabelLayers, SAVED_PROJECT_LABEL_MIN_ZOOM,
+  MAP_LABELS_PREF_KEY, labelLayerVisibility, parcelTractLabelLayers, SAVED_PROJECT_LABEL_MIN_ZOOM,
 } from '@/lib/mapLabels'
+import {
+  loadLocalSettings, saveLocalSettings, userIdFromToken, createSettingsSync, sameSettings,
+  type ExploreMapSettings, type SettingsSync,
+  deriveSalesVisibility, isSoldPinStatus,
+} from '@/lib/exploreMapSettings'
 // Restored from the old "Hi, Jared" dropdown (owner 9/9): Configurable
 // Mapping and Map Portfolio used to be nav-dropdown links (nav commit
 // 2a09575, 8/27); they now live as Utilities-panel tiles instead, plus a
@@ -154,6 +159,11 @@ import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+
+/** The person the current sign-in token names (saved map switches, 12/24). */
+function readMapSettingsUser(): string | null {
+  try { return userIdFromToken(localStorage.getItem('auth_token')) } catch { return null }
+}
 
 // County outlines for finding a searched county anywhere in the country
 // (owner 12/22: a California county search never moved the map). The same
@@ -2411,12 +2421,47 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // "Choose Parcel" armed inside an Add-a-New-Tract session.
   const [chooseArmed, setChooseArmed] = useState(false)
   const chooseArmedRef = useRef(false); chooseArmedRef.current = chooseArmed
+  // Saved map switches (owner 12/24, src/lib/exploreMapSettings.ts): the
+  // switches open the way this person last left them on the website — this
+  // browser's copy at once (no flash), then our server's copy.
+  // Whose copy: the person the CURRENT sign-in token names, read again on
+  // every focus / tab return / storage change, so a sign-in or sign-out
+  // without a remount never reads or writes the previous person's copy.
+  const [mapSettingsUser, setMapSettingsUser] = useState<string | null>(readMapSettingsUser)
+  useEffect(() => {
+    const check = () => setMapSettingsUser(readMapSettingsUser())
+    window.addEventListener('storage', check)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.removeEventListener('storage', check)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+  const [initialMapSettings] = useState<ExploreMapSettings>(() =>
+    loadLocalSettings(mapSettingsUser, (k) => { try { return localStorage.getItem(k) } catch { return null } }))
+  // Show Parcels / Show Sales (owner 12/24: "some users are saying the screen
+  // is too busy"). Parcels off: parcel lines, fills, hover outline and parcel
+  // labels hidden (so a tap on empty ground opens nothing, as below parcel
+  // zoom). Sales off: parcel sale dots AND the pink tract boundaries hidden,
+  // and the dots are not fetched while the map is panned. Comp mode (Find
+  // Comps) always shows both: its "+" dots and parcels ARE the report.
+  const [showParcels, setShowParcels] = useState(initialMapSettings.showParcels)
+  const [showSales, setShowSales] = useState(initialMapSettings.showSales)
+  // Modes that need parcels to work show them whatever the switch says
+  // (the saved switch is untouched; leaving the mode hides them again):
+  // Find Comps, Map It / the tract editor, Choose Parcel. A live Goat
+  // Search shows its matching sale dots and pink boundaries the same way
+  // (as in the app); clearing the search hides them again.
+  const parcelsShown = showParcels || !!subjectTractId || !!mappingMode || chooseArmed
+  const salesShown = deriveSalesVisibility({ showSales, compMode: !!subjectTractId, searchActive: searchActive || chatSearching }).sales
+  const parcelsShownRef = useRef(parcelsShown); parcelsShownRef.current = parcelsShown
+  const salesShownRef = useRef(salesShown); salesShownRef.current = salesShown
   // "Show labels" (owner 12/21): last switch in My Maps → Show on Map, on by
-  // default, remembered on this device. Off hides every parcel and tract
+  // default, remembered (owner 12/24: saved with the other switches). Off hides every parcel and tract
   // text label (src/lib/mapLabels.ts lists them); lines, fills, pins stay.
-  const [labelsOn, setLabelsOn] = useState(() => {
-    try { return labelsOnFromStored(localStorage.getItem(MAP_LABELS_PREF_KEY)) } catch { return true }
-  })
+  const [labelsOn, setLabelsOn] = useState(initialMapSettings.showLabels)
   const labelsOnRef = useRef(labelsOn)
   labelsOnRef.current = labelsOn
   const toggleLabels = useCallback(() => {
@@ -2437,10 +2482,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const want = labelLayerVisibility(labelsOnRef.current, wantVisible)
     if ((map.getLayoutProperty(id, 'visibility') ?? 'visible') !== want) map.setLayoutProperty(id, 'visibility', want)
   }, [])
-  const [myTractsOn, setMyTractsOn] = useState(true)
+  const [myTractsOn, setMyTractsOnState] = useState(true)
+  // The person's own choice for "Show My Saved Maps" (what is saved). The
+  // layer itself is also forced off while the account cannot use saved maps;
+  // that never changes this.
+  const savedMapsPrefRef = useRef(initialMapSettings.showSavedMaps)
+  const setMyTractsOn = useCallback((v: boolean) => {
+    savedMapsPrefRef.current = v
+    setMyTractsOnState(v)
+  }, [])
   const toggleMyTracts = useCallback(() => {
-    setMyTractsOn(v => {
+    setMyTractsOnState(v => {
       try { localStorage.setItem('gg_saved_maps_layer', v ? 'off' : 'on') } catch { /* private mode */ }
+      savedMapsPrefRef.current = !v
       return !v
     })
   }, [])
@@ -2834,13 +2888,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // terrain3DOn: independent 3D pitch toggle.
   // Both are now surfaced as tiles inside the Utilities panel (below)
   // rather than their own bottom-left button/popup.
-  const [baseOverlay, setBaseOverlay] = useState<'crops' | 'csb' | 'ssurgo' | 'nccpi' | 'fsa' | 'engine' | 'precip' | 'slope' | 'hel' | null>(null)
+  const [baseOverlay, setBaseOverlay] = useState<'crops' | 'csb' | 'ssurgo' | 'nccpi' | 'fsa' | 'engine' | 'precip' | 'slope' | 'hel' | null>(initialMapSettings.baseOverlay)
   const [selectedCropYear, setSelectedCropYear] = useState<number>(2025)  // newest CSB year (2025 edition, 11/2026)
   // National layers (owner 11/10, nationalLayers.ts). Free overlays that
   // stack (flood, wetlands, public land, …); Slope / HEL ride baseOverlay.
   // Which state / national files exist comes from the tile server listing.
   const [nationalOn, setNationalOnState] = useState<Record<NationalOverlayKey, boolean>>(
-    () => Object.fromEntries(NATIONAL_OVERLAY_KEYS.map(k => [k, false])) as Record<NationalOverlayKey, boolean>,
+    () => Object.fromEntries(NATIONAL_OVERLAY_KEYS.map(k => [k, !!initialMapSettings.overlays[k]])) as Record<NationalOverlayKey, boolean>,
   )
   const setNationalOn = useCallback((changes: Partial<Record<NationalOverlayKey, boolean>>) => {
     setNationalOnState(cur => ({ ...cur, ...changes }))
@@ -3093,9 +3147,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const [savedPinsAvailable, setSavedPinsAvailable] = useState(false)
   const [savedPinsLoaded, setSavedPinsLoaded] = useState(false)
   const [savedPinsError, setSavedPinsError] = useState<string | null>(null)
-  const [myPinsOn, setMyPinsOn] = useState(() => {
-    try { return localStorage.getItem('gg_my_pins_layer') !== 'off' } catch { return true }
-  })
+  const [myPinsOn, setMyPinsOn] = useState(initialMapSettings.showMyPins)
   const toggleMyPins = useCallback(() => {
     setMyPinsOn(v => {
       try { localStorage.setItem('gg_my_pins_layer', v ? 'off' : 'on') } catch { /* private mode */ }
@@ -4702,9 +4754,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // a click opens ElevatorPanel (its bids + the 15 closest within 75 mi).
   // Everyone who can open the map (owner 11/12; was admins only during the
   // Barchart trial). Its own toggle in My Maps, default on.
-  const [elevatorsOn, setElevatorsOn] = useState(() => {
-    try { return localStorage.getItem('gg_grain_elevators_layer') !== 'off' } catch { return true }
-  })
+  const [elevatorsOn, setElevatorsOn] = useState(initialMapSettings.showElevators)
   const toggleElevators = useCallback(() => {
     setElevatorsOn(v => {
       try { localStorage.setItem('gg_grain_elevators_layer', v ? 'off' : 'on') } catch { /* private mode */ }
@@ -4840,11 +4890,78 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // access resolves unless the user switched it off themselves (their
   // choice is remembered in localStorage).
   useEffect(() => {
-    if (!canUseProjectMaps) { setMyTractsOn(false); return }
-    let saved: string | null = null
-    try { saved = localStorage.getItem('gg_saved_maps_layer') } catch { /* private mode */ }
-    setMyTractsOn(saved !== 'off')
+    if (!canUseProjectMaps) { setMyTractsOnState(false); return }
+    setMyTractsOnState(savedMapsPrefRef.current)
   }, [canUseProjectMaps])
+
+  // ── Saved map switches (owner 12/24) ── what is on now, as saved.
+  // "Show My Saved Maps" is the person's choice (savedMapsPrefRef), never
+  // the forced-off state of an account that cannot use saved maps.
+  const currentMapSettings = useMemo<ExploreMapSettings>(() => ({
+    showParcels, showSales, showLabels: labelsOn,
+    // myTractsOn is a dependency only to re-read the choice when it changes.
+    showSavedMaps: savedMapsPrefRef.current,
+    showMyPins: myPinsOn, showElevators: elevatorsOn,
+    baseOverlay, overlays: { ...nationalOn },
+  }), [showParcels, showSales, labelsOn, myTractsOn, myPinsOn, elevatorsOn, baseOverlay, nationalOn]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The settings the map was last opened / set with; a difference from it
+  // is the person changing a switch (or an action of theirs that turns one
+  // on, e.g. saving a map), and only that is saved.
+  const knownMapSettingsRef = useRef<ExploreMapSettings>(initialMapSettings)
+  const canUseProjectMapsRef = useRef(canUseProjectMaps); canUseProjectMapsRef.current = canUseProjectMaps
+  const mapSettingsSyncRef = useRef<SettingsSync | null>(null)
+  const applyMapSettings = useCallback((s: ExploreMapSettings) => {
+    knownMapSettingsRef.current = s
+    setShowParcels(s.showParcels)
+    setShowSales(s.showSales)
+    setLabelsOn(s.showLabels)
+    savedMapsPrefRef.current = s.showSavedMaps
+    setMyTractsOnState(canUseProjectMapsRef.current ? s.showSavedMaps : false)
+    setMyPinsOn(s.showMyPins)
+    if (!s.showMyPins) setPin(p => (p?.savedId ? null : p))
+    setElevatorsOn(s.showElevators)
+    setBaseOverlay(s.baseOverlay)
+    setNationalOnState({ ...s.overlays })
+  }, [])
+  const mapSettingsFirstUserRef = useRef(mapSettingsUser)
+  useEffect(() => {
+    // Another person signed in (or out) without the map reloading: open
+    // with THEIR copy in this browser (signed out: the page as before).
+    if (mapSettingsFirstUserRef.current !== mapSettingsUser) {
+      mapSettingsFirstUserRef.current = mapSettingsUser
+      applyMapSettings(loadLocalSettings(mapSettingsUser, (k) => { try { return localStorage.getItem(k) } catch { return null } }))
+    }
+    // Signed out: the page works as it always has; nothing is asked or sent.
+    if (!mapSettingsUser) return
+    // Nothing is sent or kept once the token names someone else.
+    const stillThem = () => readMapSettingsUser() === mapSettingsUser
+    const sync = createSettingsSync({
+      request: (path, init) => stillThem()
+        ? fetchWithAuth(`${API_URL}${path}`, init as RequestInit)
+        : Promise.resolve({ ok: false, json: async () => null }),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+      storeLocal: (s) => { if (stillThem()) saveLocalSettings(mapSettingsUser, s, (k, v) => localStorage.setItem(k, v)) },
+      apply: applyMapSettings,
+    })
+    mapSettingsSyncRef.current = sync
+    void sync.load(knownMapSettingsRef.current)
+    const onHide = () => { if (document.visibilityState === 'hidden') sync.flush() }
+    const onPageHide = () => sync.flush()
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', onPageHide)
+      sync.stop()
+      if (mapSettingsSyncRef.current === sync) mapSettingsSyncRef.current = null
+    }
+  }, [mapSettingsUser, applyMapSettings])
+  useEffect(() => {
+    if (sameSettings(currentMapSettings, knownMapSettingsRef.current)) return
+    knownMapSettingsRef.current = currentMapSettings
+    mapSettingsSyncRef.current?.changed(currentMapSettings)
+  }, [currentMapSettings])
   // Force-OFF: the legacy state_parcels pmtiles overlay (with its own
   // hover popups) is superseded by the always-on Regrid layer. We keep
   // the code path around for emergency fallback, but hard-disable the
@@ -5981,15 +6098,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // EXCLUDES today's-auction tracts (rendered by the native today-pin layer)
   // and the subject tract (its own highlight in comp mode), matching the
   // old DOM loop's `continue` guards exactly.
+  // Show Sales (owner 12/24): what the switch lets the map draw — one rule,
+  // deriveSalesVisibility (Find Comps / a live Goat Search keep theirs).
+  const salesVis = deriveSalesVisibility({
+    showSales, compMode: !!subjectTractId, searchActive: searchActive || chatSearching,
+    statusFilter: appliedFilters.statuses,
+  })
+  const soldPinsOn = salesVis.soldPins
   const tractPinGeoJSON = useMemo(() => {
     const todayIds = new Set(todayTracts.map(t => t.id))
     const visible = tracts.filter(t => {
       if (todayIds.has(t.id)) return false
       if (subjectTractId && t.id === subjectTractId) return false
+      // Show Sales off: no pink Sold pin, label or click target.
+      if (!soldPinsOn && isSoldPinStatus(derivePinStatus(t.sale_status, t.listing_type))) return false
       return true
     })
     return buildExplorePointGeoJSON(visible)
-  }, [tracts, todayTracts, subjectTractId])
+  }, [tracts, todayTracts, subjectTractId, soldPinsOn])
 
   // Today's-auction green dots as a native GL GeoJSON FC (true lat/lng, no
   // clustering) — drives the today-pin-core / today-pin-pulse circle layers.
@@ -6025,6 +6151,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // old 2,405 counties until the next zoom. With no filter the circles are
     // never shown, so the source holds nothing then.
     if (!hasActiveFilters) return EMPTY_FC
+    // Show Sales off: never a circle whose number counts hidden sales.
+    if (!salesVis.countyCountCircles) return EMPTY_FC
+    const addDots = salesVis.countyCountAddsSaleDots
+    const circleCount = (c: (typeof countyCounts)[number]) => countyCircleCount(addDots ? c : { ...c, dot_count: null })
     return {
       type: 'FeatureCollection',
       features: countyCounts
@@ -6032,18 +6162,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Greene IN) — the backend now returns them so the circle shows
         // wherever sold-parcel dots render, per "the circle must equal the
         // dots underneath." Was `c.count` alone, which dropped them.
-        .filter(c => countyCircleCount(c) != null && c.lat != null && c.lng != null)
+        .filter(c => circleCount(c) != null && c.lat != null && c.lng != null)
         .map(c => ({
           type: 'Feature' as const,
           geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
           properties: {
-            count: countyCircleCount(c) as number,
+            count: circleCount(c) as number,
             state: c.state,
             county: c.county,
           },
         })),
     }
-  }, [countyCounts, hasActiveFilters])
+  }, [countyCounts, hasActiveFilters, salesVis.countyCountCircles, salesVis.countyCountAddsSaleDots])
   const countyCirclesHaveData = countyCountGeoJSON.features.length > 0
 
   // Load tracts for a bounding box
@@ -6954,7 +7084,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Created lazily (first polygon batch), so the owner-search gate's
         // effect may already have run — stamp the current gate state here
         // or a search-in-progress would show polygons the pins are hiding.
-        layout: { visibility: ownerSearchActiveRef.current ? 'none' : 'visible' },
+        layout: { visibility: (ownerSearchActiveRef.current || !salesShownRef.current) ? 'none' : 'visible' },
         paint: {
           'fill-color': '#F58CDE',
           // Bumped 0.08 → 0.20 per user 2026-05-15 — when zoomed in
@@ -6968,7 +7098,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         type: 'line',
         source: 'tract-polygons',
         minzoom: TRACT_TIER_MIN,
-        layout: { visibility: ownerSearchActiveRef.current ? 'none' : 'visible' },
+        layout: { visibility: (ownerSearchActiveRef.current || !salesShownRef.current) ? 'none' : 'visible' },
         paint: {
           'line-color': '#F58CDE',
           'line-width': 3,
@@ -7246,6 +7376,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         source: sourceId,
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        // Staff parcel overlay follows Show Parcels too (owner 12/24).
+        layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
         paint: {
           'fill-color': '#EC4899',  // brand pink-500
           'fill-opacity': [
@@ -7264,6 +7396,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         source: sourceId,
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
         paint: {
           'line-color': '#000000',
           'line-width': 2.2,
@@ -7279,7 +7412,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
         layout: {
-          visibility: labelLayerVisibility(labelsOnRef.current),
+          visibility: labelLayerVisibility(labelsOnRef.current, parcelsShownRef.current),
           'text-field': [
             'format',
             // Owner name (bold, full size). Parcels without an
@@ -7705,6 +7838,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
+      // Show Parcels (owner 12/24): the switch's state when the layer is made.
+      layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: {
         'fill-color': '#EC4899',
         // Owner 12/21: no fill change on hover any more — the white
@@ -7723,6 +7858,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
+      layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: {
         'line-color': '#000000',
         // 2.2 px; the hovered parcel's widens into the dark edge of the
@@ -7742,7 +7878,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
-      layout: { ...PARCEL_HOVER_LINE_LAYOUT },
+      layout: { ...PARCEL_HOVER_LINE_LAYOUT, visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: parcelHoverLinePaint(),
     }, beforeId)
 
@@ -7759,8 +7895,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       'source-layer': sp.labelLayer,
       minzoom: REGRID_OWNER_LABEL_MIN_ZOOM,
       layout: {
-        // "Show labels" switch (owner 12/21).
-        visibility: labelLayerVisibility(labelsOnRef.current),
+        // "Show labels" switch (owner 12/21) AND Show Parcels (owner 12/24).
+        visibility: labelLayerVisibility(labelsOnRef.current, parcelsShownRef.current),
         // Four segments: owner (bold) → acres → $/acre → sale date.
         // Total sale price was removed 2026-05-26 — the per-acre
         // figure is what buyers compare on. Each conditional segment
@@ -8256,7 +8392,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             // already active at mount (a Goat Search can land before this
             // layer mounts — without this the layer would appear visible
             // until the next filter change re-ran the sync effect).
-            'visibility': (shouldHideParcelDotsForFilters(filtersRef.current as any) || parcelDataDotFiltersActive(filtersRef.current)) ? 'none' : 'visible',
+            'visibility': (!salesShownRef.current || shouldHideParcelDotsForFilters(filtersRef.current as any) || parcelDataDotFiltersActive(filtersRef.current)) ? 'none' : 'visible',
           },
           paint: {
             'text-color': '#ffffff',
@@ -8657,6 +8793,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // see the mode-sync effect below, kept in sync there for symmetry
         // even though it's now a constant across the mode flip).
         minzoom: durableDotMinZoom(),
+        // Show Sales (owner 12/24): the switch's state when the layer is made.
+        layout: { visibility: salesShownRef.current ? 'visible' : 'none' },
         paint: {
           // Matches ensureParcelSaleDotImage: #f58cde fill, white ring.
           'circle-color': DURABLE_DOT_COLOR,
@@ -8829,7 +8967,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           ...appliedFilters,
           parcelDataScope: resolveParcelDataScope(appliedFilters.stateFilter, regridConfig?.parcel_data_states),
         })
-  ) || nameDotsOn
+  ) || nameDotsOn || !salesShown // Show Sales off (owner 12/24)
 
   useEffect(() => {
     const map = mapRef.current
@@ -9283,7 +9421,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               ...filtersRef.current,
               parcelDataScope: resolveParcelDataScope(filtersRef.current.stateFilter, regridConfigRef.current?.parcel_data_states),
             })
-      ) || ownerSearchActiveRef.current
+      ) || ownerSearchActiveRef.current || !salesShownRef.current
       const inComp = !!subjectTractIdRef.current
       // Same one helper the filter-reactive effect uses — the pan path
       // must never compute this differently from the effect, which is
@@ -9296,6 +9434,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         maxZoom: (REGRID_SALE_PINS_ENABLED && !parcelDataDotFiltersActive(filtersRef.current)) ? REGRID_MIN_ZOOM : 24,
       })
     } catch {/* layer torn down */}
+    // Show Sales off (owner 12/24): no dots are fetched, so the map is
+    // lighter too (a live Goat Search counts as shown, see salesShown).
+    if (!salesShownRef.current) return
     const { from, to, upcomingOnly } = resolveDateWindow(filtersRef.current)
     // An "upcoming" date window (e.g. the Goat Search "auctions in Kansas
     // today") is an AUCTION-date concept. On the explore map it correctly
@@ -9696,6 +9837,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     appliedFilters.includeParcelDots,
     fetchDurableDotsForBounds,
   ])
+
+  // Show Sales turned back on (owner 12/24): load the dots for the view now
+  // (none were fetched while it was off), without waiting for a pan.
+  const prevSalesShownRef = useRef(salesShown)
+  useEffect(() => {
+    const was = prevSalesShownRef.current
+    prevSalesShownRef.current = salesShown
+    const map = mapRef.current
+    if (!map || !mapLoaded || was || !salesShown) return
+    const b = map.getBounds()
+    void fetchDurableDotsForBounds({ south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() })
+  }, [salesShown, mapLoaded, fetchDurableDotsForBounds])
 
   // Re-run the coincident-deed fold whenever the loaded tract set changes
   // (new tract polygons arrive as the user pans, so a dot fetched BEFORE
@@ -11531,14 +11684,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // The pink tract polygon fill/outline must hide with the pins —
       // they're the same "pink tract" visual as far as an owner search
       // is concerned (mobile gates its tract-polygon layers the same way).
+      // Show Sales off (owner 12/24: "when sales dots are hidden, this
+      // should also hide the auction pink boundaries") hides them too; the
+      // tract pins themselves stay.
+      const polyVis = (nameDotsOn || !salesShown) ? 'none' : 'visible'
       if (map.getLayer('tract-polygon-fill')) {
-        map.setLayoutProperty('tract-polygon-fill', 'visibility', nameDotsOn ? 'none' : 'visible')
+        map.setLayoutProperty('tract-polygon-fill', 'visibility', polyVis)
       }
       if (map.getLayer('tract-polygon-line')) {
-        map.setLayoutProperty('tract-polygon-line', 'visibility', nameDotsOn ? 'none' : 'visible')
+        map.setLayoutProperty('tract-polygon-line', 'visibility', polyVis)
       }
     } catch {/* layer torn down */}
-  }, [mapLoaded, nameDotsOn])
+  }, [mapLoaded, nameDotsOn, salesShown])
 
   // ── Tract-pin interactions (click → detail/comp popup; hover cursor).
   // The report row for a tract — ONE builder shared by the tract click
@@ -12406,6 +12563,36 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       }
     } catch {/* map torn down */}
   }, [labelsOn, mapLoaded])
+
+  // Show Parcels (owner 12/24): every parcel source's fill, lines, hover
+  // outline and labels. Hidden layers take no clicks or hovers, so with it
+  // off a tap on empty ground opens nothing (as below parcel zoom); tract
+  // pins, sale dots and search results still open their panels. Layers made
+  // later read parcelsShownRef. The labels keep answering to "Show labels"
+  // too (their base rule here is "parcels shown").
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    const vis = parcelsShown ? 'visible' : 'none'
+    try {
+      for (const kind of ['fill', 'line', 'hover'] as const) {
+        for (const id of parcelLayers(map, kind)) {
+          if ((map.getLayoutProperty(id, 'visibility') ?? 'visible') !== vis) map.setLayoutProperty(id, 'visibility', vis)
+        }
+      }
+      for (const kind of ['label', 'owner-label'] as const) {
+        for (const id of parcelLayers(map, kind)) setLabelLayerVis(map, id, parcelsShown)
+      }
+      // Staff parcel overlay (admin-parcel-*-{st}) follows the switch too.
+      for (const l of (map.getStyle()?.layers || []) as { id: string }[]) {
+        if (/^admin-parcel-(fill|line)-[a-z]{2}$/.test(l.id)) {
+          if ((map.getLayoutProperty(l.id, 'visibility') ?? 'visible') !== vis) map.setLayoutProperty(l.id, 'visibility', vis)
+        } else if (/^admin-parcel-label-[a-z]{2}$/.test(l.id)) {
+          setLabelLayerVis(map, l.id, parcelsShown)
+        }
+      }
+    } catch {/* map torn down */}
+  }, [parcelsShown, mapLoaded, regridConfig, setLabelLayerVis, adminParcelOverlay, adminParcelStates])
 
   // ── Filter-aware visibility swap (no layer recreation): when a filter
   // is active, show the pink county-COUNT bubbles and HIDE the plain
@@ -13693,6 +13880,41 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 />
               </div>
               <MyMapsSectionLabel>Show on Map</MyMapsSectionLabel>
+              {/* Show Parcels / Show Sales (owner 12/24: "the screen is too
+                  busy"). On by default, saved for this person on the website
+                  (the app keeps its own). */}
+              {([
+                { id: 'parcels', label: 'Show Parcels', on: showParcels, toggle: () => setShowParcels(v => !v),
+                  swatch: <span aria-hidden style={{ width: 14, height: 14, borderRadius: 2, flexShrink: 0, border: '2px solid #fff', background: 'rgba(236,72,153,0.25)' }} /> },
+                { id: 'sales', label: 'Show Sales', on: showSales, toggle: () => setShowSales(v => !v),
+                  swatch: <span aria-hidden style={{ width: 12, height: 12, margin: '0 1px', borderRadius: '50%', flexShrink: 0, backgroundColor: '#F58CDE', border: '1.5px solid #fff' }} /> },
+              ]).map(row => (
+                <div
+                  key={row.id}
+                  data-testid={`mymaps-show-${row.id}`}
+                  onClick={row.toggle}
+                  style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 2px', cursor: 'pointer', gap: 8 }}
+                >
+                  {row.swatch}
+                  <span style={{ flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{row.label}</span>
+                  <button
+                    role="switch"
+                    aria-checked={row.on}
+                    aria-label={row.label}
+                    onClick={e => { e.stopPropagation(); row.toggle() }}
+                    style={{
+                      width: 32, height: 18, borderRadius: 9, flexShrink: 0, border: 'none', padding: 0, cursor: 'pointer',
+                      background: row.on ? '#F58CDE' : 'rgba(255,255,255,0.18)',
+                      position: 'relative', transition: 'background 0.15s',
+                    }}
+                  >
+                    <span style={{
+                      position: 'absolute', top: 2, left: row.on ? 16 : 2, width: 14, height: 14,
+                      borderRadius: '50%', background: '#fff', transition: 'left 0.15s',
+                    }} />
+                  </button>
+                </div>
+              ))}
               {/* ── Show My Project Maps — restored from history (commits
                   e781c43, 182d91e: "My Tracts"). Draws the ground this
                   subscriber drew in Configurable Mapping (fill, outline,

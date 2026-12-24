@@ -69,7 +69,7 @@ export const RELAY_AREAS: ReadonlySet<string> = new Set([
   'marketing', 'me', 'my-maps', 'mydec', 'nebraska', 'nightly', 'notes', 'notifications',
   'parcel-enrichment', 'parcels', 'presence', 'pricing', 'promo-codes', 'public', 'referral',
   'regrid', 'reports', 'sandbox', 'scrape-equipment', 'scraper', 'scraper-run-log', 'signup-events',
-  'staging', 'states', 'subscriptions', 'tiles', 'tracts', 'tutorials', 'updates', 'watchlist',
+  'staging', 'states', 'subscriptions', 'tiles', 'tracts', 'tutorials', 'updates', 'users', 'watchlist',
 ])
 
 /** Areas never passed on: other machines call these on our server directly
