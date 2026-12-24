@@ -15,6 +15,7 @@ import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { priceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 import { fmtAcres, fmtMoney, fmtRate, roundHalfUp } from '@/lib/numberFormat'
 import { tractRatingLabel } from '@/lib/landSoilMethod'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -218,7 +219,7 @@ export default function ControlCenterPage() {
 
       await fetchTodaysAuctions(token, getDateParam(selectedDay))
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

@@ -1,4 +1,5 @@
 import { noteReportResponse } from './reportGate'
+import { apiPathOf, isAccountRead } from './apiRoute'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -98,7 +99,17 @@ let cachedRefreshPromise: Promise<RefreshResult> | null = null
 // `finally` can clear the spinner and show a Retry button.
 const DEFAULT_TIMEOUT_MS = 20_000
 
+/** "Who am I" / "what plan" (lib/apiRoute ACCOUNT_READS): the sign-out rule
+ *  there keeps asking until our server itself answers, with its own time
+ *  limit per ask. No second limit here: giving up would hand the page a
+ *  failure, and pages sign people out on that. */
+function isAccountReadUrl(url: string, method?: string): boolean {
+  const p = apiPathOf(url, API_URL)
+  return !!p && isAccountRead(p.pathname, method || 'GET')
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  if (isAccountReadUrl(url, init.method)) return fetch(url, init)
   // Respect a caller-supplied AbortSignal — only stack our own
   // timeout on top if none is provided.
   if (init.signal) {

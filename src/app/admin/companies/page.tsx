@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Loader2, Pencil, Trash2, Building2, ArrowLeft, ExternalLink, Plus, X, Search } from 'lucide-react'
 import DeleteCompanyModal from '@/components/admin/DeleteCompanyModal'
 import PopupCancel from '@/components/PopupCancel'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -89,7 +90,7 @@ export default function AdminCompaniesPage() {
 
       await fetchCompaniesWithListingCounts(token)
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

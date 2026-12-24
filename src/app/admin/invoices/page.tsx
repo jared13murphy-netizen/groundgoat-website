@@ -12,6 +12,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, FileText, Plus, Trash2, Send, Ban, ExternalLink, Loader2, CreditCard, Landmark } from 'lucide-react'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -138,8 +139,8 @@ export default function AdminInvoicesPage() {
         const user = await me.json()
         if (user.account_type !== 'groundgoat_admin') { router.push('/account'); return }
         await loadAll()
-      } catch {
-        router.push('/signin')
+      } catch (err) {
+        if (mayLeavePage(err)) router.push('/signin')
       } finally {
         setLoading(false)
       }

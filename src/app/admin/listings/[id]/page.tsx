@@ -10,6 +10,7 @@ import ListingTractCard from '@/components/admin/ListingTractCard'
 import { formatTillable } from '@/lib/tillable'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { listingPriceWarning, priceConfirmMessage } from '@/lib/priceWarning'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -154,7 +155,7 @@ export default function EditListingPage() {
         fetchCompanies(token)
       ])
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

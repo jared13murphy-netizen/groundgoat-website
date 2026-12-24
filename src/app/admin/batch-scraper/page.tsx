@@ -5,6 +5,7 @@ import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { fmtAcres, fmtMoney } from '@/lib/numberFormat'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { mayLeavePage } from '@/lib/signedOut'
 import {
   ArrowLeft,
   Search,
@@ -135,7 +136,7 @@ export default function BatchScraperPage() {
       }
       setLoading(false)
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     }
   }
 

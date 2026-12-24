@@ -69,3 +69,20 @@ export function signinLanding(i: SigninLandingInput): SigninLanding {
 export function planStepBack(hasSession: boolean, typedEmail: string | null | undefined): 'account_form' | 'hidden' {
   return hasSession && !(typedEmail || '').trim() ? 'hidden' : 'account_form'
 }
+
+/** What a "who am I" answer (GET /api/auth/me) means for a page that needs a
+ *  signed-in person (12/23). Only our server saying so makes someone signed
+ *  out; no answer at all (null: blocked, dropped, offline) or a server-side
+ *  failure is NOT "not signed in / not a customer": the page keeps waiting
+ *  and asks again by itself. */
+export function whoAmIOutcome(status: number | null): 'ok' | 'signed_out' | 'ask_again' {
+  if (status === null) return 'ask_again'
+  if (status >= 200 && status < 300) return 'ok'
+  if (status === 401 || status === 403) return 'signed_out'
+  return 'ask_again'
+}
+
+/** Waits between asks: quick at first, then every 15 s. */
+export function whoAmIWaitMs(attempt: number): number {
+  return Math.min(15000, 2000 * Math.pow(2, Math.max(0, attempt)))
+}

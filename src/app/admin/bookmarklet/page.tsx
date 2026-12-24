@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { mayLeavePage } from '@/lib/signedOut'
 import { 
   ArrowLeft, 
   Bookmark,
@@ -45,7 +46,7 @@ export default function BookmarkletPage() {
       }
       setUser(userData)
     } catch (err) {
-      router.push('/signin')
+      if (mayLeavePage(err)) router.push('/signin')
     } finally {
       setLoading(false)
     }

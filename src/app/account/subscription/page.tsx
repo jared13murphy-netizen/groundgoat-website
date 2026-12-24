@@ -1179,7 +1179,8 @@ export default function SubscriptionPage() {
         )}
 
         {/* No Subscription State */}
-        {!subscriptionData?.unlimited && activeSubscriptions.length === 0 && (
+        {/* only from our server's own answer (12/23): never when the read failed */}
+        {subscriptionData && !subscriptionData.unlimited && activeSubscriptions.length === 0 && (
           <div className="card text-center py-12 mb-8">
             <CreditCard size={48} className="text-gg-gray-600 mx-auto mb-4" />
             <h3 className="font-display text-xl font-semibold text-white mb-2">No Active Subscription</h3>

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "for t in $(find src -name '*.test.mts' | sort); do node \"$t\" > /dev/null || { echo \"FAILED $t\"; exit 1; }; done; echo all rule tests passed"
   },
   "dependencies": {
     "@stripe/stripe-js": "^2.4.0",
