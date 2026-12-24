@@ -38,6 +38,8 @@ const H = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase(
     ['POST', 'auth/refresh'], ['POST', 'auth/register'], ['PUT', 'auth/profile'], ['PATCH', 'notes/1'],
     ['POST', 'mailings/quote'], ['GET', 'subscriptions'], ['POST', 'subscriptions/checkout'],
     ['GET', 'firms/admin-contact'], ['HEAD', 'tracts/abc/image'], ['POST', 'analytics/visit'],
+    // Saved Explore map switches (owner 12/24)
+    ['GET', 'users/me/map-settings/web'], ['PUT', 'users/me/map-settings/web'],
   ]
   for (const [m, p] of ok) {
     assert.equal(relayTarget(p.split('/'), m), `/api/${p}`, `${m} ${p}`)

@@ -89,7 +89,8 @@ for (const id of ids) {
 }
 for (const id of Object.keys(COVERED)) assert.ok(ids.includes(id), `expected symbol layer ${id} in ExploreMap.tsx`)
 // Each covered layer is created already honouring the switch.
-const createdHidden = src.match(/visibility: labelLayerVisibility\(labelsOnRef\.current\)/g) || []
+// (the parcel label also reads Show Parcels, owner 12/24)
+const createdHidden = src.match(/visibility: labelLayerVisibility\(labelsOnRef\.current(, parcelsShownRef\.current)?\)/g) || []
 assert.equal(createdHidden.length, 5, 'parcel, neighbour, admin, tract price and auction labels read the switch at creation')
 assert.match(src, /setLabelLayerVis\(map, 'my-tracts-label', myTractsOn\)/)
 assert.match(src, /minzoom: SAVED_PROJECT_LABEL_MIN_ZOOM/)
