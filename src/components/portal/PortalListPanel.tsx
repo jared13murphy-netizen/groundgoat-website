@@ -128,6 +128,12 @@ export function getListingTillableAcres(tracts?: { tillable_acres?: number; tota
   return total > 0 ? total : null
 }
 
+// A for-sale (private treaty) listing with no sale price — listed, pending, or
+// marked sold before its price is known — shows its listed-state price wording.
+export function forSaleNoSalePrice(listing: Listing): boolean {
+  return (listing as { listing_type?: string }).listing_type === 'private_treaty' && !toNum(listing.sale_price)
+}
+
 function getListingAvgPricePerAcre(listing: Listing): { avg: number | null; isAverage: boolean } {
   // The listing's ONE $/acre (owner 11/17): the backend's figure — Σ price ÷
   // Σ acres over its sold tracts that have a price (display_price_per_acre
@@ -325,11 +331,14 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
             </>
           ) : (
             <div>
+              {/* A sold for-sale listing with no sale price shows exactly what
+                  the same card shows while it is listed: "Asking" + the asking
+                  price (never "Sold —"). */}
               <div className="text-[10px] text-gg-gray-300">
-                {activeTab === 'private_treaty' ? 'Asking' : 'Sold'}
+                {activeTab === 'private_treaty' || forSaleNoSalePrice(listing) ? 'Asking' : 'Sold'}
               </div>
               <div className="text-sm font-semibold text-white">
-                {activeTab === 'private_treaty'
+                {activeTab === 'private_treaty' || forSaleNoSalePrice(listing)
                   ? formatPrice(listing.asking_price)
                   : formatPrice(listing.sale_price)
                 }
@@ -349,11 +358,14 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
             card"), so the row now always renders whenever there IS a
             date, and only the $/ac part is conditional. */}
         {activeTab === 'results' && (() => {
-          const ppa = getListingAvgPricePerAcre(listing)
+          // The listed card has no $/ac row, so a sold for-sale listing with no
+          // sale price shows the date only (its asking price is in the row above).
+          const askingOnly = forSaleNoSalePrice(listing)
+          const ppa = askingOnly ? { avg: null, isAverage: false } : getListingAvgPricePerAcre(listing)
           const date = formatDate(listing)
           // Owner 11/4: small or non-ag ground shows the total, labelled as such.
           const lv = listing as { price_mode?: 'per_acre' | 'total'; display_total_price?: number | null }
-          const lump = (lv.price_mode ?? listingPriceMode(listing)) === 'total' ? (lv.display_total_price ?? totalPriceOf(listing)) : null
+          const lump = askingOnly ? null : (lv.price_mode ?? listingPriceMode(listing)) === 'total' ? (lv.display_total_price ?? totalPriceOf(listing)) : null
           if (!ppa.avg && !lump && !date) return null
           return (
             <div className="mt-3 pt-2 border-t border-white/15">
