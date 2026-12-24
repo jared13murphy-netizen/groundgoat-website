@@ -2,7 +2,7 @@
 
 import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { usePanelInsets, navNeedsCompact, navFits } from '@/lib/useRightPanelInset'
+import { usePanelInsets, navNeedsCompact, navFits, navTightOrOver } from '@/lib/useRightPanelInset'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
@@ -109,7 +109,10 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
   const panelInsets = usePanelInsets(NAV_BAND)
   const navBarRef = useRef<HTMLDivElement>(null)
   const navFullWidth = useRef(0)
+  const navIconsWidth = useRef(0)
   const [navCompact, setNavCompact] = useState(false)
+  const [navTight, setNavTight] = useState(false)
+  const [navOver, setNavOver] = useState(false)
   const [navFree, setNavFree] = useState(false)
   useLayoutEffect(() => {
     const el = navBarRef.current
@@ -117,9 +120,19 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
     if (!navCompact) navFullWidth.current = el.offsetWidth
     const want = navNeedsCompact(navFullWidth.current, panelInsets)
     if (want !== navCompact) { setNavCompact(want); return }
-    // Icons only and still wider than the space left (a phone; a list panel
-    // and Filters both open on a small window): never off the screen.
-    const free = want && !navFits(el.offsetWidth, panelInsets)
+    if (want && !navTight) navIconsWidth.current = el.offsetWidth
+    // 12/24: on a 1024-1280 px window the icons-only bar still did not fit
+    // between a list panel and Filters/the user pill, so it centred on the
+    // window and the panels covered up to 6 buttons. Desktop only (phones
+    // unchanged): the buttons draw closer together first; if even that does
+    // not fit, the bar sits above the panels just right of the left panel.
+    const tight = navTightOrOver(want ? navIconsWidth.current : 0, panelInsets)
+    if (tight !== navTight) { setNavTight(tight); return }
+    const over = tight && !navFits(el.offsetWidth, panelInsets)
+    if (over !== navOver) setNavOver(over)
+    // Icons only and still wider than the space left (a phone): never off
+    // the screen.
+    const free = want && !tight && !navFits(el.offsetWidth, panelInsets)
     if (free !== navFree) setNavFree(free)
   })
 
@@ -137,11 +150,12 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
     {/* Centred in the space the docked side panels leave, labels dropped
         when the full bar would not fit there (owner 12/23: an open Filters
         panel covered the Mailings button; nothing may cover a button). */}
-    <div className="fixed top-4 left-0 right-0 z-[500] flex items-center justify-center pointer-events-none [transform:translateZ(0)]"
+    <div className={`fixed top-4 left-0 right-0 ${navOver ? 'z-[700] justify-start' : 'z-[500] justify-center'} flex items-center pointer-events-none [transform:translateZ(0)]`}
          data-nav-compact={navCompact ? 'true' : undefined}
-         style={navFree ? undefined : { left: panelInsets.left, right: panelInsets.right }}>
+         style={navFree ? undefined : navOver ? { left: panelInsets.left + 8, right: 0 } : { left: panelInsets.left, right: panelInsets.right }}>
       {/* Centered Nav Bar */}
-      <div ref={navBarRef} className="bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
+      <div ref={navBarRef} data-nav-tight={navTight ? 'true' : undefined}
+        className="[&[data-nav-tight]]:px-2 [&[data-nav-tight]_nav>button]:px-1.5 bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
         <nav className="flex items-center gap-1">
           {tabs.map(tab => (
             <button

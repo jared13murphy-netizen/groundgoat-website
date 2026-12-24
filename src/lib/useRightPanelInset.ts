@@ -98,3 +98,13 @@ export function navFits(barWidth: number, insets: PanelInsets): boolean {
   if (!barWidth || !insets.width) return true
   return barWidth <= insets.width - insets.left - insets.right
 }
+
+/** 12/24: a desktop window (768 px and wider) where the icons-only bar does
+ *  not fit between the panels and the user pill (1024 with a list panel;
+ *  1280 with a list panel and Filters): the buttons draw closer together,
+ *  and if that still does not fit the bar sits above the panels. Phones
+ *  keep the whole-window rule above, unchanged. */
+export function navTightOrOver(iconsWidth: number, insets: PanelInsets): boolean {
+  if (!iconsWidth || insets.width < 768) return false
+  return !navFits(iconsWidth, insets)
+}
