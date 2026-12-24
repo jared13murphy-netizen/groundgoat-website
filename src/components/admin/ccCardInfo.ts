@@ -174,10 +174,10 @@ export const CARD_INFO = {
     calc: [
       'Basic / Premium / County: people with their own plan. Someone with two plans is in the row of their newest one (a paying one first).',
       'Management firm admin: the person who runs a firm’s plan. Management firm user: someone a firm added to its plan (and has no plan of their own). They are paying or on trial when their firm is.',
-      'Free account: an account we gave for free. Never billed, so neither paying nor on trial.',
+      'Free account: an account we gave for free and that has no plan of its own. Never billed, so neither paying nor on trial. A free account that also still has a plan is in that plan’s row; the row says how many ("+2 also on a plan"), so it and the People card’s "free accounts" both read true.',
+      'The line under the total: people paying / on trial for a plan of their own. These are exactly the Paying subscribers card’s two numbers (a firm counted once, by its admin). Firm users are added on top, so the Paid plan column’s total is bigger than the Paying subscribers card.',
       'Ground Goat staff: every active admin and sales account. They are in the total, never in paying or on trial.',
       'Total = customers + staff. Test accounts are in no row.',
-      'Paying here counts each firm user. The Paying subscribers card counts a firm once (its admin), so its number is smaller by the paying firm users.',
     ],
   },
   growth: {

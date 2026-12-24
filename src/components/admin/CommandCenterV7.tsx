@@ -547,10 +547,13 @@ function SubscribersCard({ sub, why }: { sub: any; why: string }) {
       {!sub ? <span className="v-mut">{DASH} {why}</span> : <>
         <div className="v-sbt">
           <b data-testid="v7-subscribers-total">{n0(sub.total)}</b>
-          <span>{n0(sub.customers)} customers + {n0(sub.staff)} staff<br />{n0(sub.paying)} paying · {n0(sub.trialing)} on trial</span>
+          {isNum(sub.own_paying)
+            ? <span data-testid="v7-subscribers-own">{n0(sub.own_paying)} paying · {n0(sub.own_trialing)} on trial (= top card)<br />
+                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff</span>
+            : <span>{n0(sub.customers)} customers + {n0(sub.staff)} staff<br />{n0(sub.paying)} on a paid plan · {n0(sub.trialing)} on trial</span>}
         </div>
         <div className="v-sb">
-          <div className="v-sbr v-fh"><span>Who</span><span>People</span><span>Paying</span><span>On trial</span></div>
+          <div className="v-sbr v-fh"><span>Who</span><span>People</span><span>Paid plan</span><span>On trial</span></div>
           {rows.map((r: any) => (
             <div key={r.key} className="v-sbr" data-testid={`v7-sub-${r.key}`}>
               <span title={r.note ? `${r.label} (${r.note})` : r.label}>
@@ -1610,7 +1613,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
           </div>
         </div>
 
-        <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1fr) auto minmax(0,.8fr)' }}>
+        <div className="v-col" style={{ gridTemplateRows: 'minmax(4.4em,1fr) auto minmax(8.5em,.8fr)' }}>
           <div className="v-card">
             <div className="v-ct"><h3>Needs attention</h3><small>what went wrong · who it hit</small><Info k="attention" /></div>
             <div className="v-incs">
@@ -2065,11 +2068,11 @@ const V7_CSS = `
 .v7 .v-cpin:focus{outline:2px solid var(--pink);outline-offset:0}
 .v7 .v-cpin.bad{outline:2px solid var(--bad)}
 .v7 .v-adfoot{display:flex;gap:.6em;font-size:.7em;color:var(--ink3);padding-top:.3em;border-top:1px solid var(--grid);white-space:nowrap;flex:none;overflow:hidden}.v7 .v-adfoot b{color:var(--ink)}
-.v7 .v-sbt{display:flex;align-items:center;gap:.6em;margin-bottom:.3em}
+.v7 .v-sbt{display:flex;align-items:center;gap:.6em;margin-bottom:.2em}
 .v7 .v-sbt b{font-size:1.9em;font-weight:700;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
 .v7 .v-sbt span{font-size:.72em;color:var(--ink3);line-height:1.35}
 .v7 .v-sb{display:flex;flex-direction:column}
-.v7 .v-sbr{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 3.4em 3.8em;gap:.4em;font-size:.76em;padding:.12em 0;align-items:center}
+.v7 .v-sbr{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 3.6em 3.6em;gap:.4em;font-size:.74em;padding:.05em 0;align-items:center;line-height:1.3}
 .v7 .v-sbr>span:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
 .v7 .v-sbr>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
 .v7 .v-sbr>span:first-child i{font-style:normal;color:var(--ink3)}
