@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
   MAP_SETTINGS_PATH, MAP_SETTINGS_LOCAL_PREFIX, MAP_SETTINGS_SAVE_DELAY_MS, NATIONAL_OVERLAYS, BASE_OVERLAYS,
   defaultMapSettings, toStored, fromStored, sameSettings, userIdFromToken, fromLegacy, loadLocalSettings,
-  saveLocalSettings, settingsFromServer, createSettingsSync, HIDDEN_SALES_MESSAGE, LEGACY_KEYS,
+  saveLocalSettings, settingsFromServer, createSettingsSync, LEGACY_KEYS,
   type ExploreMapSettings,
 } from './exploreMapSettings.ts'
 import { relaySitePath } from './authRelay.ts'
@@ -244,21 +244,28 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   assert.ok(src.includes('initialMapSettings.overlays[k]'))
   assert.ok(src.includes('savedMapsPrefRef = useRef(initialMapSettings.showSavedMaps)'))
   // signed out: no requests
-  assert.ok(/if \(!mapSettingsUser\) return\s+const sync = createSettingsSync/.test(src))
+  assert.ok(/if \(!mapSettingsUser\) return\s+(\/\/[^\n]*\s+)*const stillThem[^\n]*\s+const sync = createSettingsSync/.test(src))
   // sales off: dots hidden, pink tract outlines hidden, no fetch on pans
   assert.ok(src.includes('|| nameDotsOn || !salesShown'))
   assert.ok(src.includes('ownerSearchActiveRef.current || !salesShownRef.current'))
   assert.ok(src.includes("const polyVis = (nameDotsOn || !salesShown) ? 'none' : 'visible'"))
-  assert.ok(src.includes('if (!salesShownRef.current && !opts?.bypassZoomGate) return'))
+  assert.ok(src.includes('    if (!salesShownRef.current) return\n'))
   // parcels off: fill, lines, hover and labels
   assert.ok(src.includes("for (const kind of ['fill', 'line', 'hover'] as const)"))
   assert.ok(src.includes('labelLayerVisibility(labelsOnRef.current, parcelsShownRef.current)'))
-  // comp mode (Find Comps) always shows both
-  assert.ok(src.includes('const parcelsShown = showParcels || !!subjectTractId'))
-  assert.ok(src.includes('const salesShown = showSales || !!subjectTractId'))
-  // a search with sales hidden never says "Nothing matched"
-  assert.ok(src.includes('onChatSearchError?.(HIDDEN_SALES_MESSAGE'))
-  assert.ok(!/retry|try again/i.test(HIDDEN_SALES_MESSAGE))
+  // modes that need parcels show them (switch untouched): Find Comps, Map It / tract editor, Choose Parcel
+  assert.ok(src.includes('const parcelsShown = showParcels || !!subjectTractId || !!mappingMode || chooseArmed'))
+  // a live Goat Search shows its sale dots + pink boundaries; Find Comps always
+  assert.ok(src.includes('const salesShown = showSales || !!subjectTractId || searchActive || chatSearching'))
+  // no special "hidden sales" message or one-off download any more
+  assert.ok(!src.includes('HIDDEN_SALES_MESSAGE') && !src.includes('Show Sales is off'))
+  // staff parcel overlay follows Show Parcels
+  assert.ok(src.includes('/^admin-parcel-(fill|line)-[a-z]{2}$/'))
+  assert.ok((src.match(/labelLayerVisibility\(labelsOnRef\.current, parcelsShownRef\.current\)/g) || []).length === 2)
+  // the copy is always the CURRENT token's person; nothing is sent or kept for anyone else
+  assert.ok(src.includes("window.addEventListener('focus', check)"))
+  assert.ok(src.includes('const stillThem = () => readMapSettingsUser() === mapSettingsUser'))
+  assert.ok(src.includes(': Promise.resolve({ ok: false, json: async () => null })'))
 }
 
 console.log('exploreMapSettings: all passed')

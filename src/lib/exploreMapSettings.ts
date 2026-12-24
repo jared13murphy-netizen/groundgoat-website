@@ -232,7 +232,3 @@ export function createSettingsSync(deps: SyncDeps): SettingsSync {
     stop() { if (!stopped) { flush(true); stopped = true } },
   }
 }
-
-/** A search matched parcel sales while Show Sales is off: the map shows none
- *  of them, so say why (never "Nothing matched"); the switch stays as set. */
-export const HIDDEN_SALES_MESSAGE = 'Sales matched this search, but Show Sales is off. Turn it on in My Maps to see them.'
