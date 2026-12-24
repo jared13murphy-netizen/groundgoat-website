@@ -533,6 +533,45 @@ function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?:
   )
 }
 
+/* ── Subscribers (owner 12/23): total + who they are + on trial ─────── */
+
+const SUB_DOT: Record<string, string> = {
+  basic: BLUE, premium: PINK, county: AQUA, firm_admin: ORANGE, firm_user: ORANGE, free: '#22c55e', staff: '#4a5466',
+}
+
+function SubscribersCard({ sub, why }: { sub: any; why: string }) {
+  const rows: any[] = sub?.rows || []
+  return (
+    <div className="v-card" data-testid="v7-subscribers">
+      <div className="v-ct"><h3>Subscribers</h3><small>everyone with a plan, right now</small><Info k="subscribers" /></div>
+      {!sub ? <span className="v-mut">{DASH} {why}</span> : <>
+        <div className="v-sbt">
+          <b data-testid="v7-subscribers-total">{n0(sub.total)}</b>
+          {isNum(sub.own_paying)
+            ? <span data-testid="v7-subscribers-own">{n0(sub.own_paying)} paying · {n0(sub.own_trialing)} on trial (= top card)<br />
+                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff</span>
+            : <span>{n0(sub.customers)} customers + {n0(sub.staff)} staff<br />{n0(sub.paying)} on a paid plan · {n0(sub.trialing)} on trial</span>}
+        </div>
+        <div className="v-sb">
+          <div className="v-sbr v-fh"><span>Who</span><span>People</span><span>Paid plan</span><span>On trial</span></div>
+          {rows.map((r: any) => (
+            <div key={r.key} className="v-sbr" data-testid={`v7-sub-${r.key}`}>
+              <span title={r.note ? `${r.label} (${r.note})` : r.label}>
+                <span className="v-pd" style={{ background: SUB_DOT[r.key] || '#4a5466' }} />
+                {r.label}{r.note ? <i> · {r.note}</i> : null}
+              </span>
+              <span>{n0(r.people)}</span>
+              <span>{isNum(r.paying) ? n0(r.paying) : DASH}</span>
+              <span>{isNum(r.trialing) ? n0(r.trialing) : DASH}</span>
+            </div>
+          ))}
+          <div className="v-sbr v-sbsum"><span>Total</span><span>{n0(sub.total)}</span><span>{n0(sub.paying)}</span><span>{n0(sub.trialing)}</span></div>
+        </div>
+      </>}
+    </div>
+  )
+}
+
 /* ── The map ──────────────────────────────────────────────────────── */
 
 function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
@@ -1574,7 +1613,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
           </div>
         </div>
 
-        <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1.25fr) minmax(0,1fr)' }}>
+        <div className="v-col" style={{ gridTemplateRows: 'minmax(4.4em,1fr) auto minmax(8.5em,.8fr)' }}>
           <div className="v-card">
             <div className="v-ct"><h3>Needs attention</h3><small>what went wrong · who it hit</small><Info k="attention" /></div>
             <div className="v-incs">
@@ -1599,6 +1638,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
               {att.length > ATT_MAX && <span className="v-mut v-more">+{att.length - ATT_MAX} more</span>}
             </div>
           </div>
+          <SubscribersCard sub={ns?.subscribers} why={why} />
           <div className="v-card">
             <div className="v-ct"><h3>Growth</h3><small>people paying / on trial at each month&apos;s end</small><Info k="growth" /></div>
             <div className="v-fill">
@@ -2028,6 +2068,17 @@ const V7_CSS = `
 .v7 .v-cpin:focus{outline:2px solid var(--pink);outline-offset:0}
 .v7 .v-cpin.bad{outline:2px solid var(--bad)}
 .v7 .v-adfoot{display:flex;gap:.6em;font-size:.7em;color:var(--ink3);padding-top:.3em;border-top:1px solid var(--grid);white-space:nowrap;flex:none;overflow:hidden}.v7 .v-adfoot b{color:var(--ink)}
+.v7 .v-sbt{display:flex;align-items:center;gap:.6em;margin-bottom:.2em}
+.v7 .v-sbt b{font-size:1.9em;font-weight:700;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
+.v7 .v-sbt span{font-size:.72em;color:var(--ink3);line-height:1.35}
+.v7 .v-sb{display:flex;flex-direction:column}
+.v7 .v-sbr{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 3.6em 3.6em;gap:.4em;font-size:.74em;padding:.05em 0;align-items:center;line-height:1.3}
+.v7 .v-sbr>span:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
+.v7 .v-sbr>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.v7 .v-sbr>span:first-child i{font-style:normal;color:var(--ink3)}
+.v7 .v-sbr.v-fh{font-size:.68em;color:var(--ink3)}
+.v7 .v-sbsum{border-top:1px solid var(--line);margin-top:.15em;padding-top:.25em;font-weight:700}
+.v7 .v-sbsum>span:first-child{color:var(--ink)}
 .v7 .v-ql{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;overflow:hidden}
 .v7 .v-qh{font-size:.68em;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin-top:.2em}
 .v7 .v-qr{display:flex;justify-content:space-between;gap:.5em;font-size:.76em}
