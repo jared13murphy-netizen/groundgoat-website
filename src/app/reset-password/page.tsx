@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useMemo, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
+import { createPageReporter } from '@/lib/pageOutcome'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -38,6 +39,10 @@ function ResetPasswordForm() {
   const [counties, setCounties] = useState<string[]>([])
   // The link check's answer: true = the link was good when the page opened.
   const [linkGood, setLinkGood] = useState<boolean | null>(null)
+  // What this page ended up showing, told to our server (lib/pageOutcome,
+  // 12/23). Observation only: it decides nothing on this page.
+  const pageReport = useMemo(() => createPageReporter('reset_password', API_URL), [])
+  useEffect(() => () => pageReport.stop(), [pageReport])
 
   useEffect(() => {
     if (!token) {
@@ -95,6 +100,7 @@ function ResetPasswordForm() {
     }
 
     setLoading(true)
+    pageReport.begin()
 
     try {
       // Sent again by itself (and by the second route) when no answer comes
@@ -114,6 +120,7 @@ function ResetPasswordForm() {
       // is saved. Say so (the "Password Reset!" screen), never "expired".
       if (response.status === 400 && info.repeated && linkGood === true) {
         setSuccess(true)
+        pageReport.report('saved_sign_in_next', 'new password: 400 on a repeat, the link was good, so it was saved')
         return
       }
 
@@ -129,20 +136,24 @@ function ResetPasswordForm() {
           if (data.refresh_token) {
             localStorage.setItem('refresh_token', data.refresh_token)
           }
+          let meSeen = 'not read' // for the page report only
           try {
             const userResponse = await reach(API_URL, '/api/auth/me', {
               headers: { 'Authorization': `Bearer ${data.access_token}` },
             }, { action: 'reset_profile' })
+            meSeen = String(userResponse.status)
             if (userResponse.ok) {
               localStorage.setItem('user', JSON.stringify(await userResponse.json()))
             }
           } catch {
             /* profile fetch is a nicety — the session itself is stored */
           }
+          pageReport.report('to_access', `new password: ${response.status}, signed in, who am I: ${meSeen}`, { left: true })
           router.push('/access')
           return
         }
         setSuccess(true)
+        pageReport.report('saved_sign_in_next', `new password: ${response.status}, no sign-in in the answer`)
       } else {
         const data = await response.json().catch(() => null)
         const detail = typeof data?.detail === 'string' ? data.detail : ''
@@ -150,10 +161,12 @@ function ResetPasswordForm() {
         // (the check above did not get through): show the two boxes now.
         if (/home state and county/i.test(detail)) setNeedsHome(true)
         setError(detail || 'Failed to reset password. The link may have expired.')
+        pageReport.report('reset_failed', `new password: ${response.status}, a message is shown`)
       }
     } catch (err) {
       setError(isReachError(err) ? reachErrorText(err.kind)
         : "Something went wrong on our side. Email info@groundgoat.com and we'll get you in.")
+      pageReport.report('reset_failed', `new password: ${isReachError(err) ? `no answer (${err.kind})` : 'page error'}, a message is shown`)
     } finally {
       setLoading(false)
     }
