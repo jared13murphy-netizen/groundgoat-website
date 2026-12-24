@@ -110,7 +110,7 @@ export default function SavedTractPanel({
   const acres = fig.acres
   const tillable = fig.tillableAcres
   const pctTillable = fig.pctTillable
-  const ratingLabel = soilRatingLabel({ soil_rating_type: fig.ratingLabel })
+  const ratingLabel = soilRatingLabel({ soil_rating_type: fig.ratingLabel, soil_rating: fig.rating })
   // Owner 11/21 (4b): no tillable % shown -> no soil rating either.
   const rating = pctTillable != null ? fig.rating : null
   const remeasuring = fig.remeasuring

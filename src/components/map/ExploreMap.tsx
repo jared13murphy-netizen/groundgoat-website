@@ -14331,7 +14331,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   ))}
                   <div style={{ gridColumn: '1 / -1' }}>
                     <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>
-                      Soil rating{drawEngine?.rating_type ? ` (${drawEngine.rating_type})` : ''}
+                      Soil rating{drawEngine?.rating_type && !isNoRating(drawEngine.rating) ? ` (${drawEngine.rating_type})` : ''}
                     </div>
                     <div style={{ color: '#fff', fontSize: 13 }}>
                       {drawEngineLoading ? '…' : drawEngine?.covered ? fmtRating(drawEngine.rating) : '—'}

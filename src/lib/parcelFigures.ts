@@ -170,7 +170,8 @@ export function fromServerFigures(f: ServerParcelFigures): ParcelFigures {
     pondAcres: num(f.pond_acres),
     pctPond: pct(f.pct_pond),
     rating: num(f.rating),
-    ratingLabel: label && RATING_LABELS.has(label) ? label : null,
+    // owner 12/24: a stored 0 is no rating — no type, exactly like null
+    ratingLabel: label && RATING_LABELS.has(label) && !isNoRating(f.rating) ? label : null,
     pricePerAcre: num(f.price_per_acre),
     pricePerTillableAcre: num(f.price_per_tillable_acre),
     pricePerRating: num(f.price_per_rating),
@@ -271,7 +272,7 @@ export function savedTractFigures(d: any): ParcelFigures {
     pastureAcres: num(d?.pasture_acres), pctPasture: null,
     pondAcres: null, pctPond: null,
     rating: num(d?.soil?.rating),
-    ratingLabel: d?.soil?.rating_type ?? null,
+    ratingLabel: isNoRating(d?.soil?.rating) ? null : (d?.soil?.rating_type ?? null),
     pricePerAcre: null, pricePerTillableAcre: null, pricePerRating: null,
     remeasuring: false,
     landTypes: null,

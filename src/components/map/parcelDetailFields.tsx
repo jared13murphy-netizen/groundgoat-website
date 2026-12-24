@@ -32,7 +32,7 @@ import {
   compositionText as figCompositionText, ratingText as figRatingText,
   type ParcelFigures,
 } from '@/lib/parcelFigures'
-import { fmtMoney as nfMoney, fmtTax, fmtAcres as nfAcres, fmtCount } from '@/lib/numberFormat'
+import { fmtMoney as nfMoney, fmtTax, fmtAcres as nfAcres, fmtCount, isNoRating } from '@/lib/numberFormat'
 
 // ─── Formatters ──────────────────────────────────────────────────────────
 
@@ -124,14 +124,14 @@ export function extractTownship(record: any): string {
  * cases where we only have the state code (e.g. from tile feature props
  * before enrichment resolves).
  */
-export function deriveRatingLabel(soilRatingType: string | null | undefined, state: string | null | undefined): string {
+export function deriveRatingLabel(soilRatingType: string | null | undefined, state: string | null | undefined, rating?: unknown): string {
   // Never guess a rating type from state (owner rule, 2026-09-13): a state
   // guess can be WRONG (owner bug 2026-09-01: an Indiana parcel showed
   // "NCCPI · IN" for a WAPI value — a 0-200 bushels-based scale mislabeled
   // as 0-100 NCCPI). Always use the record's own soil_rating_type; `state`
   // is accepted only to keep this function's existing call sites working
   // and is otherwise unused. See src/lib/soilRatingLabel.ts.
-  return soilRatingLabel({ soil_rating_type: soilRatingType })
+  return soilRatingLabel({ soil_rating_type: soilRatingType, soil_rating: rating })
 }
 
 // Disclaimer — owner-requested (2026-08-14), verbatim text, do not edit.
@@ -267,10 +267,11 @@ export function deriveParcelDetail(
   const isDeedShare = fig.priceSource === 'split' && (fig.fromServer || (typeof deedParcels === 'number' && deedParcels > 1))
 
   const ratingLabel = fig.fromServer
-    ? soilRatingLabel({ soil_rating_type: fig.ratingLabel })
-    : deriveRatingLabel(enrichData?.soil_rating_type, state)
+    ? soilRatingLabel({ soil_rating_type: fig.ratingLabel, soil_rating: fig.rating })
+    : deriveRatingLabel(enrichData?.soil_rating_type, state, fig.rating)
   const soilRating = fig.rating
-  const soilRatingType = fig.fromServer
+  // owner 12/24: a stored 0 is no rating — no type, exactly like null
+  const soilRatingType = isNoRating(soilRating) ? null : fig.fromServer
     ? fig.ratingLabel
     : (enrichData?.soil_rating_type ?? regridData?.soil_rating_type ?? null)
   const tillableAcres = fig.tillableAcres

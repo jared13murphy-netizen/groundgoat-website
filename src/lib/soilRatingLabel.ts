@@ -19,6 +19,24 @@ import { fmtRating, isNoRating } from './numberFormat.ts'
 interface SoilTypeRecord {
   soil_rating_type?: string | null
   soilRatingType?: string | null
+  /** The record's rating. When the record carries one and it is no rating
+   *  (null / 0, owner 12/24) its type is not shown: a no-rating tract gets
+   *  the same label whether its rating is null or a stored 0. */
+  soil_rating?: unknown
+  soilRating?: unknown
+  csr2?: unknown
+}
+
+/** The record's own type, or null when it carries a rating field and that
+ *  rating is no rating (null / 0) — owner 12/24: 0 reads exactly like null,
+ *  label included. */
+function typeOf(r: SoilTypeRecord | null | undefined): string | null {
+  if (!r) return null
+  const type = r.soil_rating_type ?? r.soilRatingType
+  if (!type) return null
+  const carries = 'soil_rating' in r || 'soilRating' in r || 'csr2' in r
+  if (carries && isNoRating(r.soil_rating) && isNoRating(r.soilRating) && isNoRating(r.csr2)) return null
+  return type
 }
 
 /**
@@ -31,11 +49,11 @@ export function soilRatingLabel(
   rec?: SoilTypeRecord | null,
   tracts?: Array<SoilTypeRecord | null> | null,
 ): string {
-  const own = rec?.soil_rating_type ?? rec?.soilRatingType
+  const own = typeOf(rec)
   if (own) return own
   if (tracts) {
     for (const t of tracts) {
-      const type = t?.soil_rating_type ?? t?.soilRatingType
+      const type = typeOf(t)
       if (type) return type
     }
   }

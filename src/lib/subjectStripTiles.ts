@@ -42,7 +42,7 @@ export function subjectStripTiles(p: SubjectTileInput): [string, string][] {
   const pct = explicitPct != null ? explicitPct : derivedPct  // 0-100, rounded once at print (fmtPct)
 
   const soil = toNum(soilRating)
-  const soilLabel = soilRatingLabel({ soil_rating_type: soilRatingType })
+  const soilLabel = soilRatingLabel({ soil_rating_type: soilRatingType, soil_rating: soil })
 
   const fromServer = !!display || !!serverOnly
   const d = { display: display ?? null }

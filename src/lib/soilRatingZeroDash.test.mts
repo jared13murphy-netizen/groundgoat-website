@@ -10,6 +10,9 @@ import { soilText } from './staffLandCover.ts'
 import { keptTypedRatingNote, soilUnitRatingText } from './soilRatingLabel.ts'
 import { tractRates } from './priceRules.ts'
 import { summarizeComps } from './compAverages.ts'
+import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from './soilRatingLabel.ts'
+import { subjectStripTiles } from './subjectStripTiles.ts'
+import { fromServerFigures, savedTractFigures, parcelRowFields } from './parcelFigures.ts'
 
 // the shared rule
 for (const v of [0, 0.0, -0, '0', '0.0', 0.04, -0.04, null, undefined, NaN, '', 'abc', Infinity]) {
@@ -59,5 +62,24 @@ const walk = (d: string) => {
 }
 walk(new URL('..', import.meta.url).pathname)
 assert.deepEqual(bad, [], 'rating printed with a type after a != null guard (use isNoRating)')
+
+// 0 is indistinguishable from null — label AND value, for each helper (owner 12/24)
+const same = (name: string, f: (r: number | null) => unknown) =>
+  assert.deepEqual(f(0), f(null), `${name}: rating 0 must read exactly like null`)
+for (const [k, kt] of [['soil_rating', 'soil_rating_type'], ['soilRating', 'soilRatingType']] as const) {
+  const rec = (r: number | null) => ({ [k]: r, [kt]: 'CSR2' })
+  same(`soilRatingLabel ${k}`, r => [soilRatingLabel(rec(r)), fmtRating(r)])
+  same(`perSoilRatingLabel ${k}`, r => perSoilRatingLabel(rec(r)))
+  same(`avgSoilRatingLabel ${k}`, r => avgSoilRatingLabel(rec(r)))
+  same(`soilRatingLabel tracts ${k}`, r => soilRatingLabel(null, [rec(r), { [k]: 80, [kt]: 'PI' }]))
+  same(`avgSoilRatingLabel subject+tracts ${k}`, r => avgSoilRatingLabel(rec(r), [{ [k]: null, [kt]: null }]))
+}
+assert.equal(soilRatingLabel({ soil_rating: 0, soil_rating_type: 'CSR2' }), 'Soil Rating')
+assert.equal(soilRatingLabel({ soil_rating: 72.3, soil_rating_type: 'CSR2' }), 'CSR2')
+assert.equal(soilRatingLabel({ soil_rating_type: 'CSR2' }), 'CSR2') // no rating field: type only
+same('subjectStripTiles', r => subjectStripTiles({ totalAcres: 80, tillableAcres: 70, soilRating: r, soilRatingType: 'CSR2' }))
+same('fromServerFigures', r => { const f = fromServerFigures({ rating: r, rating_label: 'CSR2', acres: 80 } as any); return [f.rating === 0 ? null : f.rating, f.ratingLabel, fmtFigRating(f.rating)] })
+same('savedTractFigures', r => { const f = savedTractFigures({ acres: 80, tillable_acres: 70, soil: { rating: r, rating_type: 'CSR2' } }); return [f.ratingLabel, fmtFigRating(f.rating)] })
+same('parcelRowFields', r => { const row: any = parcelRowFields(fromServerFigures({ rating: r, rating_label: 'CSR2', acres: 80 } as any), 'per_acre'); return [row.soilRatingType, soilRatingLabel(row), fmtRating(row.soilRating)] })
 
 console.log('soil rating 0 = dash ok')
