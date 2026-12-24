@@ -9,6 +9,7 @@ import { tractPriceMode } from '@/lib/priceDisplay'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
 import { auctionDotLabel, isAuctionTract } from '@/lib/auctionDotLabel'
 import { fmtMoney } from '@/lib/numberFormat'
+import { soldShowingAsking } from '@/lib/priceRules'
 
 /** The tract's one price (owner 11/17): the backend's display figures — sale
  *  wins, else asking; a multi-tract listing's asking is the LISTING's $/ac,
@@ -22,6 +23,10 @@ export function tractPinPrice(t: ApiMapTract): { price: ResolvedTractPrice; labe
   } else if (price.pricePerAcre) {
     label = `${fmtCurrency(price.pricePerAcre)}/ac`
   }
+  // Owner rule: a SOLD pin never shows an asking figure as if it were the
+  // sale. Sold with no sale price -> "Asking $X/ac" (same text as the app
+  // pin). Listed / pending pins unchanged.
+  if (label && soldShowingAsking(t.sale_status, price.basis)) label = `Asking ${label}`
   return { price, label }
 }
 
