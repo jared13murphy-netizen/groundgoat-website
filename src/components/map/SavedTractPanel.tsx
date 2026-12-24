@@ -22,7 +22,7 @@ import { savedTractFigures, fmtFigAcres, fmtFigPct, fmtFigRating, UPDATING } fro
 import { DetailRow, Section } from './parcelDetailFields'
 import { ACTION_BTN, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import NotesTimeline from '@/components/notes/NotesTimeline'
-import { fmtPct, fmtRating } from '@/lib/numberFormat'
+import { fmtPct, fmtRating, isNoRating } from '@/lib/numberFormat'
 
 const PINK = '#F58CDE'
 
@@ -218,7 +218,7 @@ export default function SavedTractPanel({
                         sub={!remeasuring && pctTillable != null ? `${fmtFigPct(pctTillable)} of acres` : undefined} />
               <StatCard label="Soil rating"
                         value={remeasuring ? UPDATING : fmtFigRating(rating) ?? '—'}
-                        sub={!remeasuring && rating != null && fig.ratingLabel ? ratingLabel : undefined} />
+                        sub={!remeasuring && rating != null && !isNoRating(rating) && fig.ratingLabel ? ratingLabel : undefined} />
             </div>
 
             {(remeasuring || landRows.some(([, v]) => fmtAc(v))) && (

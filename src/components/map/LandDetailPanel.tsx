@@ -927,7 +927,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                 {/* Point-specific soil from tile */}
                 {clickedMuname && <DetailRow label="Soil Type" value={clickedMuname} />}
                 {clickedMusym && <DetailRow label="Symbol" value={clickedMusym} />}
-                {clickedNccpi != null && <DetailRow label="NCCPI" value={fmtRating(clickedNccpi)} />}
+                {clickedNccpi != null && !isNoRating(clickedNccpi) && <DetailRow label="NCCPI" value={fmtRating(clickedNccpi)} />}
 
                 {/* Parcel-wide from enrichment */}
                 {soilRating != null && (

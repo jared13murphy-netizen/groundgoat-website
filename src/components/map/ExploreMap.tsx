@@ -11353,16 +11353,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           tillable: data?.tillable?.features || [],
           fsa: data?.fsa_clu?.features || [],
           labels: (data?.labels?.features || [])
-              // owner 12/24: a 0 rating is no rating: no label, like a missing one
-              .filter((f: any) => typeof f.properties?.r !== 'number' || !isNoRating(f.properties.r))
               .map((f: any) => ({
             ...f,
             properties: {
               ...(f.properties || {}),
               // Bake the display string here so the label expression
               // doesn't have to do a to-string round-trip per render.
+              // owner 12/24: a 0 rating is no rating: the same label as a missing one
               r: typeof f.properties?.r === 'number'
-                ? fmtRating(f.properties.r)
+                ? (isNoRating(f.properties.r) ? null : fmtRating(f.properties.r))
                 : f.properties?.r,
             },
           })),
@@ -11432,14 +11431,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           return {
             tillable: data?.tillable?.features || [],
             labels: (data?.labels?.features || [])
-              // owner 12/24: a 0 rating is no rating: no label, like a missing one
-              .filter((f: any) => typeof f.properties?.r !== 'number' || !isNoRating(f.properties.r))
               .map((f: any) => ({
               ...f,
               properties: {
                 ...(f.properties || {}),
+                // owner 12/24: a 0 rating is no rating: the same label as a missing one
                 r: typeof f.properties?.r === 'number'
-                  ? fmtRating(f.properties.r)
+                  ? (isNoRating(f.properties.r) ? null : fmtRating(f.properties.r))
                   : f.properties?.r,
               },
             })),
