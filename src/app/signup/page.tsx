@@ -11,7 +11,7 @@ import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } 
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
-import { readTrialEligible, trialCopy } from '@/lib/trialCopy'
+import { signupTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -163,6 +163,8 @@ function SignUpContent() {
   // Signed in: /me, for the home state above and whether this person still
   // gets the free trial (`trial_eligible`; missing on older servers).
   const [meForTrial, setMeForTrial] = useState<unknown>(null)
+  // The sign-up code check's answer (owner 12/24: one free trial per person).
+  const [verifyForTrial, setVerifyForTrial] = useState<unknown>(null)
   // True once the signed-in profile has answered (or there is none to ask).
   const [meChecked, setMeChecked] = useState(false)
   useEffect(() => {
@@ -596,7 +598,7 @@ function SignUpContent() {
   // Firm: a sign-up checkout is always a new firm, which the server always
   // gives the trial (plan_pricing.trial_eligible(None)), so firm sign-up
   // keeps the trial wording; a firm's own trial_eligible is on the Team API.
-  const trialEligible = selectedPlan === 'firm' ? null : readTrialEligible(meForTrial)
+  const trialEligible = signupTrialEligible({ me: meForTrial, verify: verifyForTrial, plan: selectedPlan, promo: promoValidation })
   const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
 
   const getStepLabel = (stepNum: number) => {
@@ -733,6 +735,7 @@ function SignUpContent() {
         setError('')
         const data = await response.json()
         setVerificationToken(data.verification_token)
+        setVerifyForTrial(data)
         clearResume()
         // A page that came back after a reload has only the email: the rest
         // comes from the sign-up (the password stays on the server).
