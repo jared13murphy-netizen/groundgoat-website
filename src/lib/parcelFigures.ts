@@ -27,7 +27,7 @@
 // `node src/lib/parcelFigures.test.ts`.
 
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
-import { fmtAcres, fmtMoney, fmtPct, fmtRating } from './numberFormat.ts'
+import { fmtAcres, fmtMoney, fmtPct, fmtRating, isNoRating } from './numberFormat.ts'
 export type RatingLabel = 'PI' | 'CSR2' | 'CPI' | 'WAPI' | 'NCCPI'
 
 /** Ready-to-print strings from the backend's one formatter (contract keys). */
@@ -170,7 +170,8 @@ export function fromServerFigures(f: ServerParcelFigures): ParcelFigures {
     pondAcres: num(f.pond_acres),
     pctPond: pct(f.pct_pond),
     rating: num(f.rating),
-    ratingLabel: label && RATING_LABELS.has(label) ? label : null,
+    // owner 12/24: a stored 0 is no rating — no type, exactly like null
+    ratingLabel: label && RATING_LABELS.has(label) && !isNoRating(f.rating) ? label : null,
     pricePerAcre: num(f.price_per_acre),
     pricePerTillableAcre: num(f.price_per_tillable_acre),
     pricePerRating: num(f.price_per_rating),
@@ -271,7 +272,7 @@ export function savedTractFigures(d: any): ParcelFigures {
     pastureAcres: num(d?.pasture_acres), pctPasture: null,
     pondAcres: null, pctPond: null,
     rating: num(d?.soil?.rating),
-    ratingLabel: d?.soil?.rating_type ?? null,
+    ratingLabel: isNoRating(d?.soil?.rating) ? null : (d?.soil?.rating_type ?? null),
     pricePerAcre: null, pricePerTillableAcre: null, pricePerRating: null,
     remeasuring: false,
     landTypes: null,
@@ -429,7 +430,7 @@ export function fmtFigPct(n: unknown): string | null {
 /** Rating to 1 decimal, "131.2". */
 export function fmtFigRating(n: unknown): string | null {
   const v = num(n)
-  return v === null ? null : fmtRating(v)
+  return isNoRating(v) ? null : fmtRating(v)
 }
 
 /** "$/PI", "$/CSR2" … or "$/Soil Rating" — never "soil point". */

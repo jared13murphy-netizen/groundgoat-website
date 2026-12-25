@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { Loader2, CheckCircle2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
-import { fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
+import { fmtMoney, fmtRate, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { formatTillable } from '@/lib/tillable'
 import TractMapEditor from '@/components/admin/TractMapEditor'
 import TillableCluWorkshop from '@/components/admin/TillableCluWorkshop'
@@ -253,7 +253,7 @@ export default function TractCleanupEditor({ tract, listing, onChanged, onDirtyC
     <div className="flex-1 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 rounded-lg bg-gg-gray-900 border border-gg-gray-800 px-4 py-3 text-xs text-gg-gray-300 text-center">
       <span>Total: <span className="text-white font-medium">{num(tract.total_acres) != null ? `${formatAcres(num(tract.total_acres))} ac` : '—'}</span></span>
       <span>Tillable: <span className="text-white font-medium">{formatTillable(tract.total_acres, tract.tillable_acres, null).inlineText}</span></span>
-      <span>Soil: <span className="text-white font-medium">{num(tract.soil_rating) != null ? `${fmtRating(num(tract.soil_rating))} ${tract.soil_rating_type || ''}` : '—'}</span></span>
+      <span>Soil: <span className="text-white font-medium">{!isNoRating(num(tract.soil_rating)) ? `${fmtRating(num(tract.soil_rating))} ${tract.soil_rating_type || ''}` : '—'}</span></span>
       <span>Sale: <span className="text-white font-medium">{tract.sale_status ? tract.sale_status.replace('_', ' ') : '—'}</span></span>
       <span>Sold price: <span className="text-white font-medium">{fmtMoney(tract.sale_price)}</span></span>
       <span>$/acre: <span className="text-white font-medium">{fmtRate(tract.price_per_acre)}</span></span>

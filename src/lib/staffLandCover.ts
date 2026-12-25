@@ -17,7 +17,7 @@
  */
 
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
-import { acresValue } from './numberFormat.ts'
+import { acresValue, fmtRating, isNoRating } from './numberFormat.ts'
 
 export type Pt = [number, number]
 
@@ -326,8 +326,8 @@ export function soilRequestBody(tillable: any[] | null | undefined): { selection
 
 /** Soil line text: "72.3 (CSR2)", or `none` when there is no rating. */
 export function soilText(rating: number | null | undefined, ratingType: string | null | undefined, none = 'no rating'): string {
-  if (rating == null || !Number.isFinite(Number(rating))) return none
-  return `${rating}${ratingType ? ` (${ratingType})` : ''}`
+  if (isNoRating(rating)) return none
+  return `${fmtRating(rating)}${ratingType ? ` (${ratingType})` : ''}`
 }
 
 // ── FSA fields ──────────────────────────────────────────────────────

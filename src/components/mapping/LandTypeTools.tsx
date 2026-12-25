@@ -28,7 +28,7 @@ import {
 import { CLASS_COLOR, CLASS_LABEL, LAND_CLASSES } from '@/lib/configurableMapping'
 import { polygonAcres } from '@/lib/polygonGeometry'
 import type { TractEditor } from './useTractEditor'
-import { fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 
 export const PINK = '#F58CDE'
 const SOLID_GRAY = '#E4E4E7'
@@ -129,7 +129,7 @@ export function LandTypeTotals({ editor: e, noSoil = '—' }: {
         </span>
       ))}
       <span style={stat}>
-        Soil {e.soilBusy ? '…' : e.soil?.rating != null
+        Soil {e.soilBusy ? '…' : e.soil?.rating != null && !isNoRating(e.soil.rating)
           ? `${fmtRating(e.soil.rating)}${e.soil.rating_type ? ` (${e.soil.rating_type})` : ''}` : noSoil}
       </span>
     </div>

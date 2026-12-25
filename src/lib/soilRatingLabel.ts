@@ -14,11 +14,29 @@
  */
 
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.ts` load this (no allowImportingTsExtensions)
-import { fmtRating } from './numberFormat.ts'
+import { fmtRating, isNoRating } from './numberFormat.ts'
 
 interface SoilTypeRecord {
   soil_rating_type?: string | null
   soilRatingType?: string | null
+  /** The record's rating. When the record carries one and it is no rating
+   *  (null / 0, owner 12/24) its type is not shown: a no-rating tract gets
+   *  the same label whether its rating is null or a stored 0. */
+  soil_rating?: unknown
+  soilRating?: unknown
+  csr2?: unknown
+}
+
+/** The record's own type, or null when it carries a rating field and that
+ *  rating is no rating (null / 0) — owner 12/24: 0 reads exactly like null,
+ *  label included. */
+function typeOf(r: SoilTypeRecord | null | undefined): string | null {
+  if (!r) return null
+  const type = r.soil_rating_type ?? r.soilRatingType
+  if (!type) return null
+  const carries = 'soil_rating' in r || 'soilRating' in r || 'csr2' in r
+  if (carries && isNoRating(r.soil_rating) && isNoRating(r.soilRating) && isNoRating(r.csr2)) return null
+  return type
 }
 
 /**
@@ -31,11 +49,11 @@ export function soilRatingLabel(
   rec?: SoilTypeRecord | null,
   tracts?: Array<SoilTypeRecord | null> | null,
 ): string {
-  const own = rec?.soil_rating_type ?? rec?.soilRatingType
+  const own = typeOf(rec)
   if (own) return own
   if (tracts) {
     for (const t of tracts) {
-      const type = t?.soil_rating_type ?? t?.soilRatingType
+      const type = typeOf(t)
       if (type) return type
     }
   }
@@ -77,12 +95,12 @@ export function keptTypedRatingNote(data: {
   const who = data?.soil_rating_source === 'scraped' ? "the auction company's" : 'typed'
   // Owner 12/20: no tillable ground = no soil rating (a dash), typed too.
   // The typed number stays on file and returns when tillable ground is drawn.
-  if (data?.soil_rating == null && data?.held_soil_rating != null) {
+  if (isNoRating(data?.soil_rating) && data?.held_soil_rating != null && !isNoRating(data.held_soil_rating)) {
     return ` · no tillable ground, so no soil rating (${who} ${fmtRating(data.held_soil_rating)} kept on file)`
   }
-  if (!data?.soil_rating_kept || data.soil_rating == null) return ''
+  if (!data?.soil_rating_kept || data.soil_rating == null || isNoRating(data.soil_rating)) return ''
   const typed = fmtRating(data.soil_rating)
-  if (data.calculated_soil_rating == null) return ` · kept ${who} soil rating ${typed}`
+  if (isNoRating(data.calculated_soil_rating)) return ` · kept ${who} soil rating ${typed}`
   const calc = fmtRating(data.calculated_soil_rating)
   const type = data.calculated_soil_rating_type ? ` ${data.calculated_soil_rating_type}` : ''
   return ` · kept ${who} soil rating ${typed} (calculated ${calc}${type})`

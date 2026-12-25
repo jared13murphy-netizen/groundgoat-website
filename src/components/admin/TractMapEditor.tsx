@@ -51,7 +51,7 @@ import {
 } from 'lucide-react'
 import { polygonAcres, polygonPerimeterFeet, formatPerimeter } from '@/lib/polygonGeometry'
 import { formatAcres } from '@/lib/format'
-import { fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { pickStagingMapCenter, makeCountyCentreLookup } from '@/lib/stagingMapCenter'
 import { countyCentroids } from '@/data/countyCentroids'
 import { fetchWithAuth, fetchScraperProxy } from '@/lib/fetchWithAuth'
@@ -2340,7 +2340,7 @@ export default function TractMapEditor({
       }
       setStatus(
         `✓ Tillable saved (${data.acres != null ? formatAcres(data.acres) : '—'} ac` +
-        (data.soil_rating != null
+        (!isNoRating(data.soil_rating)
           ? `, ${fmtRating(data.soil_rating)} ${data.soil_rating_type})`
           : ')')
       )
@@ -2381,7 +2381,7 @@ export default function TractMapEditor({
       }
       setStatus(
         `✓ Tillable saved (${data.acres != null ? formatAcres(data.acres) : '—'} ac` +
-        (data.soil_rating != null
+        (!isNoRating(data.soil_rating)
           ? `, ${fmtRating(data.soil_rating)} ${data.soil_rating_type})`
           : ')')
       )
@@ -3526,7 +3526,7 @@ export default function TractMapEditor({
                   <span className="text-gg-gray-700">
                     <Loader2 className="inline animate-spin" size={10} /> Computing soil rating…
                   </span>
-                ) : tillablePreview?.soil_rating != null ? (
+                ) : tillablePreview?.soil_rating != null && !isNoRating(tillablePreview.soil_rating) ? (
                   <span className="text-green-700 font-bold">
                     Soil: {fmtRating(tillablePreview.soil_rating)}
                     {tillablePreview.soil_rating_type ? ` ${tillablePreview.soil_rating_type}` : ''}

@@ -12,7 +12,7 @@
  *   cropland tract sold tract of 20+ acres that is at least 75% tillable
  */
 
-import { fixed, fmtAcres, fmtCount, fmtMoney, fmtPctFraction, fmtRate, fmtRating, roundHalfUp } from '@/lib/numberFormat'
+import { fixed, fmtAcres, fmtCount, fmtMoney, fmtPctFraction, fmtRate, fmtRating, isNoRating, roundHalfUp } from '@/lib/numberFormat'
 
 export interface Row {
   l: string; c: number; s: 0 | 1; d: string; st: string; co: string
@@ -209,7 +209,7 @@ export function stateRatingType(rows: XRow[], st: string): string {
 export interface CohortFilter { st: string; acLo: number; acHi: number; rLo: number; rHi: number; rt: string; minTill: number }
 export function cohortRows(rows: XRow[], f: CohortFilter): XRow[] {
   return rows.filter(r => r.s === 1 && r.st === f.st && (r.a || 0) >= f.acLo && (r.a || 0) < f.acHi
-    && r.rt === f.rt && r.r != null && r.r >= f.rLo && r.r < f.rHi
+    && r.rt === f.rt && r.r != null && !isNoRating(r.r) && r.r >= f.rLo && r.r < f.rHi
     && r.tillPct != null && r.tillPct >= f.minTill)
 }
 export interface CohortLine { e: string; n: number; medianPpa: number | null; lo: number; hi: number; avgRating: number; avgAcres: number; perRating: number | null }
@@ -289,6 +289,7 @@ export function csvValue(f: (v: any) => string, v: any): number | null {
   if (!isNum(v)) return null
   if (f === pct0) return roundHalfUp(Number(v) * 100, 0)
   if (f === ac2) return roundHalfUp(v, 2)
+  if (f === rating1 && isNoRating(v)) return null   // 0 is no rating (owner 12/24)
   if (f === rating1 || f === n1) return roundHalfUp(v, 1)
   return roundHalfUp(v, 0)   // n0, usd0, usdM: whole numbers / whole dollars
 }

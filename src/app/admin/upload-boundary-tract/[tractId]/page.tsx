@@ -30,7 +30,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Sparkles, Save, Loader2, RotateCcw, ImageIcon } from 'lucide-react'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
-import { fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -802,7 +802,7 @@ export default function UploadBoundaryTractPage() {
         if (!res.ok || !body.success) throw new Error(body.error || 'save failed')
         setStatusMsg(
           `✓ Tillable polygon saved! ${fmtAcres(body.tillable_acres)}ac` +
-          (body.soil_rating != null
+          (!isNoRating(body.soil_rating)
             ? ` · ${body.soil_rating_type}: ${fmtRating(body.soil_rating)}` : '') +
           '. Returning…'
         )

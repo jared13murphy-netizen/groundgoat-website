@@ -316,8 +316,8 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
           comps={reportTracts}
           totals={compTotals}
           title="Report Summary"
-          soilLabel={avgSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type }, reportTracts)}
-          perSoilLabel={'Avg ' + perSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type }, reportTracts)}
+          soilLabel={avgSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type, soil_rating: subjectInfo?.subject_soil_rating }, reportTracts)}
+          perSoilLabel={'Avg ' + perSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type, soil_rating: subjectInfo?.subject_soil_rating }, reportTracts)}
         />
 
         {/* Selected Tracts */}

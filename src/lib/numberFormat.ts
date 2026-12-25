@@ -25,14 +25,14 @@
 export const NULL_TEXT = '—'
 
 export type Kind = 'acres' | 'money' | 'rate' | 'tax' | 'pct' | 'pct_fraction' | 'rating' | 'count' | 'miles'
-export const KINDS: Record<Kind, { decimals: number; group: boolean; prefix: string; suffix: string; scale: number }> = {
+export const KINDS: Record<Kind, { decimals: number; group: boolean; prefix: string; suffix: string; scale: number; zero_is_null?: boolean }> = {
   acres: { decimals: 2, group: true, prefix: '', suffix: '', scale: 1 },
   money: { decimals: 0, group: true, prefix: '$', suffix: '', scale: 1 },
   rate: { decimals: 0, group: true, prefix: '$', suffix: '', scale: 1 },
   tax: { decimals: 2, group: true, prefix: '$', suffix: '', scale: 1 },
   pct: { decimals: 0, group: true, prefix: '', suffix: '%', scale: 1 },
   pct_fraction: { decimals: 0, group: true, prefix: '', suffix: '%', scale: 100 },
-  rating: { decimals: 1, group: false, prefix: '', suffix: '', scale: 1 },
+  rating: { decimals: 1, group: false, prefix: '', suffix: '', scale: 1, zero_is_null: true },
   count: { decimals: 0, group: true, prefix: '', suffix: '', scale: 1 },
   miles: { decimals: 1, group: true, prefix: '', suffix: '', scale: 1 },
 }
@@ -104,13 +104,16 @@ export function fixed(v: unknown, places = 0, group = true): string | null {
   return n < 0 && !isZero(s) ? `-${body}` : body
 }
 
-/** v printed as `kind`; `nullText` (an em dash by default) when v is not a number. */
+/** v printed as `kind`; `nullText` (an em dash by default) when v is not a number,
+ * or when the kind is zero_is_null (the soil rating, owner 12/24: "a rating of 0
+ * is no rating") and v prints as zero. */
 export function fmt<N extends string | null = string>(v: unknown, kind: Kind, nullText: N = NULL_TEXT as N): string | N {
   const k = KINDS[kind]
   if (!k) throw new Error(`numberFormat: unknown kind ${kind}`)
   const n = toNumber(v)
   if (n === null) return nullText
   const s = absFixed(n * k.scale, k.decimals)
+  if (k.zero_is_null && isZero(s)) return nullText
   const body = k.group ? group3(s) : s
   const neg = n < 0 && !isZero(s)
   return `${neg ? '-' : ''}${k.prefix}${body}${k.suffix}`
@@ -128,8 +131,15 @@ export const fmtTax = <N extends string | null = string>(v: unknown, nullText?: 
 export const fmtPct = <N extends string | null = string>(v: unknown, nullText?: N) => fmt<N>(v, 'pct', (nullText === undefined ? NULL_TEXT : nullText) as N)
 /** Percent from a 0-1 fraction: 0.875 -> "88%" */
 export const fmtPctFraction = <N extends string | null = string>(v: unknown, nullText?: N) => fmt<N>(v, 'pct_fraction', (nullText === undefined ? NULL_TEXT : nullText) as N)
-/** Soil rating (any state's index): "84.0" — prints the saved rating unchanged. */
+/** Soil rating (any state's index): "84.0" — prints the saved rating unchanged.
+ * 0 / 0.0 is no rating: a dash, exactly like null (owner 12/24). */
 export const fmtRating = <N extends string | null = string>(v: unknown, nullText?: N) => fmt<N>(v, 'rating', (nullText === undefined ? NULL_TEXT : nullText) as N)
+/** True when a soil rating is no rating: null / not a number, or a value that
+ * prints as 0.0 (owner 12/24: a stored 0 is no rating, every surface). */
+export const isNoRating = (v: unknown): boolean => {
+  const n = toNumber(v)
+  return n === null || isZero(absFixed(n, KINDS.rating.decimals))
+}
 /** Counts (parcels, addresses, tracts): "1,234" */
 export const fmtCount = <N extends string | null = string>(v: unknown, nullText?: N) => fmt<N>(v, 'count', (nullText === undefined ? NULL_TEXT : nullText) as N)
 /** Distances / radius in miles: "12.5" */
