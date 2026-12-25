@@ -54,7 +54,7 @@ function buildRateRows(props: Record<string, unknown>): string {
 /** "Asking " beside a Sold badge when the figures are the asking price (sold
  *  with no sale price); '' otherwise - listed / pending labels unchanged. */
 function askingPrefix(props: Record<string, unknown>): string {
-  return soldShowingAsking(props.status as string, props.priceBasis as string) ? 'Asking ' : ''
+  return soldShowingAsking(props.listingType as string, props.status as string, props.priceBasis as string) ? 'Asking ' : ''
 }
 
 /** Price/Acre + the total, by the owner's 11/4 rule (priceMode 'total' →

@@ -324,7 +324,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
           return getPricePerAcre() ? (
             <div className="text-center">
               <div className="text-lg font-bold text-gg-pink">{formatCurrency(getPricePerAcre()!)}</div>
-              <div className="text-[10px] text-gg-gray-500 uppercase">{soldShowingAsking(listing.status, (listing as { price_basis?: string | null }).price_basis ?? (listing.sale_price ? 'sold' : 'asking')) ? 'Asking $/Acre' : '$/Acre'}</div>
+              <div className="text-[10px] text-gg-gray-500 uppercase">{soldShowingAsking(listing.listing_type, listing.status, (listing as { price_basis?: string | null }).price_basis ?? (listing.sale_price ? 'sold' : 'asking')) ? 'Asking $/Acre' : '$/Acre'}</div>
             </div>
           ) : null
         })()}

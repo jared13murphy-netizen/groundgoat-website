@@ -26,7 +26,7 @@ export function tractPinPrice(t: ApiMapTract): { price: ResolvedTractPrice; labe
   // Owner rule: a SOLD pin never shows an asking figure as if it were the
   // sale. Sold with no sale price -> "Asking $X/ac" (same text as the app
   // pin). Listed / pending pins unchanged.
-  if (label && soldShowingAsking(t.sale_status, price.basis)) label = `Asking ${label}`
+  if (label && soldShowingAsking(t.listing_type, t.sale_status, price.basis)) label = `Asking ${label}`
   return { price, label }
 }
 
