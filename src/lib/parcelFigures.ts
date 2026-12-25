@@ -344,12 +344,19 @@ export function compositionText(f: { display?: ServerDisplay | null }, which: 't
   return figShown(pct) ? `${acres} ac (${pct})` : `${acres} ac`
 }
 
+/** The label every screen gives a tract / parcel with no soil rating
+ *  (= soilRatingLabel's fallback). */
+export const GENERIC_RATING_LABEL = 'Soil Rating'
+
 /** "PI 131.2" — the server's label and rating strings; "Updating…" alone
  *  while re-measured. `fallbackLabel` only names the rating when the server
  *  sent no rating_label. */
 export function ratingText(f: { display?: ServerDisplay | null }, fallbackLabel: string): string {
   const rating = figDisplay(f, 'rating')
   if (rating === UPDATING) return rating
+  // owner 12/24: no rating (a dashed rating) gets the generic label, never
+  // the type the server still sends beside the dash.
+  if (!figShown(rating)) return `${GENERIC_RATING_LABEL} ${rating}`
   const label = figDisplay(f, 'rating_label')
   return `${figShown(label) ? label : fallbackLabel} ${rating}`
 }
