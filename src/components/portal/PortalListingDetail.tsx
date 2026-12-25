@@ -20,6 +20,7 @@ import { listingPriceMode, totalPriceOf, totalPriceLabel } from '@/lib/priceDisp
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import { apiTractPrice, totalLabelFor } from '@/lib/tractPrice'
 import { fmtMoney, fmtRating } from '@/lib/numberFormat'
+import { soldShowingAsking } from '@/lib/priceRules'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
@@ -323,7 +324,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
           return getPricePerAcre() ? (
             <div className="text-center">
               <div className="text-lg font-bold text-gg-pink">{formatCurrency(getPricePerAcre()!)}</div>
-              <div className="text-[10px] text-gg-gray-500 uppercase">$/Acre</div>
+              <div className="text-[10px] text-gg-gray-500 uppercase">{soldShowingAsking(listing.listing_type, listing.status, (listing as { price_basis?: string | null }).price_basis ?? (listing.sale_price ? 'sold' : 'asking')) ? 'Asking $/Acre' : '$/Acre'}</div>
             </div>
           ) : null
         })()}

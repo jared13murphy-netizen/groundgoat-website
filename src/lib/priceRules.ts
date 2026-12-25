@@ -154,3 +154,11 @@ export function totalLabelFor(p: Pick<ResolvedTractPrice, 'basis' | 'scope' | 'l
   return p.listingTractCount && p.listingTractCount > 1
     ? `${base} (whole listing, ${p.listingTractCount} tracts)` : `${base} (whole listing)`
 }
+
+/** A SOLD for-sale (private treaty) tract/listing whose shown figure is the
+ *  ASKING price (sold with no sale price): every unlabelled or ambiguous
+ *  price beside its Sold badge says "Asking". Listed / pending, and every
+ *  auction: false (their labels stay exactly as they are). */
+export function soldShowingAsking(listingType: string | null | undefined, status: string | null | undefined, basis: PriceBasis | string | undefined): boolean {
+  return listingType === 'private_treaty' && (status || '').toLowerCase() === 'sold' && basis === 'asking'
+}
