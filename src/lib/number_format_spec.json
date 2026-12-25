@@ -1,6 +1,6 @@
 {
  "version": 1,
- "rule": "Every number is rounded ONCE: take the value to 15 significant digits, then round half away from zero to the kind's decimals (3.05 -> 3.1 at 1 decimal, -2.5 -> -3 whole). Matches Postgres round(x::float8::numeric, n). No -0. Empty/non-numeric -> null_text.",
+ "rule": "Every number is rounded ONCE: take the value to 15 significant digits, then round half away from zero to the kind's decimals (3.05 -> 3.1 at 1 decimal, -2.5 -> -3 whole). Matches Postgres round(x::float8::numeric, n). No -0. Empty/non-numeric -> null_text. A soil rating that prints as 0.0 is no rating (owner 12/24): kinds with zero_is_null print null_text for it.",
  "null_text": "—",
  "kinds": {
   "acres": {
@@ -50,7 +50,8 @@
    "group": false,
    "prefix": "",
    "suffix": "",
-   "scale": 1
+   "scale": 1,
+   "zero_is_null": true
   },
   "count": {
    "decimals": 0,
@@ -1441,7 +1442,7 @@
   {
    "kind": "rating",
    "in": 0,
-   "out": "0.0"
+   "out": "—"
   },
   {
    "kind": "rating",
@@ -1521,7 +1522,7 @@
   {
    "kind": "rating",
    "in": -0.004,
-   "out": "0.0"
+   "out": "—"
   },
   {
    "kind": "rating",
@@ -1601,7 +1602,7 @@
   {
    "kind": "rating",
    "in": 1e-07,
-   "out": "0.0"
+   "out": "—"
   },
   {
    "kind": "rating",
@@ -2172,6 +2173,26 @@
    "kind": "miles",
    "in": null,
    "out": "—"
+  },
+  {
+   "kind": "rating",
+   "in": 0.04,
+   "out": "—"
+  },
+  {
+   "kind": "rating",
+   "in": 0.05,
+   "out": "0.1"
+  },
+  {
+   "kind": "rating",
+   "in": "0",
+   "out": "—"
+  },
+  {
+   "kind": "acres",
+   "in": 0.0,
+   "out": "0.00"
   }
  ]
 }

@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Save, RotateCcw, Trash2, Loader2, ExternalLink, X } from 'lucide-react'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
-import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
+import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
 
@@ -488,7 +488,7 @@ export default function BoundaryDrawPage() {
                 <div>
                   <span className="text-gg-gray-400">NCCPI</span>
                   <div className="text-cyan-300 font-medium">
-                    {tract.nccpi != null ? fmtRating(tract.nccpi) : (tract.soil_rating != null ? fmtRating(tract.soil_rating) : '—')}
+                    {!isNoRating(tract.nccpi) ? fmtRating(tract.nccpi) : fmtRating(tract.soil_rating)}
                   </div>
                 </div>
                 {(tract.sale_price != null || tract.price_per_acre != null) && (

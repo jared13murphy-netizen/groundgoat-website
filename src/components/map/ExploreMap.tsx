@@ -103,6 +103,7 @@ import {
 import {
   loadLocalSettings, saveLocalSettings, userIdFromToken, createSettingsSync, sameSettings,
   type ExploreMapSettings, type SettingsSync,
+  deriveSalesVisibility, isSoldPinStatus,
 } from '@/lib/exploreMapSettings'
 // Restored from the old "Hi, Jared" dropdown (owner 9/9): Configurable
 // Mapping and Map Portfolio used to be nav-dropdown links (nav commit
@@ -151,7 +152,7 @@ import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
-import { fmtAcres, fmtMoney, fmtCount, fmtRating } from '@/lib/numberFormat'
+import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
@@ -2454,7 +2455,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Search shows its matching sale dots and pink boundaries the same way
   // (as in the app); clearing the search hides them again.
   const parcelsShown = showParcels || !!subjectTractId || !!mappingMode || chooseArmed
-  const salesShown = showSales || !!subjectTractId || searchActive || chatSearching
+  const salesShown = deriveSalesVisibility({ showSales, compMode: !!subjectTractId, searchActive: searchActive || chatSearching }).sales
   const parcelsShownRef = useRef(parcelsShown); parcelsShownRef.current = parcelsShown
   const salesShownRef = useRef(salesShown); salesShownRef.current = salesShown
   // "Show labels" (owner 12/21): last switch in My Maps → Show on Map, on by
@@ -3652,7 +3653,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         `Tillable: ${fmtAcres(drawEngine.tillable_acres || 0)} ac`,
         `Timber: ${fmtAcres(drawEngine.timber_acres || 0)} ac`,
         `Water: ${fmtAcres(drawEngine.water_acres || 0)} ac`,
-        ...(drawEngine.rating != null ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
+        ...(!isNoRating(drawEngine.rating) ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
       ] : []),
       `Points: ${drawPoints.length}`,
       `Center: ${drawCentroid.lat.toFixed(6)}, ${drawCentroid.lng.toFixed(6)}`, // num-ok: map coordinates
@@ -6097,15 +6098,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // EXCLUDES today's-auction tracts (rendered by the native today-pin layer)
   // and the subject tract (its own highlight in comp mode), matching the
   // old DOM loop's `continue` guards exactly.
+  // Show Sales (owner 12/24): what the switch lets the map draw — one rule,
+  // deriveSalesVisibility (Find Comps / a live Goat Search keep theirs).
+  const salesVis = deriveSalesVisibility({
+    showSales, compMode: !!subjectTractId, searchActive: searchActive || chatSearching,
+    statusFilter: appliedFilters.statuses,
+  })
+  const soldPinsOn = salesVis.soldPins
   const tractPinGeoJSON = useMemo(() => {
     const todayIds = new Set(todayTracts.map(t => t.id))
     const visible = tracts.filter(t => {
       if (todayIds.has(t.id)) return false
       if (subjectTractId && t.id === subjectTractId) return false
+      // Show Sales off: no pink Sold pin, label or click target.
+      if (!soldPinsOn && isSoldPinStatus(derivePinStatus(t.sale_status, t.listing_type))) return false
       return true
     })
     return buildExplorePointGeoJSON(visible)
-  }, [tracts, todayTracts, subjectTractId])
+  }, [tracts, todayTracts, subjectTractId, soldPinsOn])
 
   // Today's-auction green dots as a native GL GeoJSON FC (true lat/lng, no
   // clustering) — drives the today-pin-core / today-pin-pulse circle layers.
@@ -6141,6 +6151,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // old 2,405 counties until the next zoom. With no filter the circles are
     // never shown, so the source holds nothing then.
     if (!hasActiveFilters) return EMPTY_FC
+    // Show Sales off: never a circle whose number counts hidden sales.
+    if (!salesVis.countyCountCircles) return EMPTY_FC
+    const addDots = salesVis.countyCountAddsSaleDots
+    const circleCount = (c: (typeof countyCounts)[number]) => countyCircleCount(addDots ? c : { ...c, dot_count: null })
     return {
       type: 'FeatureCollection',
       features: countyCounts
@@ -6148,18 +6162,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // Greene IN) — the backend now returns them so the circle shows
         // wherever sold-parcel dots render, per "the circle must equal the
         // dots underneath." Was `c.count` alone, which dropped them.
-        .filter(c => countyCircleCount(c) != null && c.lat != null && c.lng != null)
+        .filter(c => circleCount(c) != null && c.lat != null && c.lng != null)
         .map(c => ({
           type: 'Feature' as const,
           geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
           properties: {
-            count: countyCircleCount(c) as number,
+            count: circleCount(c) as number,
             state: c.state,
             county: c.county,
           },
         })),
     }
-  }, [countyCounts, hasActiveFilters])
+  }, [countyCounts, hasActiveFilters, salesVis.countyCountCircles, salesVis.countyCountAddsSaleDots])
   const countyCirclesHaveData = countyCountGeoJSON.features.length > 0
 
   // Load tracts for a bounding box
@@ -11494,14 +11508,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return {
           tillable: data?.tillable?.features || [],
           fsa: data?.fsa_clu?.features || [],
-          labels: (data?.labels?.features || []).map((f: any) => ({
+          labels: (data?.labels?.features || [])
+              .map((f: any) => ({
             ...f,
             properties: {
               ...(f.properties || {}),
               // Bake the display string here so the label expression
               // doesn't have to do a to-string round-trip per render.
+              // owner 12/24: a 0 rating is no rating: the same label as a missing one
               r: typeof f.properties?.r === 'number'
-                ? fmtRating(f.properties.r)
+                ? (isNoRating(f.properties.r) ? null : fmtRating(f.properties.r))
                 : f.properties?.r,
             },
           })),
@@ -11570,12 +11586,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           const data = await res.json()
           return {
             tillable: data?.tillable?.features || [],
-            labels: (data?.labels?.features || []).map((f: any) => ({
+            labels: (data?.labels?.features || [])
+              .map((f: any) => ({
               ...f,
               properties: {
                 ...(f.properties || {}),
+                // owner 12/24: a 0 rating is no rating: the same label as a missing one
                 r: typeof f.properties?.r === 'number'
-                  ? fmtRating(f.properties.r)
+                  ? (isNoRating(f.properties.r) ? null : fmtRating(f.properties.r))
                   : f.properties?.r,
               },
             })),
@@ -14316,10 +14334,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   ))}
                   <div style={{ gridColumn: '1 / -1' }}>
                     <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>
-                      Soil rating{drawEngine?.rating_type ? ` (${drawEngine.rating_type})` : ''}
+                      Soil rating{drawEngine?.rating_type && !isNoRating(drawEngine.rating) ? ` (${drawEngine.rating_type})` : ''}
                     </div>
                     <div style={{ color: '#fff', fontSize: 13 }}>
-                      {drawEngineLoading ? '…' : drawEngine?.covered && drawEngine.rating != null ? fmtRating(drawEngine.rating) : '—'}
+                      {drawEngineLoading ? '…' : drawEngine?.covered ? fmtRating(drawEngine.rating) : '—'}
                     </div>
                     {!drawEngineLoading && !drawEngine && drawPoints.length >= 3 && (
                       <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>
