@@ -37,7 +37,7 @@ import {
 import { addCmEditLayers, removeCmEditLayers } from './cmMapLayers'
 import { tractSessionId, STATE_NAMES } from '@/lib/mapItFlow'
 import {
-  acresOnFileOf, coverageNote, isSavedAnswer, pickTotals, savedFiguresOf, shouldStartDrawing,
+  acresOnFileOf, coverageNote, isSavedAnswer, parcelFiguresOf, pickTotals, savedFiguresOf, shouldStartDrawing,
   type ClassifyAnswerLike, type SavedFigures,
 } from '@/lib/mapItCoverage'
 import { fmtAcres } from '@/lib/numberFormat'
@@ -87,6 +87,11 @@ export type TractStart =
 export type StaffStart = { kind: 'staff'; key: string }
 
 type PolygonInput = { cls: LandClass; geometry: any }
+
+/** The id of the parcel a parcel detail is for (current Regrid id first). */
+function parcelIdOf(d: { parcel?: { ll_uuid?: string | null; regrid_uuid?: string | null } | null } | null | undefined): string | null {
+  return d?.parcel?.regrid_uuid || d?.parcel?.ll_uuid || null
+}
 /** A classify answer as the editor reads it (coverage fields optional). */
 type ClassifyAnswer = Omit<ClassifyAnswerLike, 'polygons'> & { polygons: PolygonInput[]; engine_covered: boolean }
 
@@ -418,7 +423,7 @@ export function useTractEditor({
       // by ensureClassified if the boundary changed in the meantime.
       prewarmRef.current = {
         key: JSON.stringify(d.boundary),
-        p: classifyBoundary(d.boundary, d.parcel?.state ?? null).catch(() => null),
+        p: classifyBoundary(d.boundary, d.parcel?.state ?? null, null, parcelIdOf(d)).catch(() => null),
       }
       boundaryRef.current = rings; shapesRef.current = []; classifiedRef.current = false
       setBoundaryState(rings)
@@ -571,7 +576,7 @@ export function useTractEditor({
         const fresh: ClassifyAnswer = classify
           ? await classify(geom, state)
           : (warm && warm.key === JSON.stringify(geom) ? await warm.p : null)
-            ?? await classifyBoundary(geom, state, startTractIdRef.current)
+            ?? await classifyBoundary(geom, state, startTractIdRef.current, parcelIdOf(detailRef.current))
         let loaded: Shape[]
         let figs: SavedFigures | null = null
         if (isSavedAnswer(fresh)) {
@@ -591,6 +596,10 @@ export function useTractEditor({
           // Acres on file but no shapes and nothing on the map: the totals
           // show the tract's own acres (the panel's) until a first shape.
           if (!loaded.length) figs = acresOnFileOf(fresh)
+          // The parcel's own untouched outline: the bar shows the parcel
+          // panel's figures until the person changes a shape (the server
+          // sends them only when the outline is still that parcel's).
+          else figs = parcelFiguresOf(fresh)
         }
         // Ground with no land-type map is not an error (owner 12/20): a
         // calm note, and straight into drawing when nothing came back.
