@@ -13,7 +13,7 @@ import { subjectTillableAcres } from './subjectStats.ts'
 // @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
 import { soilRatingLabel } from './soilRatingLabel.ts'
 // @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
-import { UPDATING, figDisplay, figShown, DASH, type ServerDisplay } from './parcelFigures.ts'
+import { UPDATING, figDisplay, figShown, DASH, GENERIC_RATING_LABEL, type ServerDisplay } from './parcelFigures.ts'
 // @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
 import { fmtAcres, fmtPct, fmtRating } from './numberFormat.ts'
 
@@ -52,7 +52,8 @@ export function subjectStripTiles(p: SubjectTileInput): [string, string][] {
         ['Total Acres', figDisplay(d, 'acres')],
         ['Tillable Acres', figDisplay(d, 'tillable_acres')],
         ['% Tillable', figDisplay(d, 'pct_tillable')],
-        [figShown(serverLabel) ? serverLabel : soilLabel, figDisplay(d, 'rating')],
+        // owner 12/24: no rating (a dashed rating) gets the generic label, never the server's type
+        [!figShown(figDisplay(d, 'rating')) ? GENERIC_RATING_LABEL : figShown(serverLabel) ? serverLabel : soilLabel, figDisplay(d, 'rating')],
       ]
     : [
         ['Total Acres', fmtAcres(totalAcres)],  // owner 12/21: 2 decimals, same as the PDF and the app
