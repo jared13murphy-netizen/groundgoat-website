@@ -2,7 +2,7 @@ import { STATUS_COLORS } from './mapConstants'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel } from '@/lib/soilRatingLabel'
-import { gatedPpta, gatedPprating, totalLabelFor, soldShowingAsking } from '@/lib/priceRules'
+import { gatedPpta, gatedPprating, totalLabelFor } from '@/lib/priceRules'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 
 // Viewer's own time zone (owner 11/24); date-only strings stay a calendar day.
@@ -37,24 +37,17 @@ function buildRateRows(props: Record<string, unknown>): string {
   const perTillable = gatedPpta(props.pricePerTillableAcre as number, tillableAcres, totalAcres)
   const perRating = gatedPprating(props.pricePerSoilRating as number, tillableAcres, totalAcres)
   const ratingType = props.soilRatingType as string
-  const ask = askingPrefix(props)
   return `
     ${perTillable ? `
     <div class="tract-popup-row">
-      <span class="tract-popup-label">${ask}Price/Tillable Acre</span>
+      <span class="tract-popup-label">Price/Tillable Acre</span>
       <span class="tract-popup-value">${formatCurrency(perTillable)}</span>
     </div>` : ''}
     ${perRating && ratingType ? `
     <div class="tract-popup-row">
-      <span class="tract-popup-label">${ask}Price/${ratingType}</span>
+      <span class="tract-popup-label">Price/${ratingType}</span>
       <span class="tract-popup-value">${formatCurrency(perRating)}</span>
     </div>` : ''}`
-}
-
-/** "Asking " beside a Sold badge when the figures are the asking price (sold
- *  with no sale price); '' otherwise - listed / pending labels unchanged. */
-function askingPrefix(props: Record<string, unknown>): string {
-  return soldShowingAsking(props.listingType as string, props.status as string, props.priceBasis as string) ? 'Asking ' : ''
 }
 
 /** Price/Acre + the total, by the owner's 11/4 rule (priceMode 'total' →
@@ -72,7 +65,7 @@ function buildPriceRows(props: Record<string, unknown>): string {
   return `
     ${mode !== 'total' && ppa > 0 ? `
     <div class="tract-popup-row">
-      <span class="tract-popup-label">${askingPrefix(props)}Price/Acre</span>
+      <span class="tract-popup-label">Price/Acre</span>
       <span class="tract-popup-value">${formatCurrency(ppa)}</span>
     </div>` : ''}
     ${total > 0 ? `

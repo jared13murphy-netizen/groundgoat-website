@@ -6820,9 +6820,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           'text-field': ['get', 'pinLabel'],
           'text-font': ['Open Sans Bold'],
           'text-size': 11,
-          // Room for "Asking $12,345/ac" on one line (default 10 em wrapped
-          // it); shorter labels are unaffected.
-          'text-max-width': 14,
           'text-anchor': 'bottom',
           'text-offset': [0, -0.7],
           // Owner 12/8/2026: the tract's price/acres label is ALWAYS shown,
