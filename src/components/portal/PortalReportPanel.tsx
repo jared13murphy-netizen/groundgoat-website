@@ -309,8 +309,8 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
               comps={tracts}
               totals={compTotals}
               title="Summary"
-              soilLabel={avgSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type }, tracts)}
-              perSoilLabel={'Avg ' + perSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type }, tracts)}
+              soilLabel={avgSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type, soil_rating: subjectInfo?.subject_soil_rating }, tracts)}
+              perSoilLabel={'Avg ' + perSoilRatingLabel({ soil_rating_type: subjectInfo?.subject_soil_rating_type, soil_rating: subjectInfo?.subject_soil_rating }, tracts)}
             />
 
             {/* Tract List */}

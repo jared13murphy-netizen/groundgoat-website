@@ -35,7 +35,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { Loader2, Save, Calculator, Sprout, Pencil, Check, Undo2, Trash2, Maximize2, Minimize2, Scissors, Spline } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
-import { acresValue, fmtAcres, fmtRating } from '@/lib/numberFormat'
+import { acresValue, fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { polygonAcres, toRings, multiPolygonAcres } from '@/lib/polygonGeometry'
 import { landCoverTargetOf, oldWorkshopRequested } from '@/lib/staffLandCover'
 import StaffLandCoverEditor from './StaffLandCoverEditor'
@@ -1409,7 +1409,7 @@ function LegacyTillableCluWorkshop({
         soil_rating_type: data.soil_rating_type ?? null,
       })
       setStatus(
-        data.soil_rating != null
+        !isNoRating(data.soil_rating)
           ? `✓ ${data.soil_rating_type}: ${fmtRating(data.soil_rating)} over ${fmtAcres(data.tillable_acres)} tillable ac`
           : '✓ Computed — no soil rating available for this selection',
       )
@@ -1715,7 +1715,7 @@ function LegacyTillableCluWorkshop({
             )}
           </div>
           <div className="text-[11px]">
-            {soil?.soil_rating != null ? (
+            {soil?.soil_rating != null && !isNoRating(soil.soil_rating) ? (
               <span className="text-green-400 font-bold">
                 Soil: {fmtRating(soil.soil_rating)} {soil.soil_rating_type}
               </span>

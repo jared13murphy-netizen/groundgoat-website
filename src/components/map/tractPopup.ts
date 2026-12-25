@@ -169,7 +169,7 @@ export function buildExplorePopupHTML(props: Record<string, unknown>): string {
     ${rateRows}
     ${soilRating ? `
     <div class="tract-popup-row">
-      <span class="tract-popup-label">${soilRatingLabel({ soil_rating_type: soilRatingType })}</span>
+      <span class="tract-popup-label">${soilRatingLabel({ soil_rating_type: soilRatingType, soil_rating: soilRating })}</span>
       <span class="tract-popup-value">${fmtRating(soilRating)}</span>
     </div>` : ''}
     ${township ? `

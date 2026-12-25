@@ -44,7 +44,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { formatTillable } from '@/lib/tillable'
-import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating } from '@/lib/numberFormat'
+import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating, isNoRating } from '@/lib/numberFormat'
 import CommandCenterV7 from '@/components/admin/CommandCenterV7'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
@@ -4306,7 +4306,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
                   const pctText = formatTillable(picked.acres, picked.tillable_acres, null).pctText
                   return <>{fmtAcres(picked.tillable_acres)}{pctText ? <span className="dim"> · {pctText}</span> : null}</>
                 })()} />}
-              {picked.soil_rating != null &&
+              {!isNoRating(picked.soil_rating) &&
                 <Row label="Soil rating" value={fmtRating(picked.soil_rating)} />}
               <Row label="Coordinates"
                 value={<span className="mono">{Number(picked.lat).toFixed(5)}, {Number(picked.lng).toFixed(5)}</span>} />{/* num-ok: map coordinates */}
