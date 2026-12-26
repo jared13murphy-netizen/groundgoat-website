@@ -35,7 +35,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, FileText, Download, X, AlertCircle, Mail } from 'lucide-react'
 import { isBundledJob } from '@/lib/reportBundle'
-import fetchWithAuth from '@/lib/fetchWithAuth'
+import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { onReportJobStarted } from '@/lib/reportJobStore'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -196,9 +196,10 @@ export default function ReportJobsIndicator() {
   const autoDownload = async (job: Job): Promise<boolean> => {
     if (autoDownloadedRef.current.has(job.job_id)) return true
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`)
-      if (!res.ok) return false
-      const blob = await res.blob()
+      // The whole download within 120 s, asked once (owner 12/26).
+      const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
+        async (r) => (r.ok ? r.blob() : null))
+      if (!res.ok || !blob) return false
       const dispo = res.headers.get('Content-Disposition') || ''
       const match = dispo.match(/filename="?([^";]+)"?/i)
       const url = URL.createObjectURL(blob)
@@ -280,15 +281,15 @@ export default function ReportJobsIndicator() {
   const download = async (job: Job) => {
     setDownloading(job.job_id)
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`)
-      if (!res.ok) {
+      const { res, body: got } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
+        async (r) => (r.ok ? { blob: await r.blob(), err: null } : { blob: null, err: await r.json().catch(() => null) }))
+      if (!res.ok || !got.blob) {
         // 410 means someone already took it — the queue is a hand-off, not
         // an archive, so say that rather than failing silently.
-        const body = await res.json().catch(() => null)
-        alert(body?.detail || 'That report could not be downloaded. Build it again.')
+        alert(got.err?.detail || 'That report could not be downloaded. Build it again.')
         return
       }
-      const blob = await res.blob()
+      const blob = got.blob
       const dispo = res.headers.get('Content-Disposition') || ''
       const match = dispo.match(/filename="?([^";]+)"?/i)
       const url = URL.createObjectURL(blob)

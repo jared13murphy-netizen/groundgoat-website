@@ -151,8 +151,9 @@ async function fetchWithTransientRetry(
   url: string,
   init: RequestInit,
   timeoutMs: number,
+  retry = true,
 ): Promise<Response> {
-  if (!isIdempotent(init.method)) {
+  if (!retry || !isIdempotent(init.method)) {
     return fetchWithTimeout(url, init, timeoutMs)
   }
   let lastError: unknown = null
@@ -216,6 +217,9 @@ export async function fetchWithAuth(
   // within a ~24s budget) — do not bump the global default, since that
   // would slow down fail-fast detection for every other endpoint.
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  // false = ask once: no automatic re-asks on a blip. For a caller that
+  // retries on its own (a report PDF download) so tries never multiply.
+  retry: boolean = true,
 ): Promise<Response> {
   const token = localStorage.getItem('auth_token')
 
@@ -224,7 +228,7 @@ export async function fetchWithAuth(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  let response = await fetchWithTransientRetry(url, { ...options, headers }, timeoutMs)
+  let response = await fetchWithTransientRetry(url, { ...options, headers }, timeoutMs, retry)
 
   // Only attempt refresh on 401 (token actually rejected). 502/503/504 are
   // backend transients — we surface them to the caller so the UI can show
@@ -257,6 +261,28 @@ export async function fetchWithAuth(
   noteReportResponse(url, options.method, response)
 
   return response
+}
+
+// A finished report PDF (owner 12/26). The normal limit (20 s to the first
+// byte, then re-asked up to 3 times) could restart a slow big download over
+// and over, and a body that stalls after the headers waited forever. Here
+// ONE time limit covers the whole download — headers AND body — and it is
+// asked once; the caller's own retries (4 tries in all) are the only ones.
+export const DOWNLOAD_TIMEOUT_MS = 120_000
+
+export async function fetchDownloadWithAuth<T>(
+  url: string,
+  read: (res: Response) => Promise<T>,
+  timeoutMs: number = DOWNLOAD_TIMEOUT_MS,
+): Promise<{ res: Response; body: T }> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetchWithAuth(url, { signal: controller.signal }, timeoutMs, false)
+    return { res, body: await read(res) }
+  } finally {
+    clearTimeout(timeoutId)
+  }
 }
 
 export default fetchWithAuth

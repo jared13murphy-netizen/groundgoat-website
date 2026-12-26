@@ -5,7 +5,7 @@
  * firm-only for now; `fetchMappingAccess` drives whether the two menu
  * links render at all.
  */
-import { fetchWithAuth } from '@/lib/fetchWithAuth'
+import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -738,16 +738,16 @@ export function reportFilename(projectName: string | null | undefined, kind: str
 }
 
 /** The finished PDF's bytes and the name the API gave it. */
-/** A finished PDF can be large: its download gets a longer first-byte limit
- *  than the 20 s every other call has (owner 12/26). */
-export const REPORT_PDF_TIMEOUT_MS = 120_000
-
+/** ONE try at a finished report's PDF: the whole download within
+ *  DOWNLOAD_TIMEOUT_MS (120 s), never re-asked underneath — the callers try
+ *  it 4 times in all (owner 12/26). */
 export async function fetchReportPdf(id: string): Promise<{ bytes: ArrayBuffer; filename: string | null }> {
-  const res = await fetchWithAuth(`${API_URL}/api/mapping/reports/${id}/download`, {}, REPORT_PDF_TIMEOUT_MS)
-  if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
+  const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/mapping/reports/${id}/download`,
+    async (r) => (r.ok ? r.arrayBuffer() : null))
+  if (!res.ok || !body) throw new Error(`That report could not be downloaded (${res.status}).`)
   const disposition = res.headers.get('content-disposition') || ''
   const m = /filename="?([^";]+)"?/i.exec(disposition)
-  return { bytes: await res.arrayBuffer(), filename: m?.[1] || null }
+  return { bytes: body, filename: m?.[1] || null }
 }
 
 export async function downloadReport(id: string, fallbackFilename: string): Promise<void> {

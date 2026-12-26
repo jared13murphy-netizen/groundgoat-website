@@ -6,10 +6,9 @@
 //
 // Each report is still built by the server exactly as before; the finished
 // PDFs are read here and their pages joined, in the order they were picked.
-import fetchWithAuth from '@/lib/fetchWithAuth'
+import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { ensureReportAccess } from '@/lib/reportGate'
 import type { ReportJobType } from '@/lib/reportJobs'
-import { REPORT_PDF_TIMEOUT_MS } from '@/lib/configurableMapping'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -65,12 +64,14 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
   throw new Error('That report did not finish building within 5 minutes.')
 }
 
-/** One try at the finished land report's PDF (the caller retries). */
+/** ONE try at the finished land report's PDF — the whole download within
+ *  120 s, never re-asked underneath (the batch tries it 4 times in all). */
 export async function downloadLandReportPdf(jobId: string): Promise<PdfPart> {
-  const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`, {}, REPORT_PDF_TIMEOUT_MS)
-  if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
+  const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`,
+    async (r) => (r.ok ? r.arrayBuffer() : null))
+  if (!res.ok || !body) throw new Error(`That report could not be downloaded (${res.status}).`)
   const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') || '')
-  return { bytes: await res.arrayBuffer(), filename: m?.[1] || null }
+  return { bytes: body, filename: m?.[1] || null }
 }
 
 /** Join finished PDFs, pages in the order given. */
