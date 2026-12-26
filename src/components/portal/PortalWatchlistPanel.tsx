@@ -9,7 +9,7 @@ import { formatAcres } from '@/lib/format'
 import { formatStateList } from '@/lib/stateAccess'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
 import { fmtMoney } from '@/lib/numberFormat'
-import { shownValue } from '@/lib/missingValue'
+import { shownValue, firstShown } from '@/lib/missingValue'
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
 
@@ -69,7 +69,7 @@ function WatchlistCard({ listing, onRemove, onSelect }: {
   const [imgError, setImgError] = useState(false)
   const imgSrc = (!imgError && (wideMarketingImage(listing.marketing_image_url) || listing.primary_image_url)) || FALLBACK_IMAGE
   const handleImgError = useCallback(() => setImgError(true), [])
-  const companyName = listing.company?.name || listing.company_name
+  const companyName = firstShown(listing.company?.name, listing.company_name)
 
   return (
     <div

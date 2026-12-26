@@ -157,7 +157,7 @@ import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchArea
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
-import { shownValue } from '@/lib/missingValue'
+import { shownValue, soilRatingShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -15139,7 +15139,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               ) : null}
               {/* Owner 12/10 + 12/20: the soil rating is shown on every screen,
                   a dash when there is no tillable ground / no rating (same
-                  rule and same value as the tract panel and the PDF). */}
+                  rule and same value as the tract panel and the PDF).
+                  Owner 12/26: ground not mapped (tillable AND rating
+                  unknown) shows no rating row (soilRatingShown). */}
+              {soilRatingShown(selectedSale.soilRating, selectedSale.tillableAcres) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">{soilRatingLabel(selectedSale)}</span>
                 <span className="sale-modal-value">
@@ -15147,6 +15150,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     ? fmtRating(selectedSale.soilRating) : '—'}
                 </span>
               </div>
+              )}
               {saleModalPrice.pricePerTillableAcre ? (
                 <div className="sale-modal-row">
                   <span className="sale-modal-label">
@@ -15208,7 +15212,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   {soilData?.map_units && soilData.map_units.length > 0 && (
                     soilData.map_units.map((unit: any, idx: number) => (
                       <div key={idx} style={{ padding: '10px 0', borderBottom: '1px solid #eee' }}>
-                        {shownValue(unit.name || unit.musym) && (
+                        {/* A soil's own name is never run through the missing
+                            check (a soil may really be named "Unknown"). */}
+                        {!!(unit.name || unit.musym) && (
                         <div style={{ color: '#1a1a1a', fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
                           {unit.name || unit.musym}
                         </div>

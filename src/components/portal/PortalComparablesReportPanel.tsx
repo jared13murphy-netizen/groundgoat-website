@@ -26,7 +26,7 @@ import { fmtRowDate } from '@/lib/calendarDate'
 import { titleCase } from '@/components/map/parcelDetailFields'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 import StatCell from './StatCell'
-import { shownValue } from '@/lib/missingValue'
+import { shownValue, firstShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -41,8 +41,9 @@ function fmtNum(val?: number | null): string {
 
 // A parcel sale's bare date is a calendar day; an auction's full timestamp
 // keeps the viewer's clock (owner 11/17: comp cards showed sales a day early).
-function fmtDate(dateStr?: string | null): string {
-  return fmtRowDate(dateStr) ?? '—'
+function fmtDate(dateStr?: string | null): string | null {
+  // Owner 12/26: no date → nothing printed (the caller hides the line).
+  return fmtRowDate(dateStr) ?? null
 }
 
 // Regrid's ll_uuid is a standard-shaped UUID. A parcel row's `id` (see
@@ -357,7 +358,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
                             company, listingId null) show the Regrid owner instead --
                             neither is labeled "Company" here, so this never mislabels
                             a parcel owner. */}
-                        {shownValue(t.companyName || t.owner) && <span>{'\u00B7'} {t.companyName || t.owner}</span>}
+                        {(() => { const who = firstShown(t.companyName, t.owner); return who ? <span>{'\u00B7'} {who}</span> : null })()}
                       </div>
                     </div>
                     <button

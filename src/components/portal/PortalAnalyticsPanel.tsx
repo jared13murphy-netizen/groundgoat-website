@@ -177,10 +177,13 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
                 <div className="text-2xl font-bold">{formatCurrency(data.total_sale_amount)}</div>
                 <div className="text-xs text-gg-gray-400 mt-1">Total Volume</div>
               </div>
+              {/* Owner 12/26: no average → no tile (never "Avg $/Acre —"). */}
+              {overallAvgPPA > 0 && (
               <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
-                <div className="text-2xl font-bold">{overallAvgPPA > 0 ? formatCurrency(overallAvgPPA) : '—'}</div>
+                <div className="text-2xl font-bold">{formatCurrency(overallAvgPPA)}</div>
                 <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre</div>
               </div>
+              )}
             </div>
 
             {/* Township Bar Chart */}

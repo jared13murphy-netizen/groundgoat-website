@@ -275,9 +275,10 @@ export default function GroundTruthPanel({ tractId, theme = 'dark' }: GroundTrut
   const landPasture = (data.landvalue.PASTURELAND || [])
     .map(r => ({ year: r.year, value: r.dpa })).filter(real)
 
-  const hasYields = corn.length || beans.length || wheat.length
-  const hasRent = rentNonIrr.length || rentPasture.length
-  const hasLand = landCropland.length || landPasture.length
+  // Booleans, not lengths: `{0 && …}` would print a stray "0" on the page.
+  const hasYields = corn.length + beans.length + wheat.length > 0
+  const hasRent = rentNonIrr.length + rentPasture.length > 0
+  const hasLand = landCropland.length + landPasture.length > 0
   if (!hasYields && !hasRent && !hasLand) return null
 
   const dollar = (v: number) => fmtRate(v)

@@ -23,7 +23,7 @@ import { DetailRow, Section } from './parcelDetailFields'
 import { ACTION_BTN, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import NotesTimeline from '@/components/notes/NotesTimeline'
 import { fmtPct, fmtRating, isNoRating } from '@/lib/numberFormat'
-import { isMissingValue, shownValue } from '@/lib/missingValue'
+import { isMissingValue, shownValue, soilRatingShown } from '@/lib/missingValue'
 
 const PINK = '#F58CDE'
 
@@ -214,15 +214,28 @@ export default function SavedTractPanel({
 
         {detail && (
           <>
+            {(() => {
+              const acresText = fmtFigAcres(acres) ?? '—'
+              const tillText = remeasuring ? UPDATING : fmtFigAcres(tillable) ?? '—'
+              const ratingText = remeasuring ? UPDATING : fmtFigRating(rating) ?? '—'
+              // Owner 12/26: soil rating dash only on ground we know
+              // (soilRatingShown); no tile shown → no strip at all.
+              const showRating = soilRatingShown(ratingText, tillText)
+              if (isMissingValue(acresText) && isMissingValue(tillText) && !showRating) return null
+              return (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '14px 18px 4px' }}>
-              <StatCard label="Acres" value={fmtFigAcres(acres) ?? '—'} />
+              <StatCard label="Acres" value={acresText} />
               <StatCard label="Tillable"
-                        value={remeasuring ? UPDATING : fmtFigAcres(tillable) ?? '—'}
+                        value={tillText}
                         sub={!remeasuring && pctTillable != null ? `${fmtFigPct(pctTillable)} of acres` : undefined} />
+              {showRating && (
               <StatCard label="Soil rating" keepDash
-                        value={remeasuring ? UPDATING : fmtFigRating(rating) ?? '—'}
+                        value={ratingText}
                         sub={!remeasuring && rating != null && !isNoRating(rating) && fig.ratingLabel ? ratingLabel : undefined} />
+              )}
             </div>
+              )
+            })()}
 
             {(remeasuring || landRows.some(([, v]) => fmtAc(v))) && (
               <Section title="Land types">

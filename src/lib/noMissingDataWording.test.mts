@@ -8,7 +8,7 @@
 //   node src/lib/noMissingDataWording.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { isMissingValue, shownValue } from './missingValue.ts'
+import { firstShown, isMissingValue, shownValue, soilRatingShown } from './missingValue.ts'
 import { subjectStripTiles, visibleSubjectTiles } from './subjectStripTiles.ts'
 import { parcelLabelSegments, parcelLabelTextField } from './parcelLabel.ts'
 import { auctionDotLabel } from './auctionDotLabel.ts'
@@ -18,13 +18,15 @@ const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
 // ── Rules 1 + 3: what counts as "nothing to show" ─────────────────────────
 for (const v of [null, undefined, '', '  ', '—', '–', '-', '$—', '$—/ac', '—/ac', 'TBD', 'tba',
-  'Unknown', 'unknown', 'Unknown Company', 'Unknown owner', 'N/A', 'n/a', 'NA', 'Not available',
-  'not provided', 'Unavailable', 'None', NaN]) {
+  'Unknown', 'unknown', 'Unknown Company', 'Unknown owner', 'N/A', 'n/a', 'Not available',
+  'not provided', 'Unavailable', NaN]) {
   assert.equal(isMissingValue(v), true, `missing: ${JSON.stringify(v)}`)
   assert.equal(shownValue(v), null)
 }
 for (const v of ['0', 0, '$0', '12.50 ac', '$9,644', '$9,644/ac', 'Sold', 'Dec 11, 2026', 'Updating…',
-  'Soil Rating —', 'Sullivan Auctioneers', 'Unknown Creek Farms LLC', 'Hancock', '72.3', 'Available Drive']) {
+  'Soil Rating —', 'Sullivan Auctioneers', 'Unknown Creek Farms LLC', 'Hancock', '72.3', 'Available Drive',
+  // Review 12/26: real zoning / use values can be exactly these.
+  'None', 'NONE', 'NA', 'na']) {
   assert.equal(isMissingValue(v), false, `shown: ${JSON.stringify(v)}`)
   assert.equal(shownValue(v), v)
 }
@@ -44,6 +46,42 @@ for (const [file, fn] of [
 }
 // …and the soil rating (owner rule: no tillable = dash) opts out explicitly.
 assert.ok(/<StatCard label=\{ratingLabel\} keepDash/.test(src('../components/map/LandDetailPanel.tsx')))
+// …but only on ground we know (review 12/26, item 7): tillable AND rating
+// unknown (ground not mapped) = no soil rating tile at all.
+assert.equal(soilRatingShown(null, null), false, 'unmapped: no tile')
+assert.equal(soilRatingShown('—', '—'), false, 'unmapped (print strings): no tile')
+assert.equal(soilRatingShown(0, undefined), false, 'a 0 rating is no rating; tillable unknown: no tile')
+assert.equal(soilRatingShown(null, 0), true, 'known no tillable: dash stays')
+assert.equal(soilRatingShown('—', '0.00'), true, 'known no tillable (print string): dash stays')
+assert.equal(soilRatingShown(null, 42.5), true, 'tillable, no rating yet: dash stays')
+assert.equal(soilRatingShown('72.3', '—'), true, 'a real rating always shows')
+assert.equal(soilRatingShown('Updating…', '—'), true, 'updating shows')
+for (const [file, call] of [
+  ['../components/map/LandDetailPanel.tsx', "soilRatingShown(dText('rating'), dText('tillable_acres'))"],
+  ['../components/map/SavedTractPanel.tsx', 'soilRatingShown(ratingText, tillText)'],
+  ['../components/portal/PortalTractDetail.tsx', 'soilRatingShown(tract.soilRating, tract.tillableAcres)'],
+  ['../components/map/ExploreMap.tsx', 'soilRatingShown(selectedSale.soilRating, selectedSale.tillableAcres)'],
+  ['../components/portal/PortalListPanel.tsx', 'soilRatingShown(rating, tillKnown'],
+] as const) assert.ok(src(file).includes(call), `${file}: soil rating tile gated by soilRatingShown`)
+
+// Review 12/26, item 6: a soil's own name is never run through the check.
+for (const file of ['../components/map/ExploreMap.tsx', '../components/portal/PortalTractDetail.tsx'])
+  assert.ok(!/shownValue\(unit\.name/.test(src(file)), `${file}: soil unit names not checked`)
+
+// Review 12/26, item 5: a placeholder company falls through to the owner.
+assert.equal(firstShown('Unknown Company', 'Smith Farms LLC'), 'Smith Farms LLC')
+assert.equal(firstShown('Sullivan Auctioneers', 'Smith Farms LLC'), 'Sullivan Auctioneers')
+assert.equal(firstShown(null, 'TBD', ''), null)
+for (const file of ['../components/portal/PortalReportPanel.tsx', '../components/portal/PortalComparablesReportPanel.tsx']) {
+  assert.ok(src(file).includes('firstShown(t.companyName, t.owner)'), file)
+  assert.ok(!/fmtRowDate\(dateStr\) \?\? '—'/.test(src(file)), `${file}: no date dash`)
+}
+// Review 12/26, item 4: remaining dashes.
+assert.ok(!/: '—'\}<\/div>\s*<div className="text-xs text-gg-gray-400 mt-1">Avg \$\/Acre/.test(src('../components/portal/PortalAnalyticsPanel.tsx')))
+assert.ok(/default: return status \|\| ''/.test(src('../components/portal/PortalTractDetail.tsx')))
+// Review 12/26, item 3: no empty strip / box when every tile is hidden.
+assert.ok(/if \(!showAcres && !showTracts && !showTillable && !showRating && !priceValue\) return null/.test(src('../components/portal/PortalListPanel.tsx')))
+assert.ok(/if \(!anyFigure\) return null/.test(src('../components/portal/PortalListingDetail.tsx')))
 assert.ok(/<StatCard label="Soil rating" keepDash/.test(src('../components/map/SavedTractPanel.tsx')))
 
 // Subject strip: a missing acres / tillable / % tile goes; the soil rating
@@ -72,7 +110,7 @@ assert.ok(/<StatCard label="Soil rating" keepDash/.test(src('../components/map/S
   assert.equal(sold.split('\n').pop(), 'Sold Dec 11, 2026')
   assert.ok(!/—|\$—/.test(sold))
   const listPanel = src('../components/portal/PortalListPanel.tsx')
-  assert.ok(/const value = shownValue\(formatPrice\(/.test(listPanel), 'results card: no "Sold —" tile')
+  assert.ok(/const priceValue = !isAuction\s*\? shownValue\(formatPrice\(/.test(listPanel), 'results card: no "Sold —" tile')
 }
 
 // ── Rule 3: a placeholder company is no line ──────────────────────────────

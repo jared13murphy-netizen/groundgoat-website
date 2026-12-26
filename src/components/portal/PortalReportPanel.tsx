@@ -25,7 +25,7 @@ import type { ServerDisplay } from '@/lib/parcelFigures'
 import { fmtRowDate } from '@/lib/calendarDate'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 import StatCell from './StatCell'
-import { shownValue } from '@/lib/missingValue'
+import { shownValue, firstShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -40,8 +40,9 @@ function fmtNum(val?: number | null): string {
 
 // A parcel sale's bare date is a calendar day; an auction's full timestamp
 // keeps the viewer's clock (owner 11/17: comp cards showed sales a day early).
-function fmtDate(dateStr?: string | null): string {
-  return fmtRowDate(dateStr) ?? '—'
+function fmtDate(dateStr?: string | null): string | null {
+  // Owner 12/26: no date → nothing printed (the caller hides the line).
+  return fmtRowDate(dateStr) ?? null
 }
 
 // Same signal as PortalComparablesReportPanel.tsx — `tracts` here is fed
@@ -332,7 +333,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
                           {(() => { const c = rowCells(t, ''); const dt = c ? (figShown(c.date) ? c.date : null) : (t.auctionDate ? fmtDate(t.auctionDate) : null); return dt ? <span className="text-gg-pink font-medium">{dt}</span> : null })()}
                           {/* Tract rows show the listing company; parcel rows
                               (no company) show the Regrid owner instead. */}
-                          {shownValue(t.companyName || t.owner) && <span>· {t.companyName || t.owner}</span>}
+                          {(() => { const who = firstShown(t.companyName, t.owner); return who ? <span>· {who}</span> : null })()}
                         </div>
                       </div>
                       <button

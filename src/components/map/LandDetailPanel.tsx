@@ -32,7 +32,7 @@ import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
 import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { announceMapVersions, mapVersionOfParcel, MAP_VERSION_MOVED_EVENT } from '@/lib/parcelSources'
-import { isMissingValue, shownValue } from '@/lib/missingValue'
+import { isMissingValue, shownValue, soilRatingShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -600,7 +600,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
     rawSalePrice, deedParcels, deedAcres, isDeedShare, perTillable, perRating } = derived
   // Land-composition figures for the stat grid — the server's print strings
   // (figures.display), verbatim ("Updating…" while re-measured).
-  const { timberAcres, remeasuring } = derived
+  const { remeasuring } = derived
   const figs = derived.figures
   const dText = (key: Parameters<typeof figDisplay>[1]) => figDisplay(figs, key)
   const pctTillableText = dText('pct_tillable')
@@ -892,14 +892,20 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
               Replaces the Acres / $/Acre / Sale Price strip. This is the data
               only Ground Goat has, so it carries the visual weight; acres and
               $/acre already read in the header and LAST SALE. */}
-          {(remeasuring || tillableAcres != null || soilRating != null || timberAcres != null) && (
+          {/* Owner 12/26: the strip itself shows only when a tile in it
+              does (no empty box). Soil rating: dash only on ground we know
+              (soilRatingShown) — unmapped ground shows no rating tile. */}
+          {(remeasuring || !isMissingValue(dText('tillable_acres')) || !isMissingValue(dText('timber_acres'))
+            || soilRatingShown(dText('rating'), dText('tillable_acres'))) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '14px 18px 4px' }}>
               <StatCard label="Tillable"
                         value={statAcres(dText('tillable_acres'))}
                         sub={figShown(pctTillableText) && !remeasuring ? `${pctTillableText} of parcel` : undefined} />
+              {soilRatingShown(dText('rating'), dText('tillable_acres')) && (
               <StatCard label={ratingLabel} keepDash
                         value={dText('rating')}
                         sub={!remeasuring && soilRating != null ? (state || undefined) : undefined} />
+              )}
               <StatCard label="Timber"
                         value={statAcres(dText('timber_acres'))}
                         sub={figShown(dText('pct_timber')) && !remeasuring ? `${dText('pct_timber')} of parcel` : undefined} />
@@ -930,12 +936,13 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
             <div style={{ order: soilLeads ? -1 : 0 }}>
               <Section title={`Soil (${ratingLabel})`}>
                 {/* Point-specific soil from tile */}
-                {clickedMuname && <DetailRow label="Soil Type" value={clickedMuname} />}
+                {/* A soil's own name is never run through the missing check. */}
+                {clickedMuname && <DetailRow label="Soil Type" value={clickedMuname} keepDash />}
                 {clickedMusym && <DetailRow label="Symbol" value={clickedMusym} />}
                 {clickedNccpi != null && !isNoRating(clickedNccpi) && <DetailRow label="NCCPI" value={fmtRating(clickedNccpi)} />}
 
                 {/* Parcel-wide from enrichment */}
-                {soilRating != null && (
+                {soilRating != null && soilRatingShown(dText('rating'), dText('tillable_acres')) && (
                   <DetailRow label={`Rating (${ratingLabel})`} value={dText('rating')} keepDash />
                 )}
               </Section>
