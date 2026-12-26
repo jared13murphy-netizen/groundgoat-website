@@ -134,13 +134,15 @@ jobs:
           retry 3 10 "reference copy" rsync -az --delete --exclude '.git' --exclude '.github' \
             ./ app1:/opt/gg/groundgoat-website/
 
-      - name: Pull image and restart (no build on the host)
+      # Never a gap (owner 12/21 "we can never be down"; 12/23: every in-place
+      # restart gave visitors 502s): a standby copy of the new image serves
+      # while the website container is replaced. See website_swap.sh.
+      - name: Pull image and swap with no gap (no build on the host)
         run: |
           . .github/scripts/deploy_lib.sh
           pull_on app1 /opt/gg "$DIGEST" "$IMAGE" website
+          on app1 "$(cat .github/scripts/website_swap.sh)"
           on app1 "
-          cd /opt/gg
-          sudo docker compose up -d --no-build website
           sudo docker logout ghcr.io
           sudo docker image prune -f >/dev/null
           "
