@@ -26,6 +26,7 @@ import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
 import DialogKeys from '@/components/DialogKeys'
 import { shownValue } from '@/lib/missingValue'
+import { CONFIRM_ARM_MS, confirmArmed } from '@/lib/confirmArm'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -156,6 +157,16 @@ export default function SubscriptionPage() {
   // Remove state
   const [showRemoveConfirm, setShowRemoveConfirm] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
+  // Owner 12/26: the red confirm ignores clicks for its first second, so the
+  // second click of a double-click on "Cancel" can never cancel the plan.
+  const [removeOpenedAt, setRemoveOpenedAt] = useState<number | null>(null)
+  const [removeArmed, setRemoveArmed] = useState(false)
+  useEffect(() => {
+    setRemoveArmed(false)
+    if (!showRemoveConfirm || removeOpenedAt == null) return
+    const t = setTimeout(() => setRemoveArmed(true), CONFIRM_ARM_MS)
+    return () => clearTimeout(t)
+  }, [showRemoveConfirm, removeOpenedAt])
 
   // Upgrade plan
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
@@ -1285,15 +1296,14 @@ export default function SubscriptionPage() {
                         && (!nationwide || activeSubscriptions.length === 1) && (
                         showRemoveConfirm === sub.id ? (
                           <div className="flex items-center gap-2">
+                            {/* Red first, Keep last: Keep sits at the right
+                                edge where "Cancel" / "Remove" was clicked. */}
                             <button
-                              onClick={() => setShowRemoveConfirm(null)}
-                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray"
-                            >
-                              Keep
-                            </button>
-                            <button
-                              onClick={() => handleRemoveState(sub.id)}
-                              disabled={removingId === sub.id}
+                              onClick={() => {
+                                if (!confirmArmed(removeOpenedAt, Date.now())) return
+                                handleRemoveState(sub.id)
+                              }}
+                              disabled={removingId === sub.id || !removeArmed}
                               className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center gap-1 disabled:opacity-50"
                             >
                               {removingId === sub.id ? (
@@ -1301,10 +1311,16 @@ export default function SubscriptionPage() {
                               ) : null}
                               {activeSubscriptions.length === 1 ? 'Cancel Subscription' : 'Remove'}
                             </button>
+                            <button
+                              onClick={() => setShowRemoveConfirm(null)}
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray min-w-[6.5rem] flex items-center justify-center"
+                            >
+                              Keep
+                            </button>
                           </div>
                         ) : (
                           <button
-                            onClick={() => setShowRemoveConfirm(sub.id)}
+                            onClick={() => { setRemoveOpenedAt(Date.now()); setShowRemoveConfirm(sub.id) }}
                             className="text-sm font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1 btn-fill-gray"
                           >
                             <Minus size={14} />
