@@ -1265,8 +1265,12 @@ export default function SubscriptionPage() {
                   that is down to its one row (CONTRACT §2.6). */}
               {stateRows.map((sub) => (
                 <div key={sub.id} className="card">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+                  {/* flex-wrap + ml-auto (owner 12/26): on a 320-375 px screen the
+                      confirm pair drops under the text, right-aligned, instead of
+                      squeezing; on desktop it stays on the row, Keep at the right
+                      edge where "Cancel" was. */}
+                  <div className="flex flex-wrap items-center justify-between gap-y-3">
+                    <div className="flex items-center gap-4 min-w-0">
                       <div className="w-10 h-10 bg-gg-pink/10 rounded-lg flex items-center justify-center">
                         <MapPin className="text-gg-pink" size={20} />
                       </div>
@@ -1291,11 +1295,11 @@ export default function SubscriptionPage() {
                         </p>
                       </div>
                     </div>
-                    <div>
+                    <div className="ml-auto">
                       {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub)
                         && (!nationwide || activeSubscriptions.length === 1) && (
                         showRemoveConfirm === sub.id ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             {/* Red first, Keep last: Keep sits at the right
                                 edge where "Cancel" / "Remove" was clicked. */}
                             <button
