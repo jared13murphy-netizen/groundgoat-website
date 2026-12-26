@@ -255,26 +255,30 @@ export default function GroundTruthPanel({ tractId, theme = 'dark' }: GroundTrut
   if (error || !data) return null
   if (data.note) return null
 
+  // Owner 12/26: a series with no figures is not shown at all (never a
+  // "Corn — No data" row); only years with a value count.
+  const real = (d: { value: number | null }) => d.value != null
   const corn = pickPrimaryPractice('CORN', data.yields.CORN || [])
-    .map(r => ({ year: r.year, value: r.ypa }))
+    .map(r => ({ year: r.year, value: r.ypa })).filter(real)
   const beans = pickPrimaryPractice('SOYBEANS', data.yields.SOYBEANS || [])
-    .map(r => ({ year: r.year, value: r.ypa }))
+    .map(r => ({ year: r.year, value: r.ypa })).filter(real)
   const wheat = pickPrimaryPractice('WHEAT', data.yields.WHEAT || [])
-    .map(r => ({ year: r.year, value: r.ypa }))
+    .map(r => ({ year: r.year, value: r.ypa })).filter(real)
 
   const rentNonIrr = (data.rent.CROPLAND_NON_IRR || [])
-    .map(r => ({ year: r.year, value: r.dpa }))
+    .map(r => ({ year: r.year, value: r.dpa })).filter(real)
   const rentPasture = (data.rent.PASTURELAND || [])
-    .map(r => ({ year: r.year, value: r.dpa }))
+    .map(r => ({ year: r.year, value: r.dpa })).filter(real)
 
   const landCropland = (data.landvalue.CROPLAND || [])
-    .map(r => ({ year: r.year, value: r.dpa }))
+    .map(r => ({ year: r.year, value: r.dpa })).filter(real)
   const landPasture = (data.landvalue.PASTURELAND || [])
-    .map(r => ({ year: r.year, value: r.dpa }))
+    .map(r => ({ year: r.year, value: r.dpa })).filter(real)
 
-  const hasYields = corn.length || beans.length || wheat.length
-  const hasRent = rentNonIrr.length || rentPasture.length
-  const hasLand = landCropland.length || landPasture.length
+  // Booleans, not lengths: `{0 && …}` would print a stray "0" on the page.
+  const hasYields = corn.length + beans.length + wheat.length > 0
+  const hasRent = rentNonIrr.length + rentPasture.length > 0
+  const hasLand = landCropland.length + landPasture.length > 0
   if (!hasYields && !hasRent && !hasLand) return null
 
   const dollar = (v: number) => fmtRate(v)

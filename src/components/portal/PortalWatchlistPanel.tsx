@@ -9,6 +9,7 @@ import { formatAcres } from '@/lib/format'
 import { formatStateList } from '@/lib/stateAccess'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
 import { fmtMoney } from '@/lib/numberFormat'
+import { shownValue, firstShown } from '@/lib/missingValue'
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
 
@@ -68,7 +69,7 @@ function WatchlistCard({ listing, onRemove, onSelect }: {
   const [imgError, setImgError] = useState(false)
   const imgSrc = (!imgError && (wideMarketingImage(listing.marketing_image_url) || listing.primary_image_url)) || FALLBACK_IMAGE
   const handleImgError = useCallback(() => setImgError(true), [])
-  const companyName = listing.company?.name || listing.company_name
+  const companyName = firstShown(listing.company?.name, listing.company_name)
 
   return (
     <div
@@ -103,14 +104,14 @@ function WatchlistCard({ listing, onRemove, onSelect }: {
           the upcoming-auctions / private-treaty / results cards. */}
       <div className="p-3.5 bg-gradient-to-b from-gg-gray-800 to-[#222222] text-white">
         <div className="text-sm font-semibold group-hover:text-gg-pink transition">
-          {listing.total_acres ? formatAcres(listing.total_acres) : '—'} ac — {listing.county}
+          {listing.total_acres ? `${formatAcres(listing.total_acres)} ac — ` : ''}{listing.county}
         </div>
         <div className="text-xs text-gg-gray-300 mt-0.5 flex items-center gap-1">
           <MapPin size={11} />
           {listing.county}, {listing.state}
         </div>
 
-        {companyName && (
+        {shownValue(companyName) && (
           <div className="text-xs text-gg-gray-300 flex items-center gap-1 mt-1.5">
             <Building2 size={11} />
             {companyName}

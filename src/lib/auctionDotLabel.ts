@@ -8,8 +8,11 @@
 // Nothing is computed here. The caller passes the figures already formatted
 // by the same helpers the tract popup and Tract Detail use (formatAcres, the
 // tract's one price from resolveTractPrice, the viewer-zone auction date), so
-// the dot can never show a number those screens do not. Zero imports, so it
-// runs under plain node for its test.
+// the dot can never show a number those screens do not. Only local imports
+// (with the .ts extension), so it runs under plain node for its test.
+
+// @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
+import { isMissingValue } from './missingValue.ts'
 
 /** Full label from the zoom the parcel owner labels start on the web
  *  (REGRID_OWNER_LABEL_MIN_ZOOM in ExploreMap). Below it (comp report /
@@ -45,8 +48,9 @@ export function auctionDotLabel(i: AuctionDotLabelInput): string {
   if (!isAuctionTract(i.listingType)) return ''
   const lines: string[] = []
 
+  // Owner 12/26: a placeholder company ("Unknown Company", "TBD") is no line.
   const company = String(i.companyName || '').trim()
-  if (company) lines.push(company)
+  if (!isMissingValue(company)) lines.push(company)
 
   const mid: string[] = []
   const tn = i.tractNumber

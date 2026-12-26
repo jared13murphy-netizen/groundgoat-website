@@ -25,6 +25,8 @@ import { freeTier, freeAccountLine } from '@/lib/freeAccount'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
 import DialogKeys from '@/components/DialogKeys'
+import { shownValue } from '@/lib/missingValue'
+import { CONFIRM_ARM_MS, confirmArmed } from '@/lib/confirmArm'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -155,6 +157,16 @@ export default function SubscriptionPage() {
   // Remove state
   const [showRemoveConfirm, setShowRemoveConfirm] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
+  // Owner 12/26: the red confirm ignores clicks for its first second, so the
+  // second click of a double-click on "Cancel" can never cancel the plan.
+  const [removeOpenedAt, setRemoveOpenedAt] = useState<number | null>(null)
+  const [removeArmed, setRemoveArmed] = useState(false)
+  useEffect(() => {
+    setRemoveArmed(false)
+    if (!showRemoveConfirm || removeOpenedAt == null) return
+    const t = setTimeout(() => setRemoveArmed(true), CONFIRM_ARM_MS)
+    return () => clearTimeout(t)
+  }, [showRemoveConfirm, removeOpenedAt])
 
   // Upgrade plan
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
@@ -1073,7 +1085,7 @@ export default function SubscriptionPage() {
                 <div>
                   <h3 className="font-semibold text-white">Subscription set to cancel</h3>
                   <p className="text-gg-gray-400 text-sm mt-1">
-                    {cancellationDate
+                    {shownValue(formatDate(cancellationDate))
                       ? `Your subscription will end on ${formatDate(cancellationDate)}. Resume now to keep your access and continue renewing.`
                       : 'Your subscription is scheduled to cancel. Resume now to keep your access and continue renewing.'}
                   </p>
@@ -1168,7 +1180,7 @@ export default function SubscriptionPage() {
                   <p className="text-gg-gray-300 text-xs mt-1" data-testid="next-charge-line">
                     {nextChargeLine(subscriptionData?.next_payment, billDate)}
                   </p>
-                ) : activeSubscriptions[0]?.current_period_end && (
+                ) : shownValue(formatDate(activeSubscriptions[0]?.current_period_end ?? null)) && (
                   <p className="text-gg-gray-500 text-xs mt-1">
                     {activeSubscriptions[0]?.cancelled_at ? 'Access until' : 'Renews'} {formatDate(activeSubscriptions[0].current_period_end)}
                   </p>
@@ -1253,8 +1265,12 @@ export default function SubscriptionPage() {
                   that is down to its one row (CONTRACT §2.6). */}
               {stateRows.map((sub) => (
                 <div key={sub.id} className="card">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+                  {/* flex-wrap + ml-auto (owner 12/26): on a 320-375 px screen the
+                      confirm pair drops under the text, right-aligned, instead of
+                      squeezing; on desktop it stays on the row, Keep at the right
+                      edge where "Cancel" was. */}
+                  <div className="flex flex-wrap items-center justify-between gap-y-3">
+                    <div className="flex items-center gap-4 min-w-0">
                       <div className="w-10 h-10 bg-gg-pink/10 rounded-lg flex items-center justify-center">
                         <MapPin className="text-gg-pink" size={20} />
                       </div>
@@ -1279,20 +1295,19 @@ export default function SubscriptionPage() {
                         </p>
                       </div>
                     </div>
-                    <div>
+                    <div className="ml-auto">
                       {canManageSubscription() && !sub.cancelled_at && !isAppleManaged && isCardBilled(sub)
                         && (!nationwide || activeSubscriptions.length === 1) && (
                         showRemoveConfirm === sub.id ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
+                            {/* Red first, Keep last: Keep sits at the right
+                                edge where "Cancel" / "Remove" was clicked. */}
                             <button
-                              onClick={() => setShowRemoveConfirm(null)}
-                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray"
-                            >
-                              Keep
-                            </button>
-                            <button
-                              onClick={() => handleRemoveState(sub.id)}
-                              disabled={removingId === sub.id}
+                              onClick={() => {
+                                if (!confirmArmed(removeOpenedAt, Date.now())) return
+                                handleRemoveState(sub.id)
+                              }}
+                              disabled={removingId === sub.id || !removeArmed}
                               className="text-sm font-semibold py-1.5 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center gap-1 disabled:opacity-50"
                             >
                               {removingId === sub.id ? (
@@ -1300,10 +1315,16 @@ export default function SubscriptionPage() {
                               ) : null}
                               {activeSubscriptions.length === 1 ? 'Cancel Subscription' : 'Remove'}
                             </button>
+                            <button
+                              onClick={() => setShowRemoveConfirm(null)}
+                              className="text-sm font-semibold py-1.5 px-3 rounded-lg btn-fill-gray min-w-[6.5rem] flex items-center justify-center"
+                            >
+                              Keep
+                            </button>
                           </div>
                         ) : (
                           <button
-                            onClick={() => setShowRemoveConfirm(sub.id)}
+                            onClick={() => { setRemoveOpenedAt(Date.now()); setShowRemoveConfirm(sub.id) }}
                             className="text-sm font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1 btn-fill-gray"
                           >
                             <Minus size={14} />
@@ -1373,7 +1394,7 @@ export default function SubscriptionPage() {
                         </h3>
                         {getStatusBadge(sub.status)}
                       </div>
-                      {sub.current_period_end && (
+                      {shownValue(formatDate(sub.current_period_end ?? null)) && (
                         <p className="text-sm text-gg-gray-500">
                           Access until {formatDate(sub.current_period_end)}
                         </p>

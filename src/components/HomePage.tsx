@@ -27,6 +27,7 @@ import dynamic from 'next/dynamic'
 import { formatAcres } from '@/lib/format'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import { HomeVideoSection } from '@/components/PromoVideo'
+import { shownValue } from '@/lib/missingValue'
 
 const HomeTerrain3D = dynamic(() => import('@/components/HomeTerrain3D'), { ssr: false })
 
@@ -294,13 +295,15 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 text-gray-300">
+                  {shownValue(formatAcres(currentListing.total_acres)) && (
                   <div className="flex items-center gap-1">
                     <Maximize size={16} />
                     <span>{formatAcres(currentListing.total_acres)} acres</span>
                   </div>
-                  {currentListing.company_name && (
+                  )}
+                  {shownValue(currentListing.company_name) && (
                     <>
-                      <span className="text-gray-500">•</span>
+                      {shownValue(formatAcres(currentListing.total_acres)) && <span className="text-gray-500">•</span>}
                       <span className="text-gray-400">{currentListing.company_name}</span>
                     </>
                   )}

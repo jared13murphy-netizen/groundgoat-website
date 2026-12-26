@@ -33,6 +33,7 @@ import {
   type ParcelFigures,
 } from '@/lib/parcelFigures'
 import { fmtMoney as nfMoney, fmtTax, fmtAcres as nfAcres, fmtCount, isNoRating } from '@/lib/numberFormat'
+import { isMissingValue } from '@/lib/missingValue'
 
 // ─── Formatters ──────────────────────────────────────────────────────────
 
@@ -380,7 +381,11 @@ export function SectionHeader({ title }: { title: string }) {
   )
 }
 
-export function DetailRow({ label, value }: { label: string; value: string }) {
+/** One label/value line. Owner 12/26: no figure → no line (a dash or a
+ *  placeholder such as "Unknown" hides the label too). `keepDash` is only for
+ *  the soil rating, which shows a dash by owner rule (no tillable = dash). */
+export function DetailRow({ label, value, keepDash = false }: { label: string; value: string; keepDash?: boolean }) {
+  if (!keepDash && isMissingValue(value)) return null
   return (
     <div style={{
       display: 'flex',

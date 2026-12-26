@@ -21,6 +21,7 @@ import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/au
 import { apiTractPrice, totalLabelFor } from '@/lib/tractPrice'
 import { fmtMoney, fmtRating } from '@/lib/numberFormat'
 import { soldShowingAsking } from '@/lib/priceRules'
+import { shownValue, firstShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600'
@@ -169,7 +170,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
     }
   }
 
-  const getCompanyName = () => listing?.company?.name || listing?.company_name || null
+  const getCompanyName = () => firstShown(listing?.company?.name, listing?.company_name)
 
   const getTotalAcres = () => {
     if (listing?.total_acres) return listing.total_acres
@@ -292,22 +293,35 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
       {/* Title (county/state) lives in the pane header now — see
           /access/page.tsx slide-out shell. Company name still shown
           here as a sub-header beneath the hero image. */}
-      {getCompanyName() && (
+      {shownValue(getCompanyName()) && (
         <p className="text-gg-pink text-sm flex items-center gap-1.5 mb-4">
           <Building2 size={14} />
           {getCompanyName()}
         </p>
       )}
 
-      {/* Stats Row */}
+      {/* Stats Row. Owner 12/26: when no figure in it shows, the box itself
+          (border, padding, the "averages" note) does not render. */}
+      {(() => {
+        const lumpShown = (listing.price_mode ?? listingPriceMode(listing)) === 'total'
+          && !!(listing.display_total_price ?? totalPriceOf(listing))
+        const anyFigure = !!shownValue(formatAcres(displayAcres ?? undefined))
+          || (!listing.is_incomplete && !!(listing.tracts?.length || listing.tract_count))
+          || lumpShown || !!getPricePerAcre()
+          || (!listing.is_incomplete && tillableAcres != null)
+          || (!listing.is_incomplete && soilRating != null)
+        if (!anyFigure) return null
+        return (
       <div className="flex flex-wrap gap-x-6 gap-y-3 bg-white/[0.03] rounded-xl p-4 border border-white/5 mb-4">
+        {shownValue(formatAcres(displayAcres ?? undefined)) && (
         <div className="text-center">
           <div className="text-lg font-bold">{formatAcres(displayAcres ?? undefined)}</div>
           <div className="text-[10px] text-gg-gray-500 uppercase">{acresLabel}</div>
         </div>
-        {!listing.is_incomplete && (
+        )}
+        {!listing.is_incomplete && !!(listing.tracts?.length || listing.tract_count) && (
           <div className="text-center">
-            <div className="text-lg font-bold">{listing.tracts?.length || listing.tract_count || '—'}</div>
+            <div className="text-lg font-bold">{listing.tracts?.length || listing.tract_count}</div>
             <div className="text-[10px] text-gg-gray-500 uppercase">Tracts</div>
           </div>
         )}
@@ -351,11 +365,14 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
           </div>
         )}
       </div>
+        )
+      })()}
 
       {/* Auction/Listing Details */}
       {isAuction ? (
         <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5 mb-4 space-y-3">
           <h3 className="text-sm font-semibold text-gg-gray-300 uppercase tracking-wider">Auction Details</h3>
+          {shownValue(formatDate(listing.auction_datetime || listing.auction_date, listing.state)) && (
           <div className="flex items-center gap-3">
             <Calendar size={16} className="text-gg-pink shrink-0" />
             <div>
@@ -363,6 +380,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
               <div className="text-sm">{formatDate(listing.auction_datetime || listing.auction_date, listing.state)}</div>
             </div>
           </div>
+          )}
           {listing.status?.toLowerCase() !== 'live' && (
             <AuctionCountdown
               variant="row"
@@ -383,7 +401,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
               </div>
             </div>
           )}
-          {listing.auction_location && (
+          {shownValue(listing.auction_location) && (
             <div className="flex items-center gap-3">
               <MapPin size={16} className="text-gg-pink shrink-0" />
               <div>
@@ -586,10 +604,12 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
 
                     {/* Tract Stats */}
                     <div className="grid grid-cols-4 gap-2 text-center">
+                      {shownValue(formatAcres(tract.total_acres)) && (
                       <div>
                         <div className="text-sm font-semibold text-white">{formatAcres(tract.total_acres)}</div>
                         <div className="text-[10px] text-gg-gray-300">Acres</div>
                       </div>
+                      )}
                       {tract.tillable_acres ? (() => {
                         const tillableFmt = formatTillable(tract.total_acres, tract.tillable_acres, tract.pct_tillable)
                         return (

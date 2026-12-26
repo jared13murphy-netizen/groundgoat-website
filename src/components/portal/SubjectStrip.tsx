@@ -14,7 +14,7 @@
  * genuine 0 — via explicit numeric coercion (toNum / subjectTillableAcres),
  * not truthiness checks. See src/lib/subjectStats.ts for why that matters.
  */
-import { subjectStripTiles } from '@/lib/subjectStripTiles'
+import { subjectStripTiles, visibleSubjectTiles } from '@/lib/subjectStripTiles'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 
 interface SubjectStripProps {
@@ -55,9 +55,9 @@ export default function SubjectStrip({
   serverOnly,
   variant = 'grid',
 }: SubjectStripProps) {
-  const tiles = subjectStripTiles({
+  const tiles = visibleSubjectTiles(subjectStripTiles({
     totalAcres, tillableAcres, pctTillable, soilRating, soilRatingType, remeasuring, display, serverOnly,
-  })
+  }))
 
   if (variant === 'flex') {
     return (

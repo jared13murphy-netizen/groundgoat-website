@@ -170,10 +170,10 @@ export function mayShowNoMatch({ stillLoading, resultsShown }: { stillLoading: b
  *  12/23: "we're not just an auction website, all land sales are good").
  *  When the county's parcel sales are on the map that is a complete answer, so
  *  no message at all (null): never wording that says auctions are missing.
- *  Only when nothing at all matched is there something to say. */
-export function noMatchMessage(askedSellerOrBuyer: boolean, salesShown: boolean): string | null {
+ *  Only when nothing at all matched is there something to say. Owner 12/26:
+ *  never a sentence about what we don't have (the old seller/buyer "only on
+ *  file for a portion" note is gone) — the same line for every search. */
+export function noMatchMessage(_askedSellerOrBuyer: boolean, salesShown: boolean): string | null {
   if (salesShown) return null
-  return askedSellerOrBuyer
-    ? 'Nothing matched that search. Note: seller/buyer names are only on file for a portion of our auction results so far — full coverage is coming.'
-    : 'Nothing matched that search.'
+  return 'Nothing matched that search.'
 }

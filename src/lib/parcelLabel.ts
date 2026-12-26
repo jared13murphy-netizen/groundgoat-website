@@ -25,11 +25,12 @@ function dollar(prop: string): Expr {
 }
 
 /** The four figure segments of the label after the owner. `dateLead` is
- *  "Sold: " (Regrid layer) or "Sale Date: " (Explore map). */
-export function parcelLabelSegments(dateLead: string): any[] {
+ *  "Sold: " (Regrid layer) or "Sale Date: " (Explore map).
+ *  `showSales` false (the map's Show Sales switch off, owner 12/26): the
+ *  label keeps owner + acres only — no last-sale price or date lines. */
+export function parcelLabelSegments(dateLead: string, showSales = true): any[] {
   const opts = { 'font-scale': 1.0 }
-  return [
-    // acres
+  const acres = [
     ['case', hasText('gg_label_acres'),
       ['concat', '\n',
         ['case', ['in', ' ac', ['to-string', ['get', 'gg_label_acres']]],
@@ -37,6 +38,10 @@ export function parcelLabelSegments(dateLead: string): any[] {
           ['concat', ['get', 'gg_label_acres'], ' ac']]],
       ''],
     opts,
+  ]
+  if (!showSales) return acres
+  return [
+    ...acres,
     // $/acre — the server leaves gg_label_ppa empty when price_mode is total
     ['case', hasText('gg_label_ppa'),
       ['concat', '\n$/Acre: ', dollar('gg_label_ppa')],
@@ -52,5 +57,18 @@ export function parcelLabelSegments(dateLead: string): any[] {
       ['concat', '\n' + dateLead, ['get', 'gg_label_date']],
       ''],
     opts,
+  ]
+}
+
+/** The whole parcel label `text-field`: owner (bold) then the figure lines.
+ *  One builder for the layer's creation and for the Show Sales switch. */
+export function parcelLabelTextField(dateLead: string, showSales = true): Expr {
+  return [
+    'format',
+    ['coalesce', ['get', 'owner'], 'Coming Soon'], {
+      'font-scale': 1.0,
+      'text-font': ['literal', ['Open Sans Bold']],
+    },
+    ...parcelLabelSegments(dateLead, showSales),
   ]
 }

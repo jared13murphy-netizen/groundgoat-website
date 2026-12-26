@@ -12,6 +12,7 @@ import { summarizeComps, coverageNotes, type CompAverageInput } from '@/lib/comp
 import { formatAcres } from '@/lib/format'
 import FitText from '@/components/FitText'
 import { fmtMoney, fmtPct, fmtRating as nfRating } from '@/lib/numberFormat'
+import { isMissingValue } from '@/lib/missingValue'
 
 export function fmtDollars(val?: number | null): string {
   if (!val) return '—'
@@ -82,6 +83,22 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
     return t ? ` \u00B7 ${t}` : ''
   }
   const soilRated = nRated != null && nCount != null && nRated < nCount && nCount > 0 ? ` · ${nRated} of ${nCount} rated` : ''
+  const tillPct = serverMode ? (sd?.pct_tillable && sd.pct_tillable !== '—' ? ` \u00B7 ${sd.pct_tillable}` : '') : pct(s.pctTillable)
+  // [key, value, label, pink value] — tiles with no figure are dropped.
+  type Tile = [string, string, string, boolean]
+  const shown = (tiles: Tile[]) => tiles.filter(([, v]) => !isMissingValue(v))
+  const totalTiles = shown([
+    ['total_acres', T('total_acres', s.totalAcres ? formatAcres(s.totalAcres) : '—'), 'Total Acres', false],
+    ['total_tillable', T('total_tillable', s.totalTillable ? formatAcres(s.totalTillable) : '—'), `Total Tillable${tillPct}`, false],
+    ['total_sale', T('total_sale', fmtDollars(s.totalSale)), `Total Sales${N('total_sale')}`, true],
+  ])
+  const avgTiles = shown([
+    ['avg_ppa', T('avg_ppa', fmtDollars(s.avgPricePerAcre)), `Avg $/Acre${N('avg_ppa')}`, true],
+    ['avg_ppta', T('avg_ppta', fmtDollars(s.avgPricePerTillable)), `Avg $/Till Ac${N('avg_ppta')}`, true],
+    ['avg_ppsr', T('avg_ppsr', fmtDollars(s.avgPricePerSoil)), `${perSoilLabel}${N('avg_ppsr')}`, true],
+    ['avg_acres', T('avg_acres', s.avgAcres ? formatAcres(s.avgAcres) : '—'), 'Avg Acres', false],
+    ['avg_till', T('avg_till', s.avgTillable ? formatAcres(s.avgTillable) : '—'), `Avg Tillable${tillPct}`, false],
+  ])
 
   return (
     <div data-testid="comp-summary">
@@ -90,43 +107,29 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
           {title}{nCountShown > 0 ? ` (${nCountShown} sale${nCountShown !== 1 ? 's' : ''})` : ''}
         </h3>
       )}
-      <div className={`${rowLabel} text-gg-pink/80`}>Totals</div>
-      <div className="grid grid-cols-3 gap-2 mb-3">
-        <div className={totalTile}>
-          <FitText max={maxPx} className={value}>{T('total_acres', s.totalAcres ? formatAcres(s.totalAcres) : '—')}</FitText>
-          <div className={totalLabel}>Total Acres</div>
-        </div>
-        <div className={totalTile}>
-          <FitText max={maxPx} className={value}>{T('total_tillable', s.totalTillable ? formatAcres(s.totalTillable) : '—')}</FitText>
-          <div className={totalLabel}>Total Tillable{serverMode ? (sd?.pct_tillable && sd.pct_tillable !== '—' ? ` \u00B7 ${sd.pct_tillable}` : '') : pct(s.pctTillable)}</div>
-        </div>
-        <div className={totalTile}>
-          <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('total_sale', fmtDollars(s.totalSale))}</FitText>
-          <div className={totalLabel}>Total Sales{N('total_sale')}</div>
-        </div>
-      </div>
+      {/* Owner 12/26: a figure we don't have is not shown — no "Total Sales —"
+          tile. The soil rating tile below always stays (dash included). */}
+      {totalTiles.length > 0 && (
+        <>
+          <div className={`${rowLabel} text-gg-pink/80`}>Totals</div>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {totalTiles.map(([key, v, lbl, pink]) => (
+              <div key={key} className={totalTile}>
+                <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>
+                <div className={totalLabel}>{lbl}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <div className={rowLabel}>Averages</div>
       <div className="grid grid-cols-3 gap-2">
-        <div className={tile}>
-          <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppa', fmtDollars(s.avgPricePerAcre))}</FitText>
-          <div className={label}>Avg $/Acre{N('avg_ppa')}</div>
-        </div>
-        <div className={tile}>
-          <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppta', fmtDollars(s.avgPricePerTillable))}</FitText>
-          <div className={label}>Avg $/Till Ac{N('avg_ppta')}</div>
-        </div>
-        <div className={tile}>
-          <FitText max={maxPx} className={`${value} text-gg-pink`}>{T('avg_ppsr', fmtDollars(s.avgPricePerSoil))}</FitText>
-          <div className={label}>{perSoilLabel}{N('avg_ppsr')}</div>
-        </div>
-        <div className={tile}>
-          <FitText max={maxPx} className={value}>{T('avg_acres', s.avgAcres ? formatAcres(s.avgAcres) : '—')}</FitText>
-          <div className={label}>Avg Acres</div>
-        </div>
-        <div className={tile}>
-          <FitText max={maxPx} className={value}>{T('avg_till', s.avgTillable ? formatAcres(s.avgTillable) : '—')}</FitText>
-          <div className={label}>Avg Tillable{serverMode ? (sd?.pct_tillable && sd.pct_tillable !== '—' ? ` \u00B7 ${sd.pct_tillable}` : '') : pct(s.pctTillable)}</div>
-        </div>
+        {avgTiles.map(([key, v, lbl, pink]) => (
+          <div key={key} className={tile}>
+            <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>
+            <div className={label}>{lbl}</div>
+          </div>
+        ))}
         <div className={tile}>
           <FitText max={maxPx} className={value}>{T('soil_rating', fmtRating(s.soilRating))}</FitText>
           <div className={label}>{soilLabel}{soilRated}</div>

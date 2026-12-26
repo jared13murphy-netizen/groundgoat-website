@@ -17,6 +17,7 @@ import { formatStateList } from '@/lib/stateAccess'
 import { listingPriceMode, totalPriceOf, totalPriceLabel } from '@/lib/priceDisplay'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import { fmtCount, fmtMoney, fmtRating } from '@/lib/numberFormat'
+import { shownValue, soilRatingShown, firstShown } from '@/lib/missingValue'
 
 type TabType = 'auctions' | 'private_treaty' | 'results'
 
@@ -246,7 +247,7 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
       <div className="p-4 bg-gradient-to-b from-gg-gray-800 to-[#222222] text-white">
         {/* Title */}
         <div className={`text-sm font-semibold ${hasCompany ? 'group-hover:text-gg-pink' : ''} transition`}>
-          {listing.total_acres ? formatAcres(listing.total_acres) : '—'} ac — {listing.county}
+          {listing.total_acres ? `${formatAcres(listing.total_acres)} ac — ` : ''}{listing.county}
         </div>
         <div className="text-xs text-gg-gray-300 mt-0.5 flex items-center gap-1">
           <MapPin size={11} />
@@ -254,10 +255,10 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
         </div>
 
         {/* Company */}
-        {hasCompany && (
+        {firstShown(listing.company?.name, listing.company_name) && (
           <div className="text-xs text-gg-gray-300 flex items-center gap-1 mt-2">
             <Building2 size={11} />
-            {listing.company?.name || listing.company_name}
+            {firstShown(listing.company?.name, listing.company_name)}
           </div>
         )}
 
@@ -289,54 +290,66 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
           </div>
         )}
 
-        {/* Stats row */}
-        <div className={`grid ${activeTab === 'auctions' ? 'grid-cols-4' : 'grid-cols-3'} gap-2 pt-3 mt-3 border-t border-white/15`}>
+        {/* Stats row. Owner 12/26: a figure we don't have is not shown (no
+            "Acres —"), and when no tile shows the strip itself (border,
+            padding) does not render either. */}
+        {(() => {
+          const isAuction = activeTab === 'auctions'
+          const showAcres = !!listing.total_acres
+          const showTracts = !listing.is_incomplete && !!listing.tract_count
+          const tillableFmt = isAuction && !listing.is_incomplete
+            ? formatTillable(listing.total_acres, getListingTillableAcres(listing.tracts), null) : null
+          const showTillable = !!tillableFmt && !!shownValue(tillableFmt.acresText)
+          // Soil rating: dash only on ground we know (soilRatingShown) — an
+          // incomplete or unmapped listing shows no rating tile.
+          const tillKnown = !listing.is_incomplete && !!listing.tracts?.some((tr) => tr.tillable_acres != null && String(tr.tillable_acres) !== '')
+          const rating = listing.is_incomplete ? null : getListingSoilRating(listing.tracts)
+          const showRating = isAuction && soilRatingShown(rating, tillKnown ? (getListingTillableAcres(listing.tracts) ?? 0) : null)
+          const priceValue = !isAuction
+            ? shownValue(formatPrice(activeTab === 'private_treaty' ? listing.asking_price : listing.sale_price)) : null
+          if (!showAcres && !showTracts && !showTillable && !showRating && !priceValue) return null
+          return (
+        <div className={`grid ${isAuction ? 'grid-cols-4' : 'grid-cols-3'} gap-2 pt-3 mt-3 border-t border-white/15`}>
+          {showAcres && (
           <div>
             <div className="text-[10px] text-gg-gray-300">Acres</div>
-            <div className="text-sm font-semibold text-white">{listing.total_acres ? formatAcres(listing.total_acres) : '—'}</div>
+            <div className="text-sm font-semibold text-white">{formatAcres(listing.total_acres)}</div>
           </div>
-          {!listing.is_incomplete && (
+          )}
+          {showTracts && (
             <div>
               <div className="text-[10px] text-gg-gray-300">Tracts</div>
-              <div className="text-sm font-semibold text-white">{listing.tract_count || '—'}</div>
+              <div className="text-sm font-semibold text-white">{listing.tract_count}</div>
             </div>
           )}
-          {activeTab === 'auctions' ? (
-            <>
-              <div>
-                <div className="text-[10px] text-gg-gray-300">Tillable</div>
-                {(() => {
-                  if (listing.is_incomplete) return <div className="text-sm font-semibold text-white">—</div>
-                  const tillableFmt = formatTillable(listing.total_acres, getListingTillableAcres(listing.tracts), null)
-                  return (
-                    <>
-                      <div className="text-sm font-semibold text-white">{tillableFmt.acresText}</div>
-                      {tillableFmt.pctText ? (
-                        <div className="text-[10px] text-gg-gray-300">{tillableFmt.pctText}</div>
-                      ) : null}
-                    </>
-                  )
-                })()}
-              </div>
-              <div>
-                <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(null, listing.tracts)}</div>
-                <div className="text-sm font-semibold text-white">{listing.is_incomplete ? '—' : fmtRating(getListingSoilRating(listing.tracts))}</div>
-              </div>
-            </>
-          ) : (
+          {showTillable && tillableFmt && (
+            <div>
+              <div className="text-[10px] text-gg-gray-300">Tillable</div>
+              <div className="text-sm font-semibold text-white">{tillableFmt.acresText}</div>
+              {tillableFmt.pctText ? (
+                <div className="text-[10px] text-gg-gray-300">{tillableFmt.pctText}</div>
+              ) : null}
+            </div>
+          )}
+          {showRating && (
+            <div>
+              <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(null, listing.tracts)}</div>
+              <div className="text-sm font-semibold text-white">{fmtRating(rating)}</div>
+            </div>
+          )}
+          {/* Owner 12/26: no price on file → no "Asking —" / "Sold —" tile; a
+              sold card then shows its Sold badge and the date line below only. */}
+          {priceValue && (
             <div>
               <div className="text-[10px] text-gg-gray-300">
                 {activeTab === 'private_treaty' ? 'Asking' : 'Sold'}
               </div>
-              <div className="text-sm font-semibold text-white">
-                {activeTab === 'private_treaty'
-                  ? formatPrice(listing.asking_price)
-                  : formatPrice(listing.sale_price)
-                }
-              </div>
+              <div className="text-sm font-semibold text-white">{priceValue}</div>
             </div>
           )}
         </div>
+          )
+        })()}
 
         {/* Results: price per acre + date.
 

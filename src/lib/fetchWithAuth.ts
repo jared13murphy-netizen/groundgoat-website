@@ -1,5 +1,6 @@
 import { noteReportResponse } from './reportGate'
 import { apiPathOf, isAccountRead } from './apiRoute'
+import { DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_IDLE_MS, fetchWithStallGuard } from './downloadStream'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -151,8 +152,9 @@ async function fetchWithTransientRetry(
   url: string,
   init: RequestInit,
   timeoutMs: number,
+  retry = true,
 ): Promise<Response> {
-  if (!isIdempotent(init.method)) {
+  if (!retry || !isIdempotent(init.method)) {
     return fetchWithTimeout(url, init, timeoutMs)
   }
   let lastError: unknown = null
@@ -216,6 +218,9 @@ export async function fetchWithAuth(
   // within a ~24s budget) — do not bump the global default, since that
   // would slow down fail-fast detection for every other endpoint.
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  // false = ask once: no automatic re-asks on a blip. For a caller that
+  // retries on its own (a report PDF download) so tries never multiply.
+  retry: boolean = true,
 ): Promise<Response> {
   const token = localStorage.getItem('auth_token')
 
@@ -224,7 +229,7 @@ export async function fetchWithAuth(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  let response = await fetchWithTransientRetry(url, { ...options, headers }, timeoutMs)
+  let response = await fetchWithTransientRetry(url, { ...options, headers }, timeoutMs, retry)
 
   // Only attempt refresh on 401 (token actually rejected). 502/503/504 are
   // backend transients — we surface them to the caller so the UI can show
@@ -257,6 +262,24 @@ export async function fetchWithAuth(
   noteReportResponse(url, options.method, response)
 
   return response
+}
+
+// A finished report PDF (owner 12/26). The normal limit (20 s to the first
+// byte, then re-asked up to 3 times) could restart a slow big download over
+// and over, and a body that stalls after the headers waited forever. Here
+// (lib/downloadStream): up to 120 s for the answer to start, then the body
+// is given up only when NO bytes arrive for 60 s — never cut while bytes
+// keep coming (rural customers on slow lines). Asked once underneath; the
+// caller's own retries (4 tries in all) are the only ones.
+export async function fetchDownloadWithAuth<T>(
+  url: string,
+  read: (res: Response) => Promise<T>,
+  firstByteMs: number = DOWNLOAD_FIRST_BYTE_MS,
+  idleMs: number = DOWNLOAD_IDLE_MS,
+): Promise<{ res: Response; body: T }> {
+  const res = await fetchWithStallGuard(
+    (signal) => fetchWithAuth(url, { signal }, firstByteMs, false), { firstByteMs, idleMs })
+  return { res, body: await read(res) }
 }
 
 export default fetchWithAuth
