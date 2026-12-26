@@ -738,9 +738,9 @@ export function reportFilename(projectName: string | null | undefined, kind: str
 }
 
 /** The finished PDF's bytes and the name the API gave it. */
-/** ONE try at a finished report's PDF: the whole download within
- *  DOWNLOAD_TIMEOUT_MS (120 s), never re-asked underneath — the callers try
- *  it 4 times in all (owner 12/26). */
+/** ONE try at a finished report's PDF: 120 s for the answer to start, then
+ *  cut only after 60 s with no bytes (lib/downloadStream); never re-asked
+ *  underneath — the callers try it 4 times in all (owner 12/26). */
 export async function fetchReportPdf(id: string): Promise<{ bytes: ArrayBuffer; filename: string | null }> {
   const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/mapping/reports/${id}/download`,
     async (r) => (r.ok ? r.arrayBuffer() : null))

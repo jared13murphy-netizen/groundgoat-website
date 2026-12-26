@@ -64,8 +64,9 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
   throw new Error('That report did not finish building within 5 minutes.')
 }
 
-/** ONE try at the finished land report's PDF — the whole download within
- *  120 s, never re-asked underneath (the batch tries it 4 times in all). */
+/** ONE try at the finished land report's PDF — 120 s for the answer to
+ *  start, then cut only after 60 s with no bytes; never re-asked underneath
+ *  (the batch tries it 4 times in all). */
 export async function downloadLandReportPdf(jobId: string): Promise<PdfPart> {
   const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`,
     async (r) => (r.ok ? r.arrayBuffer() : null))

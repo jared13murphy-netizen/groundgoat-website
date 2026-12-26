@@ -1,5 +1,6 @@
 import { noteReportResponse } from './reportGate'
 import { apiPathOf, isAccountRead } from './apiRoute'
+import { DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_IDLE_MS, fetchWithStallGuard } from './downloadStream'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -266,23 +267,19 @@ export async function fetchWithAuth(
 // A finished report PDF (owner 12/26). The normal limit (20 s to the first
 // byte, then re-asked up to 3 times) could restart a slow big download over
 // and over, and a body that stalls after the headers waited forever. Here
-// ONE time limit covers the whole download — headers AND body — and it is
-// asked once; the caller's own retries (4 tries in all) are the only ones.
-export const DOWNLOAD_TIMEOUT_MS = 120_000
-
+// (lib/downloadStream): up to 120 s for the answer to start, then the body
+// is given up only when NO bytes arrive for 60 s — never cut while bytes
+// keep coming (rural customers on slow lines). Asked once underneath; the
+// caller's own retries (4 tries in all) are the only ones.
 export async function fetchDownloadWithAuth<T>(
   url: string,
   read: (res: Response) => Promise<T>,
-  timeoutMs: number = DOWNLOAD_TIMEOUT_MS,
+  firstByteMs: number = DOWNLOAD_FIRST_BYTE_MS,
+  idleMs: number = DOWNLOAD_IDLE_MS,
 ): Promise<{ res: Response; body: T }> {
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const res = await fetchWithAuth(url, { signal: controller.signal }, timeoutMs, false)
-    return { res, body: await read(res) }
-  } finally {
-    clearTimeout(timeoutId)
-  }
+  const res = await fetchWithStallGuard(
+    (signal) => fetchWithAuth(url, { signal }, firstByteMs, false), { firstByteMs, idleMs })
+  return { res, body: await read(res) }
 }
 
 export default fetchWithAuth

@@ -147,13 +147,12 @@ await test('(5b) no report message tells the person to try again', () => {
     for (const s of strings) assert.doesNotMatch(s, /try (that |it )?again|please retry/i, `${f}: ${s}`)
   }
 })
-await test('review 12/26: a PDF download is asked at most 4 times in all and bounded to ~8 min', async () => {
+await test('review 12/26: a PDF download is asked once underneath, 4 tries in all, stall-guarded', async () => {
   const fwa = readFileSync(new URL('./fetchWithAuth.ts', import.meta.url), 'utf8')
-  // ONE limit over headers AND body, asked once underneath (no stacked re-asks).
+  // Asked once underneath (no stacked re-asks); first byte + stall guard from
+  // lib/downloadStream (its own test proves the timing).
   const dl = fwa.slice(fwa.indexOf('export async function fetchDownloadWithAuth'))
-  assert.match(dl, /fetchWithAuth\(url, \{ signal: controller\.signal \}, timeoutMs, false\)/)
-  assert.match(dl, /return \{ res, body: await read\(res\) \}[\s\S]*finally \{\s*clearTimeout/, 'the timer covers the body too')
-  assert.match(fwa, /export const DOWNLOAD_TIMEOUT_MS = 120_000/)
+  assert.match(dl, /fetchWithStallGuard\(\s*\(signal\) => fetchWithAuth\(url, \{ signal \}, firstByteMs, false\), \{ firstByteMs, idleMs \}\)/)
   assert.match(fwa, /if \(!retry \|\| !isIdempotent\(init\.method\)\)/)
   // Every report PDF download goes through it.
   for (const [f, n] of [['./configurableMapping.ts', 1], ['./reportBundle.ts', 1], ['../components/ReportJobsIndicator.tsx', 2]] as const) {
@@ -161,12 +160,11 @@ await test('review 12/26: a PDF download is asked at most 4 times in all and bou
     assert.equal((t.match(/fetchDownloadWithAuth\(`\$\{API_URL\}\/api\/(?:mapping\/reports|reports\/jobs)\/\$\{[^}]+\}\/download`/g) || []).length, n, f)
     assert.ok(!/fetchWithAuth\(`\$\{API_URL\}\/api\/(?:mapping\/reports|reports\/jobs)\/\$\{[^}]+\}\/download`/.test(t), `${f}: no plain download call left`)
   }
-  // The batch: 4 tries in all, waits 2+4+6 s → worst case 4 x 120 s + 12 s.
+  // The batch: 4 tries in all, waits 2 s, 4 s, 6 s, then "did not finish".
   let tries = 0; const waits: number[] = []
   const r = await runBatch(jobsN(1), async () => async () => { tries++; throw new Error('aborted') },
     { sleep: async (ms) => { waits.push(ms) } })
   assert.equal(tries, 4); assert.equal(r.failed.length, 1)
-  const worstSec = (4 * 120_000 + waits.reduce((a, b) => a + b, 0)) / 1000
-  assert.ok(worstSec <= 8.5 * 60, `worst case ${worstSec} s`)
+  assert.deepEqual(waits, [2000, 4000, 6000])
 })
 console.log(`\n${passed} passed`)

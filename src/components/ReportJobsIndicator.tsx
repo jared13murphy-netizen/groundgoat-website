@@ -196,7 +196,8 @@ export default function ReportJobsIndicator() {
   const autoDownload = async (job: Job): Promise<boolean> => {
     if (autoDownloadedRef.current.has(job.job_id)) return true
     try {
-      // The whole download within 120 s, asked once (owner 12/26).
+      // 120 s for the answer to start, then cut only after 60 s with no
+      // bytes (slow lines finish); asked once (owner 12/26).
       const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
         async (r) => (r.ok ? r.blob() : null))
       if (!res.ok || !blob) return false
