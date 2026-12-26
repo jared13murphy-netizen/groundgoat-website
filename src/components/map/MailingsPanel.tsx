@@ -686,9 +686,10 @@ export default function MailingsPanel({
               <div style={{ color: '#A1A1AA' }}>Looking up this parcel…</div>
             ) : parcel ? (
               <>
-                <div><span style={{ color: '#A1A1AA' }}>Owner: </span>{parcel.owner || 'Not listed'}</div>
-                <div><span style={{ color: '#A1A1AA' }}>Parcel ID: </span>{parcel.parcelId || 'Not listed'}</div>
-                <div><span style={{ color: '#A1A1AA' }}>Address: </span>{parcel.address || 'Not listed'}</div>
+                {/* Owner 12/26: a line we have no value for is not shown (no "Not listed"). */}
+                {parcel.owner && <div><span style={{ color: '#A1A1AA' }}>Owner: </span>{parcel.owner}</div>}
+                {parcel.parcelId && <div><span style={{ color: '#A1A1AA' }}>Parcel ID: </span>{parcel.parcelId}</div>}
+                {parcel.address && <div><span style={{ color: '#A1A1AA' }}>Address: </span>{parcel.address}</div>}
               </>
             ) : (
               <div style={{ color: '#A1A1AA' }}>No parcel found at this spot.</div>

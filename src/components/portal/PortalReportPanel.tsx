@@ -24,6 +24,8 @@ import type { TractSaleData } from './PortalTractDetail'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 import { fmtRowDate } from '@/lib/calendarDate'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
+import StatCell from './StatCell'
+import { shownValue } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -298,7 +300,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
                 {subjectInfo.subject_auction_date && (
                   <p className="text-xs text-gg-gray-400 mt-2">
                     {formatAuctionDateTimeForViewer(subjectInfo.subject_auction_date, subjectInfo.state, { month: 'long', day: 'numeric', year: 'numeric' })}
-                    {subjectInfo.subject_company ? ` · ${subjectInfo.subject_company}` : ''}
+                    {shownValue(subjectInfo.subject_company) ? ` · ${subjectInfo.subject_company}` : ''}
                   </p>
                 )}
               </div>
@@ -330,7 +332,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
                           {(() => { const c = rowCells(t, ''); const dt = c ? (figShown(c.date) ? c.date : null) : (t.auctionDate ? fmtDate(t.auctionDate) : null); return dt ? <span className="text-gg-pink font-medium">{dt}</span> : null })()}
                           {/* Tract rows show the listing company; parcel rows
                               (no company) show the Regrid owner instead. */}
-                          {(t.companyName || t.owner) && <span>· {t.companyName || t.owner}</span>}
+                          {shownValue(t.companyName || t.owner) && <span>· {t.companyName || t.owner}</span>}
                         </div>
                       </div>
                       <button
@@ -347,28 +349,19 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
                   <div className="flex gap-3 px-4 pb-2 items-start">
                     <CardThumb kind={t.savedId ? 'saved' : t.tractId ? 'tract' : 'parcel'} id={t.savedId || t.tractId || t.llUuid || asRealUuid(t.id)} size={64} />
                     <div className="grid grid-cols-4 gap-2 flex-1 min-w-0">
-                      <div>
-                        <div className="text-[10px] text-gg-gray-500">Acres</div>
-                        <div className="text-sm font-medium">{rowCells(t, '')?.acres ?? (t.totalAcres ? formatAcres(t.totalAcres) : '—')}</div>
-                      </div>
+                      <StatCell label="Acres" value={rowCells(t, '')?.acres ?? (t.totalAcres ? formatAcres(t.totalAcres) : null)} />
                       {(() => {
                         // Owner 11/4: <10 ac or no ag type → the total, labelled as such.
                         const rp = rowPrice(t)
                         const total = rp.mode === 'total' && rp.totalPrice
                         const cells = rowCells(t, totalLabelFor(rp))
                         return (
-                          <div>
-                            <div className="text-[10px] text-gg-gray-500">{cells ? cells.priceLabel : total ? totalLabelFor(rp) : '$/Acre'}</div>
-                            <div className="text-sm font-medium text-gg-pink">{cells ? cells.priceValue : fmt(total ? rp.totalPrice : rp.pricePerAcre)}</div>
-                          </div>
+                          <StatCell label={cells ? cells.priceLabel : total ? totalLabelFor(rp) : '$/Acre'} valueClassName="text-gg-pink"
+                                    value={cells ? cells.priceValue : fmt(total ? rp.totalPrice : rp.pricePerAcre)} />
                         )
                       })()}
-                      <div>
-                        <div className="text-[10px] text-gg-gray-500">Tillable</div>
-                        <div className="text-sm font-medium">
-                          {rowCells(t, '')?.tillable ?? (t.remeasuring ? UPDATING : rowPctTillable(t) != null ? fmtPct(rowPctTillable(t)) : '—')}
-                        </div>
-                      </div>
+                      <StatCell label="Tillable"
+                                value={rowCells(t, '')?.tillable ?? (t.remeasuring ? UPDATING : rowPctTillable(t) != null ? fmtPct(rowPctTillable(t)) : null)} />
                       <div>
                         <div className="text-[10px] text-gg-gray-500">{soilRatingLabel(t)}</div>
                         <div className="text-sm font-medium">{rowCells(t, '')?.rating ?? (t.remeasuring ? UPDATING : t.soilRating != null ? fmtNum(t.soilRating) : '—')}</div>

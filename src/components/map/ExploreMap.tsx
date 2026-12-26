@@ -44,7 +44,7 @@ import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
-import { parcelLabelSegments } from '@/lib/parcelLabel'
+import { parcelLabelTextField } from '@/lib/parcelLabel'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
@@ -157,6 +157,7 @@ import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchArea
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
+import { shownValue } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -7904,16 +7905,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // a parcel without sale data shows just owner + acres.
         // All non-owner rows are 1.0 scale (bumped from 0.85) so the
         // numbers are legible at browse zoom.
-        'text-field': [
-          'format',
-          ['coalesce', ['get', 'owner'], 'Coming Soon'], {
-            'font-scale': 1.0,
-            'text-font': ['literal', ['Open Sans Bold']],
-          },
-          // Acres / $ per acre (or total price) / sale date: the server's
-          // gg_label_* strings, printed as sent (src/lib/parcelLabel.ts).
-          ...parcelLabelSegments('Sold: '),
-        ],
+        // Acres / $ per acre (or total price) / sale date: the server's
+        // gg_label_* strings, printed as sent (src/lib/parcelLabel.ts).
+        // Show Sales off (owner 12/26): owner + acres only, no last sale.
+        'text-field': parcelLabelTextField('Sold: ', salesShownRef.current),
         'text-font': ['Open Sans Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
@@ -9849,6 +9844,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const b = map.getBounds()
     void fetchDurableDotsForBounds({ south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() })
   }, [salesShown, mapLoaded, fetchDurableDotsForBounds])
+
+  // Show Sales (owner 12/26): the white parcel labels print the last sale
+  // ("Sold: date", "$/Acre") only while sales are shown. Find Comps and a
+  // live Goat Search count as shown (salesShown), so theirs never change.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    try {
+      for (const id of parcelLayers(map, 'label')) {
+        map.setLayoutProperty(id, 'text-field', parcelLabelTextField('Sold: ', salesShown))
+      }
+    } catch {/* layer torn down */}
+  }, [salesShown, mapLoaded, regridConfig])
 
   // Re-run the coincident-deed fold whenever the loaded tract set changes
   // (new tract polygons arrive as the user pans, so a dot fetched BEFORE
@@ -14321,11 +14329,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     ['Tillable', drawEngine?.tillable_acres],
                     ['Timber', drawEngine?.timber_acres],
                     ['Water', drawEngine?.water_acres],
-                  ] as [string, number | null | undefined][]).map(([label, v]) => (
+                  ] as [string, number | null | undefined][])
+                    // Owner 12/26: a land type we have no figure for is not shown (no "Timber —").
+                    .filter(([, v]) => drawEngineLoading || (drawEngine?.covered && v != null))
+                    .map(([label, v]) => (
                     <div key={label}>
                       <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>{label}</div>
                       <div style={{ color: '#fff', fontSize: 13 }}>
-                        {drawEngineLoading ? '…' : drawEngine?.covered && v != null ? `${fmtAcres(v)} ac` : '—'}
+                        {drawEngineLoading ? '…' : `${fmtAcres(v)} ac`}
                       </div>
                     </div>
                   ))}
@@ -15052,21 +15063,30 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               <h3 className="sale-modal-title">Tract Sale</h3>
             </div>
             <div className="sale-modal-body">
+              {/* Owner 12/26: a line we have no value for is not shown at all
+                  (no "Date —", no "Status Unknown"). The soil rating below
+                  keeps its dash by owner rule (no tillable = dash). */}
+              {shownValue(getStatusLabel(selectedSale.saleStatus)) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">Status</span>
                 <span className="sale-modal-value">{getStatusLabel(selectedSale.saleStatus)}</span>
               </div>
+              )}
+              {shownValue(formatDate(selectedSale.auctionDate)) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">Date</span>
                 <span className="sale-modal-value">{formatDate(selectedSale.auctionDate)}</span>
               </div>
+              )}
+              {selectedSale.totalAcres ? (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">Acres</span>
                 <span className="sale-modal-value">
-                  {selectedSale.totalAcres ? formatAcres(selectedSale.totalAcres) + ' ac' : '—'}
+                  {formatAcres(selectedSale.totalAcres) + ' ac'}
                 </span>
               </div>
-              {selectedSale.companyName && (
+              ) : null}
+              {shownValue(selectedSale.companyName) && (
                 <div className="sale-modal-row">
                   <span className="sale-modal-label">Listing Company</span>
                   <span className="sale-modal-value">{selectedSale.companyName}</span>
@@ -15093,18 +15113,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   <span className="sale-modal-value">{formatCurrency(saleModalPrice.pricePerAcre)}/ac</span>
                 </div>
               ) : null}
+              {shownValue(selectedSale.county) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">County</span>
-                <span className="sale-modal-value">{selectedSale.county || '—'}</span>
+                <span className="sale-modal-value">{selectedSale.county}</span>
               </div>
+              )}
+              {shownValue(selectedSale.state) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">State</span>
-                <span className="sale-modal-value">{selectedSale.state || '—'}</span>
+                <span className="sale-modal-value">{selectedSale.state}</span>
               </div>
+              )}
+              {shownValue(normalizeTownship(selectedSale.township)) && (
               <div className="sale-modal-row">
                 <span className="sale-modal-label">Township</span>
-                <span className="sale-modal-value">{normalizeTownship(selectedSale.township) || '—'}</span>
+                <span className="sale-modal-value">{normalizeTownship(selectedSale.township)}</span>
               </div>
+              )}
               {selectedSale.tillableAcres ? (
                 <div className="sale-modal-row">
                   <span className="sale-modal-label">Tillable Acres</span>
@@ -15182,9 +15208,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   {soilData?.map_units && soilData.map_units.length > 0 && (
                     soilData.map_units.map((unit: any, idx: number) => (
                       <div key={idx} style={{ padding: '10px 0', borderBottom: '1px solid #eee' }}>
+                        {shownValue(unit.name || unit.musym) && (
                         <div style={{ color: '#1a1a1a', fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
-                          {unit.name || unit.musym || 'Unknown'}
+                          {unit.name || unit.musym}
                         </div>
+                        )}
                         <div style={{ display: 'flex', gap: 12 }}>
                           <span style={{ color: '#999', fontSize: 12 }}>{soilUnitRatingText(unit, soilData.rating_label)}</span>
                           {unit.drainage_class && <span style={{ color: '#999', fontSize: 12 }}>{unit.drainage_class}</span>}

@@ -16,6 +16,8 @@ import { soilRatingLabel } from './soilRatingLabel.ts'
 import { UPDATING, figDisplay, figShown, DASH, GENERIC_RATING_LABEL, type ServerDisplay } from './parcelFigures.ts'
 // @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
 import { fmtAcres, fmtPct, fmtRating } from './numberFormat.ts'
+// @ts-ignore TS5097: node runs the test on this file directly, so imports carry .ts (same as format.ts)
+import { isMissingValue } from './missingValue.ts'
 
 export interface SubjectTileInput {
   totalAcres?: number | string | null
@@ -61,4 +63,11 @@ export function subjectStripTiles(p: SubjectTileInput): [string, string][] {
         ['% Tillable', remeasuring ? UPDATING : pct != null ? fmtPct(pct) : DASH],
         [soilLabel, remeasuring ? UPDATING : fmtRating(soil)],
       ]
+}
+
+/** The tiles the strip draws (owner 12/26): a figure we don't have is not
+ *  shown — no "Total Acres —" tile. The soil rating tile (the last one) always
+ *  stays, a dash included, by owner rule (12/24: "Soil Rating —"). */
+export function visibleSubjectTiles(tiles: [string, string][]): [string, string][] {
+  return tiles.filter(([, value], i) => i === tiles.length - 1 || !isMissingValue(value))
 }

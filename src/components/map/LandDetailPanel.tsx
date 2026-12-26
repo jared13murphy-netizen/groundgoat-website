@@ -32,6 +32,7 @@ import { parcelRowFields, figDisplay, figShown } from '@/lib/parcelFigures'
 import { tractPriceMode } from '@/lib/priceDisplay'
 import { fmtAcres, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { announceMapVersions, mapVersionOfParcel, MAP_VERSION_MOVED_EVENT } from '@/lib/parcelSources'
+import { isMissingValue, shownValue } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -123,7 +124,9 @@ const CDL_PALETTE: Record<number, { name: string; color: string }> = {
 /** One centred stat tile. Mirrors the app's RegridParcelSheet exactly — same
  *  #FBF7FB fill, #D6D3DC outline and 24px pink numeral — so the two surfaces
  *  read as one product rather than two designs. */
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function StatCard({ label, value, sub, keepDash = false }: { label: string; value: string; sub?: string; keepDash?: boolean }) {
+  // Owner 12/26: no figure → no tile. keepDash: the soil rating only (no tillable = dash).
+  if (!keepDash && isMissingValue(value)) return null
   return (
     <div style={{
       flex: '1 1 47%', textAlign: 'center', padding: '14px 10px',
@@ -755,9 +758,11 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
           padding: '16px 44px 4px 18px',
           position: 'relative',
         }}>
+          {shownValue(owner) && (
           <div style={{ fontSize: 18.5, fontWeight: 700, lineHeight: '24px', color: '#1a1a1a', wordBreak: 'break-word' }}>
             {owner}
           </div>
+          )}
           {parcelId && (
             <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.55)', marginTop: 2, lineHeight: 1.3, wordBreak: 'break-word' }}>Parcel {parcelId}</div>
           )}
@@ -892,7 +897,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
               <StatCard label="Tillable"
                         value={statAcres(dText('tillable_acres'))}
                         sub={figShown(pctTillableText) && !remeasuring ? `${pctTillableText} of parcel` : undefined} />
-              <StatCard label={ratingLabel}
+              <StatCard label={ratingLabel} keepDash
                         value={dText('rating')}
                         sub={!remeasuring && soilRating != null ? (state || undefined) : undefined} />
               <StatCard label="Timber"
@@ -931,7 +936,7 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
 
                 {/* Parcel-wide from enrichment */}
                 {soilRating != null && (
-                  <DetailRow label={`Rating (${ratingLabel})`} value={dText('rating')} />
+                  <DetailRow label={`Rating (${ratingLabel})`} value={dText('rating')} keepDash />
                 )}
               </Section>
 
@@ -961,14 +966,8 @@ export default function LandDetailPanel({ clickData, onClose, mapLayersHere, onG
                 )}
                 {CDL_YEARS.map(yr => {
                   const code = csbProps?.[`cdl${yr}`]
-                  if (!code || code === 0) {
-                    return (
-                      <div key={yr} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', fontSize: 12 }}>
-                        <span style={{ color: 'rgba(0,0,0,0.35)' }}>{yr}</span>
-                        <span style={{ color: 'rgba(0,0,0,0.28)' }}>—</span>
-                      </div>
-                    )
-                  }
+                  // Owner 12/26: a year with no crop on file is not listed (no "2019 —").
+                  if (!code || code === 0) return null
                   const entry = CDL_PALETTE[code as number]
                   const name = entry ? entry.name : `Code ${code}`
                   const color = entry ? entry.color : '#999999'

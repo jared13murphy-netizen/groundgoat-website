@@ -25,6 +25,7 @@ import { freeTier, freeAccountLine } from '@/lib/freeAccount'
 import { rowPrice, rowsTotals } from '@/lib/billedPrice'
 import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged'
 import DialogKeys from '@/components/DialogKeys'
+import { shownValue } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1073,7 +1074,7 @@ export default function SubscriptionPage() {
                 <div>
                   <h3 className="font-semibold text-white">Subscription set to cancel</h3>
                   <p className="text-gg-gray-400 text-sm mt-1">
-                    {cancellationDate
+                    {shownValue(formatDate(cancellationDate))
                       ? `Your subscription will end on ${formatDate(cancellationDate)}. Resume now to keep your access and continue renewing.`
                       : 'Your subscription is scheduled to cancel. Resume now to keep your access and continue renewing.'}
                   </p>
@@ -1168,7 +1169,7 @@ export default function SubscriptionPage() {
                   <p className="text-gg-gray-300 text-xs mt-1" data-testid="next-charge-line">
                     {nextChargeLine(subscriptionData?.next_payment, billDate)}
                   </p>
-                ) : activeSubscriptions[0]?.current_period_end && (
+                ) : shownValue(formatDate(activeSubscriptions[0]?.current_period_end ?? null)) && (
                   <p className="text-gg-gray-500 text-xs mt-1">
                     {activeSubscriptions[0]?.cancelled_at ? 'Access until' : 'Renews'} {formatDate(activeSubscriptions[0].current_period_end)}
                   </p>
@@ -1373,7 +1374,7 @@ export default function SubscriptionPage() {
                         </h3>
                         {getStatusBadge(sub.status)}
                       </div>
-                      {sub.current_period_end && (
+                      {shownValue(formatDate(sub.current_period_end ?? null)) && (
                         <p className="text-sm text-gg-gray-500">
                           Access until {formatDate(sub.current_period_end)}
                         </p>

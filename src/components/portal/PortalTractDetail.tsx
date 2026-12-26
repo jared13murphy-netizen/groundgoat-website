@@ -19,6 +19,7 @@ import { noteKeyForRow } from '@/lib/notes'
 import { rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { figDisplay, figShown, type ServerDisplay } from '@/lib/parcelFigures'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
+import { isMissingValue, shownValue } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -427,9 +428,11 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
           tract qualifies for shows up — a 50/50 farm-and-trees parcel
           shows BOTH Farm and Recreational. */}
       <div className="flex flex-wrap gap-2 items-center">
+        {shownValue(getStatusLabel(tract.saleStatus)) && (
         <div className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold border ${STATUS_COLORS[statusKey] || 'bg-gray-500/15 text-gray-400 border-gray-500/30'}`}>
           {getStatusLabel(tract.saleStatus)}
         </div>
+        )}
         {(() => {
           const types = (tract.landTypes && tract.landTypes.length > 0)
             ? Array.from(new Set([
@@ -464,10 +467,12 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
 
       {/* Key Metrics */}
       <div className="grid grid-cols-2 gap-3">
+        {shownValue(formatAcres(tract.totalAcres)) && (
         <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
           <div className="text-[10px] text-gg-gray-300 uppercase tracking-wider">Acres</div>
-          <div className="text-lg font-bold mt-1">{tract.totalAcres != null ? `${formatAcres(tract.totalAcres)} ac` : '—'}</div>
+          <div className="text-lg font-bold mt-1">{`${formatAcres(tract.totalAcres)} ac`}</div>
         </div>
+        )}
         {price.totalPrice ? (
           <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
             <div className="text-[10px] text-gg-gray-300 uppercase tracking-wider">{totalLabelFor(price)}</div>
@@ -607,20 +612,20 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
                       <span className="text-sm font-bold text-white truncate">{deed.owner}</span>
                     ) : deed.ownerLoading ? (
                       <span className="inline-block h-3.5 w-28 rounded bg-white/10 animate-pulse" />
-                    ) : (
-                      <span className="text-sm font-bold text-gg-gray-400">Owner unknown</span>
-                    )}
+                    ) : <span />}
                     <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-amber-400 border border-amber-500/30 rounded-full px-2 py-0.5">
                       County Record
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gg-gray-300">
-                    <span>{figShown(acresStr) ? `${acresStr} ac` : acresStr}</span>
+                    {figShown(acresStr) && <span>{`${acresStr} ac`}</span>}
+                    {figShown(ppaStr) && (
                     <span className="text-amber-400 font-medium">
-                      {figShown(ppaStr) && deed.priceMode !== 'total' ? `${ppaStr}/ac` : ppaStr}{' '}
+                      {deed.priceMode !== 'total' ? `${ppaStr}/ac` : ppaStr}{' '}
                       <span className="text-gg-gray-400 font-normal">(recorded)</span>
                     </span>
-                    <span>{dateStr}</span>
+                    )}
+                    {figShown(dateStr) && <span>{dateStr}</span>}
                   </div>
                 </div>
               )
@@ -660,7 +665,7 @@ export default function PortalTractDetail({ tract, onBack, onViewListing, onView
               </div>
               {soilData.map_units.map((unit: any, idx: number) => (
                 <div key={idx} className={`px-4 py-3 ${idx > 0 ? 'border-t border-white/5' : ''}`}>
-                  <div className="text-sm font-medium">{unit.name || unit.musym || 'Unknown'}</div>
+                  {shownValue(unit.name || unit.musym) && <div className="text-sm font-medium">{unit.name || unit.musym}</div>}
                   <div className="flex gap-3 mt-1">
                     <span className="text-xs text-gg-gray-300">{soilUnitRatingText(unit, soilData.rating_label)}</span>
                     {unit.drainage_class && <span className="text-xs text-gg-gray-300">{unit.drainage_class}</span>}
@@ -851,6 +856,8 @@ export function TractDetailActionBar({
 }
 
 function DetailRow({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  // Owner 12/26: no figure → no row (never a label beside a dash / "Unknown").
+  if (isMissingValue(value)) return null
   return (
     <div className="flex items-center justify-between px-4 py-3">
       <span className="text-xs text-gg-gray-300">{label}</span>

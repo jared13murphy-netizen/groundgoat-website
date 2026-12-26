@@ -23,6 +23,7 @@ import { DetailRow, Section } from './parcelDetailFields'
 import { ACTION_BTN, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import NotesTimeline from '@/components/notes/NotesTimeline'
 import { fmtPct, fmtRating, isNoRating } from '@/lib/numberFormat'
+import { isMissingValue, shownValue } from '@/lib/missingValue'
 
 const PINK = '#F58CDE'
 
@@ -48,7 +49,9 @@ const fmtAc = (n: any): string | null => {
   return isFinite(v) && v > 0 ? `${formatAcres(v)} ac` : null
 }
 
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function StatCard({ label, value, sub, keepDash = false }: { label: string; value: string; sub?: string; keepDash?: boolean }) {
+  // Owner 12/26: no figure → no tile. keepDash: the soil rating only (no tillable = dash).
+  if (!keepDash && isMissingValue(value)) return null
   return (
     <div style={{
       flex: '1 1 30%', textAlign: 'center', padding: '14px 6px',
@@ -216,7 +219,7 @@ export default function SavedTractPanel({
               <StatCard label="Tillable"
                         value={remeasuring ? UPDATING : fmtFigAcres(tillable) ?? '—'}
                         sub={!remeasuring && pctTillable != null ? `${fmtFigPct(pctTillable)} of acres` : undefined} />
-              <StatCard label="Soil rating"
+              <StatCard label="Soil rating" keepDash
                         value={remeasuring ? UPDATING : fmtFigRating(rating) ?? '—'}
                         sub={!remeasuring && rating != null && !isNoRating(rating) && fig.ratingLabel ? ratingLabel : undefined} />
             </div>
@@ -253,8 +256,8 @@ export default function SavedTractPanel({
                 {sources.map((p) => (
                   <div key={p.ll_uuid} style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ flex: 1, minWidth: 0, color: '#1a1a1a', fontWeight: 600, wordBreak: 'break-word' }}>
-                      {p.owner || 'Unknown owner'}
-                      {p.parcelnumb ? <span style={{ color: '#888', fontWeight: 500 }}> · {p.parcelnumb}</span> : null}
+                      {shownValue(p.owner)}
+                      {p.parcelnumb ? <span style={{ color: '#888', fontWeight: 500 }}>{shownValue(p.owner) ? ' · ' : ''}{p.parcelnumb}</span> : null}
                     </span>
                     <span style={{ color: 'rgba(0,0,0,0.6)', flexShrink: 0 }}>{fmtAc(p.acres) || ''}</span>
                     <button type="button" onClick={() => onShowParcel(p.ll_uuid, lat != null && lng != null ? { lat, lng } : null)}
