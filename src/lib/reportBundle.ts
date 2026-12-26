@@ -9,6 +9,7 @@
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { ensureReportAccess } from '@/lib/reportGate'
 import type { ReportJobType } from '@/lib/reportJobs'
+import { REPORT_PDF_TIMEOUT_MS } from '@/lib/configurableMapping'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -30,9 +31,10 @@ async function detail(res: Response, fallback: string): Promise<string> {
 }
 
 /** Build one land report (parcel / auction tract) on the report queue and
- *  hand back its PDF instead of saving it. A "too many building" answer is
- *  thrown with status 429 so the batch waits and tries again. */
-export async function buildLandReportPdf(jobType: ReportJobType, params: Record<string, unknown>): Promise<PdfPart> {
+ *  resolve with its job id once it is BUILT (not yet downloaded). A "too
+ *  many building" answer is thrown with status 429 so the batch holds it and
+ *  asks again. */
+export async function buildLandReportJob(jobType: ReportJobType, params: Record<string, unknown>): Promise<string> {
   if (!(await ensureReportAccess())) throw new Error('Reports are part of Premium.')
   const create = await fetchWithAuth(`${API_URL}/api/reports/jobs`, {
     method: 'POST',
@@ -54,24 +56,21 @@ export async function buildLandReportPdf(jobType: ReportJobType, params: Record<
       misses = 0
     } catch (e) {
       // One slow or dropped check must not lose a report that is building.
-      if (++misses >= 20) throw new Error('We lost touch with that report. Please try again.')
+      if (++misses >= 20) throw new Error('We lost touch with that report while it was building.')
       continue
     }
     if (job.status === 'error') throw new Error(job.error || 'The report failed to build.')
-    if (job.status !== 'done') continue
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`)
-        if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
-        const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') || '')
-        return { bytes: await res.arrayBuffer(), filename: m?.[1] || null }
-      } catch (e) {
-        if (attempt >= 3) throw e
-        await pause(2000 * (attempt + 1))
-      }
-    }
+    if (job.status === 'done') return jobId
   }
-  throw new Error('The report is taking too long. Please try again.')
+  throw new Error('That report did not finish building within 5 minutes.')
+}
+
+/** One try at the finished land report's PDF (the caller retries). */
+export async function downloadLandReportPdf(jobId: string): Promise<PdfPart> {
+  const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`, {}, REPORT_PDF_TIMEOUT_MS)
+  if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
+  const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') || '')
+  return { bytes: await res.arrayBuffer(), filename: m?.[1] || null }
 }
 
 /** Join finished PDFs, pages in the order given. */

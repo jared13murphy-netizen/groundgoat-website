@@ -63,29 +63,61 @@ export function isBusyError(e: unknown): boolean {
     || m.includes('wait for one to finish')
 }
 
+/** Reports one person may have asked for and not yet built at once — the
+ *  server's own limit of queued-or-building reports per person (owner 12/26:
+ *  5, a person often makes 5 at once). A 6th is held quietly and asked again. */
+export const REPORT_SLOTS = 5
+
+/** What a job may hand back once its report is BUILT: the rest of its work
+ *  (fetching the finished PDF). It runs on its own, outside the slot. */
+export type JobTail = () => Promise<void>
+
 /**
- * Work through the jobs, at most `concurrency` at a time. A job the server
- * turns away as "too many building" is tried again after `waitMs` (up to
- * `maxWaits` times) — it is a queue, not a failure. One job failing never
- * stops the rest. `onProgress` fires after every job with how many are
- * finished (done + failed) of the total.
+ * Work through the jobs, at most `concurrency` asked-for-and-not-built at a
+ * time. A job the server turns away as "too many building" is held and asked
+ * again after `waitMs` (up to `maxWaits` times) — it is a queue, not a
+ * failure, and the person never sees it.
+ *
+ * Owner 12/26 ("5 reports took 3 minutes"): a slot is freed the moment the
+ * report is built, not when its PDF has come down. `runOne` resolves when
+ * the report is built and may return a tail (the download); the tail starts
+ * at once on its own, is tried again on failure (up to `tailTries` times,
+ * waiting 2 s, 4 s, 6 s…), and the batch waits for every tail before it
+ * returns. One job failing never stops the rest. `onProgress` fires after
+ * every job is fully finished with how many are finished of the total.
  */
 export async function runBatch(
   jobs: readonly BatchJob[],
-  runOne: (job: BatchJob) => Promise<void>,
+  runOne: (job: BatchJob) => Promise<void | JobTail>,
   opts: {
     concurrency?: number
     waitMs?: number
     maxWaits?: number
+    tailTries?: number
+    tailWaitMs?: number
     onProgress?: (finished: number, total: number, failed: number) => void
     sleep?: (ms: number) => Promise<void>
   } = {},
 ): Promise<BatchResult> {
-  const concurrency = Math.max(1, opts.concurrency ?? 3)
-  const waitMs = opts.waitMs ?? 5000
-  const maxWaits = opts.maxWaits ?? 120
+  const concurrency = Math.max(1, opts.concurrency ?? REPORT_SLOTS)
+  const waitMs = opts.waitMs ?? 2000
+  const maxWaits = opts.maxWaits ?? 300
+  const tailTries = Math.max(1, opts.tailTries ?? 4)
+  const tailWaitMs = opts.tailWaitMs ?? 2000
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const result: BatchResult = { done: 0, failed: [] }
+  const progress = () => opts.onProgress?.(result.done + result.failed.length, jobs.length, result.failed.length)
+  const fail = (job: BatchJob, e: unknown) => { result.failed.push({ job, error: String((e as any)?.message ?? e ?? 'failed') }) }
+  const tails: Promise<void>[] = []
+  const runTail = async (job: BatchJob, tail: JobTail) => {
+    for (let attempt = 1; ; attempt++) {
+      try { await tail(); result.done++; break } catch (e) {
+        if (attempt >= tailTries) { fail(job, e); break }
+        await sleep(tailWaitMs * attempt)
+      }
+    }
+    progress()
+  }
   let next = 0
   const worker = async () => {
     while (next < jobs.length) {
@@ -93,19 +125,20 @@ export async function runBatch(
       let waits = 0
       for (;;) {
         try {
-          await runOne(job)
-          result.done++
+          const tail = await runOne(job)
+          if (typeof tail === 'function') tails.push(runTail(job, tail))
+          else { result.done++; progress() }
           break
         } catch (e) {
           if (isBusyError(e) && waits < maxWaits) { waits++; await sleep(waitMs); continue }
-          result.failed.push({ job, error: String((e as any)?.message ?? e ?? 'failed') })
+          fail(job, e); progress()
           break
         }
       }
-      opts.onProgress?.(result.done + result.failed.length, jobs.length, result.failed.length)
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker))
+  await Promise.all(tails)
   return result
 }
 

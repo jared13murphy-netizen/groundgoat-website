@@ -26,12 +26,12 @@ import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, queueAndDownloadReport, queueAndFetchReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
-import { buildLandReportPdf, bundleFilename, mergePdfs, savePdf } from '@/lib/reportBundle'
+import { fetchReportPdf, getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, queueAndAwaitBuilt, queueAndDownloadReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { buildLandReportJob, bundleFilename, downloadLandReportPdf, mergePdfs, savePdf } from '@/lib/reportBundle'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
 import useSlide from '@/lib/useSlide'
-import { buildBatchJobs, countLabel, needsGround, runBatch, type BatchJob } from '@/lib/reportBatch'
+import { buildBatchJobs, countLabel, needsGround, REPORT_SLOTS, runBatch, type BatchJob, type JobTail } from '@/lib/reportBatch'
 import NotesStep, { PINK_GRADIENT } from '@/components/notes/NotesStep'
 
 const PINK = '#F58CDE'
@@ -97,7 +97,7 @@ async function errorText(res: Response): Promise<string> {
     const b = await res.json()
     if (typeof b?.detail === 'string') return b.detail
   } catch { /* keep default */ }
-  return res.status === 429 ? 'Too many reports in progress — wait for one to finish' : 'Something went wrong — try again'
+  return res.status === 429 ? 'Too many reports in progress — wait for one to finish' : 'That report could not be started.'
 }
 
 const roundBtn: CSSProperties = {
@@ -197,16 +197,20 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
   const ready = kinds.size > 0 && (!needsFarm || groundIds.size > 0) && jobs.length > 0
 
   /** Build ONE report. Throws on failure (a "too many building" answer is
-   *  thrown too — runBatch waits and tries it again). */
+   *  thrown too — runBatch holds it and asks again). When collecting into
+   *  one file it resolves as soon as the report is BUILT and hands back the
+   *  download as a tail, so the next report can be asked for at once
+   *  (owner 12/26: 5 reports took 3 minutes). */
   const runOne = async (job: BatchJob, delivery: 'download' | 'email', notes_print: ReturnType<typeof notesPrintBody>,
-                        collect?: (bytes: ArrayBuffer) => void) => {
+                        collect?: (bytes: ArrayBuffer) => void): Promise<void | JobTail> => {
     const kind = job.kind as Kind
     if (collect && (kind === 'parcel' || kind === 'tract')) {
-      if (t.type === 'tract') collect((await buildLandReportPdf('tract', { tract_id: t.tractId, notes_print })).bytes)
-      else if (t.type === 'parcel' && t.llUuid) collect((await buildLandReportPdf('parcel', { ll_uuid: t.llUuid, notes_print })).bytes)
-      else if (t.type === 'parcel') collect((await buildLandReportPdf('parcel_by_point', { lat: t.lat, lng: t.lng, notes_print })).bytes)
+      let jobId: string
+      if (t.type === 'tract') jobId = await buildLandReportJob('tract', { tract_id: t.tractId, notes_print })
+      else if (t.type === 'parcel' && t.llUuid) jobId = await buildLandReportJob('parcel', { ll_uuid: t.llUuid, notes_print })
+      else if (t.type === 'parcel') jobId = await buildLandReportJob('parcel_by_point', { lat: t.lat, lng: t.lng, notes_print })
       else throw new Error('Pick a report')
-      return
+      return async () => collect((await downloadLandReportPdf(jobId)).bytes)
     }
     if (kind === 'parcel' || kind === 'tract') {
       let res: Response
@@ -226,7 +230,8 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     if (delivery === 'email') {
       await queueReportSafely(ref, kind as ReportKind, { ...params, deliver: 'email' })
     } else if (collect) {
-      collect((await queueAndFetchReport(ref, kind as ReportKind, params)).bytes)
+      const id = await queueAndAwaitBuilt(ref, kind as ReportKind, params)
+      return async () => collect((await fetchReportPdf(id)).bytes)
     } else {
       // The file is named for the ground it is of, so several downloads
       // from one press do not all carry the project's name.
@@ -253,9 +258,9 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
       const parts: (ArrayBuffer | null)[] = list.map(() => null)
       const r = await runBatch(list, (job) => runOne(job, delivery, notes_print,
         bundle ? (bytes) => { parts[list.indexOf(job)] = bytes } : undefined), {
-        concurrency: 3,
+        concurrency: REPORT_SLOTS,
         onProgress: (finished, total, failed) => {
-          if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${oneFile}${failed ? ` — ${failed} failed` : ''}…` })
+          if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${oneFile}${failed ? ` — ${failed} did not finish` : ''}…` })
         },
       })
       const built = parts.filter((x): x is ArrayBuffer => !!x)
@@ -269,13 +274,13 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
           ? (many ? `${countLabel(r.done)} on the way to your email.` : 'Building it — it will arrive in your email.')
           : (many ? `${countLabel(r.done)} downloaded.` : 'Downloaded.') })
       } else if (!many) {
-        setMsg({ ok: false, text: r.failed[0].error || 'Something went wrong — try again' })
+        setMsg({ ok: false, text: r.failed[0].error || 'That report did not finish.' })
       } else {
         const what = r.failed.slice(0, 3).map((f) => `${INFO[f.job.kind]?.name || f.job.kind}${f.job.groundName ? ` (${f.job.groundName})` : ''}`).join(', ')
-        setMsg({ ok: false, text: `${r.done} of ${list.length} done. Failed: ${what}${r.failed.length > 3 ? ` and ${r.failed.length - 3} more` : ''} — ${r.failed[0].error}` })
+        setMsg({ ok: false, text: `${r.done} of ${list.length} done. Did not finish: ${what}${r.failed.length > 3 ? ` and ${r.failed.length - 3} more` : ''} — ${r.failed[0].error}` })
       }
     } catch (e: any) {
-      setMsg({ ok: false, text: e?.message || 'Something went wrong — try again' })
+      setMsg({ ok: false, text: e?.message || 'The reports did not finish.' })
     } finally {
       setBusy(null)
     }

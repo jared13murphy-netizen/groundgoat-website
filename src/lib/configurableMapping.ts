@@ -84,7 +84,7 @@ export type SearchResult = MapItSearchAnswer
 // one automatic retry; anything that still fails shows a plain sentence,
 // never a browser error.
 const GEOMETRY_TIMEOUT_MS = 60_000
-const SLOW_MSG = 'The map is taking longer than usual to answer. Please try that again.'
+const SLOW_MSG = 'The map is taking longer than usual to answer.'
 function isAbortOrNetwork(e: any) {
   return e?.name === 'AbortError' || e?.name === 'TimeoutError' || e instanceof TypeError
     || /aborted|signal|network|failed to fetch|load failed/i.test(String(e?.message || ''))
@@ -738,8 +738,12 @@ export function reportFilename(projectName: string | null | undefined, kind: str
 }
 
 /** The finished PDF's bytes and the name the API gave it. */
+/** A finished PDF can be large: its download gets a longer first-byte limit
+ *  than the 20 s every other call has (owner 12/26). */
+export const REPORT_PDF_TIMEOUT_MS = 120_000
+
 export async function fetchReportPdf(id: string): Promise<{ bytes: ArrayBuffer; filename: string | null }> {
-  const res = await fetchWithAuth(`${API_URL}/api/mapping/reports/${id}/download`)
+  const res = await fetchWithAuth(`${API_URL}/api/mapping/reports/${id}/download`, {}, REPORT_PDF_TIMEOUT_MS)
   if (!res.ok) throw new Error(`That report could not be downloaded (${res.status}).`)
   const disposition = res.headers.get('content-disposition') || ''
   const m = /filename="?([^";]+)"?/i.exec(disposition)
@@ -1080,18 +1084,31 @@ export async function queueAndDownloadReport(
   await queueAndFinishReport(target, kind, params, (id) => downloadReport(id, reportFilename(projectName, kind)))
 }
 
-/** Same build and wait, but the PDF comes back as bytes instead of being
- *  saved — several reports from one press are joined into one file. */
-export function queueAndFetchReport(target: ReportTarget, kind: ReportKind, params: Record<string, any> = {}) {
-  return queueAndFinishReport(target, kind, params, fetchReportPdf)
-}
-
 async function queueAndFinishReport<T>(
   target: ReportTarget,
   kind: ReportKind,
   params: Record<string, any>,
   finish: (id: string) => Promise<T>,
 ): Promise<T> {
+  const id = await queueAndAwaitBuilt(target, kind, params)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await finish(id)
+    } catch (e) {
+      if (attempt >= 3) throw e
+      await pause(2000 * (attempt + 1))
+    }
+  }
+}
+
+/** Queue one report and resolve with its id once it is BUILT and ready —
+ *  nothing is downloaded. The Reports panel's batch frees the report's slot
+ *  here and fetches the PDF on its own (owner 12/26). */
+export async function queueAndAwaitBuilt(
+  target: ReportTarget,
+  kind: ReportKind,
+  params: Record<string, any> = {},
+): Promise<string> {
   const q = await queueReportSafely(target, kind, params)
   const started = Date.now()
   let misses = 0
@@ -1111,16 +1128,7 @@ async function queueAndFinishReport<T>(
     const row = reports.find((r) => r.id === q.id)
     if (!row) throw new Error('That report went missing.')
     if (row.status === 'failed') throw new Error(row.error || 'The report failed to build.')
-    if (row.status === 'done' && row.ready) {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return await finish(row.id)
-        } catch (e) {
-          if (attempt >= 3) throw e
-          await pause(2000 * (attempt + 1))
-        }
-      }
-    }
+    if (row.status === 'done' && row.ready) return row.id
   }
   throw new Error('The report is taking too long — check Reports in Saved Projects.')
 }
