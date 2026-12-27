@@ -121,6 +121,7 @@ export const CARD_INFO = {
       'All customers, 7 / 30 / 90 d: of those, who became a subscriber in that many days — when their current plan started (the New subscriptions card\'s rule), a firm user when their seat started, a free account when it was given, staff when they signed up. With a plan button, a plan counts its paid people; everyone on a free trial is under Free trial.',
       'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
       'People with no home county are counted as "not on the map".',
+      'Click a county: in All customers its boxes are the people behind the map\'s number for that county (Now or the period picked), Ground Goat staff included, so they add up to it.',
       '"New users per week": sign-ups for each of the last 12 weeks (Monday to Sunday). Plan and period buttons do not change it.',
       'Updates every minute.',
     ],

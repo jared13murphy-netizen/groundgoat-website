@@ -939,7 +939,9 @@ const since = (days: any) => {
   return r ? `${y} yr ${r} mo` : `${y} yr`
 }
 
-function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string } | null; onClose: () => void }) {
+function CountyDrawer({ pick, onClose, mode, per }: {
+  pick: { state: string; county: string } | null; onClose: () => void; mode?: Mode; per?: number
+}) {
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -962,6 +964,12 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
   const people: any[] = d?.people || []
   const bp = d?.by_plan || {}
   const paying = (bp.basic || 0) + (bp.premium || 0) + (bp.county || 0) + (bp.firm || 0)
+  /* All customers (owner 12/27): the boxes are the map's own people for this
+     county -- the Subscribers card's rule, staff included -- for Now or the
+     period on the map, so they add up to the map's figure. An older server
+     without `subs` keeps the boxes below. */
+  const sb = mode === 'all' && d?.subs ? d.subs[String(per || 0)] : null
+  const staff: any[] = sb ? (d?.staff || []) : []
   return (
     <>
       <div className={`v-scrim ${open ? 'on' : ''}`} onClick={onClose} />
@@ -969,7 +977,14 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
         {pick && <>
           <h2>{d?.county || pick.county} County, {pick.state}
             <span className="v-hint">click outside to close</span></h2>
-          <div className="v-dk">
+          {sb ? <div className="v-dk">
+            <div><span>{per ? `Became subscribers · ${per} d` : 'Subscribers now'}</span><b>{n0(sb.all)}</b></div>
+            <div><span>Paying</span><b>{n0(sb.paying)}</b></div>
+            <div><span>Free trial</span><b>{n0(sb.trial)}</b></div>
+            <div><span>Firm member</span><b>{n0(sb.seat)}</b></div>
+            <div><span>Free account</span><b>{n0(sb.free)}</b></div>
+            <div><span>Ground Goat staff</span><b>{n0(sb.staff)}</b></div>
+          </div> : <div className="v-dk">
             <div><span>People</span><b>{d ? n0(d.count) : DASH}</b></div>
             <div><span>Paying</span><b>{d ? n0(paying) : DASH}</b></div>
             <div><span>Free trial</span><b>{d ? n0(bp.trial || 0) : DASH}</b></div>
@@ -978,7 +993,7 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             {/* Firm members (owner 12/17): the firm pays, counted once through its admin. */}
             {d && (bp.seat || bp.seat_trial) ? <div><span>Firm member</span><b>{n0((bp.seat || 0) + (bp.seat_trial || 0))}</b></div> : null}
             <div><span>No plan</span><b>{d ? n0(bp.none || 0) : DASH}</b></div>
-          </div>
+          </div>}
           <div className="v-cp">
             <div className="v-cph">
               <span>Name</span><span>Plan</span><span>Subscribed</span>
@@ -988,8 +1003,8 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             <div className="v-cpb">
               {err ? <div className="v-mut v-cpm">{DASH} {err}</div>
                 : !d ? <div className="v-mut v-cpm">Loading…</div>
-                : !people.length ? <div className="v-mut v-cpm">{DASH} nobody lives here</div>
-                : people.map((p, i) => (
+                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} nobody lives here</div>
+                : [...people.map((p, i) => (
                   <div className="v-cpr" key={i}>
                     <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
                     <span><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{planLabel(p)}</span>
@@ -997,7 +1012,13 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
                     <span>{n0(p.actions_per_day, 1)}</span>
                     <span>{n0(p.days_used_30d)}</span>
                   </div>
-                ))}
+                )), ...staff.map((p, i) => (
+                  <div className="v-cpr" key={`staff${i}`}>
+                    <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
+                    <span><span className="v-pd" style={{ background: '#4a5466' }} />Ground Goat staff</span>
+                    <span>{DASH}</span><span>{DASH}</span><span>{DASH}</span>
+                  </div>
+                ))]}
             </div>
           </div>
         </>}
@@ -1845,7 +1866,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       </section>
 
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
-      <CountyDrawer pick={openCounty} onClose={closeCounty} />
+      <CountyDrawer pick={openCounty} onClose={closeCounty} mode={mode} per={per} />
       <CcQualityDrawer pick={openQuality} onClose={closeQuality} />
       <CcEmailDrawer row={openEmail} onClose={closeEmail} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
