@@ -82,6 +82,7 @@ function SignInContent() {
       && !isAllowedForExplore(userData)
     let plansKnown = true
     let noPlan = false
+    let hadPlan = false
     if (isIndividual && !tutorialsDest) {
       try {
         const subsResponse = await reach(API_URL, '/api/subscriptions/areas', {
@@ -97,6 +98,19 @@ function SignInContent() {
         plansKnown = false
       }
     }
+    if (noPlan && plansKnown) {
+      // A plan that ended (owner 12/27): GET /api/subscriptions lists every
+      // row, ended ones too. Not read = the plan step, as before.
+      try {
+        const pastResponse = await reach(API_URL, '/api/subscriptions', {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        }, { action: 'signin_past_plans', email: formData.email })
+        if (pastResponse.ok) {
+          const past = await pastResponse.json()
+          hadPlan = Array.isArray(past) && past.length > 0
+        }
+      } catch { /* the plan step, as before */ }
+    }
     const landing = signinLanding({
       accountType: userData.account_type,
       allowedForExplore: isAllowedForExplore(userData),
@@ -104,6 +118,7 @@ function SignInContent() {
       tutorialsDest,
       plansKnown,
       noPlan,
+      hadPlan,
     })
     const why = `${whoReason(200, userData, { map: isAllowedForExplore(userData) })}, plan: ${
       !isIndividual || tutorialsDest ? 'not asked' : !plansKnown ? 'not read' : noPlan ? 'none' : 'yes'}`
