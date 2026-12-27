@@ -978,7 +978,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
           <h2>{d?.county || pick.county} County, {pick.state}
             <span className="v-hint">click outside to close</span></h2>
           {sb ? <div className="v-dk">
-            <div><span>{per ? `Became subscribers · ${per} d` : 'Subscribers now'}</span><b>{n0(sb.all)}</b></div>
+            <div><span>{per ? `New in ${per} days` : 'Subscribers now'}</span><b>{n0(sb.all)}</b></div>
             <div><span>Paying</span><b>{n0(sb.paying)}</b></div>
             <div><span>Free trial</span><b>{n0(sb.trial)}</b></div>
             <div><span>Firm member</span><b>{n0(sb.seat)}</b></div>
