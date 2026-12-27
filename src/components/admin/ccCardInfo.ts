@@ -168,7 +168,7 @@ export const CARD_INFO = {
     ],
     note: COMMON,
   },
-  trials: {
+  trialsEnding: {
     title: 'Trials ending',
     shows: 'Everyone whose free trial ends in the next 7 days, soonest first: their plan, the day it ends, and whether the first charge can happen. Dollar amounts are not shown here; they are on the Financial Command Center.',
     calc: [

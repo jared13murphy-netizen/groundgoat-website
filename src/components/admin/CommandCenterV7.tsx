@@ -564,7 +564,7 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
     .reduce((a, k) => a + (Number(bs[k]) || 0), 0)
   return (
     <div className="v-card" data-testid="v7-trials-ending">
-      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days</small><Info k="trials" /></div>
+      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days</small><Info k="trialsEnding" /></div>
       {!te ? <span className="v-mut">{DASH} {why}</span> : <>
         <div className="v-tes" data-testid="v7-trials-summary">
           <b>{n0(te.people)}</b> {te.people === 1 ? 'person' : 'people'} ·{' '}
