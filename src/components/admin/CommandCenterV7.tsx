@@ -35,7 +35,7 @@ import {
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { fixed } from '@/lib/numberFormat'
-import { countyList } from '@/lib/ccCountyList'
+import { countyList, countyEmpty } from '@/lib/ccCountyList'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
@@ -1003,7 +1003,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
             <div className="v-cpb">
               {err ? <div className="v-mut v-cpm">{DASH} {err}</div>
                 : !d ? <div className="v-mut v-cpm">Loading…</div>
-                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} {sb && per ? `nobody new in ${per} days` : 'nobody lives here'}</div>
+                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} {countyEmpty(d, mode, per)}</div>
                 : [...people.map((p, i) => (
                   <div className="v-cpr" key={i}>
                     <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
