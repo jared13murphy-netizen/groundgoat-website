@@ -983,7 +983,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
             <div><span>Free trial</span><b>{n0(sb.trial)}</b></div>
             <div><span>Firm member</span><b>{n0(sb.seat)}</b></div>
             <div><span>Free account</span><b>{n0(sb.free)}</b></div>
-            <div><span>Ground Goat staff</span><b>{n0(sb.staff)}</b></div>
+            <div><span>Staff</span><b>{n0(sb.staff)}</b></div>
           </div> : <div className="v-dk">
             <div><span>People</span><b>{d ? n0(d.count) : DASH}</b></div>
             <div><span>Paying</span><b>{d ? n0(paying) : DASH}</b></div>
