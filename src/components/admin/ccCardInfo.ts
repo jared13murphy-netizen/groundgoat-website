@@ -118,7 +118,7 @@ export const CARD_INFO = {
       'Growth vs last period: change per county, this period minus the one before (green up, red down).',
       'On now: the same people as the On now card (refreshed every second). Pink dots are signed-in people, placed by home county. Blue dots are signed-out visitors, placed at the approximate city their internet connection is in — usually right to the city or the next town, but a phone on a cell network can show far from where it is. Visitors outside the U.S. or with no known place, and people with no home county, have no dot; the line under the number says how many, so dots + that line = On now.',
       'All customers, Now: the same people as the Subscribers card, by home county — paying, on a free trial, firm users, free accounts and Ground Goat staff — so the two numbers always match.',
-      'All customers, 7 / 30 / 90 d: of those, who became a subscriber in that many days — when their current plan started (the New subscriptions card\'s rule), a firm user when their seat started, staff and free accounts when they signed up.',
+      'All customers, 7 / 30 / 90 d: of those, who became a subscriber in that many days — when their current plan started (the New subscriptions card\'s rule), a firm user when their seat started, a free account when it was given, staff when they signed up. With a plan button, a plan counts its paid people; everyone on a free trial is under Free trial.',
       'Plan buttons narrow the map to one plan. A person’s plan is their newest live plan; a paid plan wins over a trial.',
       'People with no home county are counted as "not on the map".',
       '"New users per week": sign-ups for each of the last 12 weeks (Monday to Sunday). Plan and period buttons do not change it.',

@@ -1336,6 +1336,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     const g = growth.data
     if (!g) return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
+    /* Review 12/27: the last answer stays on screen while the next loads; in
+       All customers it must never show another view's or period's number
+       under this one's label (222 after New users, Now's total as "7 d"). */
+    if (mode === 'all' && ((g.mode && g.mode !== 'all') || (g.subs_totals && g.period != null && Number(g.period) !== per))) {
+      return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
+    }
     if (mode === 'all' && g.subs_totals) {
       const total = pick(g.subs_totals, plan), nowTotal = pick(g.subs_now_totals, plan)
       const off = isNum(g.no_home_county_subs) && g.no_home_county_subs > 0
@@ -1343,7 +1349,10 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       if (!per) {
         return {
           big: n0(total), label: `subscribers right now · ${planName}`, delta: null as any,
-          note: `same as the Subscribers card${plan === 'all' ? '' : ' row'} · staff and firm users included${off}`,
+          note: (plan === 'all' ? 'same as the Subscribers card · staff and firm users included'
+            /* review 12/27: the card's Basic / Premium / ... rows hold their trials too;
+               here a trial is under Free trial, so a plan never claims to match a row */
+            : `part of the ${n0(pick(g.subs_now_totals, 'all'))} on the Subscribers card${plan === 'trial' ? '' : ' · free trials are under Free trial'}`) + off,
         }
       }
       return {
