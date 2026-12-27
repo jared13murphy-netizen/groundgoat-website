@@ -37,6 +37,9 @@ export interface SigninLandingInput {
   plansKnown: boolean
   /** Individuals only: no live plan and no free account. */
   noPlan: boolean
+  /** Individuals with no live plan: they had a plan before (any row in
+   *  GET /api/subscriptions — cancelled, ended, or ended for non-payment). */
+  hadPlan?: boolean
 }
 
 export type SigninLanding = { go: string; toPlanStep?: boolean } | { retry: true }
@@ -57,6 +60,10 @@ export function signinLanding(i: SigninLandingInput): SigninLanding {
   if (!i.plansKnown) return { retry: true }
   if (i.noPlan) {
     if (r && PLAN_FLOW.test(r)) return { go: r }
+    // Owner 12/27: someone whose plan ended goes to the Manage Subscription
+    // page (it offers the way back); only a person who never had one gets
+    // the plan step.
+    if (i.hadPlan) return { go: '/account/subscription' }
     return { go: '/signup?step=2', toPlanStep: true }
   }
   if (r && !/^\/access(\/|\?|$)/.test(r)) return { go: r }
