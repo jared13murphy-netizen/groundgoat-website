@@ -1372,8 +1372,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     if (mode === 'all' && g.subs_totals) {
       const total = pick(g.subs_totals, plan), nowTotal = pick(g.subs_now_totals, plan)
-      const off = isNum(g.no_home_county_subs) && g.no_home_county_subs > 0
-        ? ` · ${n0(g.no_home_county_subs)} not on the map (no home county)` : ''
+      /* review 12/27: with a plan picked, only that plan's people off the map
+         (the plain count is every plan); an older server without the split shows none */
+      const offN = plan === 'all' ? g.no_home_county_subs
+        : (g.no_home_county_subs_plans ? pick(g.no_home_county_subs_plans, plan) : null)
+      const off = isNum(offN) && offN > 0
+        ? ` · ${n0(offN)} not on the map (no home county)` : ''
       if (!per) {
         return {
           big: n0(total), label: `subscribers right now · ${planName}`, delta: null as any,
