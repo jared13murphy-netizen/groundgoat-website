@@ -151,6 +151,10 @@ const pct95 = (vals: number[]) => {
 }
 
 const pick = (o: any, plan: Plan): number => (o && isNum(o[plan])) ? Number(o[plan]) : 0
+/* All customers (owner 12/27): the Subscribers card's people -- staff and
+   firm users included -- "Now", or who became a subscriber in the period.
+   An older server without `subs` falls back to paying + trial customers. */
+const subsOf = (p: any) => (p && p.subs ? p.subs : p?.customers)
 
 type Cfg = { mode: Mode; plan: Plan; per: number; mx: number }
 
@@ -160,7 +164,7 @@ function colorFor(p: any, c: Cfg): string {
     if (cur + pri < 1) return BLANK
     return ramp(DIV, 0.5 + 0.5 * Math.max(-1, Math.min(1, (cur - pri) / c.mx)))
   }
-  const v = c.mode === 'all' ? pick(p.customers, c.plan) : pick(p.new, c.plan)
+  const v = c.mode === 'all' ? pick(subsOf(p), c.plan) : pick(p.new, c.plan)
   if (v < 0.5) return BLANK
   return ramp(SEQ, Math.sqrt(Math.min(c.mx, v) / c.mx))
 }
@@ -169,7 +173,7 @@ function scaleFor(features: any[], mode: Mode, plan: Plan): number {
   const vals = features.map(f => {
     const p = f.properties || {}
     if (mode === 'growth') return Math.abs(pick(p.new, plan) - pick(p.prior, plan))
-    return mode === 'all' ? pick(p.customers, plan) : pick(p.new, plan)
+    return mode === 'all' ? pick(subsOf(p), plan) : pick(p.new, plan)
   })
   if (mode === 'growth') return nice(pct95(vals), 3)
   return nice(pct95(vals), mode === 'all' ? 8 : 4)
@@ -758,7 +762,14 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
         const j = (v: any) => { try { return typeof v === 'string' ? JSON.parse(v) : v } catch { return null } }
         const cur = pick(j(p.new), c.plan), pri = pick(j(p.prior), c.plan), all = pick(j(p.customers), c.plan)
         const d = cur - pri
-        showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>New users ${c.per} d:</span> ${cur} `
+        const subsNow = j(p.subs_now)
+        if (c.mode === 'all' && subsNow) {
+          const nowN = pick(subsNow, c.plan), inPer = pick(j(p.subs), c.plan)
+          showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>Subscribers now:</span> ${nowN}`
+            + (c.per ? `<br><span>Became subscribers in the last ${c.per} d:</span> ${inPer}` : ''))
+          return
+        }
+        showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>New users ${c.per || 30} d:</span> ${cur} `
           + `<span>· before:</span> ${pri} <span>·</span> ${d >= 0 ? '+' : ''}${d}<br><span>Customers:</span> ${all}`)
       })
       m.on('mouseleave', 'cc7_fill', () => { hideTip(); m.getCanvas().style.cursor = '' })
@@ -1258,7 +1269,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   const mapFs = useFullscreen(mapCard)
   const [infoKey, setInfoKey] = useState<CardInfoKey | null>(null)
   const closeInfo = useCallback(() => setInfoKey(null), [])
-  const [mode, setMode] = useState<Mode>('new')
+  const [mode, setModeRaw] = useState<Mode>('new')
   /* Map / Satellite, remembered on this screen only. */
   const [view, setViewRaw] = useState<'map' | 'sat'>('map')
   useEffect(() => { try { if (localStorage.getItem('cc.mapview') === 'sat') setViewRaw('sat') } catch { /* private window */ } }, [])
@@ -1268,6 +1279,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   }, [])
   const [plan, setPlan] = useState<Plan>('all')
   const [per, setPer] = useState(30)
+  /* All customers opens on "Now" -- the Subscribers card's number -- and
+     only it has "Now"; the other views go back to 30 days. */
+  const setMode = useCallback((m: Mode) => {
+    setModeRaw(m)
+    setPer(p => (m === 'all' ? 0 : p === 0 ? 30 : p))
+  }, [])
   const [openFeature, setOpenFeature] = useState<any>(null)
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
   const [openQuality, setOpenQuality] = useState<QualityPick>(null)
@@ -1296,7 +1313,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   }, [])
   const closeCounty = useCallback(() => setOpenCounty(null), [])
 
-  const growth = useGrowth(per, mode)
+  const growth = useGrowth(mode === 'all' ? per : (per || 30), mode)
   const live = useLive()
 
   const features: any[] | null = growth.data?.counties?.features || null
@@ -1319,6 +1336,21 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     const g = growth.data
     if (!g) return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
+    if (mode === 'all' && g.subs_totals) {
+      const total = pick(g.subs_totals, plan), nowTotal = pick(g.subs_now_totals, plan)
+      const off = isNum(g.no_home_county_subs) && g.no_home_county_subs > 0
+        ? ` · ${n0(g.no_home_county_subs)} not on the map (no home county)` : ''
+      if (!per) {
+        return {
+          big: n0(total), label: `subscribers right now · ${planName}`, delta: null as any,
+          note: `same as the Subscribers card${plan === 'all' ? '' : ' row'} · staff and firm users included${off}`,
+        }
+      }
+      return {
+        big: n0(total), label: `became subscribers in the last ${per} days · ${planName}`, delta: null as any,
+        note: `of ${n0(nowTotal)} subscribers right now${off}`,
+      }
+    }
     if (mode === 'all') {
       // The API's own total: counting only the drawn counties dropped
       // everyone with no home county or in a county without an outline.
@@ -1330,7 +1362,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       const unplaced = g.no_home_county_customers
       return {
         big: n0(total), label: `paying + trial customers · ${planName}`,
-        delta: { v: fresh, text: `${n0(fresh)} new customers in the last ${per} days` },
+        delta: { v: fresh, text: `${n0(fresh)} new customers in the last ${per || 30} days` },
         note: isNum(unplaced) && unplaced > 0 ? `${n0(unplaced)} not on the map (no home county)` : '',
       }
     }
@@ -1355,11 +1387,11 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     const rows = (features || []).map(f => {
       const p = f.properties || {}
-      return { name: `${p.county}, ${p.state}`, cur: pick(p.new, plan), pri: pick(p.prior, plan), all: pick(p.customers, plan) }
+      return { name: `${p.county}, ${p.state}`, cur: pick(p.new, plan), pri: pick(p.prior, plan), all: pick(subsOf(p), plan) }
     })
     if (mode === 'all') {
       return {
-        title: 'Most customers',
+        title: growth.data?.subs_totals ? (per ? `Most new subscribers · ${per} d` : 'Most subscribers') : 'Most customers',
         rows: rows.filter(r => r.all > 0).sort((a, b) => b.all - a.all).slice(0, 7)
           .map(r => ({ name: r.name, b: n0(r.all), em: '' })),
       }
@@ -1369,7 +1401,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       rows: rows.filter(r => r.cur - r.pri > 0).sort((a, b) => (b.cur - b.pri) - (a.cur - a.pri) || b.cur - a.cur).slice(0, 7)
         .map(r => ({ name: r.name, b: n0(r.cur), em: `+${n0(r.cur - r.pri)}` })),
     }
-  }, [mode, plan, features, liveD])
+  }, [mode, plan, per, features, liveD, growth.data])
 
   /* Live feed rows; rows not seen before flash once. The poll brings the newest;
      scrolling to the bottom loads older pages, back three days (owner 11/25). */
@@ -1445,7 +1477,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     ? { t: 'Change in new users vs prior period', lo: 'fewer', hi: 'more', bg: `linear-gradient(90deg,${DIV.join(',')})` }
     : mode === 'now'
       ? { t: 'On now', lo: 'signed in, home county', hi: 'visitors, approximate', bg: `linear-gradient(90deg,${PINK} 0 50%,${BLUE} 50% 100%)` }
-      : { t: mode === 'all' ? 'Customers per county' : 'New users per county', lo: '1', hi: `${mx}+`, bg: `linear-gradient(90deg,${SEQ.join(',')})` }
+      : { t: mode === 'all' ? (growth.data?.subs_totals ? 'Subscribers per county' : 'Customers per county') : 'New users per county', lo: '1', hi: `${mx}+`, bg: `linear-gradient(90deg,${SEQ.join(',')})` }
 
   const trendTick = { fill: '#6b7788', fontSize: fs * 0.7 }
 
@@ -1488,7 +1520,9 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
             <Seg value={mode} on={setMode} items={[['new', 'New users'], ['growth', 'Growth vs last period'], ['now', 'On now'], ['all', 'All customers']]} />
             <div className="v-gap" />
             <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic'], ['premium', 'Premium'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
-            <Seg value={per} on={setPer} items={[[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
+            <Seg value={per} on={setPer} items={mode === 'all'
+              ? [[0, 'Now'], [7, '7 d'], [30, '30 d'], [90, '90 d']]
+              : [[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
             <Seg value={view} on={setView} items={[['map', 'Map'], ['sat', 'Satellite']]} />
           </div>
           <div className="v-mapbox">
