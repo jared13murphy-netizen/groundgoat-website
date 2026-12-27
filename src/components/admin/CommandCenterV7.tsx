@@ -35,6 +35,7 @@ import {
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { fixed } from '@/lib/numberFormat'
+import { countyList } from '@/lib/ccCountyList'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
@@ -961,7 +962,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
     return () => { alive = false }
   }, [pick])
   const open = !!pick
-  const people: any[] = d?.people || []
+  const { people, staff } = countyList(d, mode, per)
   const bp = d?.by_plan || {}
   const paying = (bp.basic || 0) + (bp.premium || 0) + (bp.county || 0) + (bp.firm || 0)
   /* All customers (owner 12/27): the boxes are the map's own people for this
@@ -969,7 +970,6 @@ function CountyDrawer({ pick, onClose, mode, per }: {
      period on the map, so they add up to the map's figure. An older server
      without `subs` keeps the boxes below. */
   const sb = mode === 'all' && d?.subs ? d.subs[String(per || 0)] : null
-  const staff: any[] = sb ? (d?.staff || []) : []
   return (
     <>
       <div className={`v-scrim ${open ? 'on' : ''}`} onClick={onClose} />
@@ -1003,7 +1003,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
             <div className="v-cpb">
               {err ? <div className="v-mut v-cpm">{DASH} {err}</div>
                 : !d ? <div className="v-mut v-cpm">Loading…</div>
-                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} nobody lives here</div>
+                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} {sb && per ? `nobody new in ${per} days` : 'nobody lives here'}</div>
                 : [...people.map((p, i) => (
                   <div className="v-cpr" key={i}>
                     <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
