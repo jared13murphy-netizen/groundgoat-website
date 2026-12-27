@@ -1316,7 +1316,14 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   const growth = useGrowth(mode === 'all' ? per : (per || 30), mode)
   const live = useLive()
 
-  const features: any[] | null = growth.data?.counties?.features || null
+  /* Review 12/27 (sandbox): the last answer stays on screen while the next
+     loads. In All customers it is another view's or period's answer, so the
+     headline, the top list and the county colours / hover all wait (blank)
+     instead of showing its numbers under this one's label. */
+  const gd = growth.data
+  const allStale = mode === 'all' && !!gd && ((gd.mode && gd.mode !== 'all')
+    || (gd.subs_totals && gd.period != null && Number(gd.period) !== per))
+  const features: any[] | null = allStale ? [] : (gd?.counties?.features || null)
   const liveD = live.data
   const mx = useMemo(() => scaleFor(features || [], mode, plan), [features, mode, plan])
   const cfg = useMemo<Cfg>(() => ({ mode, plan, per, mx }), [mode, plan, per, mx])
@@ -1339,7 +1346,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     /* Review 12/27: the last answer stays on screen while the next loads; in
        All customers it must never show another view's or period's number
        under this one's label (222 after New users, Now's total as "7 d"). */
-    if (mode === 'all' && ((g.mode && g.mode !== 'all') || (g.subs_totals && g.period != null && Number(g.period) !== per))) {
+    if (allStale) {
       return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
     }
     if (mode === 'all' && g.subs_totals) {
@@ -1383,7 +1390,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
         : null,
       note: pri > 0 ? '' : `no sign-ups in the prior ${per} days to compare`,
     }
-  }, [mode, plan, per, growth.data, growth.error, features, liveD, live.error, ov])
+  }, [mode, plan, per, growth.data, growth.error, features, liveD, live.error, ov, allStale])
 
   const top = useMemo(() => {
     if (mode === 'now') {
@@ -1400,6 +1407,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     })
     if (mode === 'all') {
       return {
+        loading: allStale,
         title: growth.data?.subs_totals ? (per ? `Most new subscribers · ${per} d` : 'Most subscribers') : 'Most customers',
         rows: rows.filter(r => r.all > 0).sort((a, b) => b.all - a.all).slice(0, 7)
           .map(r => ({ name: r.name, b: n0(r.all), em: '' })),
@@ -1410,7 +1418,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       rows: rows.filter(r => r.cur - r.pri > 0).sort((a, b) => (b.cur - b.pri) - (a.cur - a.pri) || b.cur - a.cur).slice(0, 7)
         .map(r => ({ name: r.name, b: n0(r.cur), em: `+${n0(r.cur - r.pri)}` })),
     }
-  }, [mode, plan, per, features, liveD, growth.data])
+  }, [mode, plan, per, features, liveD, growth.data, allStale])
 
   /* Live feed rows; rows not seen before flash once. The poll brings the newest;
      scrolling to the bottom loads older pages, back three days (owner 11/25). */
@@ -1564,7 +1572,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
                 <div className="v-tr" key={r.name + i}>
                   <i>{i + 1}</i><span>{r.name}</span><b>{r.b}</b><em>{r.em}</em>
                 </div>
-              )) : <div className="v-mut">{DASH} {growth.error && mode !== 'now' ? growth.error : mode === 'now' ? 'nobody placed on the map yet' : 'none in this period'}</div>}
+              )) : <div className="v-mut">{DASH} {growth.error && mode !== 'now' ? growth.error : mode === 'now' ? 'nobody placed on the map yet' : (top as any).loading ? 'loading the map' : 'none in this period'}</div>}
             </div>
 
             <div className="v-ovl v-wk">
