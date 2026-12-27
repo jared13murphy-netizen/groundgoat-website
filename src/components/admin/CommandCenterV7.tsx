@@ -35,6 +35,7 @@ import {
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { fixed } from '@/lib/numberFormat'
+import { countyList, countyEmpty } from '@/lib/ccCountyList'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
@@ -151,6 +152,10 @@ const pct95 = (vals: number[]) => {
 }
 
 const pick = (o: any, plan: Plan): number => (o && isNum(o[plan])) ? Number(o[plan]) : 0
+/* All customers (owner 12/27): the Subscribers card's people -- staff and
+   firm users included -- "Now", or who became a subscriber in the period.
+   An older server without `subs` falls back to paying + trial customers. */
+const subsOf = (p: any) => (p && p.subs ? p.subs : p?.customers)
 
 type Cfg = { mode: Mode; plan: Plan; per: number; mx: number }
 
@@ -160,7 +165,7 @@ function colorFor(p: any, c: Cfg): string {
     if (cur + pri < 1) return BLANK
     return ramp(DIV, 0.5 + 0.5 * Math.max(-1, Math.min(1, (cur - pri) / c.mx)))
   }
-  const v = c.mode === 'all' ? pick(p.customers, c.plan) : pick(p.new, c.plan)
+  const v = c.mode === 'all' ? pick(subsOf(p), c.plan) : pick(p.new, c.plan)
   if (v < 0.5) return BLANK
   return ramp(SEQ, Math.sqrt(Math.min(c.mx, v) / c.mx))
 }
@@ -169,7 +174,7 @@ function scaleFor(features: any[], mode: Mode, plan: Plan): number {
   const vals = features.map(f => {
     const p = f.properties || {}
     if (mode === 'growth') return Math.abs(pick(p.new, plan) - pick(p.prior, plan))
-    return mode === 'all' ? pick(p.customers, plan) : pick(p.new, plan)
+    return mode === 'all' ? pick(subsOf(p), plan) : pick(p.new, plan)
   })
   if (mode === 'growth') return nice(pct95(vals), 3)
   return nice(pct95(vals), mode === 'all' ? 8 : 4)
@@ -808,7 +813,14 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
         const j = (v: any) => { try { return typeof v === 'string' ? JSON.parse(v) : v } catch { return null } }
         const cur = pick(j(p.new), c.plan), pri = pick(j(p.prior), c.plan), all = pick(j(p.customers), c.plan)
         const d = cur - pri
-        showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>New users ${c.per} d:</span> ${cur} `
+        const subsNow = j(p.subs_now)
+        if (c.mode === 'all' && subsNow) {
+          const nowN = pick(subsNow, c.plan), inPer = pick(j(p.subs), c.plan)
+          showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>Subscribers now:</span> ${nowN}`
+            + (c.per ? `<br><span>Became subscribers in the last ${c.per} d:</span> ${inPer}` : ''))
+          return
+        }
+        showTip(e, `<b>${esc(p.county)} County, ${esc(p.state)}</b><span>New users ${c.per || 30} d:</span> ${cur} `
           + `<span>· before:</span> ${pri} <span>·</span> ${d >= 0 ? '+' : ''}${d}<br><span>Customers:</span> ${all}`)
       })
       m.on('mouseleave', 'cc7_fill', () => { hideTip(); m.getCanvas().style.cursor = '' })
@@ -978,7 +990,9 @@ const since = (days: any) => {
   return r ? `${y} yr ${r} mo` : `${y} yr`
 }
 
-function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string } | null; onClose: () => void }) {
+function CountyDrawer({ pick, onClose, mode, per }: {
+  pick: { state: string; county: string } | null; onClose: () => void; mode?: Mode; per?: number
+}) {
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -998,9 +1012,14 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
     return () => { alive = false }
   }, [pick])
   const open = !!pick
-  const people: any[] = d?.people || []
+  const { people, staff } = countyList(d, mode, per)
   const bp = d?.by_plan || {}
   const paying = (bp.basic || 0) + (bp.premium || 0) + (bp.county || 0) + (bp.firm || 0)
+  /* All customers (owner 12/27): the boxes are the map's own people for this
+     county -- the Subscribers card's rule, staff included -- for Now or the
+     period on the map, so they add up to the map's figure. An older server
+     without `subs` keeps the boxes below. */
+  const sb = mode === 'all' && d?.subs ? d.subs[String(per || 0)] : null
   return (
     <>
       <div className={`v-scrim ${open ? 'on' : ''}`} onClick={onClose} />
@@ -1008,7 +1027,14 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
         {pick && <>
           <h2>{d?.county || pick.county} County, {pick.state}
             <span className="v-hint">click outside to close</span></h2>
-          <div className="v-dk">
+          {sb ? <div className="v-dk">
+            <div><span>{per ? `New in ${per} days` : 'Subscribers now'}</span><b>{n0(sb.all)}</b></div>
+            <div><span>Paying</span><b>{n0(sb.paying)}</b></div>
+            <div><span>Free trial</span><b>{n0(sb.trial)}</b></div>
+            <div><span>Firm member</span><b>{n0(sb.seat)}</b></div>
+            <div><span>Free account</span><b>{n0(sb.free)}</b></div>
+            <div><span>Staff</span><b>{n0(sb.staff)}</b></div>
+          </div> : <div className="v-dk">
             <div><span>People</span><b>{d ? n0(d.count) : DASH}</b></div>
             <div><span>Paying</span><b>{d ? n0(paying) : DASH}</b></div>
             <div><span>Free trial</span><b>{d ? n0(bp.trial || 0) : DASH}</b></div>
@@ -1017,7 +1043,7 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             {/* Firm members (owner 12/17): the firm pays, counted once through its admin. */}
             {d && (bp.seat || bp.seat_trial) ? <div><span>Firm member</span><b>{n0((bp.seat || 0) + (bp.seat_trial || 0))}</b></div> : null}
             <div><span>No plan</span><b>{d ? n0(bp.none || 0) : DASH}</b></div>
-          </div>
+          </div>}
           <div className="v-cp">
             <div className="v-cph">
               <span>Name</span><span>Plan</span><span>Subscribed</span>
@@ -1027,8 +1053,8 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
             <div className="v-cpb">
               {err ? <div className="v-mut v-cpm">{DASH} {err}</div>
                 : !d ? <div className="v-mut v-cpm">Loading…</div>
-                : !people.length ? <div className="v-mut v-cpm">{DASH} nobody lives here</div>
-                : people.map((p, i) => (
+                : !people.length && !staff.length ? <div className="v-mut v-cpm">{DASH} {countyEmpty(d, mode, per)}</div>
+                : [...people.map((p, i) => (
                   <div className="v-cpr" key={i}>
                     <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
                     <span><span className="v-pd" style={{ background: PLAN_DOT[p.plan] || '#4a5466' }} />{planLabel(p)}</span>
@@ -1036,7 +1062,13 @@ function CountyDrawer({ pick, onClose }: { pick: { state: string; county: string
                     <span>{n0(p.actions_per_day, 1)}</span>
                     <span>{n0(p.days_used_30d)}</span>
                   </div>
-                ))}
+                )), ...staff.map((p, i) => (
+                  <div className="v-cpr" key={`staff${i}`}>
+                    <span className="v-cpn"><b>{p.name}</b><i>{p.email}</i></span>
+                    <span><span className="v-pd" style={{ background: '#4a5466' }} />Ground Goat staff</span>
+                    <span>{DASH}</span><span>{DASH}</span><span>{DASH}</span>
+                  </div>
+                ))]}
             </div>
           </div>
         </>}
@@ -1308,7 +1340,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   const mapFs = useFullscreen(mapCard)
   const [infoKey, setInfoKey] = useState<CardInfoKey | null>(null)
   const closeInfo = useCallback(() => setInfoKey(null), [])
-  const [mode, setMode] = useState<Mode>('new')
+  const [mode, setModeRaw] = useState<Mode>('new')
   /* Map / Satellite, remembered on this screen only. */
   const [view, setViewRaw] = useState<'map' | 'sat'>('map')
   useEffect(() => { try { if (localStorage.getItem('cc.mapview') === 'sat') setViewRaw('sat') } catch { /* private window */ } }, [])
@@ -1318,6 +1350,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   }, [])
   const [plan, setPlan] = useState<Plan>('all')
   const [per, setPer] = useState(30)
+  /* All customers opens on "Now" -- the Subscribers card's number -- and
+     only it has "Now"; the other views go back to 30 days. */
+  const setMode = useCallback((m: Mode) => {
+    setModeRaw(m)
+    setPer(p => (m === 'all' ? 0 : p === 0 ? 30 : p))
+  }, [])
   const [openFeature, setOpenFeature] = useState<any>(null)
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
   const [openQuality, setOpenQuality] = useState<QualityPick>(null)
@@ -1346,10 +1384,17 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   }, [])
   const closeCounty = useCallback(() => setOpenCounty(null), [])
 
-  const growth = useGrowth(per, mode)
+  const growth = useGrowth(mode === 'all' ? per : (per || 30), mode)
   const live = useLive()
 
-  const features: any[] | null = growth.data?.counties?.features || null
+  /* Review 12/27 (sandbox): the last answer stays on screen while the next
+     loads. In All customers it is another view's or period's answer, so the
+     headline, the top list and the county colours / hover all wait (blank)
+     instead of showing its numbers under this one's label. */
+  const gd = growth.data
+  const allStale = mode === 'all' && !!gd && ((gd.mode && gd.mode !== 'all')
+    || (gd.subs_totals && gd.period != null && Number(gd.period) !== per))
+  const features: any[] | null = allStale ? [] : (gd?.counties?.features || null)
   const liveD = live.data
   const mx = useMemo(() => scaleFor(features || [], mode, plan), [features, mode, plan])
   const cfg = useMemo<Cfg>(() => ({ mode, plan, per, mx }), [mode, plan, per, mx])
@@ -1369,6 +1414,34 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     const g = growth.data
     if (!g) return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
+    /* Review 12/27: the last answer stays on screen while the next loads; in
+       All customers it must never show another view's or period's number
+       under this one's label (222 after New users, Now's total as "7 d"). */
+    if (allStale) {
+      return { big: DASH, label: '', delta: null as any, note: growth.error || 'loading the map' }
+    }
+    if (mode === 'all' && g.subs_totals) {
+      const total = pick(g.subs_totals, plan), nowTotal = pick(g.subs_now_totals, plan)
+      /* review 12/27: with a plan picked, only that plan's people off the map
+         (the plain count is every plan); an older server without the split shows none */
+      const offN = plan === 'all' ? g.no_home_county_subs
+        : (g.no_home_county_subs_plans ? pick(g.no_home_county_subs_plans, plan) : null)
+      const off = isNum(offN) && offN > 0
+        ? ` · ${n0(offN)} not on the map (no home county)` : ''
+      if (!per) {
+        return {
+          big: n0(total), label: `subscribers right now · ${planName}`, delta: null as any,
+          note: (plan === 'all' ? 'same as the Subscribers card · staff and firm users included'
+            /* review 12/27: the card's Basic / Premium / ... rows hold their trials too;
+               here a trial is under Free trial, so a plan never claims to match a row */
+            : `part of the ${n0(pick(g.subs_now_totals, 'all'))} on the Subscribers card${plan === 'trial' ? '' : ' · free trials are under Free trial'}`) + off,
+        }
+      }
+      return {
+        big: n0(total), label: `became subscribers in the last ${per} days · ${planName}`, delta: null as any,
+        note: `of ${n0(nowTotal)} subscribers right now${off}`,
+      }
+    }
     if (mode === 'all') {
       // The API's own total: counting only the drawn counties dropped
       // everyone with no home county or in a county without an outline.
@@ -1380,7 +1453,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       const unplaced = g.no_home_county_customers
       return {
         big: n0(total), label: `paying + trial customers · ${planName}`,
-        delta: { v: fresh, text: `${n0(fresh)} new customers in the last ${per} days` },
+        delta: { v: fresh, text: `${n0(fresh)} new customers in the last ${per || 30} days` },
         note: isNum(unplaced) && unplaced > 0 ? `${n0(unplaced)} not on the map (no home county)` : '',
       }
     }
@@ -1392,7 +1465,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
         : null,
       note: pri > 0 ? '' : `no sign-ups in the prior ${per} days to compare`,
     }
-  }, [mode, plan, per, growth.data, growth.error, features, liveD, live.error, ov])
+  }, [mode, plan, per, growth.data, growth.error, features, liveD, live.error, ov, allStale])
 
   const top = useMemo(() => {
     if (mode === 'now') {
@@ -1405,11 +1478,12 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     }
     const rows = (features || []).map(f => {
       const p = f.properties || {}
-      return { name: `${p.county}, ${p.state}`, cur: pick(p.new, plan), pri: pick(p.prior, plan), all: pick(p.customers, plan) }
+      return { name: `${p.county}, ${p.state}`, cur: pick(p.new, plan), pri: pick(p.prior, plan), all: pick(subsOf(p), plan) }
     })
     if (mode === 'all') {
       return {
-        title: 'Most customers',
+        loading: allStale,
+        title: growth.data?.subs_totals ? (per ? `Most new subscribers · ${per} d` : 'Most subscribers') : 'Most customers',
         rows: rows.filter(r => r.all > 0).sort((a, b) => b.all - a.all).slice(0, 7)
           .map(r => ({ name: r.name, b: n0(r.all), em: '' })),
       }
@@ -1419,7 +1493,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       rows: rows.filter(r => r.cur - r.pri > 0).sort((a, b) => (b.cur - b.pri) - (a.cur - a.pri) || b.cur - a.cur).slice(0, 7)
         .map(r => ({ name: r.name, b: n0(r.cur), em: `+${n0(r.cur - r.pri)}` })),
     }
-  }, [mode, plan, features, liveD])
+  }, [mode, plan, per, features, liveD, growth.data, allStale])
 
   /* Live feed rows; rows not seen before flash once. The poll brings the newest;
      scrolling to the bottom loads older pages, back three days (owner 11/25). */
@@ -1495,7 +1569,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
     ? { t: 'Change in new users vs prior period', lo: 'fewer', hi: 'more', bg: `linear-gradient(90deg,${DIV.join(',')})` }
     : mode === 'now'
       ? { t: 'On now', lo: 'signed in, home county', hi: 'visitors, approximate', bg: `linear-gradient(90deg,${PINK} 0 50%,${BLUE} 50% 100%)` }
-      : { t: mode === 'all' ? 'Customers per county' : 'New users per county', lo: '1', hi: `${mx}+`, bg: `linear-gradient(90deg,${SEQ.join(',')})` }
+      : { t: mode === 'all' ? (growth.data?.subs_totals ? 'Subscribers per county' : 'Customers per county') : 'New users per county', lo: '1', hi: `${mx}+`, bg: `linear-gradient(90deg,${SEQ.join(',')})` }
 
   const trendTick = { fill: '#6b7788', fontSize: fs * 0.7 }
 
@@ -1538,7 +1612,9 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
             <Seg value={mode} on={setMode} items={[['new', 'New users'], ['growth', 'Growth vs last period'], ['now', 'On now'], ['all', 'All customers']]} />
             <div className="v-gap" />
             <Seg value={plan} on={setPlan} items={[['all', 'All plans'], ['basic', 'Basic'], ['premium', 'Premium'], ['county', 'County'], ['firm', 'Firm'], ['trial', 'Free trial']]} />
-            <Seg value={per} on={setPer} items={[[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
+            <Seg value={per} on={setPer} items={mode === 'all'
+              ? [[0, 'Now'], [7, '7 d'], [30, '30 d'], [90, '90 d']]
+              : [[7, '7 d'], [30, '30 d'], [90, '90 d']]} />
             <Seg value={view} on={setView} items={[['map', 'Map'], ['sat', 'Satellite']]} />
           </div>
           <div className="v-mapbox">
@@ -1571,7 +1647,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
                 <div className="v-tr" key={r.name + i}>
                   <i>{i + 1}</i><span>{r.name}</span><b>{r.b}</b><em>{r.em}</em>
                 </div>
-              )) : <div className="v-mut">{DASH} {growth.error && mode !== 'now' ? growth.error : mode === 'now' ? 'nobody placed on the map yet' : 'none in this period'}</div>}
+              )) : <div className="v-mut">{DASH} {growth.error && mode !== 'now' ? growth.error : mode === 'now' ? 'nobody placed on the map yet' : (top as any).loading ? 'loading the map' : 'none in this period'}</div>}
             </div>
 
             <div className="v-ovl v-wk">
@@ -1845,7 +1921,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       </section>
 
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
-      <CountyDrawer pick={openCounty} onClose={closeCounty} />
+      <CountyDrawer pick={openCounty} onClose={closeCounty} mode={mode} per={per} />
       <CcQualityDrawer pick={openQuality} onClose={closeQuality} />
       <CcEmailDrawer row={openEmail} onClose={closeEmail} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
