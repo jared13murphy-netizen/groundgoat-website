@@ -121,6 +121,23 @@ for (const status of [502, 503]) {
   assert.doesNotMatch(reachErrorText('server'), /network|blocking/i)
 }
 assert.match(reachErrorText('unreachable'), /work or school network may be blocking us/)
+// Mixed (12/28): one route gets no response, the other 502 / 503 / 504 —
+// exactly as main: the network line, never the 5xx line.
+for (const status of [502, 503, 504]) {
+  for (const blockedRoute of [API, SITE]) {
+    const n = net(url => (url.startsWith(blockedRoute) ? blocked() : ok({}, status)))
+    let err: unknown
+    try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+    assert.ok(isReachError(err) && (err as any).kind === 'unreachable', `${status} ${blockedRoute}`)
+  }
+}
+// The relay missing (404 on www) with 502 on api is not "every try 5xx" either.
+{
+  const n = net(url => (url.startsWith(SITE) ? ok({}, 404) : ok({}, 502)))
+  let err: unknown
+  try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+  assert.ok(isReachError(err) && (err as any).kind === 'unreachable')
+}
 
 // ---- the www relay not installed (Next answers 404): not taken as an answer,
 // and not remembered as the route that works ------------------------------
