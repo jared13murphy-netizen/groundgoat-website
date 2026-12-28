@@ -565,7 +565,7 @@ const trialDay = (iso?: string | null) => {
 function TrialsEndingCard({ te, why }: { te: any; why: string }) {
   const rows: any[] = te ? [...(te.overdue || []), ...(te.rows || [])] : []
   const bs = te?.by_status || {}
-  const problems = ['no_card', 'card_expires', 'apple_retry', 'no_billing', 'unchecked']
+  const problems = ['no_card', 'card_expires', 'apple_retry', 'no_billing']
     .reduce((a, k) => a + (Number(bs[k]) || 0), 0)
   return (
     <div className="v-card" data-testid="v7-trials-ending">
@@ -576,6 +576,8 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
           <span className="g">{n0(bs.will_charge)} will be charged</span> ·{' '}
           <span>{n0(bs.cancelled)} cancelled</span>
           {problems > 0 ? <> · <span className="b">{n0(problems)} can&apos;t be charged</span></> : null}
+          {bs.invoice > 0 ? <> · <span>{n0(bs.invoice)} by invoice</span></> : null}
+          {bs.unchecked > 0 ? <> · <span className="w">{n0(bs.unchecked)} not checked yet</span></> : null}
           {te.overdue?.length ? <> · <span className="w">{n0(te.overdue.length)} past their end date</span></> : null}
         </div>
         <div className="v-feed">
