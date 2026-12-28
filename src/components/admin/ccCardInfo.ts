@@ -170,6 +170,21 @@ export const CARD_INFO = {
     ],
     note: COMMON,
   },
+  trialsEnding: {
+    title: 'Trials ending',
+    shows: 'Everyone whose free trial ends in the next 7 days, soonest first: their plan, the day it ends, and whether the first charge can happen. Staff who can open the Command Center see this card; it has no dollar amounts.',
+    calc: [
+      'Who is listed: everyone with a plan of their own on a free trial that ends from now to 7 days ahead. A firm counts once, at its admin; firm users never.',
+      'One row per trial. When someone has two separate trials the card says both numbers, and the statuses add up to the trials.',
+      'Will be charged: Stripe has a card (or bank account) that is still good on the trial’s last day, or Apple says it will renew. A bank can still turn a card down on the day.',
+      'Cancelled: they cancelled or turned off renewal, so no charge will happen.',
+      'Can’t be charged = No card on file (Stripe has nothing to charge) + Card expires first (the card runs out before the trial ends) + Apple can’t charge (Apple is already failing to bill them) + No billing (neither Stripe nor Apple holds the plan).',
+      'Invoice: Stripe will email an invoice instead of charging a card (some firms). Nothing to charge: the first charge is $0.',
+      'Not checked yet: Stripe or Apple has not told us. Cards are read from Stripe every 5 minutes in the background; a reading over an hour old is not used.',
+      'Past their end date: still marked as a trial although the end day has passed; Stripe or Apple has not told us how it ended yet. Listed first, outside the count.',
+    ],
+    note: COMMON,
+  },
   subscribers: {
     title: 'Subscribers',
     shows: 'Everyone who has a plan right now, by who they are, and how many of each are paying or on a free trial. Each person is in exactly one row, so the rows add up to the total.',
