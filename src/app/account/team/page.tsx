@@ -373,7 +373,7 @@ export default function TeamPage() {
       }
 
       const removed = await response.json().catch(() => ({}))
-      setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing, keptMinimum: removalKeepsMinimum(bill) ? bill.minUsers : null }))
+      setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing, trialCancelled, keptMinimum: removalKeepsMinimum(bill) ? bill.minUsers : null }))
       fetchTeamMembers(token)
     } catch (err: any) {
       setError(err.message || 'Failed to remove team member')
@@ -446,9 +446,9 @@ export default function TeamPage() {
   const inviteAndPay = usesInviteAndPay(bill)
   const trialRunningNow = !!trialEnd && new Date(trialEnd) > new Date()
   const inviteCharge = inviteAndPay && quote
-    ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow, cancelledTrialEnd: trialCancelled && trialRunningNow ? billDate(trialEnd, 'long') : null })
+    ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow, cancelledTrialEnd: trialCancelled && trialRunningNow ? billDate(trialEnd, 'long') : null, trialCancelled })
     : null
-  const removeNote = removalNote(bill, billDate, { trialing })
+  const removeNote = removalNote(bill, billDate, { trialing, trialCancelled })
   // Every user limit comes from the server (pricing.max_users; null = none).
   const cap = userCap(bill, maxTotalUsers)
   const capText = userCapText(bill, maxTotalUsers, (d) => billDate(d, 'long'))
@@ -918,7 +918,7 @@ export default function TeamPage() {
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
                   You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}.{capText ? ` ${capText}.` : ''}
-                  {trialCancelled && trialRunning ? ` ${cancelledTrialUsersText(billDate(trialEnd, 'long'))}` : trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
+                  {trialCancelled ? ` ${cancelledTrialUsersText(trialRunning ? billDate(trialEnd, 'long') : null)}` : trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
                 <div className="flex items-center gap-3 mb-6">

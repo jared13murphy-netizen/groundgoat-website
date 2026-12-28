@@ -868,10 +868,12 @@ export default function SubscriptionPage() {
   // A Stripe sub that's been cancelled stays "active" (with cancelled_at set)
   // until the paid period ends. Offer a one-click resume to undo the pending
   // cancellation. Apple subs can't be resumed from the web.
-  const pendingCancellation = !isAppleManaged && activeSubscriptions.some(sub => sub.cancelled_at)
-  const cancellationDate = activeSubscriptions.find(sub => sub.cancelled_at)?.current_period_end || null
+  // An end date already past (Stripe's end event is late): nothing left to resume.
+  const setToEnd = activeSubscriptions.filter(sub => sub.cancelled_at && !(sub.current_period_end && new Date(sub.current_period_end) <= new Date()))
+  const pendingCancellation = !isAppleManaged && setToEnd.length > 0
+  const cancellationDate = setToEnd[0]?.current_period_end || null
   // Cancelled during the free trial (owner 12/27): on until the trial ends, never charged.
-  const cancelledTrial = activeSubscriptions.find(sub => sub.cancelled_at && sub.status === 'trialing' && sub.payment_platform !== 'apple')
+  const cancelledTrial = setToEnd.find(sub => sub.status === 'trialing' && sub.payment_platform !== 'apple')
   const trialEndDay = cancelledTrial?.trial_end || cancelledTrial?.current_period_end
   const trialRunsUntil = trialEndDay ? formatDate(trialEndDay) : null
   const currentPlanType = activeSubscriptions[0]?.subscription_type || null
