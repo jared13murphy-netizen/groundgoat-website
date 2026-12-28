@@ -80,10 +80,10 @@ import {
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
-import { PLACES_MINZOOM, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
+import { PLACE_LABELS, PLACES_MINZOOM, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
 import { loadPlaceIcons, placeAt, placeLayerId, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
-import PlacesPanel from './PlacesPanel'
+import PlacesPanel, { PlacesIcon } from './PlacesPanel'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
 import { bboxOf, LYR_VERTS } from '@/lib/cmShapes'
 import { deriveParcelDetail, ParcelDetailSections, LandTypeBadges, PARCEL_DISCLAIMER_TEXT, titleCase } from './parcelDetailFields'
@@ -13907,7 +13907,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           onOpenChange={setPlacesPanelOpen}
           choice={places}
           onChoose={(c) => {
-            if (c !== 'none' && (mapRef.current?.getZoom() ?? PLACES_MINZOOM) < PLACES_MINZOOM) showZoomToast('Zoom in to view Places')
+            if (c !== 'none' && (mapRef.current?.getZoom() ?? PLACES_MINZOOM) < PLACES_MINZOOM) showZoomToast(`Zoom in to view ${PLACE_LABELS.tool}`)
             setPlaces(c)
           }}
         />
@@ -14093,8 +14093,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 {/* Same gate as Layers (owner 12/28). */}
                 {layersEnabled && placeFiles.length > 0 && (
                   <UtilityTile
-                    icon={<MapPinIcon size={20} />}
-                    label="Places"
+                    icon={<PlacesIcon size={20} />}
+                    label={PLACE_LABELS.tool}
                     active={placesOn}
                     onClick={() => { setUtilitiesOpen(false); setPlacesPanelOpen(true) }}
                   />

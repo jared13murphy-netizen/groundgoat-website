@@ -9,20 +9,26 @@
  */
 export type PlaceKind = 'overture' | 'osm'
 
+/** Every other Places label. Owner 12/28: both words of a two-word label are capitalised. */
+export const PLACE_LABELS = {
+  tool: 'Places', all: 'Show All', none: 'Hide Places',
+  directions: 'Directions', call: 'Call', site: 'Site', streetView: 'Street View',
+} as const
+
 /** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
   { key: 'fuel', label: 'Fuel' },
   { key: 'food', label: 'Food' },
   { key: 'groceries', label: 'Groceries' },
   { key: 'lodging', label: 'Lodging' },
-  { key: 'farm_supply', label: 'Farm supply' },
-  { key: 'sale_barns', label: 'Sale barns' },
-  { key: 'boat_ramps', label: 'Boat ramps', title: 'Boat ramps and water access' },
+  { key: 'farm_supply', label: 'Farm Supply' },
+  { key: 'sale_barns', label: 'Sale Barns' },
+  { key: 'boat_ramps', label: 'Boat Ramps', title: 'Boat Ramps and Water Access' },
   { key: 'hardware', label: 'Hardware' },
   { key: 'banks', label: 'Banks' },
   { key: 'vets', label: 'Vets' },
   { key: 'medical', label: 'Medical' },
-  { key: 'community', label: 'Community', title: 'Churches, schools, cemeteries, fire, post office, police' },
+  { key: 'community', label: 'Community', title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
 ] as const
 export type PlaceGroup = typeof PLACE_GROUPS[number]['key']
 
@@ -33,10 +39,10 @@ export const PLACE_CATS: PlaceCat[] = [
   { cat: 'food', label: 'Food', color: '#ea580c', group: 'food', kind: 'overture' },
   { cat: 'grocery', label: 'Groceries', color: '#15803d', group: 'groceries', kind: 'overture' },
   { cat: 'lodging', label: 'Lodging', color: '#7c3aed', group: 'lodging', kind: 'overture' },
-  { cat: 'farm_supply', label: 'Farm supply', color: '#65a30d', group: 'farm_supply', kind: 'overture' },
-  { cat: 'sale_barn', label: 'Sale barn', color: '#9f1239', group: 'sale_barns', kind: 'overture' },
-  { cat: 'boat_ramp', label: 'Boat ramp', color: '#0284c7', group: 'boat_ramps', kind: 'osm' },
-  { cat: 'access_point', label: 'Access point', color: '#0e7490', group: 'boat_ramps', kind: 'osm' },
+  { cat: 'farm_supply', label: 'Farm Supply', color: '#65a30d', group: 'farm_supply', kind: 'overture' },
+  { cat: 'sale_barn', label: 'Sale Barn', color: '#9f1239', group: 'sale_barns', kind: 'overture' },
+  { cat: 'boat_ramp', label: 'Boat Ramp', color: '#0284c7', group: 'boat_ramps', kind: 'osm' },
+  { cat: 'access_point', label: 'Access Point', color: '#0e7490', group: 'boat_ramps', kind: 'osm' },
   { cat: 'hardware', label: 'Hardware', color: '#d97706', group: 'hardware', kind: 'overture' },
   { cat: 'bank', label: 'Bank', color: '#475569', group: 'banks', kind: 'overture' },
   { cat: 'veterinary', label: 'Veterinarian', color: '#14b8a6', group: 'vets', kind: 'overture' },
@@ -45,9 +51,9 @@ export const PLACE_CATS: PlaceCat[] = [
   { cat: 'school', label: 'School', color: '#f59e0b', group: 'community', kind: 'osm' },
   { cat: 'church', label: 'Church', color: '#a78bfa', group: 'community', kind: 'osm' },
   { cat: 'cemetery', label: 'Cemetery', color: '#6b7280', group: 'community', kind: 'osm' },
-  { cat: 'fire', label: 'Fire station', color: '#dc2626', group: 'community', kind: 'osm' },
+  { cat: 'fire', label: 'Fire Station', color: '#dc2626', group: 'community', kind: 'osm' },
   { cat: 'police', label: 'Police', color: '#3b82f6', group: 'community', kind: 'osm' },
-  { cat: 'post_office', label: 'Post office', color: '#1d4ed8', group: 'community', kind: 'osm' },
+  { cat: 'post_office', label: 'Post Office', color: '#1d4ed8', group: 'community', kind: 'osm' },
 ]
 
 /** Nothing is drawn or requested below this zoom (food starts at 11, in the files). */

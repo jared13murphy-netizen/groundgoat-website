@@ -6,9 +6,11 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { EyeOff, MapPin, X } from 'lucide-react'
-import { PLACE_CATS, PLACE_GROUPS, PLACES_ATTRIBUTION, PLACES_NOTICE, type PlacesChoice } from '@/lib/places'
+import { PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, PLACES_ATTRIBUTION, PLACES_NOTICE, type PlacesChoice } from '@/lib/places'
 
 const PINK = '#F58CDE'
+/** The Places icon: the round button and the Map Tools tile. Change it here only. */
+export const PlacesIcon = MapPin
 
 export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
   open: boolean
@@ -57,17 +59,17 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
 
   return (
     <>
-      <button ref={buttonRef} type="button" data-testid="places-button" aria-label="Places" title="Places"
+      <button ref={buttonRef} type="button" data-testid="places-button" aria-label={PLACE_LABELS.tool} title={PLACE_LABELS.tool}
               aria-haspopup="dialog" aria-expanded={open}
               onClick={() => onOpenChange(!open)}
               className="absolute right-[10px] flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
               style={{ bottom: 148, zIndex: 10, background: on ? PINK : 'rgba(0,0,0,0.8)', color: on ? '#000' : '#fff',
                        border: '1px solid rgba(255,255,255,0.35)', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
-        <MapPin size={20} aria-hidden />
+        <PlacesIcon size={20} aria-hidden />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div ref={panelRef} role="dialog" aria-label="Places" data-testid="places-panel"
+          <motion.div ref={panelRef} role="dialog" aria-label={PLACE_LABELS.tool} data-testid="places-panel"
                       initial={still ? { opacity: 0 } : { opacity: 0, y: 80 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={still ? { opacity: 0 } : { opacity: 0, y: 80 }}
@@ -75,21 +77,21 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
                       className="fixed inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl bg-[#111] p-4 sm:absolute sm:inset-x-auto sm:bottom-[202px] sm:right-[10px] sm:max-h-[calc(100%-290px)] sm:min-h-[260px] sm:w-[360px] sm:rounded-2xl"
                       style={{ zIndex: 560, border: '1px solid rgba(255,255,255,0.15)', boxShadow: '0 4px 24px rgba(0,0,0,0.5)' }}>
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[16px] font-bold text-white">Places</span>
+              <span className="text-[16px] font-bold text-white">{PLACE_LABELS.tool}</span>
               <button type="button" aria-label="Close" onClick={close}
                       className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white">
                 <X size={16} aria-hidden />
               </button>
             </div>
-            <div role="group" aria-label="Places to show" className="grid grid-cols-4 gap-x-2 gap-y-3">
-              {item('all', 'Show All', '#fff', <MapPin size={24} color="#000" />)}
+            <div role="group" aria-label={PLACE_LABELS.tool} className="grid grid-cols-4 gap-x-2 gap-y-3">
+              {item('all', PLACE_LABELS.all, '#fff', <MapPin size={24} color="#000" />)}
               {PLACE_GROUPS.map((g) => {
                 const c = PLACE_CATS.find((k) => k.group === g.key)!
                 // eslint-disable-next-line @next/next/no-img-element
                 return item(g.key, g.label, c.color, <img src={`/map-icons/gg-poi-${c.cat}.png`} alt="" width={26} height={26} />,
                   'title' in g ? g.title : undefined)
               })}
-              {item('none', 'Hide places', '#3f3f46', <EyeOff size={22} color="#fff" />)}
+              {item('none', PLACE_LABELS.none, '#3f3f46', <EyeOff size={22} color="#fff" />)}
             </div>
             <details className="mt-3 text-[10px] leading-snug text-white/60">
               <summary className="cursor-pointer">{PLACES_ATTRIBUTION.overture}, {PLACES_ATTRIBUTION.osm}</summary>

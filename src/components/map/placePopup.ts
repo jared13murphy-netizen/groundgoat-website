@@ -5,7 +5,7 @@
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from 'maplibre-gl'
-import { PLACE_CATS, directionsUrl, milesBetween, placeAddressLine, streetViewUrl } from '@/lib/places'
+import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, streetViewUrl } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -37,7 +37,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   const [x, y] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
   const at = { lng: Number(p.lng) || x, lat: Number(p.lat) || y }
   const cat = PLACE_CATS.find((c) => c.cat === p.cat)
-  const kind: string = p.type || cat?.label || 'Place'
+  const kind: string = cat?.label || 'Place'
   const name: string = p.name || kind
 
   const box = el('div', 'gg-pp')
@@ -66,12 +66,12 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
     if (newTab) { a.target = '_blank'; a.rel = 'noopener noreferrer' }
     buttons.append(a)
   }
-  link('Directions', directionsUrl(at.lat, at.lng), `Directions to ${name}, opens Google Maps in a new tab`, true, 'gg-pp-main')
+  link(PLACE_LABELS.directions, directionsUrl(at.lat, at.lng), `Directions to ${name}, opens Google Maps in a new tab`, true, 'gg-pp-main')
   const digits = usPhoneDigits(p.phone)
-  if (digits) link('Call', `tel:+1${digits}`, `Call ${phoneLabel(digits)}`, false)
+  if (digits) link(PLACE_LABELS.call, `tel:+1${digits}`, `Call ${phoneLabel(digits)}`, false)
   const site = websiteHref(p.website)
-  if (site) link('Site', site, `Site of ${name}, opens in a new tab`, true)
-  link('Street View', streetViewUrl(at.lat, at.lng), `Street View at ${name}, opens Google Maps in a new tab`, true)
+  if (site) link(PLACE_LABELS.site, site, `Site of ${name}, opens in a new tab`, true)
+  link(PLACE_LABELS.streetView, streetViewUrl(at.lat, at.lng), `Street View at ${name}, opens Google Maps in a new tab`, true)
 
   const text = el('div', 'gg-pp-text')
   const sub = el('div', 'gg-pp-sub', where ? `${kind} · ${where}` : kind)
