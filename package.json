@@ -10,12 +10,14 @@
     "test": "for t in $(find src -name '*.test.mts' | sort); do node \"$t\" > /dev/null || { echo \"FAILED $t\"; exit 1; }; done; echo all rule tests passed"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.4",
     "@stripe/stripe-js": "^2.4.0",
     "@types/three": "^0.183.1",
     "framer-motion": "^11.0.0",
     "lucide-react": "^0.312.0",
     "maplibre-gl": "^5.18.0",
     "next": "14.2.35",
+    "pbf": "^4.0.1",
     "pdf-lib": "^1.17.1",
     "pmtiles": "^4.4.1",
     "react": "^18.2.0",
