@@ -596,8 +596,7 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
               title={`${r.email}${r.detail ? ` · ${r.detail}` : ''}`}>
               <b>{r.name}</b>
               <span className={`v-tp ${TRIAL_PILL[r.status] || 'n'}`}>{TRIAL_SHORT[r.status] || r.label}</span>
-              <span className="v-tl"><time>{trialDay(r.ends)}</time> · {r.plan}</span>
-              <span className="v-tl r">{r.detail}</span>
+              <span className="v-tl"><time>{trialDay(r.ends)}</time> · {r.plan}{r.detail ? ` · ${r.detail}` : ''}</span>
             </div>
           )) : <span className="v-mut">{DASH} no free trials end in the next 7 days</span>}
           {te.more > 0 ? <div className="v-feedend">and {n0(te.more)} more</div> : null}
@@ -2170,10 +2169,10 @@ const V7_CSS = `
 .v7 .v-tes{font-size:.76em;color:var(--ink2);margin:.15em 0 .3em}
 .v7 .v-tes b{color:var(--ink);font-size:1.25em}
 .v7 .v-tes .g{color:var(--good)}.v7 .v-tes .b{color:var(--bad)}.v7 .v-tes .w{color:var(--warn)}
-.v7 .v-ter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .5em;align-items:center;padding:.28em .1em;border-bottom:1px solid var(--grid);font-size:.78em;flex:none}
-.v7 .v-ter>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v7 .v-tl{color:var(--ink3);font-size:.92em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v7 .v-tl.r{text-align:right}
+.v7 .v-ter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .5em;align-items:start;padding:.28em .1em;border-bottom:1px solid var(--grid);font-size:.78em;flex:none}
+.v7 .v-ter>b{overflow-wrap:anywhere}
+/* Rows wrap; nothing in them is ever cut with "...". */
+.v7 .v-tl{grid-column:1/-1;color:var(--ink3);font-size:.92em;overflow-wrap:anywhere}
 .v7 .v-tl time{color:var(--ink2);font-variant-numeric:tabular-nums}
 .v7 .v-tp{border-radius:.35em;padding:.08em .45em;font-size:.88em;font-weight:600;white-space:nowrap;justify-self:end}
 /* Three cards share the middle column. On a short screen each keeps a
