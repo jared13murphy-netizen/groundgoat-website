@@ -9,6 +9,7 @@
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { ensureReportAccess } from '@/lib/reportGate'
 import type { ReportJobType } from '@/lib/reportJobs'
+import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportStillWaiting } from '@/lib/reportWait'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -43,25 +44,27 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
   if (!create.ok) throw Object.assign(new Error(await detail(create, 'That report could not be started.')), { status: create.status })
   const jobId: string = (await create.json()).job_id
   claimed.add(jobId)
+  // Never given up for being slow (owner 12/28): the SAME job is checked
+  // until it is built or really ends — every 2.5 s, then every 15 s after
+  // five minutes, for up to an hour (lib/reportWait). A dropped check is
+  // simply checked again; the job is still there on the server.
   const started = Date.now()
-  let misses = 0
-  while (Date.now() - started < 5 * 60 * 1000) {
-    await pause(2500)
+  while (reportStillWaiting(Date.now() - started)) {
+    await pause(reportPollDelayMs(Date.now() - started, 2500))
     let job: { status?: string; error?: string | null }
     try {
       const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}`)
+      if (res.status === 404) throw Object.assign(new Error(REPORT_ENDED_TEXT), { final: true })
       if (!res.ok) throw new Error(`status ${res.status}`)
       job = await res.json()
-      misses = 0
     } catch (e) {
-      // One slow or dropped check must not lose a report that is building.
-      if (++misses >= 20) throw new Error('We lost touch with that report while it was building.')
+      if ((e as any)?.final) throw e
       continue
     }
-    if (job.status === 'error') throw new Error(job.error || 'The report failed to build.')
+    if (job.status === 'error') throw new Error(reportErrorText(job.error))
     if (job.status === 'done') return jobId
   }
-  throw new Error('That report did not finish building within 5 minutes.')
+  throw new Error(REPORT_ENDED_TEXT)
 }
 
 /** ONE try at the finished land report's PDF — 120 s for the answer to

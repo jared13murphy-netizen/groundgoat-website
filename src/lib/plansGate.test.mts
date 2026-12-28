@@ -16,7 +16,7 @@ assert.ok(su.includes("if (step >= 2 && gate !== 'ok') return"), 'no checkout on
 assert.ok(su.includes("{step === 2 && gate === 'ok' && ("))
 assert.ok(su.includes("{step === 3 && gate === 'ok' && selectedPlan === 'firm' && ("))
 assert.ok(su.includes("{step === 3 && gate === 'ok' && selectedPlan !== 'firm' && ("), 'no state picker on a guess')
-assert.ok(su.includes("We couldn&apos;t load the plans. Try again."))
+assert.ok(su.includes("We couldn&apos;t load the plans."))
 assert.ok(/data-testid="plans-retry"/.test(su) && su.includes('className="btn-primary inline-flex items-center justify-center gap-2"\n                    data-testid="plans-retry"'))
 const hook = readFileSync(new URL('../hooks/usePlanSwitch.ts', import.meta.url), 'utf8')
 assert.ok(hook.includes('known: prev.known || !!parsed') && hook.includes("ready: false, known: true"))

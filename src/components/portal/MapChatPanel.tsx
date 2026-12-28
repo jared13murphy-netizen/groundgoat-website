@@ -11,6 +11,7 @@ import {
   XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { runGoatSearchWithRetry, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT } from '@/lib/goatSearchRetry'
 import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
@@ -531,77 +532,69 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
     // while the filtered search was still in flight and the camera
     // hadn't snapped to the new results yet.
     let handedOffToMapFetch = false
-    // Backend does bounded LLM-call retries within a ~24s budget, so this
-    // request needs to outlast that — 30s, passed as a per-call override
-    // so we don't slow down fetchWithAuth's 20s default for every other
-    // endpoint on the site.
-    const CHAT_FILTER_TIMEOUT_MS = 30_000
-    // A failure inside 6s is a transient network/connection blip (dropped
-    // socket, DNS hiccup) — worth one silent retry before bothering the
-    // user. A failure that took longer means the backend already spent
-    // its own ~24s retry budget and genuinely gave up; retrying THAT would
-    // just double the wait for the same outcome, so we don't.
-    const FAST_FAIL_THRESHOLD_MS = 6_000
-    // A SLOW failure (>= 6s) usually means our own 30s client abort fired,
-    // or a late network error, while the backend's hardened budget is only
-    // ~24s and typical success is 2-6s. That shape matches a lost-response
-    // blip (backend finished, client never got it) more often than a truly
-    // stuck backend, so it still deserves one retry — just with a shorter
-    // 15s timeout so the worst case is ~45s total, not 60s.
-    const SLOW_RETRY_TIMEOUT_MS = 15_000
-    // Fresh controller per submit so the Stop button can abort THIS search.
-    // Because we pass a signal, fetchWithTimeout skips its own timer — so we
-    // arm one here per attempt and abort through the same controller.
+    // Goat Search recovers on its own (owner 12/28): a send that gets no
+    // answer (network drop, a 5xx from a server restart) is sent again a few
+    // times with the SAME search_id, so the server gives the first answer and
+    // logs it once (src/lib/goatSearchRetry.ts has the rules + timings).
+    // Each send gets its own controller: a timed-out controller stays aborted,
+    // so sharing one across sends made every re-send fail at once. Stop
+    // aborts whichever send is current.
     userCanceledRef.current = false
-    const controller = new AbortController()
+    let controller = new AbortController()
     searchAbortRef.current = controller
-    const requestChatFilter = (timeoutMs: number = CHAT_FILTER_TIMEOUT_MS) => {
+    const requestChatFilter = async (attemptNumber: number, timeoutMs: number) => {
+      if (attemptNumber > 1) {
+        controller = new AbortController()
+        searchAbortRef.current = controller
+      }
+      const mine = controller
       const timer = setTimeout(() => {
-        try { controller.abort() } catch {/* already settled */}
+        try { mine.abort() } catch {/* already settled */}
       }, timeoutMs)
-      return fetchWithAuth(
-        `${API_URL}/api/map/chat-filter`,
-        {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
-          // Per user spec 2026-05-08: every new search is FRESH, not a
-          // refinement of the previous results — chatFilterBody always
-          // sends current_filters {}, so queries like "Steffes Dec 2025
-          // auctions" don't get intersected with a previous "Iowa CSR2 70+"
-          // filter. search_id is the SAME on the silent retry below, so the
-          // server answers a repeat with the first answer instead of
-          // running (and logging) the search twice.
-          body: JSON.stringify(chatFilterBody(text, searchId, 'web')),
-        },
-        timeoutMs,
-      ).finally(() => clearTimeout(timer))
+      try {
+        const r = await fetchWithAuth(
+          `${API_URL}/api/map/chat-filter`,
+          {
+            method: 'POST',
+            signal: mine.signal,
+            headers: { 'Content-Type': 'application/json' },
+            // Per user spec 2026-05-08: every new search is FRESH, not a
+            // refinement of the previous results — chatFilterBody always
+            // sends current_filters {}. search_id is the SAME on every
+            // re-send, so the server answers a repeat with the first answer
+            // instead of running (and logging) the search twice.
+            body: JSON.stringify(chatFilterBody(text, searchId, 'web')),
+          },
+          timeoutMs,
+        )
+        // A 5xx is "no answer" (load balancer / restart): send again. A 4xx
+        // is a real answer and is handled below as before.
+        if (r.status >= 500) {
+          const err: any = new Error(`chat-filter HTTP ${r.status}`)
+          err.httpStatus = r.status
+          throw err
+        }
+        return r
+      } finally {
+        clearTimeout(timer)
+      }
     }
     try {
-      let res: Response
-      const attemptStart = Date.now()
-      try {
-        res = await requestChatFilter()
-      } catch (firstError) {
-        // USER CANCEL: never retry. Without this the silent retry below
-        // would immediately fire a second request after the user hit Stop —
-        // exactly the "it kept trying and wouldn't stop" behaviour reported.
-        if (userCanceledRef.current || !isMine()) return
-        const elapsed = Date.now() - attemptStart
-        if (elapsed < FAST_FAIL_THRESHOLD_MS) {
-          // Silent retry — spinner (loading state) stays up, no toast yet.
-          console.warn('chat-filter fast-fail, retrying once:', firstError)
-          res = await requestChatFilter()
-        } else {
-          // Slow first failure (30s abort or late network error) — one
-          // more silent retry with a shorter 15s timeout. Max attempts
-          // stays at 2 total: this branch only runs on the FIRST attempt's
-          // failure, so a fast-fail retry that then fails slowly lands in
-          // the outer catch below instead of looping back here.
-          console.warn('chat-filter slow-fail, retrying once with shorter timeout:', firstError)
-          res = await requestChatFilter(SLOW_RETRY_TIMEOUT_MS)
-        }
+      const outcome = await runGoatSearchWithRetry({
+        send: requestChatFilter,
+        // USER CANCEL: never send again after Stop.
+        stopped: () => userCanceledRef.current || !isMine(),
+        offline: () => typeof navigator !== 'undefined' && navigator.onLine === false,
+      })
+      if (outcome.kind === 'stopped') return
+      if (outcome.kind === 'failed') {
+        console.error('chat-filter got no answer after', outcome.attempts, 'sends:', outcome.error)
+        const failText = outcome.offline ? GOAT_SEARCH_OFFLINE_TEXT : GOAT_SEARCH_NO_ANSWER_TEXT
+        setToast({ kind: 'err', text: failText })
+        scheduleToastDismiss('err', failText)
+        return
       }
+      const res = outcome.value
       const body = await res.json().catch(() => ({} as any))
       // Stopped while the answer was on its way — drop it.
       if (!isMine()) return
@@ -611,8 +604,8 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         // friendly generic message instead, but keep the real status/body
         // in the console so backend 4xx/5xx stay debuggable.
         console.error('chat-filter non-OK response:', res.status, body)
-        setToast({ kind: 'err', text: 'Goat Search hit a snag — try again in a moment.' })
-        scheduleToastDismiss('err', 'Goat Search hit a snag — try again in a moment.')
+        setToast({ kind: 'err', text: GOAT_SEARCH_NO_ANSWER_TEXT })
+        scheduleToastDismiss('err', GOAT_SEARCH_NO_ANSWER_TEXT)
         return
       }
       // Four response shapes: owner-parcels (new) / out-of-scope /
@@ -714,22 +707,14 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         setTimeout(() => setOpen(false), 600)
       }
     } catch (e: any) {
-      // fetchWithAuth doesn't receive a caller-owned AbortSignal here, so
-      // any AbortError is its own internal timeout (CHAT_FILTER_TIMEOUT_MS
-      // or SLOW_RETRY_TIMEOUT_MS above) — not an unmount/cancellation we
-      // can silently ignore. Reaching this catch means the retry (fast-fail
-      // OR slow-fail, whichever branch ran above) also failed — total
-      // attempts are always capped at 2, so there's no further retry from
-      // here. Never surface e.message (e.g. "Failed to fetch", "The user
-      // aborted a request") — log the real error for debugging and show
-      // the same friendly toast as the non-OK path.
-      // A user cancel surfaces here as an AbortError. That's not a failure —
-      // cancelSearch already cleared the spinner and showed "Search
-      // canceled", so showing the red error toast on top would be wrong.
+      // Every send already ran inside runGoatSearchWithRetry, so this is only
+      // an unexpected error while handling an answer. Never surface e.message.
+      // A user cancel is not a failure — cancelSearch already showed
+      // "Search canceled".
       if (userCanceledRef.current || !isMine()) return
       console.error('chat-filter request failed:', e)
-      setToast({ kind: 'err', text: 'Goat Search hit a snag — try again in a moment.' })
-      scheduleToastDismiss('err', 'Goat Search hit a snag — try again in a moment.')
+      setToast({ kind: 'err', text: GOAT_SEARCH_NO_ANSWER_TEXT })
+      scheduleToastDismiss('err', GOAT_SEARCH_NO_ANSWER_TEXT)
     } finally {
       // Stop already finished this search (spinner, lock, map signals) and a
       // newer one may own all of them now — touch nothing.
@@ -1209,7 +1194,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
                   className="w-full rounded-xl bg-white border border-gray-300 text-[#111] placeholder-gray-500 text-sm p-3 outline-none focus:border-gray-400 resize-y"
                 />
                 {feedbackState === 'error' && (
-                  <p className="text-sm text-red-400">{feedbackError || 'Your note did not send. Please try again.'}</p>
+                  <p className="text-sm text-red-400">{feedbackError || 'Your note did not send.'}</p>
                 )}
                 {feedbackState === 'sent' && (
                   <p className="text-sm text-white flex items-center gap-2"><Check size={16} className="text-gg-pink" /> Thanks, we got it.</p>

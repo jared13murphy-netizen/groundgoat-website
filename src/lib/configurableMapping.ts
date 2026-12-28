@@ -7,6 +7,7 @@
  */
 import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
+import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportStillWaiting } from '@/lib/reportWait'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -1110,27 +1111,27 @@ export async function queueAndAwaitBuilt(
   params: Record<string, any> = {},
 ): Promise<string> {
   const q = await queueReportSafely(target, kind, params)
+  // Never given up for being slow (owner 12/28): the SAME report is checked
+  // until it is built or really ends — every 3 s, then every 15 s after five
+  // minutes, for up to an hour (lib/reportWait). A dropped check is simply
+  // checked again; the report is still there on the server.
   const started = Date.now()
-  let misses = 0
-  while (Date.now() - started < 5 * 60 * 1000) {
-    await pause(3000)
+  while (reportStillWaiting(Date.now() - started)) {
+    await pause(reportPollDelayMs(Date.now() - started, 3000))
     // A tract/parcel report belongs to no farm or project: it is in the
     // caller's own unfiltered list.
     let reports: ReportRow[]
     try {
       reports = (await reportListFor(target)).reports || []
-      misses = 0
-    } catch (e) {
-      // One slow or dropped check must not lose a report that is building.
-      if (++misses >= 20) throw e
+    } catch {
       continue
     }
     const row = reports.find((r) => r.id === q.id)
-    if (!row) throw new Error('That report went missing.')
-    if (row.status === 'failed') throw new Error(row.error || 'The report failed to build.')
+    if (!row) throw new Error(REPORT_ENDED_TEXT)
+    if (row.status === 'failed') throw new Error(reportErrorText(row.error))
     if (row.status === 'done' && row.ready) return row.id
   }
-  throw new Error('The report is taking too long — check Reports in Saved Projects.')
+  throw new Error(REPORT_ENDED_TEXT)
 }
 
 // ── Saved reports (owner 2026-11-03) ───────────────────────────────────

@@ -45,9 +45,9 @@ export default function FirmPayMethod() {
       })
       const data = await res.json().catch(() => null)
       if (res.ok && data && typeof data.url === 'string') { window.location.href = data.url; return }
-      setError((data && typeof data.detail === 'string' && data.detail) || 'Unable to open the payment page. Try again.')
+      setError((data && typeof data.detail === 'string' && data.detail) || 'The payment page did not open.')
     } catch {
-      setError('Unable to open the payment page. Try again.')
+      setError('The payment page did not open.')
     }
     setBusy(false)
   }

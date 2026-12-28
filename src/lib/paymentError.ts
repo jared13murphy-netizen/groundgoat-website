@@ -7,8 +7,7 @@
  */
 export const PAYMENT_ERROR_MESSAGE =
   "We're sorry — something went wrong on our end while setting up your payment. " +
-  "Our team has been notified and is fixing it right away. Please try again in a " +
-  "few minutes."
+  "Our team has been notified and is fixing it right away."
 
 export class CustomerMessage extends Error {}
 

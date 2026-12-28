@@ -93,8 +93,7 @@ function UpdatesUnsubscribeInner() {
             <XCircle className="mx-auto mb-4 text-red-500" size={40} />
             <h1 className="text-xl font-bold mb-2 text-gray-900">Something went wrong</h1>
             <p className="text-gray-600 mb-6">
-              We couldn't process your unsubscribe right now. Please try again,
-              or contact{' '}
+              We couldn't process your unsubscribe right now. Contact{' '}
               <a href="mailto:support@groundgoat.com" className="text-gg-pink hover:underline">support@groundgoat.com</a>
               {' '}and we'll opt you out manually.
             </p>

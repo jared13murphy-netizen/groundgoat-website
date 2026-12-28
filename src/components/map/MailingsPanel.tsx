@@ -398,7 +398,7 @@ export default function MailingsPanel({
         if (o.status === 'counting' || (o.status === 'paying' && n < 40)) poll(id, n + 1)
       } catch {
         if (n < 200) poll(id, n + 1)
-        else setErr("We couldn't reach the server. Try again.")
+        else setErr("That did not reach Ground Goat.")
       }
     }, n < 60 ? 700 : 2000)
   }, [])
@@ -467,7 +467,7 @@ export default function MailingsPanel({
       if (r.status === 429 || r.status === 422) {
         // Too many counts at once, or a value the server refused: say why.
         const j = await r.json().catch(() => null)
-        setErr(typeof j?.detail === 'string' ? j.detail : "We couldn't start the count. Try again.")
+        setErr(typeof j?.detail === 'string' ? j.detail : "The count did not start.")
         return
       }
       if (!r.ok) throw new Error(String(r.status))
@@ -476,7 +476,7 @@ export default function MailingsPanel({
       setOrder({ ...o, center: { ...center, label: null }, radius_miles: milesNum, min_acres: acresNum } as Order)
       poll(o.id)
     } catch {
-      setErr("We couldn't start the count. Try again.")
+      setErr("The count did not start.")
     } finally { setBusy(false) }
   }
 
@@ -498,7 +498,7 @@ export default function MailingsPanel({
       if (o.checkout_url) { leavingToPayRef.current = true; window.location.href = o.checkout_url; return }
       setOrder(o)
     } catch (e: any) {
-      setErr(typeof e?.message === 'string' && e.message.length > 3 && !/^\d+$/.test(e.message) ? e.message : "The payment didn't go through. Try again.")
+      setErr(typeof e?.message === 'string' && e.message.length > 3 && !/^\d+$/.test(e.message) ? e.message : "The payment didn't go through.")
     } finally { setBusy(false) }
   }
 
@@ -555,7 +555,7 @@ export default function MailingsPanel({
         checkoutRef.current = co
         if (payBoxRef.current) co.mount(payBoxRef.current)
       } catch {
-        if (!gone) { setPay(null); setErr("The payment form didn't load. Try again."); poll(orderId, 0, true) }
+        if (!gone) { setPay(null); setErr("The payment form didn't load."); poll(orderId, 0, true) }
       }
     })()
     return () => { gone = true; checkoutRef.current?.destroy(); checkoutRef.current = null }
@@ -579,7 +579,7 @@ export default function MailingsPanel({
       if (!r.ok) throw new Error(String(r.status))
       clearUrl(); setConfirmClose(false); setOrder(null); onClose()
     } catch {
-      setErr("We couldn't finish that. Try again.")
+      setErr("That did not finish.")
     } finally { setBusy(false) }
   }
 
@@ -729,7 +729,7 @@ export default function MailingsPanel({
             {popup.status === 'failed' && (
               <>
                 <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>That didn&rsquo;t work</div>
-                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>{popup.error || "We couldn't count that area. Try again."}</div>
+                <div style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.5 }}>{popup.error || "We couldn't count that area."}</div>
                 <PopupCancel onClick={backToEdit} label="Close" />
               </>
             )}

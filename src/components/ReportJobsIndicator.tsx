@@ -37,6 +37,7 @@ import { Loader2, FileText, Download, X, AlertCircle, Mail } from 'lucide-react'
 import { isBundledJob } from '@/lib/reportBundle'
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { onReportJobStarted } from '@/lib/reportJobStore'
+import { downloadWithRetry, reportErrorText } from '@/lib/reportWait'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const POLL_MS = 3000
@@ -67,6 +68,7 @@ type Job = {
 // this component choreographing its own exit.
 type Phase =
   | 'download-fallback' // auto-download failed — manual button stays up
+  | 'download-held'     // the Download button's own tries got no file yet — button stays up
   | 'download-success'  // ring completing + checkmark drawing + hold
   | 'download-exit'     // collapsing out
   | 'email-hold'         // "Sent to your email", holding
@@ -197,10 +199,16 @@ export default function ReportJobsIndicator() {
     if (autoDownloadedRef.current.has(job.job_id)) return true
     try {
       // 120 s for the answer to start, then cut only after 60 s with no
-      // bytes (slow lines finish); asked once (owner 12/26).
-      const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
-        async (r) => (r.ok ? r.blob() : null))
-      if (!res.ok || !blob) return false
+      // bytes (slow lines finish) — per try. No file (network, 5xx "still
+      // being fetched") is asked again by itself, 3 tries in all (owner
+      // 12/28: never ask a customer to download a report again).
+      const got = await downloadWithRetry(async () => {
+        const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
+          async (r) => (r.ok ? r.blob() : null))
+        return { status: res.status, value: blob ? { res, blob } : null }
+      })
+      if (!got) return false
+      const { res, blob } = got
       const dispo = res.headers.get('Content-Disposition') || ''
       const match = dispo.match(/filename="?([^";]+)"?/i)
       const url = URL.createObjectURL(blob)
@@ -282,28 +290,13 @@ export default function ReportJobsIndicator() {
   const download = async (job: Job) => {
     setDownloading(job.job_id)
     try {
-      const { res, body: got } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
-        async (r) => (r.ok ? { blob: await r.blob(), err: null } : { blob: null, err: await r.json().catch(() => null) }))
-      if (!res.ok || !got.blob) {
-        // 410 means someone already took it — the queue is a hand-off, not
-        // an archive, so say that rather than failing silently.
-        alert(got.err?.detail || 'That report could not be downloaded. Build it again.')
-        return
-      }
-      const blob = got.blob
-      const dispo = res.headers.get('Content-Disposition') || ''
-      const match = dispo.match(/filename="?([^";]+)"?/i)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = match?.[1] || job.filename || 'ground-goat-report.pdf'
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-      manualDismiss(job.job_id)
-    } catch {
-      alert('That report could not be downloaded. Build it again.')
+      // Same tries as the automatic download. No pop-up and never "build it
+      // again" (owner 12/28): the file is kept on the server, so the
+      // Download button stays and says so.
+      autoDownloadedRef.current.delete(job.job_id)
+      const ok = await autoDownload(job)
+      if (ok) manualDismiss(job.job_id)
+      else setPhase((p) => ({ ...p, [job.job_id]: 'download-held' }))
     } finally {
       setDownloading(null)
     }
@@ -339,10 +332,11 @@ export default function ReportJobsIndicator() {
 
         let subtitle: string
         if (building) subtitle = 'Building — you can keep browsing, this finishes on its own.'
-        else if (isError) subtitle = job.error || 'That report did not finish.'
+        else if (isError) subtitle = reportErrorText(job.error)
         else if (p === 'download-success' || p === 'download-exit') subtitle = 'Report downloaded'
         else if (isEmailDone) subtitle = 'Sent to your email'
         else if (p === 'download-fallback') subtitle = 'Ready to download.'
+        else if (p === 'download-held') subtitle = 'Your report is ready. The file has not come through yet.'
         else subtitle = job.delivery === 'email' ? 'Sent to your email.' : 'Ready to download.'
 
         return (
@@ -366,7 +360,7 @@ export default function ReportJobsIndicator() {
             >
               <p className="text-sm font-medium text-black">{name}</p>
               <p className="mt-0.5 text-xs text-gray-600">{subtitle}</p>
-              {p === 'download-fallback' && (
+              {(p === 'download-fallback' || p === 'download-held') && (
                 <button
                   onClick={() => download(job)}
                   disabled={downloading === job.job_id}

@@ -204,7 +204,7 @@ function SignUpContent() {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>(searchParams.get('cycle') === 'annual' ? 'annual' : 'monthly')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(cancelled ? 'Payment was cancelled. Please try again.' : '')
+  const [error, setError] = useState(cancelled ? 'Payment was cancelled.' : '')
 
   // Stripe sent the person back without paying: record the drop-off so the
   // admin user page shows it (the account already exists at this point).
@@ -462,13 +462,13 @@ function SignUpContent() {
       })
       if (!r.ok) {
         const d = await r.json().catch(() => ({}))
-        setError(typeof d?.detail === 'string' ? d.detail : "Your home state and county didn't save. Try again.")
+        setError(typeof d?.detail === 'string' ? d.detail : "Your home state and county didn't save.")
         return false
       }
       setProfileHomeState(getStateAbbreviation(pickedHomeState))
       return true
     } catch {
-      setError("Your home state and county didn't save. Try again.")
+      setError("Your home state and county didn't save.")
       return false
     }
   }
@@ -1245,7 +1245,7 @@ function SignUpContent() {
               }),
             })
             if (!loginResponse.ok) {
-              throw new CustomerMessage('This email is already registered. Please check your password and try again.')
+              throw new CustomerMessage('This email is already registered. Check the password for it.')
             }
             authData = await loginResponse.json()
           } else {
@@ -1732,7 +1732,7 @@ function SignUpContent() {
                 <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
               ) : (
                 <>
-                  <p className="text-white mb-5">We couldn&apos;t load the plans. Try again.</p>
+                  <p className="text-white mb-5">We couldn&apos;t load the plans.</p>
                   <button
                     type="button"
                     onClick={() => setPlansRetriesLeft(PLANS_RETRY_DELAYS_MS.length)}

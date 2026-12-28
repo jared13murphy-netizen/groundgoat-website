@@ -76,7 +76,7 @@ export default function ContactPage() {
       setError(
         err?.message && err.message !== 'Failed to send message'
           ? err.message
-          : 'Failed to send message. Please try again or email us directly at jmurphy@groundgoat.com'
+          : 'Your message did not send. Email us directly at jmurphy@groundgoat.com and we will answer.'
       )
     } finally {
       setLoading(false)

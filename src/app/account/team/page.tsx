@@ -70,9 +70,9 @@ export default function TeamPage() {
     try {
       const res = await fetchWithAuth(`${API_URL}/api/firms/seat-payment-notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' })
       if (res.ok || res.status === 404) setSeatNotices((prev) => prev.filter((n) => n.id !== id))
-      else setError('Could not dismiss the notice. Please try again.')
+      else setError('The notice did not close.')
     } catch {
-      setError('Could not dismiss the notice. Please try again.')
+      setError('The notice did not close.')
     } finally {
       setDismissingId(null)
     }
@@ -89,14 +89,14 @@ export default function TeamPage() {
     try {
       const res = await fetchWithAuth(`${API_URL}/api/firms/add-user-quote`)
       const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body && typeof body.detail === 'string' ? body.detail : 'The price could not be read just now. Please try again.')
+      if (!res.ok) throw new Error(body && typeof body.detail === 'string' ? body.detail : 'The price could not be read just now.')
       const q = readAddUserQuote(body)
-      if (!q) throw new Error('The price could not be read just now. Please try again.')
+      if (!q) throw new Error('The price could not be read just now.')
       setQuote({ q, at: Date.now() })
       return q
     } catch (err: any) {
       setQuote(null)
-      setQuoteError(err?.message || 'The price could not be read just now. Please try again.')
+      setQuoteError(err?.message || 'The price could not be read just now.')
       return null
     } finally {
       setQuoteLoading(false)
@@ -241,7 +241,7 @@ export default function TeamPage() {
         if (response.status === 402) {
           throw new Error(typeof data.detail === 'string' && data.detail
             ? data.detail
-            : 'Your card was declined, so no one was added and nothing was charged. Update your card under Subscription, then try again.')
+            : 'Your card was declined, so no one was added and nothing was charged. Update your card under Subscription.')
         }
         throw new Error(data.detail || 'Failed to invite team member')
       }
@@ -295,7 +295,7 @@ export default function TeamPage() {
       const tok = localStorage.getItem('auth_token')
       if (tok) await fetchTeamMembers(tok)
     } catch {
-      setEditError('Could not reach the server. Try again.')
+      setEditError('That did not go through.')
     } finally {
       setSavingEdit(false)
     }
@@ -341,7 +341,7 @@ export default function TeamPage() {
       const tok = localStorage.getItem('auth_token')
       if (tok) await fetchTeamMembers(tok)
     } catch {
-      const msg = 'Could not reach the server. Try again.'
+      const msg = 'That did not go through.'
       setError(msg)
       setResendResult((r) => ({ ...r, [member.id]: { ok: false, text: msg } }))
     } finally {

@@ -329,7 +329,7 @@ export async function deleteFirmProduct(id: string): Promise<{ notes_kept: numbe
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    let msg = 'Something went wrong — try again'
+    let msg = 'That did not go through.'
     try { const d = await res.json(); if (d?.detail && typeof d.detail === 'string') msg = d.detail } catch { /* keep */ }
     const err: any = new Error(msg)
     err.status = res.status

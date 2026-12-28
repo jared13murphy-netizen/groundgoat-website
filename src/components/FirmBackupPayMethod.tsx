@@ -42,9 +42,9 @@ export default function FirmBackupPayMethod() {
       const res = await fetchWithAuth(`${API_URL}/api/firms/backup-payment-method/setup`, { method: 'POST' })
       const data = await res.json().catch(() => null)
       if (res.ok && data && typeof data.url === 'string') { window.location.href = data.url; return }
-      setError((data && typeof data.detail === 'string' && data.detail) || 'Unable to open the bank page. Try again.')
+      setError((data && typeof data.detail === 'string' && data.detail) || 'The bank page did not open.')
     } catch {
-      setError('Unable to open the bank page. Try again.')
+      setError('The bank page did not open.')
     }
     setBusy(false)
   }
@@ -56,9 +56,9 @@ export default function FirmBackupPayMethod() {
     try {
       const res = await fetchWithAuth(`${API_URL}/api/firms/backup-payment-method`, { method: 'DELETE' })
       if (res.ok) { setB({ has: false, last4: null, waiting: false }); setNote('Backup removed.') }
-      else setError('Unable to remove the backup. Nothing was changed. Try again.')
+      else setError('The backup was not removed. Nothing was changed.')
     } catch {
-      setError('Unable to remove the backup. Nothing was changed. Try again.')
+      setError('The backup was not removed. Nothing was changed.')
     }
     setBusy(false)
   }
