@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Loader2
 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -70,7 +71,7 @@ export default function AdminScraperPage() {
   const [schemaId, setSchemaId] = useState(1) // 1 = Land Auction, 2 = Private Treaty, 3 = Equipment
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -126,7 +127,7 @@ export default function AdminScraperPage() {
     }))
     setJobs(newJobs)
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     // Process each URL sequentially
     for (let i = 0; i < newJobs.length; i++) {

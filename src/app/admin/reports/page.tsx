@@ -5,6 +5,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, TrendingUp, Users, FileText, DollarSign, Calendar, MapPin, Loader2 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -15,7 +16,7 @@ export default function AdminReportsPage() {
   const [dateRange, setDateRange] = useState('30')
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

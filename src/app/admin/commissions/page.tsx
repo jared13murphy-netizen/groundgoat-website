@@ -17,6 +17,7 @@ import {
   User,
   Briefcase
 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -82,7 +83,7 @@ export default function CommissionsPage() {
   const [assigningManager, setAssigningManager] = useState<string | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -91,7 +92,7 @@ export default function CommissionsPage() {
   }, [router])
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (token) {
       fetchCommissionReport(token)
     }
@@ -153,7 +154,7 @@ export default function CommissionsPage() {
   }
 
   const assignManager = async (salesRepId: string, managerId: string | null) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
 
     try {

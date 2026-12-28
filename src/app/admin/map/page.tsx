@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic'
 import { ArrowLeft, Loader2, Filter } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import type { ApiListing } from '@/components/map/mapTypes'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -28,7 +29,7 @@ export default function AdminMapPage() {
   const [selectedCompany, setSelectedCompany] = useState<string>('all')
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

@@ -7,6 +7,8 @@ import { Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
 import { createPageReporter } from '@/lib/pageOutcome'
+import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -131,10 +133,11 @@ function ResetPasswordForm() {
         // older build without tokens in this response, fall back to the
         // old "now sign in" success screen.
         const data = await response.json().catch(() => null)
-        if (data?.access_token) {
-          localStorage.setItem('auth_token', data.access_token)
+        clearResume() // a sign-up left half done in this browser (12/28)
+        // Storage refused: the password IS saved, so the "now sign in" screen.
+        if (data?.access_token && safeStorage.set('auth_token', data.access_token)) {
           if (data.refresh_token) {
-            localStorage.setItem('refresh_token', data.refresh_token)
+            safeStorage.set('refresh_token', data.refresh_token)
           }
           let meSeen = 'not read' // for the page report only
           try {
@@ -143,7 +146,7 @@ function ResetPasswordForm() {
             }, { action: 'reset_profile' })
             meSeen = String(userResponse.status)
             if (userResponse.ok) {
-              localStorage.setItem('user', JSON.stringify(await userResponse.json()))
+              safeStorage.set('user', JSON.stringify(await userResponse.json()))
             }
           } catch {
             /* profile fetch is a nicety — the session itself is stored */
@@ -153,7 +156,7 @@ function ResetPasswordForm() {
           return
         }
         setSuccess(true)
-        pageReport.report('saved_sign_in_next', `new password: ${response.status}, no sign-in in the answer`)
+        pageReport.report('saved_sign_in_next', `new password: ${response.status}, ${data?.access_token ? 'the browser refuses storage' : 'no sign-in in the answer'}`)
       } else {
         const data = await response.json().catch(() => null)
         const detail = typeof data?.detail === 'string' ? data.detail : ''

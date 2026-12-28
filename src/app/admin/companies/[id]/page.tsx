@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Save, Loader2, Trash2, ExternalLink, Plus, X } from 'lucide-react'
 import DeleteCompanyModal, { DeleteCompanyOption } from '@/components/admin/DeleteCompanyModal'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -75,7 +76,7 @@ export default function EditCompanyPage() {
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -141,7 +142,7 @@ export default function EditCompanyPage() {
   }
 
   const fetchPtUrls = async (token?: string) => {
-    const t = token || localStorage.getItem('auth_token')
+    const t = token || safeStorage.get('auth_token')
     try {
       const response = await fetch(`${API_URL}/api/companies/${companyId}/private-treaty-urls`, {
         headers: { 'Authorization': `Bearer ${t}` },
@@ -158,7 +159,7 @@ export default function EditCompanyPage() {
   const handleAddPtUrl = async () => {
     if (!newPtUrl.trim()) return
     setAddingPtUrl(true)
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     try {
       const response = await fetch(`${API_URL}/api/companies/${companyId}/private-treaty-urls`, {
         method: 'POST',
@@ -184,7 +185,7 @@ export default function EditCompanyPage() {
   }
 
   const handleDeletePtUrl = async (urlId: number) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     try {
       const response = await fetch(`${API_URL}/api/companies/${companyId}/private-treaty-urls/${urlId}`, {
         method: 'DELETE',
@@ -209,7 +210,7 @@ export default function EditCompanyPage() {
     setError('')
     setSuccess('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const updateData: any = {}
@@ -265,7 +266,7 @@ export default function EditCompanyPage() {
     if (!company) return
     setDeleting(true)
     setError('')
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const url = reassignToId

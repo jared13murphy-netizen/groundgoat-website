@@ -56,8 +56,110 @@ import { pickStagingMapCenter, makeCountyCentreLookup } from '@/lib/stagingMapCe
 import { countyCentroids } from '@/data/countyCentroids'
 import { fetchWithAuth, fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { fetchRegridConfig } from '@/components/map/regridLayer'
-import { parcelSourceSpecs, parcelLayerId, parcelLayers, usesStateTiles } from '@/lib/parcelSources'
+import {
+  parcelSourceSpecs, parcelLayerId, parcelLayers, isParcelSourceId, setParcelFeatureState, parcelSourceForPath,
+  parcelConfigRefreshDelayMs, refreshParcelSourceTiles, withMapVersions, MAP_VERSION_POLL_MS,
+  type ParcelSourcesConfig, type ParcelSourceSpec,
+} from '@/lib/parcelSources'
+import { createParcelConfigFeed, mountParcelLines } from '@/lib/parcelLines'
+import { createParcelOutlines } from '@/lib/parcelOutlines'
+import { createParcelPicks } from '@/lib/parcelPicks'
+import { useSignInEnded, useUnsavedWork } from '@/lib/useUnsavedWork'
 import { attachEsriImagery, esriTransformRequest, ownTileRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+
+// One reading of the parcel tile addresses for every editor on the page.
+const parcelFeed = createParcelConfigFeed({
+  readConfig: fetchRegridConfig,
+  readVersions: async () => {
+    const r = await fetchWithAuth(`${API_URL}/api/regrid/map-versions`)
+    return r.ok ? (await r.json())?.versions ?? null : null
+  },
+  refreshDelayMs: parcelConfigRefreshDelayMs,
+  withVersions: withMapVersions,
+  versionPollMs: MAP_VERSION_POLL_MS,
+  now: () => Date.now(),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t as any),
+  visible: () => document.visibilityState === 'visible',
+  onVisible: (fn) => {
+    const h = () => { if (document.visibilityState === 'visible') fn() }
+    document.addEventListener('visibilitychange', h)
+    return () => document.removeEventListener('visibilitychange', h)
+  },
+})
+
+// Parcel ids for Snap: a data read, never drawn (lib/parcelOutlines).
+const OUTLINE_TIMEOUT_MS = 4000
+const parcelOutlines = createParcelOutlines({
+  now: () => Date.now(),
+  read: async (z, x, y) => {
+    const stop = new AbortController()
+    const t = setTimeout(() => stop.abort(), OUTLINE_TIMEOUT_MS)
+    try {
+      // no-store: an empty answer must not be repeated from the browser's copy
+      const res = await fetchWithAuth(`${API_URL}/api/tiles/parcels/${z}/${x}/${y}.mvt`, { signal: stop.signal, cache: 'no-store' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return await res.arrayBuffer()
+    } finally { clearTimeout(t) }
+  },
+})
+interface ClickedParcel { lng: number; lat: number; props: { parcelnumb?: unknown; owner?: unknown } }
+
+const parcelSpecs = (config: ParcelSourcesConfig) => parcelSourceSpecs(config)
+
+function markParcel(map: maplibregl.Map, path: string, selected: boolean) {
+  const source = parcelSourceForPath(map, path)
+  const layer = source && map.getStyle()?.layers.find((l) => (l as any).source === source && l.type === 'fill') as any
+  if (layer) setParcelFeatureState(map, path, [layer['source-layer']], { selected })
+}
+
+// Fill (clear, or cyan when selected; also what a snap click hits), yellow
+// line and owner name + acres for each state's tiles, under the tract shapes.
+const SELECTED: any = ['boolean', ['feature-state', 'selected'], false]
+function addParcelLayers(map: maplibregl.Map, specs: ParcelSourceSpec[], shown: boolean) {
+  const before = map.getLayer('neighbors-fill') ? 'neighbors-fill' : undefined
+  const visibility = shown ? 'visible' as const : 'none' as const
+  for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'fill'))) map.addLayer({
+    id: parcelLayerId(sp, 'fill'), type: 'fill', source: sp.id, 'source-layer': sp.sourceLayer, minzoom: 11,
+    layout: { visibility },
+    paint: { 'fill-color': '#22d3ee', 'fill-opacity': ['case', SELECTED, 0.25, 0] },
+  }, before)
+  for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'line'))) map.addLayer({
+    id: parcelLayerId(sp, 'line'), type: 'line', source: sp.id, 'source-layer': sp.sourceLayer, minzoom: 11,
+    layout: { visibility },
+    paint: {
+      'line-color': ['case', SELECTED, '#06b6d4', '#facc15'],
+      'line-width': ['case', SELECTED, 3.5, 1.5],
+      'line-opacity': 0.95,
+    },
+  }, before)
+  for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'label'))) map.addLayer({
+    id: parcelLayerId(sp, 'label'), type: 'symbol', source: sp.id,
+    'source-layer': sp.labelLayer, minzoom: STAGING_PARCEL_LABEL_MIN_ZOOM,
+    layout: {
+      visibility,
+      'text-field': [
+        'format',
+        ['coalesce', ['get', 'owner'], ''], { 'text-font': ['literal', ['Open Sans Bold']] },
+        ['case',
+          ['!=', ['to-string', ['coalesce', ['get', 'gg_label_acres'], '']], ''],
+          ['concat', '\n', ['to-string', ['get', 'gg_label_acres']], ' ac'],
+          ''],
+        {},
+      ],
+      'text-font': ['Open Sans Regular'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 16, 12, 18, 14],
+      'text-anchor': 'center',
+      'text-max-width': 9,
+      'text-line-height': 1.15,
+      'text-allow-overlap': false,
+      'text-padding': 4,
+    },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 },
+  })
+}
 
 // "County, ST" → [lat, lng], built once (view-only map start fallback)
 const countyCentreLookup = makeCountyCentreLookup(countyCentroids)
@@ -67,7 +169,6 @@ const countyCentreLookup = makeCountyCentreLookup(countyCentroids)
 const STAGING_PARCEL_LABEL_MIN_ZOOM = 13
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 // Multi-polygon CREATION gate. ON now that every display surface (website
 // ExploreMap + access-page zoom/pin (browse AND comp mode), mobile
 // ExploreMapView, PDF report) + enrichment + validation render/handle
@@ -702,23 +803,20 @@ export default function TractMapEditor({
   const snapModeRef = useRef(false)
   // Short confirmation after a parcel snap (whether existing tracts were cut).
   const [snapStatus, setSnapStatus] = useState<string | null>(null)
-  // Show/hide the parcel-boundary overlay. Default on. The parcels-fill layer
-  // stays present for snap hit-testing; this toggles the visible boundary
-  // lines (and is force-shown while Snap-to-parcel is active).
+  // Show/hide the parcel-boundary overlay. Default on (and force-shown while
+  // Snap-to-parcel is active).
   const [showParcels, setShowParcels] = useState(true)
+  const parcelsShownRef = useRef(true)
+  parcelsShownRef.current = showParcels || snapMode
+  // The parcel lines did not come after several tries (lib/parcelLines).
+  const [linesMissing, setLinesMissing] = useState(false)
+  const signInEnded = useSignInEnded()
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
     const apply = () => {
-      const vis = (showParcels || snapMode) ? 'visible' : 'none'
+      const vis = parcelsShownRef.current ? 'visible' : 'none'
       try {
-        if (map.getLayer('parcels-line')) map.setLayoutProperty('parcels-line', 'visibility', vis)
-        if (map.getLayer('parcels-fill')) map.setLayoutProperty('parcels-fill', 'visibility', vis)
-        // Regrid fallback follows the same toggle so it's a snap target
-        // whenever the durable layer is (in the non-cached states).
-        if (map.getLayer('parcels-regrid-line')) map.setLayoutProperty('parcels-regrid-line', 'visibility', vis)
-        if (map.getLayer('parcels-regrid-fill')) map.setLayoutProperty('parcels-regrid-fill', 'visibility', vis)
-        // Per-state parcel sources (11/22) follow the same toggle.
         for (const id of [...parcelLayers(map, 'line'), ...parcelLayers(map, 'fill'), ...parcelLayers(map, 'label')]) map.setLayoutProperty(id, 'visibility', vis)
       } catch {/* style not ready */}
     }
@@ -751,37 +849,15 @@ export default function TractMapEditor({
     if (map.isStyleLoaded()) apply(); else map.once('idle', apply)
   }, [neighborPolygons])
 
-  // All rings available as snap targets near the cursor: the neighbor tract
-  // rings (always) + any parcel polygons rendered under the pointer.
-  const snapRingsNear = (map: maplibregl.Map, screenPt: { x: number; y: number }): Pt[][] => {
-    const rings: Pt[][] = [...neighborRingsRef.current]
-    try {
-      // Both parcel fills: our durable cache ('parcels-fill', the 6
-      // backfilled states) AND the Regrid fallback ('parcels-regrid-fill',
-      // everywhere else). Snap reads geometry straight from whichever is
-      // rendered under the pointer, so it works in every state.
-      const snapLayers = ['parcels-fill', 'parcels-regrid-fill', ...parcelLayers(map, 'fill')]
-        .filter((id) => map.getLayer(id))
-      if (snapLayers.length) {
-        const box: [[number, number], [number, number]] = [
-          [screenPt.x - 40, screenPt.y - 40], [screenPt.x + 40, screenPt.y + 40]]
-        for (const f of map.queryRenderedFeatures(box, { layers: snapLayers })) {
-          const g: any = f.geometry
-          if (g?.type === 'Polygon') for (const r of g.coordinates) rings.push(r as Pt[])
-          else if (g?.type === 'MultiPolygon') for (const p of g.coordinates) for (const r of p) rings.push(r as Pt[])
-        }
-      }
-    } catch {/* parcels not ready */}
-    return rings
-  }
-
-  // The snap TARGET for a screen point: nearest neighbor/parcel VERTEX (≤18px)
+  // The snap TARGET for a screen point: nearest neighbor-tract VERTEX (≤18px)
   // — an identical shared vertex — else nearest EDGE (≤14px). null when nothing
   // close or snapping is off. Used both to snap clicks/drags AND to draw the
   // live cyan preview ring so snapping is visible.
   const findSnap = (map: maplibregl.Map, screenPt: { x: number; y: number }): Pt | null => {
     if (!snapEnabledRef.current) return null
-    const rings = snapRingsNear(map, screenPt)
+    // Neighbor tracts only: the drawn parcel tiles are too coarse to save
+    // (0.2 m steps). A parcel's exact outline comes from Snap to parcel.
+    const rings = neighborRingsRef.current
     if (!rings.length) return null
     let bestV: Pt | null = null; let bestVd = 18
     for (const r of rings) for (const v of r) {
@@ -839,12 +915,27 @@ export default function TractMapEditor({
     return fwd.length <= bwd.length ? fwd : bwd
   }
 
-  const selectedParcelsRef = useRef<Set<string>>(new Set())
   const [selectedParcelCount, setSelectedParcelCount] = useState(0)
   const [snapBusy, setSnapBusy] = useState(false)
-  // The once-attached map click handler calls the latest snap toggler via this
-  // ref (avoids stale closure over points/selection).
-  const snapClickRef = useRef<(uuid: string) => void>(() => {})
+  // The new outline is on its way: the shape's points are locked, like the
+  // toolbar, so nothing drawn meanwhile is lost under it.
+  const snapBusyRef = useRef(false)
+  // What a parcel click has to say (left out, slow); snapStatus says what the
+  // snap did. Both show.
+  const [pickNote, setPickNote] = useState('')
+  // Gives the tract the outline of these parcels; the latest one, because the
+  // lookup ends after a render.
+  const applySnapRef = useRef<(uuids: string[], current: () => boolean) => Promise<boolean>>(async () => false)
+  const picksRef = useRef<ReturnType<typeof createParcelPicks<ClickedParcel>>>()
+  if (!picksRef.current) picksRef.current = createParcelPicks<ClickedParcel>({
+    lookup: (c) => parcelOutlines.at(c.lng, c.lat, c.props),
+    apply: (ids, current) => applySnapRef.current(ids, current),
+    mark: (path, on) => { if (mapRef.current) markParcel(mapRef.current, path, on) },
+    onChange: ({ count, busy }) => { snapBusyRef.current = busy; setSelectedParcelCount(count); setSnapBusy(busy) },
+    note: (msg) => setPickNote(msg),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  })
   // Snap-to-fields (per user 2026-06-02): the scraped tract is often
   // offset ~1mi from the real field, so the FSA-CLU tillable workshop comes
   // up empty. This button asks the backend for the translation that lands
@@ -884,6 +975,7 @@ export default function TractMapEditor({
   // polygon (not in draw-new mode). Starts null, gets set on first drag.
   // Cleared on Save, Delete, or when tillablePolygon prop changes.
   const [editedTillablePoints, setEditedTillablePoints] = useState<Pt[] | null>(null)
+  useUnsavedWork(dirty || editedTillablePoints !== null || tillableDrawPoints.length > 0)
   // Ref mirror so the map's load-closure drag handlers can read the
   // latest tillablePolygon prop without stale capture.
   const tillablePolygonRef = useRef(tillablePolygon)
@@ -1076,6 +1168,7 @@ export default function TractMapEditor({
     const centerLat = start.lat
     const initZoom = start.zoom
 
+    let stopParcels: (() => void) | null = null
     const map = new maplibregl.Map({
       container,
       style: {
@@ -1101,16 +1194,11 @@ export default function TractMapEditor({
       center: [centerLng, centerLat],
       zoom: initZoom,
       attributionControl: imageryAttributionControl(),
-      // Attach the admin bearer token to our parcel vector-tile requests
-      // (the /api/tiles/parcels endpoint is admin-only).
+      // Parcel tiles carry their own key in the address (state tiles). Only
+      // the fallback the config names when there are none needs the sign-in,
+      // and that must be attached BEFORE esriTransformRequest.
       transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
-        // Our own signed-in tiles FIRST: esriTransformRequest also answers for
-        // them (it moves them to the website's own address), and returning
-        // its answer here dropped the sign-in, so no parcel lines drew.
-        if (url.includes(`${API_URL}/api/tiles/parcels/`) || url.includes(`${API_URL}/api/tiles/soils/`)
-            || url.includes(`${API_URL}/api/regrid/tile/`)) {
-          return ownTileRequest(url)
-        }
+        if (url.includes(`${API_URL}/api/regrid/tile/`)) return ownTileRequest(url)
         return esriTransformRequest(url, resourceType) || { url }
       },
     })
@@ -1119,187 +1207,6 @@ export default function TractMapEditor({
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
     map.on('load', () => {
-      // Owner 9/22: cache the parcels around this tract the moment the
-      // workshop opens, so "Snap to parcel" works in states our parcel
-      // table only covers sparsely. The server skips the six fully cached
-      // states and refuses boxes bigger than ~6 sq mi; when it wrote new
-      // rows we reload our parcel tiles so the lines appear straight away.
-      try {
-        const body: Record<string, unknown> = { state: listingState || null }
-        if (points.length >= 3) body.polygon = points
-        else if (Number.isFinite(centerLng) && Number.isFinite(centerLat)) {
-          body.bbox = [centerLng - 0.006, centerLat - 0.005, centerLng + 0.006, centerLat + 0.005]
-        }
-        if (body.polygon || body.bbox) {
-          fetchWithAuth(`${API_URL}/api/admin/parcels/ensure-cached`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-          }).then(async (r) => {
-            if (!r.ok) return
-            const d = await r.json()
-            if ((d?.written ?? 0) > 0 && mapRef.current === map && map.getSource('parcels')) {
-              const src = map.getSource('parcels') as maplibregl.VectorTileSource
-              src.setTiles([`${API_URL}/api/tiles/parcels/{z}/{x}/{y}.mvt?v=${Date.now()}`])
-            }
-          }).catch(() => { /* snap still has the server's fetch-on-miss path */ })
-        }
-      } catch { /* never block the editor over a cache warm-up */ }
-      // ── Parcel boundary tiles (Soils-DB regrid_parcels) — added FIRST so
-      // the drawn tract polygon + vertices render on top. Hidden until the
-      // user turns on Snap-to-parcel. Live MVT, so new/edited parcels appear
-      // automatically as the import grows. ──
-      try {
-        map.addSource('parcels', {
-          type: 'vector',
-          tiles: [`${API_URL}/api/tiles/parcels/{z}/{x}/{y}.mvt`],
-          minzoom: 12,
-          maxzoom: 22,
-          promoteId: 'll_uuid',
-        })
-        map.addLayer({
-          id: 'parcels-fill', type: 'fill', source: 'parcels',
-          'source-layer': 'parcels',
-          // Always present (transparent) so parcel boundaries show without
-          // entering snap mode, and so snap-mode click hit-testing works
-          // (queryRenderedFeatures only returns features from visible layers).
-          layout: { visibility: 'visible' },
-          paint: {
-            // transparent normally; selected parcels get a cyan wash
-            'fill-color': '#22d3ee',
-            'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.25, 0.0],
-          },
-        })
-        map.addLayer({
-          id: 'parcels-line', type: 'line', source: 'parcels',
-          'source-layer': 'parcels',
-          // Parcel boundary lines are now always visible (were hidden until
-          // snap mode) so admins can see the parcels available to snap to.
-          layout: { visibility: 'visible' },
-          paint: {
-            'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#06b6d4', '#facc15'],
-            'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3.5, 1.5],
-            'line-opacity': 0.95,
-          },
-        })
-
-        // FALLBACK PARCELS from live Regrid, for states we have NOT
-        // backfilled into our own parcel cache (owner 2026-09-01: "come
-        // from our cached data when we have it, but when we don't, come
-        // from Regrid tiles"). Filtered by the feature's `path` so it
-        // draws ONLY outside the cached states — no double lines where the
-        // durable layer above already covers. The Regrid MVT's layer is
-        // named by the custom-layer id, not 'parcels'.
-        //
-        // FULLY SNAPPABLE: snap reads polygon geometry straight from the
-        // rendered tile via queryRenderedFeatures (see snapRingsNear) — it
-        // never needed our durable DB or an ll_uuid. So a transparent fill
-        // here makes these Regrid parcels snap targets exactly like the
-        // durable ones, and snapRingsNear queries both fills.
-        const REGRID_NOT_CACHED = ['!', ['in',
-          ['slice', ['coalesce', ['get', 'path'], ''], 0, 6],
-          ['literal', ['/us/il', '/us/ia', '/us/mo', '/us/ne', '/us/ks', '/us/in']],
-        ]]
-        // The Regrid custom source's internal MVT layer name is a UUID that
-        // ROTATES whenever its field set changes (it already changed once,
-        // 2026-05→06). Fetch it from /api/regrid/config like every other
-        // map does, never hardcode — a stale id silently renders zero
-        // features with no error. The config also gives the token-embedded
-        // tile URL; we use header-auth (?header_auth=1) so transformRequest
-        // attaches the Bearer, matching the durable parcel layer.
-        fetchRegridConfig().then((cfg) => {
-          if (!cfg || !map.getStyle()) return
-          const sourceLayer = cfg.source_layer || 'parcels'
-          // Pre-built per-state archives (11/22): one source per allowed
-          // state, same transparent fill (snap target) + yellow line as the
-          // legacy fallback below. Source maxzoom 15 — MapLibre overzooms.
-          if (usesStateTiles(cfg)) {
-            try {
-              const specs = parcelSourceSpecs(cfg)
-              const before = map.getLayer('neighbors-fill') ? 'neighbors-fill' : undefined
-              for (const sp of specs) if (!map.getSource(sp.id)) map.addSource(sp.id, sp.source as any)
-              for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'fill'))) map.addLayer({
-                id: parcelLayerId(sp, 'fill'), type: 'fill', source: sp.id,
-                'source-layer': sp.sourceLayer, minzoom: 12,
-                layout: { visibility: 'visible' },
-                filter: REGRID_NOT_CACHED as any,
-                paint: { 'fill-color': '#22d3ee', 'fill-opacity': 0.0 },
-              }, before)
-              for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'line'))) map.addLayer({
-                id: parcelLayerId(sp, 'line'), type: 'line', source: sp.id,
-                'source-layer': sp.sourceLayer, minzoom: 12,
-                layout: { visibility: 'visible' },
-                filter: REGRID_NOT_CACHED as any,
-                paint: { 'line-color': '#facc15', 'line-width': 1.5, 'line-opacity': 0.95 },
-              }, before)
-              // Owner name + acres on each parcel (owner 11/25), from OUR
-              // Regrid bulk copy (these per-state archives), never the
-              // Regrid API. Same zoom the app's Explore map uses for owner
-              // names (13), so a zoomed-out view isn't a wall of text.
-              // Works in Full Screen too (same map, resized).
-              for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'label'))) map.addLayer({
-                id: parcelLayerId(sp, 'label'), type: 'symbol', source: sp.id,
-                'source-layer': sp.labelLayer, minzoom: STAGING_PARCEL_LABEL_MIN_ZOOM,
-                layout: {
-                  visibility: 'visible',
-                  'text-field': [
-                    'format',
-                    ['coalesce', ['get', 'owner'], ''], { 'text-font': ['literal', ['Open Sans Bold']] },
-                    ['case',
-                      ['!=', ['to-string', ['coalesce', ['get', 'gg_label_acres'], '']], ''],
-                      ['concat', '\n', ['to-string', ['get', 'gg_label_acres']], ' ac'],
-                      ''],
-                    {},
-                  ],
-                  'text-font': ['Open Sans Regular'],
-                  'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 16, 12, 18, 14],
-                  'text-anchor': 'center',
-                  'text-max-width': 9,
-                  'text-line-height': 1.15,
-                  'text-allow-overlap': false,
-                  'text-padding': 4,
-                },
-                paint: {
-                  'text-color': '#ffffff',
-                  'text-halo-color': 'rgba(0,0,0,0.85)',
-                  'text-halo-width': 1.4,
-                },
-              })
-            } catch { /* regrid fallback is best-effort */ }
-            return
-          }
-          try {
-            if (!map.getSource('parcels_regrid')) {
-              map.addSource('parcels_regrid', {
-                type: 'vector',
-                tiles: [`${API_URL}/api/regrid/tile/{z}/{x}/{y}.mvt`],
-                minzoom: 12,
-                maxzoom: 22,
-              })
-            }
-            if (!map.getLayer('parcels-regrid-fill')) {
-              map.addLayer({
-                id: 'parcels-regrid-fill', type: 'fill', source: 'parcels_regrid',
-                'source-layer': sourceLayer,
-                // Visible (transparent) so queryRenderedFeatures returns
-                // these polygons for snap hit-testing — same trick as
-                // parcels-fill.
-                layout: { visibility: 'visible' },
-                filter: REGRID_NOT_CACHED as any,
-                paint: { 'fill-color': '#22d3ee', 'fill-opacity': 0.0 },
-              }, map.getLayer('neighbors-fill') ? 'neighbors-fill' : undefined)
-            }
-            if (!map.getLayer('parcels-regrid-line')) {
-              map.addLayer({
-                id: 'parcels-regrid-line', type: 'line', source: 'parcels_regrid',
-                'source-layer': sourceLayer,
-                layout: { visibility: 'visible' },
-                filter: REGRID_NOT_CACHED as any,
-                paint: { 'line-color': '#facc15', 'line-width': 1.5, 'line-opacity': 0.95 },
-              }, map.getLayer('neighbors-fill') ? 'neighbors-fill' : undefined)
-            }
-          } catch { /* regrid fallback is best-effort */ }
-        })
-      } catch (e) { /* parcels layer is best-effort */ }
-
       // Neighbor tracts (the OTHER saved tracts) — dashed reference overlay so
       // the admin can trace / snap / copy a shared boundary. Below the drawn
       // tract so the active polygon + its vertices stay on top.
@@ -1406,6 +1313,21 @@ export default function TractMapEditor({
         },
       })
 
+      // Parcel lines, owner names and snap targets: the Explore map's own
+      // tiles, keys and renewal (lib/parcelLines, owner 12/28), drawn under
+      // the tract shapes.
+      stopParcels = mountParcelLines(map, {
+        feed: parcelFeed,
+        specs: parcelSpecs,
+        isParcelSource: (id) => isParcelSourceId(id),
+        refreshTiles: refreshParcelSourceTiles,
+        addLayers: (specs) => addParcelLayers(map, specs, parcelsShownRef.current),
+        onState: (state) => setLinesMissing(state === 'failed'),
+        setTimer: (fn, ms) => setTimeout(fn, ms),
+        clearTimer: (t) => clearTimeout(t as any),
+        visible: () => document.visibilityState === 'visible',
+      })
+
       // Frame the polygon if we have one.
       if (points.length >= 3) {
         const bounds = new maplibregl.LngLatBounds()
@@ -1500,6 +1422,7 @@ export default function TractMapEditor({
       // draw mode. In tillable mode the tract verts are hidden so this
       // shouldn't fire anyway, but guard for safety.
       map.on('mousedown', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1579,6 +1502,7 @@ export default function TractMapEditor({
         setTimeout(() => { recentVertexInteraction.current = false }, 0)
       }
       map.on('touchstart', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1614,6 +1538,7 @@ export default function TractMapEditor({
       // MapLibre's double-click zoom. Guarded to keep at least 3 points
       // so the polygon stays valid, and snapshots for Undo.
       map.on('dblclick', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1725,14 +1650,14 @@ export default function TractMapEditor({
       // Snap-to-parcel mode: a click toggles the parcel under the cursor into
       // the tract selection (which re-unions the boundary); never adds vertices.
       if (snapModeRef.current) {
-        // Our cached parcels first; then the live Regrid layer, which is
-        // what the map draws in every state outside the six bulk-imported
-        // ones. A click there used to do nothing at all (owner 9/22). The
-        // server fetches a parcel it has never seen before it unions.
-        const layers = ['parcels-fill', 'parcels-regrid-fill', ...parcelLayers(map, 'fill')].filter((id) => map.getLayer(id))
+        // The second half of a double-click is not a second click on the parcel.
+        if (ev.originalEvent.detail > 1) return
+        const layers = parcelLayers(map, 'fill')
         const pf = layers.length ? map.queryRenderedFeatures(ev.point, { layers }) : []
-        const uuid = pf.length ? (pf[0].properties?.ll_uuid as string | undefined) : undefined
-        if (uuid) snapClickRef.current(uuid)
+        const path = pf[0]?.properties?.path as string | undefined
+        if (path) void picksRef.current!.toggle(path, {
+          lng: ev.lngLat.lng, lat: ev.lngLat.lat, props: pf[0].properties || {},
+        })
         return
       }
       // Copy-edge: click a start then end vertex on a neighbor tract to copy
@@ -1803,6 +1728,8 @@ export default function TractMapEditor({
       clearTimeout(t1); clearTimeout(t2); clearTimeout(t3)
       try { locMarkerRef.current?.remove() } catch {}
       locMarkerRef.current = null
+      stopParcels?.()
+      setLinesMissing(false)
       try { map.remove() } catch {}
       mapRef.current = null
     }
@@ -1817,19 +1744,10 @@ export default function TractMapEditor({
   // (+ its cyan highlight). ──
   useEffect(() => {
     snapModeRef.current = snapMode
-    const map = mapRef.current
-    if (!map) return
-    if (!snapMode && selectedParcelsRef.current.size) {
-      Array.from(selectedParcelsRef.current).forEach((uuid) => {
-        try { map.setFeatureState({ source: 'parcels', sourceLayer: 'parcels', id: uuid }, { selected: false }) } catch {}
-      })
-      selectedParcelsRef.current.clear()
-      setSelectedParcelCount(0)
-    }
+    if (!snapMode) picksRef.current!.clear()
   }, [snapMode])
 
-  // Keep the snap click handler fresh — it closes over `points` for undo and
-  // over the current selection. Clicking a parcel toggles it in/out of the
+  // Keep the snap handler fresh. Clicking a parcel toggles it in/out of the
   // tract, then re-unions all selected parcels server-side (ST_Union) and
   // adopts that exact boundary as the tract polygon.
   useEffect(() => {
@@ -1869,9 +1787,7 @@ export default function TractMapEditor({
       return rings
     }
 
-    const applySnap = async (uuids: string[]) => {
-      if (uuids.length === 0) return
-      setSnapBusy(true)
+    applySnapRef.current = async (uuids, current) => {
       // Subtract the OTHER tracts already drawn on this listing → the snap
       // returns the REMAINDER of the parcel (parcel − existing tracts), so the
       // new tract shares their exact boundary and fills what's left. Also pass
@@ -1894,17 +1810,22 @@ export default function TractMapEditor({
         // a single retry clears most of those without a manual re-click.
         let res: Response
         try { res = await postUnion() }
-        catch { res = await postUnion() }
+        catch {
+          if (!current()) return false
+          res = await postUnion()
+        }
+        if (!current()) return false
         if (!res.ok) {
           // Surface the failure instead of silently doing nothing — a silent
           // return here is what made a backend 503 look like "snap is broken
           // and nothing happens."
           let msg = `Snap failed (${res.status})`
           try { const e = await res.json(); if (e?.detail) msg = `Snap failed: ${e.detail}` } catch {}
-          setSnapStatus(msg)
-          return
+          if (current()) setSnapStatus(msg)
+          return false
         }
         const d = await res.json()
+        if (!current()) return false
         // MULTI-PIECE capture: when enabled and the selected parcels produce
         // multiple disjoint pieces, keep ALL of them (largest active, rest as
         // extras) instead of collapsing to the largest. Gated so single-poly
@@ -1915,7 +1836,7 @@ export default function TractMapEditor({
         const pieces = (MULTI_POLY_ENABLED && (liveTractId || stagingId != null)) ? geojsonToRings(d.pieces_geojson) : []
         if (pieces.length > 1) {
           pieces.sort((a, b) => polygonAcres(b) - polygonAcres(a))
-          pointsHistory.current.push(points.map(p => [...p] as Pt))
+          pointsHistory.current.push(pointsRefMP.current.map(p => [...p] as Pt))
           setPoints(pieces[0])
           setExtraPolygons(pieces.slice(1))
           setDirty(true)
@@ -1926,7 +1847,7 @@ export default function TractMapEditor({
         } else {
           const ring = geojsonToRing(d.geojson)
           if (ring) {
-            pointsHistory.current.push(points.map(p => [...p] as Pt))
+            pointsHistory.current.push(pointsRefMP.current.map(p => [...p] as Pt))
             setPoints(ring)
             setExtraPolygons([])  // single-piece snap defines the whole tract
             setDirty(true)
@@ -1940,24 +1861,13 @@ export default function TractMapEditor({
               : `Snapped to full parcel · ${ac} (no other tracts to subtract)`)
           }
         }
-      } catch { setSnapStatus('Snap failed (network error)') }
-      finally { setSnapBusy(false) }
-    }
-
-    snapClickRef.current = (uuid: string) => {
-      const map = mapRef.current
-      const sel = selectedParcelsRef.current
-      if (sel.has(uuid)) {
-        sel.delete(uuid)
-        try { map?.setFeatureState({ source: 'parcels', sourceLayer: 'parcels', id: uuid }, { selected: false }) } catch {}
-      } else {
-        sel.add(uuid)
-        try { map?.setFeatureState({ source: 'parcels', sourceLayer: 'parcels', id: uuid }, { selected: true }) } catch {}
+        return true
+      } catch {
+        if (current()) setSnapStatus('Snap failed (network error)')
+        return false
       }
-      setSelectedParcelCount(sel.size)
-      applySnap(Array.from(sel))
     }
-  }, [points, onPolygonChange])
+  }, [onPolygonChange, liveTractId, stagingId, tractIndex])
 
   // Update map sources on points / tillable change.
   // - drawn: tract polygon outline + fill (pink) — always reflects points
@@ -3071,10 +2981,12 @@ export default function TractMapEditor({
 
   return (
     <div ref={wrapperRef} className={wrapperClass}>
-      {/* Blocking overlay while a snap is in flight. Covers the WHOLE editor
-          (incl. the toolbar at z-10) and captures every click, so the admin
-          can't hit Save mid-snap and persist an empty/partial polygon. */}
-      {(snapBusy || snapping) && (
+      {/* Blocking overlay while Snap to fields is in flight. Covers the WHOLE
+          editor (incl. the toolbar at z-10) and captures every click, so the
+          admin can't hit Save mid-snap and persist an empty/partial polygon.
+          Snap to parcel keeps the map open for the next click and only blocks
+          the toolbar (below). */}
+      {snapping && (
         <div
           className="absolute inset-0 z-[60] flex items-center justify-center bg-black/45 cursor-wait"
           aria-busy="true"
@@ -3084,7 +2996,7 @@ export default function TractMapEditor({
           <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-gg-gray-900/95 border border-gg-gray-600 text-white shadow-xl">
             <Loader2 className="animate-spin text-gg-pink" size={22} />
             <span className="text-sm font-medium">
-              {snapping ? 'Snapping to fields…' : 'Snapping to parcel…'}
+              Snapping to fields…
             </span>
           </div>
         </div>
@@ -3138,6 +3050,22 @@ export default function TractMapEditor({
               )}
             </div>
           )}
+          {linesMissing && !signInEnded && (
+            <div role="status" className="absolute bottom-12 left-2 z-10 max-w-xs px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-amber-600 text-white pointer-events-none">
+              Some parcel lines did not load. They are being asked for again and will appear by themselves. Your drawing is safe.
+            </div>
+          )}
+          {signInEnded && (fullscreen || dirty) && (
+            <div role="alert" className="absolute bottom-12 left-2 z-20 max-w-xs px-3 py-2 text-xs font-semibold rounded shadow-lg bg-red-700 text-white">
+              Your sign-in has ended. Your drawing is kept on this page.{' '}
+              <a href="/signin" target="_blank" rel="noopener" className="underline">Sign in on a new tab</a>, then come back here and save.
+            </div>
+          )}
+          {snapBusy && (
+            <div role="status" className="absolute bottom-12 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-black/75 text-white flex items-center gap-1.5 pointer-events-none">
+              <Loader2 className="animate-spin" size={14} /> Snapping to {selectedParcelCount === 1 ? '1 parcel' : `${selectedParcelCount} parcels`}…
+            </div>
+          )}
           {/* Bottom-left: parcel show/hide toggle (Full Screen). */}
           {fullscreen && (
             <button
@@ -3150,6 +3078,11 @@ export default function TractMapEditor({
               <LandPlot size={14} className={(showParcels || snapMode) ? 'text-yellow-300' : 'text-gg-gray-400'} />
               {(showParcels || snapMode) ? 'Parcels: On' : 'Parcels: Off'}
             </button>
+          )}
+          {fullscreen && pickNote && (
+            <div role="status" className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-amber-600 text-white">
+              {pickNote}
+            </div>
           )}
           {fullscreen && snapStatus && (
             <div className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg backdrop-blur-sm ${snapStatus.startsWith('Snapped to remainder') ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>
@@ -3500,7 +3433,11 @@ export default function TractMapEditor({
       {/* Toolbar — full-width below the map + image. shrink-0 keeps its
           natural height (never squeezed) and relative z-10 keeps it above
           the map so its buttons are always visible + clickable. */}
-      <div className="shrink-0 relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gg-gray-800 border-t border-gg-gray-700">
+      <div
+        className={`shrink-0 relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gg-gray-800 border-t border-gg-gray-700 ${snapBusy ? 'opacity-60 cursor-wait' : ''}`}
+        // No Save, Undo, Clear… while the snapped outline is on its way.
+        {...(snapBusy ? { inert: '' } as any : {})}
+      >
         <div className="flex flex-col gap-0.5 text-xs text-gg-gray-300">
           {drawTillableMode ? (
             <>

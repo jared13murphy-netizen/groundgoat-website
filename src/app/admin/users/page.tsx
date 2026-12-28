@@ -19,6 +19,7 @@ import {
   priceCell, daysUntil, OWN_LIVE_KINDS,
   type PlanFilter, type PlanGroup, type NextPayment, type ListSummary,
 } from '@/lib/manageUsersFilters'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -290,7 +291,7 @@ export default function AdminUsersPage() {
   const [loadingPayments, setLoadingPayments] = useState<string | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -423,7 +424,7 @@ export default function AdminUsersPage() {
   const serverSortKey = sortField === 'next_payment' ? `np:${sortDir}` : ''
   useEffect(() => {
     if (!firstLoadDone.current) return
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (token) fetchUsers(token)
   }, [debouncedSearch, filterType, planFilter, npFrom, npTo, pastDueOnly, serverSortKey])
 
@@ -474,7 +475,7 @@ export default function AdminUsersPage() {
 
   const handleSave = async (userId: string) => {
     setSaving(true)
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const response = await fetch(`${API_URL}/api/admin/users/${userId}`, {
@@ -826,7 +827,7 @@ export default function AdminUsersPage() {
               because Apple subscription prices don't change without the
               user re-accepting. */}
           <RefreshStripePricesButton onDone={() => {
-            const t = localStorage.getItem('auth_token')
+            const t = safeStorage.get('auth_token')
             if (t) fetchUsers(t)
           }} />
         </div>

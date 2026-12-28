@@ -38,6 +38,7 @@ import { isBundledJob } from '@/lib/reportBundle'
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { onReportJobStarted } from '@/lib/reportJobStore'
 import { downloadWithRetry, reportErrorText, reportPollStop, REPORT_ENDED_TEXT, type ReportStop } from '@/lib/reportWait'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const POLL_MS = 3000
@@ -158,7 +159,7 @@ export default function ReportJobsIndicator() {
   const poll = useCallback(async () => {
     if (stopped.current) return
     // No token means nobody is signed in — do not poll at all.
-    if (typeof window === 'undefined' || !localStorage.getItem('auth_token')) return
+    if (typeof window === 'undefined' || !safeStorage.get('auth_token')) return
     try {
       const res = await fetchWithAuth(`${API_URL}/api/reports/jobs`)
       if (!res.ok) return

@@ -54,6 +54,7 @@ import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
 import { polygonAcres, polygonPerimeterFeet, formatPerimeter } from '@/lib/polygonGeometry'
 import { toRings } from '@/lib/polygonRings'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -550,7 +551,7 @@ export default function AdminPrivateTreatyStagingPage() {
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -1223,7 +1224,7 @@ export default function AdminPrivateTreatyStagingPage() {
 
   // Confirmation now happens in ConfirmDeleteTractModal before this is called.
   const handleDeleteTract = async (tractId: string, listingId: number) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     try {
       const response = await fetch(`${API_URL}/api/tracts/${tractId}`, {
         method: 'DELETE',

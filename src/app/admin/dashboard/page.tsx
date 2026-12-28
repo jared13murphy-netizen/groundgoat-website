@@ -32,6 +32,7 @@ import type { CountySalesData } from '@/components/map/CountySalesMap'
 import { COMPANY_COLORS } from '@/components/map/CountySalesMap'
 import ImageGallery from '@/components/admin/ImageGallery'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 // The Financial Command Center tile is shown only to the owner's login.
 const FINANCE_OWNER_ID = '3b645a44-e61e-4249-aebe-85dda1bb2507'
@@ -122,7 +123,7 @@ export default function AdminDashboard() {
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

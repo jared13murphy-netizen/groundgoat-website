@@ -24,6 +24,7 @@ import {
   Gavel,
   FileText
 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -106,7 +107,7 @@ export default function BatchScraperPage() {
 
   // Load ignored URLs from localStorage on mount
   useEffect(() => {
-    const stored = localStorage.getItem('batch_scraper_ignored_urls')
+    const stored = safeStorage.get('batch_scraper_ignored_urls')
     if (stored) {
       try {
         setIgnoredUrls(JSON.parse(stored))
@@ -117,7 +118,7 @@ export default function BatchScraperPage() {
   }, [])
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -310,7 +311,7 @@ export default function BatchScraperPage() {
     // Add to ignored list and persist
     const newIgnored = [...ignoredUrls, urlToIgnore]
     setIgnoredUrls(newIgnored)
-    localStorage.setItem('batch_scraper_ignored_urls', JSON.stringify(newIgnored))
+    safeStorage.set('batch_scraper_ignored_urls', JSON.stringify(newIgnored))
 
     // Move from land URLs to excluded URLs
     const urlItem = landUrls.find(u => u.url === urlToIgnore)
@@ -325,7 +326,7 @@ export default function BatchScraperPage() {
 
   const clearIgnoredUrls = () => {
     setIgnoredUrls([])
-    localStorage.removeItem('batch_scraper_ignored_urls')
+    safeStorage.remove('batch_scraper_ignored_urls')
   }
 
   const resetScraper = () => {

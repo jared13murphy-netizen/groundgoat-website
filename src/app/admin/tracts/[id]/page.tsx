@@ -11,6 +11,7 @@ import { priceConfirmMessage } from '@/lib/priceWarning'
 import { formatTillable } from '@/lib/tillable'
 import { fmtAcres } from '@/lib/numberFormat'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -79,7 +80,7 @@ export default function EditTractPage() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -169,7 +170,7 @@ export default function EditTractPage() {
     setError('')
     setSuccess('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const updateData: any = {}
@@ -286,7 +287,7 @@ export default function EditTractPage() {
 
   // Confirmation now happens in ConfirmDeleteTractModal before this is called.
   const confirmDeleteTract = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     setDeletingTract(true)
     setDeleteTractError(null)
 

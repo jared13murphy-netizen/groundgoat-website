@@ -1,5 +1,6 @@
 import { noteReportResponse } from './reportGate'
 import { apiPathOf, isAccountRead } from './apiRoute'
+import { hasUnsavedWork, SIGNIN_ENDED_EVENT } from './unsavedWork'
 import { DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_IDLE_MS, fetchWithStallGuard } from './downloadStream'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -85,6 +86,20 @@ async function refreshAccessToken(): Promise<RefreshResult> {
 }
 
 let cachedRefreshPromise: Promise<RefreshResult> | null = null
+
+/** One refresh however many calls ask at once (shared promise). When the
+ *  sign-in has really ended it says so on window (the staff tract editor
+ *  shows it) and goes nowhere: leaving is up to the caller. */
+async function renewSignIn(): Promise<RefreshResult> {
+  if (!cachedRefreshPromise) {
+    cachedRefreshPromise = refreshAccessToken().finally(() => {
+      cachedRefreshPromise = null
+    })
+  }
+  const result = await cachedRefreshPromise
+  if (result.kind === 'expired' && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNIN_ENDED_EVENT))
+  return result
+}
 
 // Hard timeout on every fetchWithAuth call. Per user 2026-05-24
 // incident #2: PT staging spinner stuck forever on refresh. checkAuth
@@ -192,6 +207,19 @@ async function fetchWithTransientRetry(
 const SCRAPER_PROXY_TIMEOUT_MS = 120_000
 
 export async function fetchScraperProxy(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await askScraperProxy(path, init)
+  // Our proxy marks the 401 it gives when our server refused the sign-in,
+  // before anything was passed on: only then renew it and ask once more (a
+  // tract save after a long day used to fail here). A 401 from the scraper
+  // itself is not marked and never sent twice. When the sign-in has ended the
+  // 401 is returned and the page stays: staff screens draw on this path.
+  if (response.status === 401 && response.headers.get('x-sign-in') === 'refused' && localStorage.getItem('refresh_token') && (await renewSignIn()).kind === 'ok') {
+    return askScraperProxy(path, init)
+  }
+  return response
+}
+
+async function askScraperProxy(path: string, init: RequestInit): Promise<Response> {
   const SCRAPER_PROXY_BASE = '/api/scraper-proxy'
   const token = (typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null) || ''
   const headers = new Headers(init.headers || {})
@@ -235,21 +263,17 @@ export async function fetchWithAuth(
   // backend transients — we surface them to the caller so the UI can show
   // a retry / spinner instead of bouncing to /signin.
   if (response.status === 401 && localStorage.getItem('refresh_token')) {
-    // De-dupe simultaneous refreshes via a shared promise.
-    if (!cachedRefreshPromise) {
-      cachedRefreshPromise = refreshAccessToken().finally(() => {
-        cachedRefreshPromise = null
-      })
-    }
-    const result = await cachedRefreshPromise
+    const result = await renewSignIn()
 
     if (result.kind === 'ok') {
       headers.set('Authorization', `Bearer ${result.token}`)
       response = await fetchWithTimeout(url, { ...options, headers }, timeoutMs)
     } else if (result.kind === 'expired') {
       // Genuinely signed out. Skip redirect when we're already on /signin
-      // so we don't create a redirect loop.
-      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/signin')) {
+      // so we don't create a redirect loop, and never leave unsaved work
+      // (staff tract editor): it stays on screen and saves once the person
+      // has signed in on another tab.
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/signin') && !hasUnsavedWork()) {
         window.location.href = '/signin'
       }
     }

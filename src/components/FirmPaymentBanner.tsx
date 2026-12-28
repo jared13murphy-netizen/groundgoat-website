@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { firmPaymentText } from '@/lib/firmPayment'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -15,7 +16,7 @@ export default function FirmPaymentBanner({ isAdmin }: { isAdmin: boolean }) {
   const [error, setError] = useState<string | null>(null)
 
   const openBilling = async () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token || busy) return
     setBusy(true)
     setError(null)

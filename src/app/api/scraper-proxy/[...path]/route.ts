@@ -39,7 +39,8 @@ async function fetchWithTimeout(
  */
 type AuthResult =
   | { ok: true; token: string }
-  | { ok: false; status: number; error: string }
+  // refused: our server itself said this sign-in is no longer valid
+  | { ok: false; status: number; error: string; refused?: boolean }
 
 async function verifyAdmin(req: NextRequest): Promise<AuthResult> {
   const authHeader = req.headers.get('authorization') || ''
@@ -53,7 +54,7 @@ async function verifyAdmin(req: NextRequest): Promise<AuthResult> {
       { headers: { Authorization: `Bearer ${token}` } },
       AUTH_TIMEOUT_MS,
     )
-    if (!meRes.ok) return { ok: false, status: 401, error: 'Session expired or invalid — sign in again.' }
+    if (!meRes.ok) return { ok: false, status: 401, error: 'Session expired or invalid — sign in again.', refused: meRes.status === 401 }
     const user = await meRes.json()
     if (user?.account_type !== 'groundgoat_admin') return { ok: false, status: 403, error: 'Admin access required.' }
     return { ok: true, token }
@@ -76,7 +77,8 @@ async function handler(
   // Auth gate — must be a GG admin.
   const auth = await verifyAdmin(req)
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status })
+    // The mark lets the page renew the sign-in and ask again (lib/fetchWithAuth).
+    return NextResponse.json({ error: auth.error }, { status: auth.status, headers: auth.refused ? { 'x-sign-in': 'refused' } : undefined })
   }
 
   // Reconstruct the scraper path from the catch-all segments.

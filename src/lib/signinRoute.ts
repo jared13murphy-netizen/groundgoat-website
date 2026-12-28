@@ -13,6 +13,12 @@ export function signinErrorText(status: number | null): string {
   return 'Incorrect email or password'
 }
 
+/** The password was right, but this browser refuses to keep the session. */
+export const SIGNIN_NOT_KEPT = "Your browser is blocking saved data, so we can't keep you signed in. Turn off private browsing or allow cookies for groundgoat.com."
+
+/** Sign-up, back from a reload with no password to sign in with. */
+export const EMAIL_HAS_ACCOUNT = 'This email already has an account.'
+
 /** "Reset password" when our server answered something other than OK. */
 export function forgotPasswordErrorText(status: number): string {
   // Backend /api/auth/forgot-password: limiter 5/minute per address.
