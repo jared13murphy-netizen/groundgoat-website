@@ -1,7 +1,7 @@
 // Owner 12/27: a card customer who cancels during the free trial keeps access
 // until the trial ends and is never charged. Every cancel screen says so
 // first. The wording matches the backend's stripe_service.trial_portal_notice.
-// (A firm's trial still ends at once: the server sends that notice itself.)
+// A firm's trial follows the same rule (12/28).
 
 export const trialCancelNotice = (day: string | null) =>
   day
