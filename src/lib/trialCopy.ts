@@ -84,15 +84,26 @@ export const runsUntilText = (day: string) => `Your free trial runs until ${day}
 // ── The pages that sell a plan (/, /basic, /premium, /management-firm) ──
 
 /** What such a page knows about a signed-in visitor. 'checking': not
- *  answered yet. null: signed out, or still has the free trial. */
-export type PlanPageVisitor = 'checking' | { resume: TrialResume | null } | null
+ *  answered yet. 'plan on': has access through a plan now. null: signed out,
+ *  or no plan and still has the free trial. */
+export type PlanPageVisitor = 'checking' | 'plan on' | { resume: TrialResume | null } | null
+
+/** Does this person have access through any plan now: their own, as a firm's
+ *  admin, or on a firm's seat? From /api/auth/me, and trial-resume `has_plan`
+ *  (a cancelled firm's paid time shows only there). */
+export function hasPlanOn(me: unknown, resume: TrialResume | null = null): boolean {
+  if (resume?.has_plan) return true
+  if (!me || typeof me !== 'object') return false
+  const m = me as Record<string, unknown>
+  return m.nationwide_plan === true || m.firm_billing_status === 'active' || m.firm_billing_status === 'trialing'
+}
 
 /** The words in place of "30 Days Free"; null = the page as it is. A visitor
  *  with a plan on (or not known yet) is told neither "free" nor "charged
  *  today". A firm never continues a personal trial. */
 export function planPageCopy(v: PlanPageVisitor, isFirm: boolean): { badge: string; note: string | null } | null {
   if (v === null) return null
-  if (v === 'checking' || v.resume?.has_plan) return { badge: 'Cancel anytime', note: null }
+  if (v === 'checking' || v === 'plan on') return { badge: 'Cancel anytime', note: null }
   const c = trialCopy(false, '', undefined, isFirm ? null : v.resume)
   return { badge: c.badge, note: c.cardNote }
 }

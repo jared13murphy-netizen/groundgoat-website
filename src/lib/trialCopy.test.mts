@@ -1,7 +1,7 @@
 // Run: node src/lib/trialCopy.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { continuesText, planPageCopy, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
+import { continuesText, hasPlanOn, planPageCopy, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
 
 assert.equal(readTrialEligible({ trial_eligible: false }), false)
 assert.equal(readTrialEligible({ trial_eligible: true }), true)
@@ -76,8 +76,20 @@ assert.deepEqual(paid, { badge: 'Charged today', note: used.cardNote })
 assert.deepEqual(planPageCopy({ resume: null }, true), paid, 'the server did not answer')
 assert.deepEqual(planPageCopy({ resume: back }, false), { badge: 'Free trial continues', note: SENTENCE })
 assert.deepEqual(planPageCopy({ resume: back }, true), paid, 'a firm never continues a personal trial')
-for (const v of ['checking', { resume: { how: null, text: null, has_plan: true } }, { resume: { how: 'resume', text: SENTENCE, has_plan: true } }] as const)
+for (const v of ['checking', 'plan on'] as const)
   assert.deepEqual(planPageCopy(v, false), { badge: 'Cancel anytime', note: null }, 'a plan is on: neither free nor charged today')
+// A plan is on: own plan, firm admin, firm seat (a seat member still has a trial of their own).
+const seat = { account_type: 'firm_user', trial_eligible: true, nationwide_plan: false }
+for (const firm_billing_status of ['active', 'trialing']) assert.ok(hasPlanOn({ ...seat, firm_billing_status }), firm_billing_status)
+assert.ok(hasPlanOn({ trial_eligible: false, nationwide_plan: true, firm_billing_status: null }), 'own Basic / Premium plan')
+assert.ok(hasPlanOn({ ...seat, firm_billing_status: 'cancelled' }, { how: null, text: null, has_plan: true }), 'a cancelled firm, paid time left')
+for (const me of [null, {}, { ...seat, firm_billing_status: 'cancelled' }, { trial_eligible: false, nationwide_plan: false }])
+  assert.ok(!hasPlanOn(me, { how: null, text: null }), JSON.stringify(me))
+const hook = readFileSync(new URL('../hooks/usePlanPageVisitor.ts', import.meta.url), 'utf8')
+assert.ok(hook.includes("if (hasPlanOn(me)) return 'plan on'") && hook.includes("if (hasPlanOn(me, resume)) return 'plan on'"))
+// The sign-up plan step: to the Subscription page, and nothing is offered before that is known.
+assert.ok(signup.includes('hasPlanOn(me, resume))) {\n          leaving = true\n          router.replace(\'/account/subscription\')'))
+assert.ok(signup.includes("{step === 2 && gate === 'ok' && !planPending && ("))
 for (const f of ['HomePage', 'PlanLanding']) {
   const src = readFileSync(new URL(`../components/${f}.tsx`, import.meta.url), 'utf8')
   assert.ok(src.includes('usePlanPageVisitor()'), f)

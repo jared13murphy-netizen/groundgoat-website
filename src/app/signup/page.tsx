@@ -11,7 +11,7 @@ import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } 
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
-import { PROMISE_BROKEN_TEXT, fetchTrialResume, promiseBroken, readTrialEligible, signupTrialEligible, trialCopy, type TrialResume } from '@/lib/trialCopy'
+import { PROMISE_BROKEN_TEXT, fetchTrialResume, hasPlanOn, promiseBroken, readTrialEligible, signupTrialEligible, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -193,15 +193,33 @@ function SignUpContent() {
   const [verifyForTrial, setVerifyForTrial] = useState<unknown>(null)
   // True once the signed-in profile has answered (or there is none to ask).
   const [meChecked, setMeChecked] = useState(false)
+  const madeSession = useRef<string | null>(null)   // the auth token this page stored
+  // Signed in with the trial used: free days left (owner 12/27)?
+  const [trialResume, setTrialResume] = useState<TrialResume | null>(null)
   useEffect(() => {
     if (step < 2 || meForTrial) return
     const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) { setMeChecked(true); return }
     let live = true
+    let leaving = false
+    const slow = setTimeout(() => { if (live) setMeChecked(true) }, 8000)
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => (r.ok ? r.json() : null))
-      .then(me => {
+      .then(async me => {
         if (!live || !me) return
+        const resume = hasPlanOn(me) ? null : await fetchTrialResume(API_URL, token)
+        if (!live) return
+        // A plan is on (their own, a firm's, a firm seat, or a cancelled trial
+        // still running): the Subscription page, never a second plan (12/28).
+        // Not while signing up another email here. A free Basic account may
+        // still buy Premium on this step.
+        if (resume?.how === 'resume'
+            || (!formData.email.trim() && me.free_account !== 'basic_state' && me.free_account !== 'premium_state' && hasPlanOn(me, resume))) {
+          leaving = true
+          router.replace('/account/subscription')
+          return
+        }
+        setTrialResume(resume)
         // Free account (owner 12/17): Premium has nothing to buy; Basic may
         // only buy Premium (the server refuses anything else).
         if (me?.free_account === 'premium_state') { router.replace('/account'); return }
@@ -213,27 +231,10 @@ function SignUpContent() {
         if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
-      .finally(() => { if (live) setMeChecked(true) })
-    return () => { live = false }
+      .finally(() => { clearTimeout(slow); if (live && !leaving) setMeChecked(true) })
+    return () => { live = false; clearTimeout(slow) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
-
-  // Signed in with the trial used: free days left (owner 12/27)? A
-  // cancelled trial that is still on is kept with Resume on the Subscription
-  // page, never with a second plan.
-  const [trialResume, setTrialResume] = useState<TrialResume | null>(null)
-  const trialUsedHere = readTrialEligible(meForTrial) === false
-  useEffect(() => {
-    const token = safeStorage.get('auth_token')
-    if (!trialUsedHere || !token) return
-    let live = true
-    fetchTrialResume(API_URL, token).then(r => {
-      if (!live) return
-      if (r?.how === 'resume') { router.replace('/account/subscription'); return }
-      setTrialResume(r)
-    })
-    return () => { live = false }
-  }, [trialUsedHere, router])
 
   // Every step change starts at the top of the page. Without this, advancing
   // to "Select Your States" left the user scrolled at the bottom, below the
@@ -477,6 +478,9 @@ function SignUpContent() {
   // A signed-in person's home state arrives a moment after the page: until it
   // does, show the same screen with the button waiting, never a different one.
   const profilePending = !formData.homeState && !meChecked
+  // Signed in: no plan is offered until it is known whether one is already on.
+  const planPending = step === 2 && !meChecked && !formData.email.trim() && typeof window !== 'undefined'
+    && !!safeStorage.get('auth_token') && safeStorage.get('auth_token') !== madeSession.current
   const skipConfirmLook = skipConfirm || (nationwide && selectedPlan !== 'firm' && profilePending)
 
   // Signed in with no home state on the profile: save the one picked here
@@ -1062,7 +1066,6 @@ function SignUpContent() {
 
   // The same on the plan step (12/28, a shared computer): nothing of the
   // person stays, on the page or in the browser.
-  const madeSession = useRef<string | null>(null)   // the auth token this page stored
   const startOver = () => {
     useDifferentEmail()
     // The account was already made here and its checkout did not open: that
@@ -1896,9 +1899,9 @@ function SignUpContent() {
 
           {/* Step 2: Plan Selection */}
           {/* Plans could not be read: never guess the switch (owner 12/17). */}
-          {(step === 2 || step === 3) && gate !== 'ok' && (
+          {(step === 2 || step === 3) && (gate !== 'ok' || planPending) && (
             <div className="card text-center py-10" data-testid="plans-gate">
-              {gate === 'loading' ? (
+              {gate === 'loading' || planPending ? (
                 <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
               ) : (
                 <>
@@ -1916,7 +1919,7 @@ function SignUpContent() {
             </div>
           )}
 
-          {step === 2 && gate === 'ok' && (
+          {step === 2 && gate === 'ok' && !planPending && (
             <div className="space-y-6">
               {/* Monthly / Annual (owner 2026-11-06). This is a REAL choice:
                   the selected cycle is what checkout bills. (The 7/31 toggle
