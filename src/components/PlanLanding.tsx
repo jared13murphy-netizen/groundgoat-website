@@ -8,7 +8,9 @@ import {
 } from 'lucide-react'
 import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, planFeatures, type BillingCycle } from '@/config/pricing'
 import { planLandingContent, type PlanHighlight } from '@/config/planLanding'
+import { usePlanPageVisitor } from '@/hooks/usePlanPageVisitor'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
+import { planPageCopy } from '@/lib/trialCopy'
 import { firmPriceDisplay, firmRates, statePlanPriceNote, type PlanSwitch } from '@/lib/planSwitch'
 import { PromoVideoSection } from '@/components/PromoVideo'
 import { DEMO_BOOKING_URL } from '@/lib/links'
@@ -106,6 +108,8 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
   const firmPerUser = planSwitch.firm.perUser
   const c = planLandingContent(plan, { nationwide, firmPerUser })
   const isFirm = plan === 'firm'
+  // A signed-in person whose free trial is used is never promised another.
+  const back = planPageCopy(usePlanPageVisitor(), isFirm)
   // The firm is annual-only on today's price; monthly or annual per user.
   const showCycle = !isFirm || firmPerUser
   const [cycle, setCycle] = useState<BillingCycle>('monthly')
@@ -166,7 +170,9 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
             {c.topHeadline}
           </h1>
           <p className="text-base md:text-xl text-gg-gray-300">
-            <b className="text-white">{FREE_LABEL}</b>, then {thenLine}. Cancel anytime.
+            {back
+              ? <>{thenLine.charAt(0).toUpperCase() + thenLine.slice(1)}. {back.note ?? 'Cancel anytime.'}</>
+              : <><b className="text-white">{FREE_LABEL}</b>, then {thenLine}. Cancel anytime.</>}
           </p>
           {isFirm && (
             <div className="mt-6 flex flex-col items-center gap-2">
@@ -261,7 +267,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
             </div>
           )}
           <div className="card border-gg-pink glow-pink-sm hover:translate-y-0">
-            <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
+            <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{back ? back.badge : FREE_LABEL}</span>
             <h2 className="font-display text-3xl font-bold text-white mb-2">{c.eyebrow}</h2>
             <p className="text-gg-gray-400 mb-6">{PRICING[plan].description}</p>
             <div className="mb-1">
@@ -281,7 +287,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
               <CTA big />
             </div>
             <p className="text-center text-gg-gray-500 text-sm mt-4">
-              Nothing is charged for 30 days · {billedLine} · Cancel anytime
+              {back ? (back.note ?? `${billedLine} · Cancel anytime`) : <>Nothing is charged for 30 days · {billedLine} · Cancel anytime</>}
             </p>
           </div>
           {isFirm && (
@@ -302,9 +308,11 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-gg-pink/10 rounded-full blur-[150px]" />
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 text-center">
           <h2 className="font-display text-3xl md:text-5xl font-bold text-white mb-4">
-            Start with <span className="text-gradient">{FREE_LABEL}</span>
+            {back ? <>Start <span className="text-gradient">{c.eyebrow}</span></> : <>Start with <span className="text-gradient">{FREE_LABEL}</span></>}
           </h2>
-          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {isFirm && planSwitch.firm.perUser ? `Then ${firmRates(planSwitch.firm, cycle)}` : `${price.amount}/${price.unit} after that`} · Cancel anytime</p>
+          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {back
+            ? `${isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`} · ${back.badge === 'Cancel anytime' ? '' : `${back.badge} · `}Cancel anytime`
+            : `${isFirm && planSwitch.firm.perUser ? `Then ${firmRates(planSwitch.firm, cycle)}` : `${price.amount}/${price.unit} after that`} · Cancel anytime`}</p>
           <CTA big />
         </div>
       </section>
@@ -315,7 +323,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 md:py-4 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-between md:justify-center gap-4 md:gap-7">
           <span className="text-black text-sm md:text-lg font-semibold leading-snug">
             {c.eyebrow}<span className="hidden md:inline"> · </span><br className="md:hidden" />
-            {FREE_LABEL.toLowerCase()}<span className="hidden md:inline">, then {isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`}</span>
+            {back ? back.badge.toLowerCase() : FREE_LABEL.toLowerCase()}<span className="hidden md:inline">{back ? ' · ' : ', then '}{isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`}</span>
           </span>
           <Link href={href} className="h-12 md:h-[52px] px-5 md:px-7 rounded-xl bg-black text-white text-base md:text-[17px] font-bold inline-flex items-center hover:bg-gg-gray-800 transition-colors">
             Start Subscription

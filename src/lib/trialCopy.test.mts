@@ -1,7 +1,7 @@
 // Run: node src/lib/trialCopy.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { continuesText, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
+import { continuesText, planPageCopy, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
 
 assert.equal(readTrialEligible({ trial_eligible: false }), false)
 assert.equal(readTrialEligible({ trial_eligible: true }), true)
@@ -67,4 +67,29 @@ const account = readFileSync(new URL('../app/account/subscription/page.tsx', imp
 for (const page of [signup, account]) assert.ok(page.includes('fetchTrialResume(API_URL, token)') && page.includes('promiseBroken('))
 assert.ok(account.includes('runsUntilText(trialRunsUntil)') && account.includes('continuesText(trialRunsUntil)'))
 assert.ok(account.includes('Upgrading turns your plan back on.'), 'said before Confirm Upgrade on a cancelled trial')
+assert.ok(account.includes('premiumTrial.chargeNotice || premiumTrial.assurance'), 'the Get Premium box says charged today')
+
+// The pages that sell a plan (12/28): never a second free trial.
+assert.equal(planPageCopy(null, false), null, 'signed out, or still has the trial: the page as it is')
+const paid = planPageCopy({ resume: { how: null, text: null } }, false)
+assert.deepEqual(paid, { badge: 'Charged today', note: used.cardNote })
+assert.deepEqual(planPageCopy({ resume: null }, true), paid, 'the server did not answer')
+assert.deepEqual(planPageCopy({ resume: back }, false), { badge: 'Free trial continues', note: SENTENCE })
+assert.deepEqual(planPageCopy({ resume: back }, true), paid, 'a firm never continues a personal trial')
+for (const v of ['checking', { resume: { how: null, text: null, has_plan: true } }, { resume: { how: 'resume', text: SENTENCE, has_plan: true } }] as const)
+  assert.deepEqual(planPageCopy(v, false), { badge: 'Cancel anytime', note: null }, 'a plan is on: neither free nor charged today')
+for (const f of ['HomePage', 'PlanLanding']) {
+  const src = readFileSync(new URL(`../components/${f}.tsx`, import.meta.url), 'utf8')
+  assert.ok(src.includes('usePlanPageVisitor()'), f)
+  const promises = src.split('\n').filter(l => /\{FREE_LABEL|charged for 30 days/.test(l))
+  for (const l of promises) assert.ok(/[bB]ack\b/.test(l) || l.includes(': <><b'), `${f} promises a trial to everyone: ${l.trim()}`)
+}
+
+// Resume: the page shows the state in the answer itself, not a later read (12/28).
+assert.ok(account.includes('if (data.subscription) setSubscriptionData(data.subscription)\n      else await fetchSubscriptions(token)'))
+// A firm's cancelled / ended plan is said on the pages, not only in pop-ups.
+const teamPage = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
+assert.ok(account.includes('{subscriptionData.plan_end_text}') && teamPage.includes('{planEndText}'))
+for (const hidden of ['{!planEnded && <FirmPayMethod />}', '{!planEnded && <FirmBackupPayMethod />}', '{planEnded ? ('])
+  assert.ok(teamPage.includes(hidden), hidden)
 console.log('PASS trial copy')

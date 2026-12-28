@@ -55,6 +55,8 @@ export interface TrialResume {
    *  still on (Resume Subscription). null: charged today. */
   how: 'checkout' | 'resume' | null
   text: string | null
+  /** A plan is on now (sent only when true). */
+  has_plan?: boolean
 }
 
 export async function fetchTrialResume(apiUrl: string, token: string): Promise<TrialResume | null> {
@@ -78,6 +80,22 @@ export const PROMISE_BROKEN_TEXT = 'Your free trial has now ended, so subscribin
 export const continuesText = (day: string) =>
   `Your free trial continues: $0 today. Your first charge is on ${day}. Cancel anytime.`
 export const runsUntilText = (day: string) => `Your free trial runs until ${day}. You won't be charged.`
+
+// ── The pages that sell a plan (/, /basic, /premium, /management-firm) ──
+
+/** What such a page knows about a signed-in visitor. 'checking': not
+ *  answered yet. null: signed out, or still has the free trial. */
+export type PlanPageVisitor = 'checking' | { resume: TrialResume | null } | null
+
+/** The words in place of "30 Days Free"; null = the page as it is. A visitor
+ *  with a plan on (or not known yet) is told neither "free" nor "charged
+ *  today". A firm never continues a personal trial. */
+export function planPageCopy(v: PlanPageVisitor, isFirm: boolean): { badge: string; note: string | null } | null {
+  if (v === null) return null
+  if (v === 'checking' || v.resume?.has_plan) return { badge: 'Cancel anytime', note: null }
+  const c = trialCopy(false, '', undefined, isFirm ? null : v.resume)
+  return { badge: c.badge, note: c.cardNote }
+}
 
 /** `amount` = what is charged (e.g. "$59.99/mo" or "$799.99"). */
 export function trialCopy(eligible: TrialEligible, amount: string, trialDays = 30, resume: TrialResume | null = null): TrialCopy {

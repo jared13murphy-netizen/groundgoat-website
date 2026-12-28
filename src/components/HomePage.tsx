@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { usePlanPageVisitor } from '@/hooks/usePlanPageVisitor'
+import { planPageCopy } from '@/lib/trialCopy'
 import { PRICING, FREE_LABEL, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmPriceDisplay, statePlanPriceNote, PLAN_LABELS, type PlanSwitch } from '@/lib/planSwitch'
@@ -112,6 +114,10 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
   const nationwide = planSwitch.nationwide
   const firmPerUser = planSwitch.firm.perUser
   const firmPrice = firmPriceDisplay(planSwitch.firm, pricingCycle)
+  // A signed-in person whose free trial is used is never promised another.
+  const visitor = usePlanPageVisitor()
+  const back = planPageCopy(visitor, false)
+  const firmBack = planPageCopy(visitor, true)
   const [currentSlide, setCurrentSlide] = useState(0)
   const [userLocation, setUserLocation] = useState<string | null>(null)
 
@@ -538,7 +544,7 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
           <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
             {/* Basic Plan */}
             <div className="card relative flex flex-col">
-              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
+              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{back ? back.badge : FREE_LABEL}</span>
               <h3 className="font-display text-2xl font-bold text-white mb-2">{PLAN_LABELS.basic_state}</h3>
               <p className="text-gg-gray-400 mb-6">For active land investors</p>
               <div className="mb-1">
@@ -597,10 +603,11 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
                 </li>
               </ul>
               <Link href={`${PLAN_LANDING_PATH.basic_state}?cycle=${pricingCycle}`} className="btn-secondary w-full text-center block">
-                Get {FREE_LABEL}
+                {back ? 'See Plan' : `Get ${FREE_LABEL}`}
               </Link>
               <p className="text-center text-gg-gray-500 text-sm mt-4">
                 {pricingCycle === 'monthly' ? 'Billed monthly' : 'Billed annually'} • Cancel anytime
+                {back?.note && <><br />{back.note}</>}
               </p>
             </div>
 
@@ -609,7 +616,7 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
               <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gg-pink text-black text-sm font-semibold px-4 py-1 rounded-full">
                 Most Popular
               </div>
-              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
+              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{back ? back.badge : FREE_LABEL}</span>
               <h3 className="font-display text-2xl font-bold text-white mb-2">{PLAN_LABELS.premium_state}</h3>
               <p className="text-gg-gray-400 mb-6">For data-driven land professionals</p>
               <div className="mb-1">
@@ -648,16 +655,17 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
                 </li>
               </ul>
               <Link href={`${PLAN_LANDING_PATH.premium_state}?cycle=${pricingCycle}`} className="btn-primary w-full text-center block">
-                Get {FREE_LABEL}
+                {back ? 'See Plan' : `Get ${FREE_LABEL}`}
               </Link>
               <p className="text-center text-gg-gray-500 text-sm mt-4">
                 {pricingCycle === 'monthly' ? 'Billed monthly' : 'Billed annually'} • Cancel anytime
+                {back?.note && <><br />{back.note}</>}
               </p>
             </div>
 
             {/* Management Firm Plan */}
             <div className="card relative flex flex-col">
-              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{FREE_LABEL}</span>
+              <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{firmBack ? firmBack.badge : FREE_LABEL}</span>
               <h3 className="font-display text-2xl font-bold text-white mb-2">Management Firm</h3>
               <p className="text-gg-gray-400 mb-6">For teams and professionals</p>
               <div className="mb-1">
@@ -704,10 +712,11 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
                 </li>
               </ul>
               <Link href={firmPerUser ? `${PLAN_LANDING_PATH.firm}?cycle=${pricingCycle}` : PLAN_LANDING_PATH.firm} className="btn-secondary w-full text-center block">
-                Get {FREE_LABEL}
+                {firmBack ? 'See Plan' : `Get ${FREE_LABEL}`}
               </Link>
               <p className="text-center text-gg-gray-500 text-sm mt-4">
                 {firmPrice.billed} • Cancel anytime
+                {firmBack?.note && <><br />{firmBack.note}</>}
               </p>
               {/* No user limit once per-user pricing is ON: nothing to ask us for. */}
             </div>

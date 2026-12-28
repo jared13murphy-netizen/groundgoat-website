@@ -63,6 +63,9 @@ export default function TeamPage() {
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
   const [trialCancelled, setTrialCancelled] = useState(false)  // cancelled, on until trialEnd: nothing is billed
+  // The server's own reading (12/28): a cancelled plan's end, and a plan that is over.
+  const [planEndText, setPlanEndText] = useState<string | null>(null)
+  const [planEnded, setPlanEnded] = useState(false)
   const [paymentProblem, setPaymentProblem] = useState(false)
   // A failed seat payment that took a user back (Team seat_payment_notices).
   const [seatNotices, setSeatNotices] = useState<SeatPaymentNotice[]>([])
@@ -164,6 +167,8 @@ export default function TeamPage() {
         setBill(readFirmBill(data.pricing))
         setTrialEnd(data.trial_end || null)
         setTrialCancelled(data.trial_cancelled === true)
+        setPlanEndText(data.plan_end_text || null)
+        setPlanEnded(data.plan_ended === true)
         setPaymentProblem(firmPaymentProblem(data?.subscription_status, data?.payment_failed))
         setTrialing(data?.subscription_status === 'trialing')
         setSeatNotices(readSeatNotices(data?.seat_payment_notices))
@@ -497,7 +502,7 @@ export default function TeamPage() {
               <p className="text-gg-gray-400">Manage your firm's team members</p>
             </div>
           </div>
-          <button
+          {!planEnded && <button
             onClick={() => {
               setError('')
               // Invite-and-pay: the invite itself adds the paid seat, after
@@ -509,12 +514,12 @@ export default function TeamPage() {
           >
             <UserPlus size={18} />
             Add Member
-          </button>
+          </button>}
         </div>
 
         {paymentProblem && <FirmPaymentBanner isAdmin />}
-        <FirmPayMethod />
-        <FirmBackupPayMethod />
+        {!planEnded && <FirmPayMethod />}
+        {!planEnded && <FirmBackupPayMethod />}
         {seatNotices.map((n) => (
           <div key={n.id} className="mb-6 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3" data-testid="seat-payment-notice">
             <p className="text-sm text-red-300 flex-1 min-w-[12rem]">{n.message}</p>
@@ -544,9 +549,25 @@ export default function TeamPage() {
           </div>
         )}
 
+        {planEndText && (
+          <div className="card bg-yellow-500/10 border-yellow-500/30 mb-6" data-testid="plan-end">
+            <h3 className="font-semibold text-white">Your plan is cancelled</h3>
+            <p className="text-white text-sm mt-1">{planEndText}</p>
+          </div>
+        )}
+
         {/* Plan Info. With a newer server: the firm's bill exactly as Stripe
             has it (lines, total, cycle, next bill), CONTRACT §7. */}
-        {billView ? (
+        {planEnded ? (
+          <div className="card mb-8" data-testid="plan-ended">
+            <h3 className="font-semibold text-white">Your firm&apos;s plan has ended</h3>
+            <p className="text-gg-gray-400 text-sm mt-1">
+              Nothing is being charged. Renew it on the{' '}
+              <Link href="/account/subscription" className="text-gg-pink hover:underline">Subscription page</Link>{' '}
+              to bring your whole team back.
+            </p>
+          </div>
+        ) : billView ? (
           <div className="card bg-gradient-to-r from-gg-pink/10 to-purple-500/10 border-gg-pink/30 mb-8">
             <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <div className="flex items-center gap-4">
