@@ -59,7 +59,7 @@ function FeedbackInner() {
       setStatus('saved')
     } catch {
       setStatus('ready')
-      setError('That did not go through. Please try again.')
+      setError('That did not go through.')
     }
   }
 

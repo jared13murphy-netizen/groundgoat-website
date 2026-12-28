@@ -231,7 +231,7 @@ function CountyPicker({
       onClose()
     } catch {
       setSaving(false)
-      setSaveError("Your counties didn't save. Try again.")
+      setSaveError("Your counties didn't save.")
     }
   }, [state.abbrev, counties, changes, checked, saving, onSaved, onClose])
 
@@ -390,14 +390,14 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         const detail = body && typeof body.detail === 'string' ? body.detail : null
-        throw new Error(detail || "Your states didn't save. Try again.")
+        throw new Error(detail || "Your states didn't save.")
       }
       onSaved(normalizeAlertStates(body && Array.isArray(body.states) ? body.states : draft))
       setSaving(false)
       onClose()
     } catch (err) {
       setSaving(false)
-      setSaveError(err instanceof Error && err.message ? err.message : "Your states didn't save. Try again.")
+      setSaveError(err instanceof Error && err.message ? err.message : "Your states didn't save.")
     }
   }
 
@@ -605,7 +605,7 @@ export default function NotificationsPage() {
       if (Array.isArray(data.preferences)) setPreferences(data.preferences)
     } catch {
       setPreferences((prev) => prev.map((p) => (keySet.has(prefKey(p)) ? { ...p, enabled: oldValue[prefKey(p)] } : p)))
-      setPrefError("Couldn't save. Please try again.")
+      setPrefError("That didn't save.")
     } finally {
       setPrefBusy((prev) => { const next = new Set(prev); keys.forEach((k) => next.delete(k)); return next })
     }
@@ -690,7 +690,7 @@ export default function NotificationsPage() {
       }
       setMutedByState(byState)
     } catch {
-      setGeoError("Couldn't update your counties. Please try again.")
+      setGeoError("Your counties didn't update.")
     } finally {
       setBulkBusy(false)
     }

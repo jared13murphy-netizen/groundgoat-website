@@ -269,7 +269,7 @@ export function useTractEditor({
     // Owner 12/1: never show a browser error ("signal is aborted without
     // reason", "Failed to fetch") in the edit box; say it plainly instead.
     const m = raw && /signal|aborted|failed to fetch|load failed|networkerror|timed out/i.test(raw)
-      ? 'The map is taking longer than usual to answer. Please try that again.' : raw
+      ? 'The map is taking longer than usual to answer.' : raw
     setErrorState(m); onErrorRef.current?.(m)
   }, [])
 
@@ -843,7 +843,7 @@ export function useTractEditor({
       const shown = refAcresRef.current ? refAcresRef.current.regrid : measured
       setNotice(addParcelsNotice({ op: step.op, count: step.members.size, acres: shown, piecesBefore, piecesAfter: rings.length, addedPieces: geometryPieces(d.boundary as any) }))
     } catch (e: any) {
-      setError(e?.message || 'That parcel could not be added. Please try again.')
+      setError(e?.message || 'That parcel was not added.')
     } finally {
       togglingRef.current = false; setBusy(null)
     }

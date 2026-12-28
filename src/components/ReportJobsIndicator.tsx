@@ -37,6 +37,7 @@ import { Loader2, FileText, Download, X, AlertCircle, Mail } from 'lucide-react'
 import { isBundledJob } from '@/lib/reportBundle'
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { onReportJobStarted } from '@/lib/reportJobStore'
+import { downloadWithRetry, reportErrorText, reportPollStop, REPORT_ENDED_TEXT, type ReportStop } from '@/lib/reportWait'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const POLL_MS = 3000
@@ -67,6 +68,8 @@ type Job = {
 // this component choreographing its own exit.
 type Phase =
   | 'download-fallback' // auto-download failed — manual button stays up
+  | 'download-held'     // the Download button's own tries got no file yet — button stays up
+  | 'download-gone'     // the server no longer has it (404/410) — no button
   | 'download-success'  // ring completing + checkmark drawing + hold
   | 'download-exit'     // collapsing out
   | 'email-hold'         // "Sent to your email", holding
@@ -193,14 +196,22 @@ export default function ReportJobsIndicator() {
   // Downloads the finished PDF exactly once. Returns whether it worked —
   // callers decide what to do with a failure (fall back to the manual
   // button rather than pretend it succeeded).
-  const autoDownload = async (job: Job): Promise<boolean> => {
-    if (autoDownloadedRef.current.has(job.job_id)) return true
+  // 'ok' saved; 'held' no file yet (button stays); otherwise a 4xx that ends
+  // it: lib/reportWait reportPollStop (gone / upgrade / signedout).
+  const autoDownload = async (job: Job): Promise<'ok' | 'held' | ReportStop> => {
+    if (autoDownloadedRef.current.has(job.job_id)) return 'ok'
     try {
       // 120 s for the answer to start, then cut only after 60 s with no
-      // bytes (slow lines finish); asked once (owner 12/26).
-      const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
-        async (r) => (r.ok ? r.blob() : null))
-      if (!res.ok || !blob) return false
+      // bytes (slow lines finish) — per try. No file (network, 5xx "still
+      // being fetched") is asked again by itself, 3 tries in all (owner
+      // 12/28: never ask a customer to download a report again).
+      const got = await downloadWithRetry(async () => {
+        const { res, body: blob } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
+          async (r) => (r.ok ? r.blob() : null))
+        return { status: res.status, value: blob ? { res, blob } : null }
+      })
+      if (got.value == null) return (got.status != null && reportPollStop(got.status)) || 'held'
+      const { res, blob } = got.value
       const dispo = res.headers.get('Content-Disposition') || ''
       const match = dispo.match(/filename="?([^";]+)"?/i)
       const url = URL.createObjectURL(blob)
@@ -212,10 +223,19 @@ export default function ReportJobsIndicator() {
       a.remove()
       URL.revokeObjectURL(url)
       autoDownloadedRef.current.add(job.job_id)
-      return true
+      return 'ok'
     } catch {
-      return false
+      return 'held'
     }
+  }
+
+  // A download that ended on a 4xx (12/28): the server no longer has it ->
+  // "did not finish", no button; no report access or signed out -> the card
+  // goes (fetchWithAuth / lib/reportGate already open the upgrade screen or
+  // the sign-in page).
+  const endDownload = (job: Job, stop: ReportStop) => {
+    if (stop === 'gone') setPhase((p) => ({ ...p, [job.job_id]: 'download-gone' }))
+    else manualDismiss(job.job_id)
   }
 
   const finishExit = (jobId: string) => {
@@ -229,9 +249,10 @@ export default function ReportJobsIndicator() {
     const reduced = prefersReducedMotion()
 
     if (job.delivery === 'download') {
-      const ok = await autoDownload(job)
-      if (!ok) {
-        setPhase((p) => ({ ...p, [job.job_id]: 'download-fallback' }))
+      const got = await autoDownload(job)
+      if (got !== 'ok') {
+        if (got === 'held') setPhase((p) => ({ ...p, [job.job_id]: 'download-fallback' }))
+        else endDownload(job, got)
         return
       }
       setPhase((p) => ({ ...p, [job.job_id]: 'download-success' }))
@@ -282,28 +303,14 @@ export default function ReportJobsIndicator() {
   const download = async (job: Job) => {
     setDownloading(job.job_id)
     try {
-      const { res, body: got } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${job.job_id}/download`,
-        async (r) => (r.ok ? { blob: await r.blob(), err: null } : { blob: null, err: await r.json().catch(() => null) }))
-      if (!res.ok || !got.blob) {
-        // 410 means someone already took it — the queue is a hand-off, not
-        // an archive, so say that rather than failing silently.
-        alert(got.err?.detail || 'That report could not be downloaded. Build it again.')
-        return
-      }
-      const blob = got.blob
-      const dispo = res.headers.get('Content-Disposition') || ''
-      const match = dispo.match(/filename="?([^";]+)"?/i)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = match?.[1] || job.filename || 'ground-goat-report.pdf'
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-      manualDismiss(job.job_id)
-    } catch {
-      alert('That report could not be downloaded. Build it again.')
+      // Same tries as the automatic download. No pop-up and never "build it
+      // again" (owner 12/28): the file is kept on the server, so the
+      // Download button stays and says so.
+      autoDownloadedRef.current.delete(job.job_id)
+      const got = await autoDownload(job)
+      if (got === 'ok') manualDismiss(job.job_id)
+      else if (got === 'held') setPhase((p) => ({ ...p, [job.job_id]: 'download-held' }))
+      else endDownload(job, got)
     } finally {
       setDownloading(null)
     }
@@ -322,7 +329,7 @@ export default function ReportJobsIndicator() {
         const p = phase[job.job_id]
         const name = job.label || LABEL[job.job_type] || 'Report'
         const reduced = prefersReducedMotion()
-        const stateColor: StateColor = isError ? 'red' : building ? 'sky' : 'emerald'
+        const stateColor: StateColor = isError || p === 'download-gone' ? 'red' : building ? 'sky' : 'emerald'
         const style = STATE_STYLE[stateColor]
 
         const isSuccess = p === 'download-success' || p === 'download-exit'
@@ -331,7 +338,7 @@ export default function ReportJobsIndicator() {
 
         let icon: React.ReactNode
         if (building) icon = <Loader2 size={18} className="animate-spin text-sky-400" />
-        else if (isError) icon = <AlertCircle size={18} className="text-red-400" />
+        else if (isError || p === 'download-gone') icon = <AlertCircle size={18} className="text-red-400" />
         else if (isSuccess) icon = <SuccessCheck animate={!reduced && p === 'download-success'} />
         else if (isEmailDone) icon = <Mail size={18} className="text-emerald-400" />
         else if (job.delivery === 'email') icon = <Mail size={18} className="text-sky-400" />
@@ -339,10 +346,12 @@ export default function ReportJobsIndicator() {
 
         let subtitle: string
         if (building) subtitle = 'Building — you can keep browsing, this finishes on its own.'
-        else if (isError) subtitle = job.error || 'That report did not finish.'
+        else if (isError) subtitle = reportErrorText(job.error)
         else if (p === 'download-success' || p === 'download-exit') subtitle = 'Report downloaded'
         else if (isEmailDone) subtitle = 'Sent to your email'
         else if (p === 'download-fallback') subtitle = 'Ready to download.'
+        else if (p === 'download-gone') subtitle = REPORT_ENDED_TEXT
+        else if (p === 'download-held') subtitle = 'Your report is ready. The file has not come through yet.'
         else subtitle = job.delivery === 'email' ? 'Sent to your email.' : 'Ready to download.'
 
         return (
@@ -366,7 +375,7 @@ export default function ReportJobsIndicator() {
             >
               <p className="text-sm font-medium text-black">{name}</p>
               <p className="mt-0.5 text-xs text-gray-600">{subtitle}</p>
-              {p === 'download-fallback' && (
+              {(p === 'download-fallback' || p === 'download-held') && (
                 <button
                   onClick={() => download(job)}
                   disabled={downloading === job.job_id}

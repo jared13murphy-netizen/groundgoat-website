@@ -453,12 +453,12 @@ export default function SubscriptionPage() {
       }, PAYMENT_TIMEOUT_MS)
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
-        throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
+        throw new Error(parseApiError(data, 'Checkout did not open.'))
       }
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
-      setError(err.message || 'Could not start checkout. Please try again.')
+      setError(err.message || 'Checkout did not open.')
       setStartingCheckout(false)
     }
   }
@@ -489,12 +489,12 @@ export default function SubscriptionPage() {
       }, PAYMENT_TIMEOUT_MS)
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
-        throw new Error(parseApiError(data, 'Could not start checkout. Please try again.'))
+        throw new Error(parseApiError(data, 'Checkout did not open.'))
       }
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
-      setError(err.message || 'Could not start checkout. Please try again.')
+      setError(err.message || 'Checkout did not open.')
       setAddingState(false)
     }
   }

@@ -7,6 +7,8 @@
  */
 import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
+import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
+import { openReportUpgrade } from '@/lib/reportGate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -111,7 +113,8 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* non-JSON error body — keep the status message */
     }
-    throw new Error(detail)
+    // status: report waits stop at once on 401 / 403 (12/28).
+    throw Object.assign(new Error(detail), { status: res.status })
   }
   return res.json()
 }
@@ -1110,27 +1113,36 @@ export async function queueAndAwaitBuilt(
   params: Record<string, any> = {},
 ): Promise<string> {
   const q = await queueReportSafely(target, kind, params)
+  // Never given up for being slow (owner 12/28): the SAME report is checked
+  // until it is built or really ends — every 3 s, then every 15 s after five
+  // minutes, for up to an hour (lib/reportWait). A dropped check is simply
+  // checked again; the report is still there on the server.
   const started = Date.now()
-  let misses = 0
-  while (Date.now() - started < 5 * 60 * 1000) {
-    await pause(3000)
+  while (reportStillWaiting(Date.now() - started)) {
+    await pause(reportPollDelayMs(Date.now() - started, 3000))
     // A tract/parcel report belongs to no farm or project: it is in the
     // caller's own unfiltered list.
     let reports: ReportRow[]
     try {
       reports = (await reportListFor(target)).reports || []
-      misses = 0
-    } catch (e) {
-      // One slow or dropped check must not lose a report that is building.
-      if (++misses >= 20) throw e
+    } catch (e: any) {
+      // Signed out / no report access: stop now (12/28) — fetchWithAuth
+      // sends a truly signed-out person to /signin; 403 opens the upgrade.
+      const stop = typeof e?.status === 'number' && e.status !== 404 ? reportPollStop(e.status) : null
+      if (stop) {
+        if (stop === 'upgrade') openReportUpgrade()
+        throw Object.assign(new Error(reportStopText(stop)), { status: e.status })
+      }
       continue
     }
     const row = reports.find((r) => r.id === q.id)
-    if (!row) throw new Error('That report went missing.')
-    if (row.status === 'failed') throw new Error(row.error || 'The report failed to build.')
+    if (!row) throw new Error(REPORT_ENDED_TEXT)
+    if (row.status === 'failed') throw new Error(reportErrorText(row.error))
     if (row.status === 'done' && row.ready) return row.id
   }
-  throw new Error('The report is taking too long — check Reports in Saved Projects.')
+  // Past the hour: a Map It report has no list a customer can open later, so
+  // the page says plainly it did not finish (the app says the same).
+  throw new Error(REPORT_ENDED_TEXT)
 }
 
 // ── Saved reports (owner 2026-11-03) ───────────────────────────────────

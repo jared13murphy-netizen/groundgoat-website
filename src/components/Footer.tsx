@@ -36,12 +36,12 @@ function FooterSubscribeRow() {
         body: JSON.stringify({ email: email.trim(), website }),
       })
       if (!res.ok) {
-        setServerError('Something went wrong. Please try again in a moment.')
+        setServerError('That did not go through.')
         return
       }
       setSuccess(true)
     } catch {
-      setServerError('Something went wrong. Please try again in a moment.')
+      setServerError('That did not go through.')
     } finally {
       setSubmitting(false)
     }
