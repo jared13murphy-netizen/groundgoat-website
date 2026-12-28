@@ -174,7 +174,7 @@ export const CARD_INFO = {
     title: 'Trials ending',
     shows: 'Everyone whose free trial ends in the next 7 days, soonest first: their plan, the day it ends, and whether the first charge can happen. Staff who can open the Command Center see this card; it has no dollar amounts.',
     calc: [
-      'The same people as the Trials that pay card’s "ending this week": a plan of their own on a free trial that ends from now to 7 days ahead. A firm counts once, at its admin; firm users never.',
+      'Who is listed: everyone with a plan of their own on a free trial that ends from now to 7 days ahead. A firm counts once, at its admin; firm users never.',
       'One row per trial. When someone has two separate trials the card says both numbers, and the statuses add up to the trials.',
       'Will be charged: Stripe has a card (or bank account) that is still good on the trial’s last day, or Apple says it will renew. A bank can still turn a card down on the day.',
       'Cancelled: they cancelled or turned off renewal, so no charge will happen.',

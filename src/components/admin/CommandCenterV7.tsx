@@ -575,7 +575,7 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
     .reduce((a, k) => a + (Number(bs[k]) || 0), 0)
   return (
     <div className="v-card" data-testid="v7-trials-ending">
-      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days{te ? ` · ${te.cards_checked_at ? `cards read ${trialRead(te.cards_checked_at)}` : 'cards not read in the last hour'}` : ''}</small><Info k="trialsEnding" /></div>
+      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days</small><Info k="trialsEnding" /></div>
       {!te ? <span className="v-mut">{DASH} {why}</span> : <>
         <div className="v-tes" data-testid="v7-trials-summary">
           <b>{n0(te.people)}</b> {te.people === 1 ? 'person' : 'people'} ·{' '}
@@ -587,6 +587,8 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
           {bs.unchecked > 0 ? <> · <span className="w">{n0(bs.unchecked)} not checked yet</span></> : null}
           {bs.nothing_due > 0 ? <> · <span>{n0(bs.nothing_due)} nothing to charge</span></> : null}
           {overdue > 0 ? <> · <span className="w">+ {n0(overdue)} past their end date</span></> : null}
+          {te.cards_checked_at ? <> · <span>cards read {trialRead(te.cards_checked_at)}</span></>
+            : <> · <span className="w">cards not read in the last hour</span></>}
         </div>
         <div className="v-feed">
           {rows.length ? rows.map((r: any, i: number) => (
