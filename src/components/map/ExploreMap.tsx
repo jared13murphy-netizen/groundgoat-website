@@ -146,6 +146,11 @@ import { locateNoteItem, type NoteSearchResult } from '@/lib/notes'
 import NotesPanel from '@/components/notes/NotesPanel'
 import { myMapsCounts, type MyMapsCounts, listSavedPins, createSavedPin, renameSavedPin, deleteSavedPin, SAVED_PIN_NAME_MAX, type SavedPin } from '@/lib/configurableMapping'
 import { pinMinZoom, tileDotMinZoom, saleDotFade } from '@/lib/pinZooms'
+import { resolveTractDotLngLat } from '@/lib/polygonCentroid'
+import {
+  CIRCLES_STOP_ZOOM, COUNTY_CLICK_MAX_ZOOM, pointsBox, clickedCountyName, openedFrom, openedAfterMove, openedFilter,
+  LatestClick, type OpenedCounty, type PointLike,
+} from '@/lib/countyPins'
 import { AUCTION_LABEL_ANCHORS, AUCTION_LABEL_FULL_ZOOM } from '@/lib/auctionDotLabel'
 import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
@@ -2674,6 +2679,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   >([])
   // Read by the county-count view loader (declared before hasActiveFilters).
   const hasActiveFiltersRef = useRef(false)
+  // The county whose circle was clicked, drawn as pins below zoom 9 in place
+  // of its circle (lib/countyPins). Null = every county shows its circle.
+  const [openedCounty, setOpenedCounty] = useState<OpenedCounty | null>(null)
+  const circleClickRef = useRef(new LatestClick())
   const [countyCounts, setCountyCounts] = useState<
     Array<{ state: string; county: string; count: number; lat: number; lng: number; dot_count?: number | null }>
   >([])
@@ -4634,6 +4643,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     let debounce: ReturnType<typeof setTimeout> | null = null
     let reaskTimer: ReturnType<typeof setTimeout> | null = null
     setCountyCounts([])
+    circleClickRef.current.cancel()
+    setOpenedCounty(null)
 
     const viewNow = (): ViewBounds | null => {
       try {
@@ -5273,6 +5284,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // Same signal drives the "large searches take longer" overlay copy —
     // county-scoped searches are small/fast and never show it.
     setChatSearchLargeArea(!hasCountyFilter)
+    setOpenedCounty(null)
     durableDotsByIdRef.current.clear(); durableDotsPushedSizeRef.current = -1
     // CODE AUDITOR FIX (2026-07-09): clearing the JS accumulator above
     // isn't enough on its own — the rendered GeoJSONSource still holds
@@ -5817,14 +5829,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // b. CLEAR everything off the map — tract layer, durable parcel-sale
     // dots, and today's green dots — before firing any refetch, so there
     // is never a frame where old-filter dots sit next to new-filter tracts.
-    loadedCellsRef.current = new Set()
-    tractMapRef.current = new Map()
-    tractsGenRef.current++
-    setTracts([])
-    durableDotsByIdRef.current.clear(); durableDotsPushedSizeRef.current = -1
-    const durableSrc = mapRef.current?.getSource(DURABLE_DOT_SOURCE)
-    if (durableSrc && 'setData' in durableSrc) {
-      (durableSrc as maplibregl.GeoJSONSource).setData(EMPTY_FC)
+    // Applied again with nothing changed: what is drawn is already right, and
+    // no filter change follows to load the dots again (12/28).
+    if (JSON.stringify(committed) !== JSON.stringify(appliedFilters)) {
+      loadedCellsRef.current = new Set()
+      tractMapRef.current = new Map()
+      tractsGenRef.current++
+      setTracts([])
+      durableDotsByIdRef.current.clear(); durableDotsPushedSizeRef.current = -1
+      const durableSrc = mapRef.current?.getSource(DURABLE_DOT_SOURCE)
+      if (durableSrc && 'setData' in durableSrc) {
+        (durableSrc as maplibregl.GeoJSONSource).setData(EMPTY_FC)
+      }
     }
     // Today's green dots are always-on (unfiltered) for now — do NOT clear
     // them on Apply (would blank then repopulate = flicker). They become
@@ -6145,6 +6161,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // reads the same endpoint and still labels it "tracts" — see backend
   // comment) so this combines them client-side for the website's own
   // (word-free) bubble label.
+  // Find Comps, a Goat Search and Mailings draw as if no county were open.
+  const drawnCounty = subjectTractId || searchActive || mailingsOpen ? null : openedCounty
+  const drawnCountyRef = useRef(drawnCounty)
+  drawnCountyRef.current = drawnCounty
   const countyCountGeoJSON = useMemo((): GeoJSON.FeatureCollection => {
     // Owner 12/22 ("it fills the map with circles and numbers"): the
     // unfiltered nationwide counts loaded with the page sat in this source
@@ -6165,6 +6185,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // wherever sold-parcel dots render, per "the circle must equal the
         // dots underneath." Was `c.count` alone, which dropped them.
         .filter(c => circleCount(c) != null && c.lat != null && c.lng != null)
+        // An opened county shows its pins instead.
+        .filter(c => !(drawnCounty && c.state === drawnCounty.state && c.county === drawnCounty.county))
         .map(c => ({
           type: 'Feature' as const,
           geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
@@ -6175,14 +6197,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           },
         })),
     }
-  }, [countyCounts, hasActiveFilters, salesVis.countyCountCircles, salesVis.countyCountAddsSaleDots])
+  }, [countyCounts, hasActiveFilters, salesVis.countyCountCircles, salesVis.countyCountAddsSaleDots, drawnCounty])
   const countyCirclesHaveData = countyCountGeoJSON.features.length > 0
 
   // Load tracts for a bounding box
   const CELL_LIMIT = 1000
   const loadTractsForBounds = useCallback(async (bounds: {
     min_lat: number; max_lat: number; min_lng: number; max_lng: number
-  }) => {
+  }, county?: string): Promise<ApiMapTract[] | undefined> => {
+    // `county` (a circle click): only that county's tracts, at any zoom.
     const { min_lat, max_lat, min_lng, max_lng } = bounds
     // Never an inside-out, zero-area or non-number box (owner 12/23).
     if (!isUsableBox({ south: min_lat, north: max_lat, west: min_lng, east: max_lng })) return
@@ -6194,15 +6217,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // the user can't see yet. 8.5 = small preload margin so the data
     // is already in the local cache the instant pins appear at z=9.
     const map = mapRef.current
-    if (map && map.getZoom() < 8.5) return
+    if (!county && map && map.getZoom() < 8.5) return
 
     // Use precise bounds rounded to 0.5 degrees for cache keys
     const r = (v: number) => Math.round(v * 2) / 2
-    const gridKey = `${r(min_lat)},${r(min_lng)},${r(max_lat)},${r(max_lng)}`
+    const gridKey = `${county ?? ''}${r(min_lat)},${r(min_lng)},${r(max_lat)},${r(max_lng)}`
     // Already loaded with a complete (non-capped) result — skip.
-    if (loadedCellsRef.current.has(gridKey)) return
+    if (!county && loadedCellsRef.current.has(gridKey)) return
     // Already in flight — skip duplicate concurrent fetch.
-    if (loadingCellsRef.current.has(gridKey)) return
+    if (!county && loadingCellsRef.current.has(gridKey)) return
     loadingCellsRef.current.add(gridKey)
 
     // Capture the generation this fetch started under. If a filter
@@ -6232,6 +6255,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (subjectTractIdRef.current) {
         filterParams.sale_status = 'sold'
       }
+      if (county) filterParams.county_name = county
       const extraParams = Object.entries(filterParams).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
       // Always request polygons — isAcceptableMapTract filters out tracts
       // without polygon_coordinates (used for centroid + boundary draws),
@@ -6261,6 +6285,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             }
           }
           setTracts(Array.from(tractMapRef.current.values()))
+          if (county) return data.tracts.filter(t => isAcceptableMapTract(t, isUpcomingFilter, now))
         }
       }
     } catch (err) {
@@ -8674,11 +8699,21 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // (owner 11/13). Read through a ref: the fetch is a stable callback.
   const searchActiveRef = useRef(searchActive)
   searchActiveRef.current = searchActive
+  // With a filter on the pins start where the count circles stop. Mailings
+  // keeps the normal floor.
+  const filteredFrom = hasActiveFilters && !mailingsOpen ? CIRCLES_STOP_ZOOM : null
+  const filteredFromRef = useRef(filteredFrom)
+  filteredFromRef.current = filteredFrom
   // Comp-report mode: z9 again (owner 11/16), see pinMinZoom.
   const durableDotMinZoom = () => pinMinZoom(
-    { search: searchActiveRef.current, comp: !!subjectTractIdRef.current },
+    { search: searchActiveRef.current, comp: !!subjectTractIdRef.current, filteredFrom: filteredFromRef.current },
     DURABLE_DOT_MIN_ZOOM,
   )
+  // What draws: the same, or lower while a clicked county is open.
+  const durableDotDrawZoom = () => Math.min(durableDotMinZoom(), drawnCountyRef.current?.from ?? Infinity)
+  // Where the tile dots take over: the loaded dots stop exactly there (they
+  // stopped at 11 while the tile dots start at 12, so neither drew between).
+  const durableDotMaxZoom = () => tileDotMinZoom({ comp: !!subjectTractIdRef.current }, REGRID_OWNER_LABEL_MIN_ZOOM)
   const DURABLE_DOT_MIN_ACRES = 10 // owner rule: never show parcel dots under 10 acres
 
   // Selected comps recolour their dot (owner, 2026-08-05: "when I add a
@@ -8970,14 +9005,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map || !mapLoaded) return
     const inComp = !!subjectTractId
     try {
-      syncDurableDotLayers(map, DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, durableDotMinZoom(), {
+      syncDurableDotLayers(map, DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, durableDotDrawZoom(), {
         inComp,
         hide: hideParcelDotsForFilters,
-        // Tile dots own z>=REGRID_MIN_ZOOM; cap here so one parcel is never
+        // Tile dots own z>=durableDotMaxZoom(); cap here so one parcel is never
         // drawn by both layers at the same zoom — EXCEPT when parcel-data
         // filters are active: the tile layer stands down (it can't express
         // them) and the server-filtered durable dots own every zoom.
-        maxZoom: (REGRID_SALE_PINS_ENABLED && !parcelDataDotFiltersActive(appliedFilters)) ? REGRID_MIN_ZOOM : 24,
+        maxZoom: (REGRID_SALE_PINS_ENABLED && !parcelDataDotFiltersActive(appliedFilters)) ? durableDotMaxZoom() : 24,
       })
       // AUDIT FIX 2026-07-26: PARCEL_SALE_PLUS_LAYER (the live-tile dot
       // layer that owns z>=REGRID_MIN_ZOOM) was never wired to this gate —
@@ -9015,7 +9050,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       }
     } catch {/* layer torn down */}
   }, [
-    mapLoaded, subjectTractId, hideParcelDotsForFilters, searchActive,
+    mapLoaded, subjectTractId, hideParcelDotsForFilters, searchActive, filteredFrom, drawnCounty,
     appliedFilters.soilRatingMin, appliedFilters.soilRatingMax,
     appliedFilters.pctTillableMin, appliedFilters.pctTillableMax,
     appliedFilters.tillableAcresMin, appliedFilters.tillableAcresMax,
@@ -9363,8 +9398,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
   const fetchDurableDotsForBounds = useCallback(async (
     bounds: { south: number; north: number; west: number; east: number },
-    opts?: { bypassZoomGate?: boolean },
-  ) => {
+    opts?: { bypassZoomGate?: boolean; county?: string },
+  ): Promise<PointLike[] | undefined> => {
     const map = mapRef.current
     if (!map) return
     // OWNER RULING 2026-07-25: comp mode's floor now matches explore's —
@@ -9418,16 +9453,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               parcelDataScope: resolveParcelDataScope(filtersRef.current.stateFilter, regridConfigRef.current?.parcel_data_states),
             })
       ) || ownerSearchActiveRef.current || !salesShownRef.current
+      // Below the old floor, never download dots the filters hide.
+      if (hideForFilters && !opts?.bypassZoomGate && zoomFloor === CIRCLES_STOP_ZOOM && !subjectTractIdRef.current
+        && map.getZoom() < DURABLE_DOT_MIN_ZOOM) return
       const inComp = !!subjectTractIdRef.current
       // Same one helper the filter-reactive effect uses — the pan path
       // must never compute this differently from the effect, which is
       // exactly how the "+" ended up hidden over a visible dot.
-      syncDurableDotLayers(map, DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, durableDotMinZoom(), {
+      syncDurableDotLayers(map, DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, durableDotDrawZoom(), {
         inComp,
         hide: hideForFilters,
         // Same data-filter exception as the mount effect above — the pan
         // path must never compute this differently.
-        maxZoom: (REGRID_SALE_PINS_ENABLED && !parcelDataDotFiltersActive(filtersRef.current)) ? REGRID_MIN_ZOOM : 24,
+        maxZoom: (REGRID_SALE_PINS_ENABLED && !parcelDataDotFiltersActive(filtersRef.current)) ? durableDotMaxZoom() : 24,
       })
     } catch {/* layer torn down */}
     // Show Sales off (owner 12/24): no dots are fetched, so the map is
@@ -9487,6 +9525,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // has_polygon is a tract-only concept (dots have no polygon) —
       // strip it so it doesn't silently no-op server-side.
       qs.delete('has_polygon')
+      if (opts?.county) qs.set('county_name', opts.county)
       // This build can ask again for one dot's print text (fetchDeedDisplayRef),
       // so the server may leave it out of a very wide view.
       qs.set('lite_ok', '1')
@@ -9546,7 +9585,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       for (const d of filtered) {
         // A wide view comes back without the print text (server: "lite"), so a
         // dot that already has its text keeps it.
-        const heldDisplay = (durableDotsByIdRef.current.get(d.id)?.properties as any)?.display ?? null
+        const held = durableDotsByIdRef.current.get(d.id)?.properties as any
+        const heldDisplay = held?.display ?? null
         durableDotsByIdRef.current.set(d.id, {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [d.lng, d.lat] },
@@ -9554,13 +9594,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             id: d.id, saleprice: d.saleprice, saledate: d.saledate, acres: d.acres,
             // the server's print strings ride along (read from the ref, never queried back)
             display: d.display ?? heldDisplay, price_mode: d.price_mode ?? null,
+            openedIn: opts?.county ?? held?.openedIn, // drawn below zoom 9 while that county is open
           },
         })
       }
       // recomputeCoincidentDeeds owns pushing the (possibly suppressed)
       // feature set to the GL source — see its definition above for why
       // a raw setData here would miss the comp-map coincident-dot fold.
+      if (opts?.county) durableDotsPushedSizeRef.current = -1 // same dots, new tag: push them again
       recomputeCoincidentDeeds()
+      return filtered
     } catch {/* transient fetch failure or stopped — next moveend (or the caller) retries */}
     finally {
       clearTimeout(dotsTimer)
@@ -9621,16 +9664,21 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded) return
-    const mode = { search: searchActive, comp: !!subjectTractId }
-    const tractFloor = pinMinZoom(mode, TRACT_PIN_MIN_ZOOM)
+    const mode = { search: searchActive, comp: !!subjectTractId, filteredFrom }
+    const tractFloor = Math.min(pinMinZoom(mode, TRACT_PIN_MIN_ZOOM), drawnCounty?.from ?? Infinity)
+    // A filter alone brings the pins, not their price labels: those pile up
+    // on each other this far out, so they keep their zoom.
+    const labelFloor = pinMinZoom({ ...mode, filteredFrom: null }, TRACT_PIN_MIN_ZOOM)
     for (const id of ['tract-pin-circles', 'tract-pin-labels', 'tract-pin-labels-auction', 'tract-pin-dots-auction-keepout', 'tract-pin-plus']) {
-      try { if (map.getLayer(id)) map.setLayerZoomRange(id, tractFloor, 24) } catch {/* torn down */}
+      try { if (map.getLayer(id)) map.setLayerZoomRange(id, /label|keepout/.test(id) ? labelFloor : tractFloor, 24) } catch {/* torn down */}
     }
     try {
       if (map.getLayer(DURABLE_DOT_LAYER)) {
-        const fade: any = saleDotFade(durableDotMinZoom())
+        const fade: any = saleDotFade(durableDotDrawZoom())
         map.setPaintProperty(DURABLE_DOT_LAYER, 'circle-opacity', fade)
         map.setPaintProperty(DURABLE_DOT_LAYER, 'circle-stroke-opacity', fade)
+        const own = openedFilter(drawnCounty, ['==', ['get', 'openedIn'], drawnCounty?.name ?? '']) as any
+        map.setFilter(DURABLE_DOT_LAYER, own)
       }
     } catch {/* torn down */}
     try {
@@ -9643,7 +9691,73 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       void fetchDurableDotsForBounds({ south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() })
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchActive, subjectTractId, mapLoaded])
+  }, [searchActive, subjectTractId, mapLoaded, filteredFrom, drawnCounty])
+
+  // Mailings closed: load the pins its map did without.
+  const mailingsWasOpenRef = useRef(false)
+  useEffect(() => {
+    const was = mailingsWasOpenRef.current
+    mailingsWasOpenRef.current = mailingsOpen
+    const map = mapRef.current
+    if (!was || mailingsOpen || !map || !hasActiveFiltersRef.current) return
+    const b = map.getBounds()
+    void fetchDurableDotsForBounds({ south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() })
+  }, [mailingsOpen, fetchDurableDotsForBounds])
+
+  // A count circle was clicked: show that county's matching sales and tracts
+  // (what its number counts), wherever they are in the county.
+  const openCountyCircleRef = useRef<(state: string, county: string, center: [number, number]) => void>(() => {})
+  openCountyCircleRef.current = async (state, county, center) => {
+    const map = mapRef.current
+    if (!map) return
+    if (ownerSearchActive) { // owner results hide the pink pins: same move as before
+      map.easeTo({ center, zoom: 10, duration: 800 })
+      return
+    }
+    const isLatest = circleClickRef.current.begin()
+    const searchAtClick = searchActiveRef.current
+    const name = clickedCountyName(state, county)
+    const outline = countySearchBounds([name], '', await loadCountyOutlines(), STATE_FIPS_TO_ABBR)
+    const area = outline ? padArea(outline)
+      : { south: center[1] - 1, north: center[1] + 1, west: center[0] - 1, east: center[0] + 1 }
+    if (!isLatest()) return
+    const wantDots = salesVis.countyCountAddsSaleDots && !hideParcelDotsForFilters
+      && filtersRef.current.dateRange !== 'upcoming'   // past sales never match an upcoming window
+    const [dots, countyTracts] = await Promise.all([
+      wantDots ? fetchDurableDotsForBounds(area, { bypassZoomGate: true, county: name }) : undefined,
+      loadTractsForBounds({ min_lat: area.south, max_lat: area.north, min_lng: area.west, max_lng: area.east }, name),
+    ])
+    // The user moved, clicked another circle, changed the filters or opened
+    // another mode meanwhile: the map is theirs.
+    if (!isLatest() || mapRef.current !== map || mapInteractionSuspendedRef.current
+      || subjectTractIdRef.current || searchActiveRef.current !== searchAtClick) return
+    const complete = countyTracts && (dots || !wantDots)
+    // No answer, or nothing found: frame the whole county and leave its circle on.
+    const found = (complete && pointsBox([
+      ...(dots ?? []),
+      ...countyTracts.map(t => {
+        const at = resolveTractDotLngLat(t.latitude, t.longitude, t.polygon_coordinates)
+        return { lat: at?.[1], lng: at?.[0] }
+      }),
+    ])) || null
+    const box = found ?? area
+    const bounds: [[number, number], [number, number]] = [[box.west, box.south], [box.east, box.north]]
+    // more room at the top: the menu bar lies over the map
+    const fit = { padding: { top: 100, bottom: 60, left: 60, right: 60 }, maxZoom: COUNTY_CLICK_MAX_ZOOM }
+    const from = found ? openedFrom(map.cameraForBounds(bounds, fit)?.zoom ?? CIRCLES_STOP_ZOOM) : null
+    map.fitBounds(bounds, { ...fit, duration: 800 })
+    setOpenedCounty(from == null ? null : { state, county, name, from, tractIds: (countyTracts ?? []).map(t => t.id) })
+  }
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    const click = circleClickRef.current
+    const onMoveStart = () => click.cancel()
+    const onMoveEnd = () => setOpenedCounty(o => openedAfterMove(o, map.getZoom()))
+    map.on('movestart', onMoveStart)
+    map.on('moveend', onMoveEnd)
+    return () => { map.off('movestart', onMoveStart); map.off('moveend', onMoveEnd) }
+  }, [mapLoaded])
 
   // Map versions (public_sources/map_flip.py): a county update moves its state's map pointer in the
   // SAME database commit as the parcels, dots and labels. Every minute while the map is open (and
@@ -12143,7 +12257,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map.getLayer('tract-pin-circles')) return
     const filter = comparableVisibleIds
       ? (['in', ['get', 'tractId'], ['literal', Array.from(comparableVisibleIds)]] as any)
-      : null
+      // An opened county: below zoom 9 only its own tracts.
+      : openedFilter(drawnCounty, ['in', ['get', 'tractId'], ['literal', drawnCounty?.tractIds ?? []]]) as any
     try {
       map.setFilter('tract-pin-circles', filter)
       // The label layers keep their plain / auction split (owner 12/11).
@@ -12152,7 +12267,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       map.setFilter('tract-pin-labels-auction', withBase(TRACT_PIN_AUCTION_LABEL_BASE_FILTER))
       map.setFilter('tract-pin-dots-auction-keepout', withBase(TRACT_PIN_AUCTION_LABEL_BASE_FILTER))
     } catch {/* layer not ready */}
-  }, [mapLoaded, comparableVisibleIds])
+  }, [mapLoaded, comparableVisibleIds, drawnCounty])
 
   // Create dedicated subject tract marker in comparables mode
   const subjectMarkerRef = useRef<maplibregl.Marker | null>(null)
@@ -12543,7 +12658,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       const f = e.features?.[0]
       if (!f) return
       const geom = f.geometry as GeoJSON.Point
-      map.easeTo({ center: geom.coordinates as [number, number], zoom: 10, duration: 800 })
+      const at = geom.coordinates as [number, number]
+      // Find Comps keeps its own move; everywhere else the click frames the
+      // county's matching sales.
+      if (subjectTractIdRef.current) map.easeTo({ center: at, zoom: 10, duration: 800 })
+      else openCountyCircleRef.current(String(f.properties?.state ?? ''), String(f.properties?.county ?? ''), at)
     }
     const onEnter = () => { if (mapInteractionSuspendedRef.current) return; map.getCanvas().style.cursor = 'pointer' }
     const onLeave = () => { if (mapInteractionSuspendedRef.current) return; map.getCanvas().style.cursor = '' }
