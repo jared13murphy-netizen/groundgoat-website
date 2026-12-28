@@ -46,8 +46,51 @@ export function signupTrialEligible(i: {
   return fromMe !== null ? fromMe : readTrialEligible(i.verify)
 }
 
+// ── Coming back with free days left (owner 12/27) ───────────────────────
+// The server (GET /api/subscriptions/trial-resume) gives the sentence with the
+// date Stripe is given at checkout. The page never works it out itself.
+
+export interface TrialResume {
+  /** checkout: a new checkout is $0 today. resume: the cancelled trial is
+   *  still on (Resume Subscription). null: charged today. */
+  how: 'checkout' | 'resume' | null
+  text: string | null
+}
+
+export async function fetchTrialResume(apiUrl: string, token: string): Promise<TrialResume | null> {
+  try {
+    const r = await fetch(`${apiUrl}/api/subscriptions/trial-resume`, { headers: { Authorization: `Bearer ${token}` } })
+    return r.ok ? await r.json() : null
+  } catch {
+    return null
+  }
+}
+
+/** The page said $0 today, but the checkout just made would charge today
+ *  (the last free days ran out while the page was open): do not open it. */
+export function promiseBroken(shown: TrialResume | null, checkout: { trial_days?: unknown }): boolean {
+  return shown?.how === 'checkout' && checkout.trial_days === 0
+}
+export const PROMISE_BROKEN_TEXT = 'Your free trial has now ended, so subscribing is charged today.'
+
+/** The same sentences as the server's (trial_guard.continues_text /
+ *  runs_until_text), for a page that already has the plan's end date. */
+export const continuesText = (day: string) =>
+  `Your free trial continues: $0 today. Your first charge is on ${day}. Cancel anytime.`
+export const runsUntilText = (day: string) => `Your free trial runs until ${day}. You won't be charged.`
+
 /** `amount` = what is charged (e.g. "$59.99/mo" or "$799.99"). */
-export function trialCopy(eligible: TrialEligible, amount: string, trialDays = 30): TrialCopy {
+export function trialCopy(eligible: TrialEligible, amount: string, trialDays = 30, resume: TrialResume | null = null): TrialCopy {
+  if (eligible === false && resume?.how === 'checkout' && resume.text) {
+    return {
+      badge: 'Free trial continues',
+      cardNote: resume.text,
+      priceLabel: 'After your free trial',
+      button: 'Continue My Free Trial',
+      chargeNotice: null,
+      assurance: resume.text,
+    }
+  }
   if (eligible === false) {
     return {
       badge: 'Charged today',

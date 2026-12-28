@@ -3,7 +3,8 @@
 import { appOrigin } from '@/lib/appOrigin'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, useRef } from 'react'
-import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/trialCancel'
+import { cancelWarning, needsTrialWarning, trialCancelNotice } from '@/lib/trialCancel'
+import { PROMISE_BROKEN_TEXT, continuesText, fetchTrialResume, promiseBroken, runsUntilText, type TrialResume } from '@/lib/trialCopy'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
@@ -427,6 +428,15 @@ export default function SubscriptionPage() {
   // already off, be taken over by the paid Premium plan (the old row is
   // retired when the payment completes); a renewing Apple plan is never
   // offered this (it would bill twice).
+  // Free days left after an ended plan (owner 12/27): read when the box opens.
+  const [premiumResume, setPremiumResume] = useState<TrialResume | null>(null)
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token')
+    if (!showPremiumCheckout || !token) return
+    let live = true
+    fetchTrialResume(API_URL, token).then(r => { if (live) setPremiumResume(r) })
+    return () => { live = false }
+  }, [showPremiumCheckout])
   const handlePremiumCheckout = async () => {
     // Switch ON (CONTRACT §2.5): one plan for every state, sent with the home
     // state (the server uses the profile's home state first).
@@ -454,6 +464,10 @@ export default function SubscriptionPage() {
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Checkout did not open.'))
+      }
+      if (promiseBroken(premiumResume, data)) {
+        setPremiumResume(null)
+        throw new Error(PROMISE_BROKEN_TEXT)
       }
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
@@ -580,12 +594,12 @@ export default function SubscriptionPage() {
       })
       if (response.ok) {
         const data = await response.json()
-        // Owner 11/29: on a free trial, say that cancelling ends access at
-        // once BEFORE the Stripe billing page opens.
+        // Owner 11/29: on a free trial, say what cancelling does BEFORE the
+        // Stripe billing page opens (the server's words, 12/27).
         const pageSeesTrial = (subscriptionData?.areas || []).some(
           (sub: any) => sub.status === 'trialing' && sub.payment_platform !== 'apple')
         if (needsTrialWarning(data.on_trial, pageSeesTrial)) {
-          setTrialPortal({ url: data.url, notice: data.trial_cancel_notice || TRIAL_CANCEL_NOTICE })
+          setTrialPortal({ url: data.url, notice: data.trial_cancel_notice || trialCancelNotice(null) })
         } else {
           window.location.href = data.url
         }
@@ -856,6 +870,10 @@ export default function SubscriptionPage() {
   // cancellation. Apple subs can't be resumed from the web.
   const pendingCancellation = !isAppleManaged && activeSubscriptions.some(sub => sub.cancelled_at)
   const cancellationDate = activeSubscriptions.find(sub => sub.cancelled_at)?.current_period_end || null
+  // Cancelled during the free trial (owner 12/27): on until the trial ends, never charged.
+  const cancelledTrial = activeSubscriptions.find(sub => sub.cancelled_at && sub.status === 'trialing' && sub.payment_platform !== 'apple')
+  const trialEndDay = cancelledTrial?.trial_end || cancelledTrial?.current_period_end
+  const trialRunsUntil = trialEndDay ? formatDate(trialEndDay) : null
   const currentPlanType = activeSubscriptions[0]?.subscription_type || null
   const currentBillingCycle = activeSubscriptions[0]?.billing_cycle || null
   const isBasicPlan = currentPlanType === 'basic_state'
@@ -1084,11 +1102,18 @@ export default function SubscriptionPage() {
                 </div>
                 <div>
                   <h3 className="font-semibold text-white">Subscription set to cancel</h3>
+                  {trialRunsUntil ? (
+                    <p className="text-gg-gray-400 text-sm mt-1" data-testid="trial-runs-until">
+                      <span className="text-white">{runsUntilText(trialRunsUntil)}</span>{' '}
+                      If you resume: {continuesText(trialRunsUntil)}
+                    </p>
+                  ) : (
                   <p className="text-gg-gray-400 text-sm mt-1">
                     {shownValue(formatDate(cancellationDate))
                       ? `Your subscription will end on ${formatDate(cancellationDate)}. Resume now to keep your access and continue renewing.`
                       : 'Your subscription is scheduled to cancel. Resume now to keep your access and continue renewing.'}
                   </p>
+                  )}
                 </div>
               </div>
               <button
@@ -1743,6 +1768,7 @@ export default function SubscriptionPage() {
                     Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal, { cents: true })}/{unit}</span>
                     {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
+                  {cancelledTrial && <p className="text-white font-semibold text-sm mt-1">Upgrading turns your plan back on.</p>}
                 </div>
               ) : (
                 <p className="text-gg-gray-500 text-sm mb-6">
@@ -1820,6 +1846,9 @@ export default function SubscriptionPage() {
                     ? 'Premium starts as soon as you pay and replaces the Basic access Ground Goat set up for you.'
                     : 'You enter your card on the next, secure page. You can cancel anytime.'}
               </p>
+              {premiumResume?.how === 'checkout' && (
+                <p className="text-white text-sm font-medium mb-4" data-testid="trial-continues">{premiumResume.text}</p>
+              )}
               {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
               <div className="flex gap-3">
                 <button onClick={() => { setShowPremiumCheckout(false); setError('') }} className="btn-secondary flex-1" disabled={startingCheckout}>

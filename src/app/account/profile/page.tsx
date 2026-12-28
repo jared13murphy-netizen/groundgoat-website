@@ -106,8 +106,12 @@ export default function ProfilePage() {
         // /api/subscriptions/areas returns { unlimited, areas: [...] }, not an array.
         const data = await response.json()
         const areas = Array.isArray(data?.areas) ? data.areas : []
-        const hasActive = data?.unlimited === true ||
-          areas.some((sub: any) => sub.status === 'active' || sub.status === 'trialing')
+        // A card plan cancelled in its free trial (on until the trial ends,
+        // owner 12/27) is already cancelled: the server allows the delete.
+        const cancelledTrial = (sub: any) =>
+          sub.status === 'trialing' && !!sub.cancelled_at && sub.payment_platform !== 'apple' && sub.subscription_type !== 'firm'
+        const hasActive = (data?.unlimited === true && !areas.some(cancelledTrial)) ||
+          areas.some((sub: any) => (sub.status === 'active' || sub.status === 'trialing') && !cancelledTrial(sub))
         setHasActiveSubscription(hasActive)
       }
     } catch (err) {

@@ -11,7 +11,7 @@ import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } 
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
-import { signupTrialEligible, trialCopy } from '@/lib/trialCopy'
+import { PROMISE_BROKEN_TEXT, fetchTrialResume, promiseBroken, readTrialEligible, signupTrialEligible, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -191,6 +191,23 @@ function SignUpContent() {
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
+
+  // Signed in with the trial used: free days left (owner 12/27)? A
+  // cancelled trial that is still on is kept with Resume on the Subscription
+  // page, never with a second plan.
+  const [trialResume, setTrialResume] = useState<TrialResume | null>(null)
+  const trialUsedHere = readTrialEligible(meForTrial) === false
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token')
+    if (!trialUsedHere || !token) return
+    let live = true
+    fetchTrialResume(API_URL, token).then(r => {
+      if (!live) return
+      if (r?.how === 'resume') { router.replace('/account/subscription'); return }
+      setTrialResume(r)
+    })
+    return () => { live = false }
+  }, [trialUsedHere, router])
 
   // Every step change starts at the top of the page. Without this, advancing
   // to "Select Your States" left the user scrolled at the bottom, below the
@@ -599,7 +616,10 @@ function SignUpContent() {
   // gives the trial (plan_pricing.trial_eligible(None)), so firm sign-up
   // keeps the trial wording; a firm's own trial_eligible is on the Team API.
   const trialEligible = signupTrialEligible({ me: meForTrial, verify: verifyForTrial, plan: selectedPlan, promo: promoValidation })
-  const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
+  // Per plan: a firm checkout never carries on an individual trial.
+  const tcFor = (plan: string) => trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`, undefined,
+    plan === 'firm' ? null : trialResume)
+  const tc = tcFor(selectedPlan)
 
   const getStepLabel = (stepNum: number) => {
     if (selectedPlan === 'firm') {
@@ -1321,6 +1341,12 @@ function SignUpContent() {
         if (checkoutResponse.ok) {
           const checkoutData = await checkoutResponse.json()
           if (checkoutData.checkout_url) {
+            if (promiseBroken(trialResume, checkoutData)) {
+              setTrialResume(null)
+              setError(PROMISE_BROKEN_TEXT)
+              setStep(skipConfirm ? 2 : 3)
+              return
+            }
             funnelEvent(API_URL, 'stripe_redirect_started', { token: accessToken, detail: `${selectedPlan} ${billingCycle}` })
             window.location.href = checkoutData.checkout_url
             return
@@ -1792,7 +1818,7 @@ function SignUpContent() {
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h3 className="font-display text-xl font-semibold text-white">{p.name}</h3>
-                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tc.badge : p.trialLabel}</span>
+                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tcFor(key).badge : p.trialLabel}</span>
                         </div>
                         <p className="text-gg-gray-400 text-sm">{p.description}</p>
                       </div>
@@ -1834,7 +1860,7 @@ function SignUpContent() {
                         )}
                       </div>
                     </div>
-                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tc.cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
+                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tcFor(key).cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
                     <ul className="mt-3 space-y-2">
                       {planFeatures(key as keyof typeof PLANS, nationwide, firmPerUser).slice(0, 2).map((feature, i) => (
                         <li key={i} className="flex items-center gap-2 text-sm text-gg-gray-300">

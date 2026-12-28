@@ -13,6 +13,7 @@ import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { billDate } from '@/lib/billDate'
+import { runsUntilText } from '@/lib/trialCopy'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -363,6 +364,9 @@ function UpgradePageContent() {
             their trial or trigger an immediate charge. */}
         {activeSub?.status === 'trialing' && (activeSub as any).trial_end && (
           <div className="mb-6 rounded-xl border-2 border-gg-pink/50 bg-gg-pink/10 p-4">
+            {(activeSub as any).cancelled_at && (activeSub as any).payment_platform !== 'apple' ? (
+              <p className="text-white font-semibold text-sm">{runsUntilText(billDate((activeSub as any).trial_end) || '')}</p>
+            ) : (<>
             <p className="text-white font-semibold text-sm">You&apos;re in your 30 days free — this keeps them.</p>
             <p className="text-gg-gray-300 text-sm mt-1">
               Your free days run until{' '}
@@ -370,6 +374,7 @@ function UpgradePageContent() {
                 {billDate((activeSub as any).trial_end)}
               </span>. You won&apos;t be charged until then.
             </p>
+            </>)}
           </div>
         )}
 
