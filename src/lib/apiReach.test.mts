@@ -59,6 +59,7 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   assert.match(signinErrorText(503), /our side/)
   assert.doesNotMatch(forgotPasswordErrorText(500), /try again|sent/i)
   assert.match(forgotPasswordErrorText(429), /Too many tries/)
+  assert.equal(forgotPasswordErrorText(429), 'Too many tries. Password reset opens again in a minute.')
   assert.equal(eventDetail('login', ' Pat@Bank.Example ', ['api TypeError'], 'site'),
     'login: api TypeError -> answered by www.groundgoat.com; typed pat@bank.example')
 }

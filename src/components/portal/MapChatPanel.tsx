@@ -11,7 +11,7 @@ import {
   XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { runGoatSearchWithRetry, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT } from '@/lib/goatSearchRetry'
+import { runGoatSearchWithRetry, createSendAborts, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT } from '@/lib/goatSearchRetry'
 import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
@@ -540,14 +540,9 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
     // so sharing one across sends made every re-send fail at once. Stop
     // aborts whichever send is current.
     userCanceledRef.current = false
-    let controller = new AbortController()
-    searchAbortRef.current = controller
+    const aborts = createSendAborts((c) => { searchAbortRef.current = c })
     const requestChatFilter = async (attemptNumber: number, timeoutMs: number) => {
-      if (attemptNumber > 1) {
-        controller = new AbortController()
-        searchAbortRef.current = controller
-      }
-      const mine = controller
+      const mine = aborts.forSend(attemptNumber)
       const timer = setTimeout(() => {
         try { mine.abort() } catch {/* already settled */}
       }, timeoutMs)
@@ -721,7 +716,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       if (isMine()) {
         // This request is no longer in flight — drop the controller so a later
         // Stop press can't abort an already-finished search.
-        if (searchAbortRef.current === controller) searchAbortRef.current = null
+        if (searchAbortRef.current === aborts.current()) searchAbortRef.current = null
         searchLockRef.current.release(searchId)
         setLoading(false)
         // Tell the map the search is done — UNLESS we just handed off to

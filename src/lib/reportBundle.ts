@@ -7,9 +7,10 @@
 // Each report is still built by the server exactly as before; the finished
 // PDFs are read here and their pages joined, in the order they were picked.
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
-import { ensureReportAccess } from '@/lib/reportGate'
+import { ensureReportAccess, openReportUpgrade } from '@/lib/reportGate'
 import type { ReportJobType } from '@/lib/reportJobs'
-import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportStillWaiting } from '@/lib/reportWait'
+import { REPORT_HANDED_TO_INDICATOR_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
+import { reportJobStarted } from '@/lib/reportJobStore'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -54,7 +55,13 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
     let job: { status?: string; error?: string | null }
     try {
       const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}`)
-      if (res.status === 404) throw Object.assign(new Error(REPORT_ENDED_TEXT), { final: true })
+      // Signed out (fetchWithAuth sends a truly signed-out person to
+      // /signin), no report access (the upgrade screen), or gone: stop now.
+      const stop = reportPollStop(res.status)
+      if (stop) {
+        if (stop === 'upgrade') openReportUpgrade()
+        throw Object.assign(new Error(reportStopText(stop)), { final: true, status: res.status })
+      }
       if (!res.ok) throw new Error(`status ${res.status}`)
       job = await res.json()
     } catch (e) {
@@ -64,7 +71,11 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
     if (job.status === 'error') throw new Error(reportErrorText(job.error))
     if (job.status === 'done') return jobId
   }
-  throw new Error(REPORT_ENDED_TEXT)
+  // Past the hour the job is NOT dropped: the floating report indicator
+  // (root layout) takes it over and downloads it when it finishes.
+  claimed.delete(jobId)
+  reportJobStarted()
+  throw new Error(REPORT_HANDED_TO_INDICATOR_TEXT)
 }
 
 /** ONE try at the finished land report's PDF — 120 s for the answer to

@@ -7,7 +7,8 @@
  */
 import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
-import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportStillWaiting } from '@/lib/reportWait'
+import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
+import { openReportUpgrade } from '@/lib/reportGate'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -112,7 +113,8 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* non-JSON error body — keep the status message */
     }
-    throw new Error(detail)
+    // status: report waits stop at once on 401 / 403 (12/28).
+    throw Object.assign(new Error(detail), { status: res.status })
   }
   return res.json()
 }
@@ -1123,7 +1125,14 @@ export async function queueAndAwaitBuilt(
     let reports: ReportRow[]
     try {
       reports = (await reportListFor(target)).reports || []
-    } catch {
+    } catch (e: any) {
+      // Signed out / no report access: stop now (12/28) — fetchWithAuth
+      // sends a truly signed-out person to /signin; 403 opens the upgrade.
+      const stop = typeof e?.status === 'number' && e.status !== 404 ? reportPollStop(e.status) : null
+      if (stop) {
+        if (stop === 'upgrade') openReportUpgrade()
+        throw Object.assign(new Error(reportStopText(stop)), { status: e.status })
+      }
       continue
     }
     const row = reports.find((r) => r.id === q.id)
@@ -1131,6 +1140,8 @@ export async function queueAndAwaitBuilt(
     if (row.status === 'failed') throw new Error(reportErrorText(row.error))
     if (row.status === 'done' && row.ready) return row.id
   }
+  // Past the hour: a Map It report has no list a customer can open later, so
+  // the page says plainly it did not finish (the app says the same).
   throw new Error(REPORT_ENDED_TEXT)
 }
 

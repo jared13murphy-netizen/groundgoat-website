@@ -22,7 +22,7 @@ import { signupPlanParam, signupStartStep } from '@/lib/planParam'
 import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
-import { planStepBack } from '@/lib/signinRoute'
+import { planStepBack, signinErrorText } from '@/lib/signinRoute'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
 import { saveResume, loadResume, clearResume, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 
@@ -1245,7 +1245,12 @@ function SignUpContent() {
               }),
             })
             if (!loginResponse.ok) {
-              throw new CustomerMessage('This email is already registered. Check the password for it.')
+              // Say the true thing for each answer (12/28): a wrong password,
+              // too many tries, or our own fault (the payment-error line).
+              if (loginResponse.status === 401) throw new CustomerMessage('This email already has an account, and that password does not match it.')
+              if (loginResponse.status === 429) throw new CustomerMessage(signinErrorText(429))
+              if (loginResponse.status === 403) throw new CustomerMessage(signinErrorText(403))
+              throw new Error(`login HTTP ${loginResponse.status}`)
             }
             authData = await loginResponse.json()
           } else {

@@ -35,7 +35,7 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { readWithRetry, GOAT_SEARCH_MAP_LOAD_TEXT } from '@/lib/goatSearchRetry'
+import { GOAT_SEARCH_MAP_LOAD_TEXT } from '@/lib/goatSearchRetry'
 import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
@@ -5342,9 +5342,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // Held in chatTractsSlotRef so the next search can stop it the moment
     // it is sent (and next() stops any download still running from before).
     const ac = chatTractsSlotRef.current.next()
-    // A no-answer (network drop, 5xx) is sent again by itself — a read,
-    // safe to repeat (owner 12/28: never ask a customer to try again).
-    readWithRetry(() => fetchWithAuth(url, { signal: ac.signal }), ac.signal)
+    fetchWithAuth(url, { signal: ac.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: MapTractsResponse) => {
         // Stopped (a newer search was sent, or a clear) — drop it.

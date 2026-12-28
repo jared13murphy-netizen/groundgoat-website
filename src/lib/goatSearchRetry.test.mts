@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  runGoatSearchWithRetry, goatSearchRetryDelay, goatSearchTimeoutMs, readWithRetry,
+  runGoatSearchWithRetry, goatSearchRetryDelay, goatSearchTimeoutMs, createSendAborts,
   GOAT_SEARCH_MAX_ATTEMPTS, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT, GOAT_SEARCH_MAP_LOAD_TEXT,
   GOAT_SEARCH_FIRST_TIMEOUT_MS, GOAT_SEARCH_RETRY_TIMEOUT_MS, GOAT_SEARCH_RETRY_BUDGET_MS,
 } from './goatSearchRetry.ts'
@@ -73,24 +73,37 @@ assert.equal(goatSearchRetryDelay({ attemptsDone: 2, elapsedMs: 0 }), 2000)
 assert.equal(goatSearchRetryDelay({ attemptsDone: 3, elapsedMs: 0 }), null)
 assert.equal(goatSearchTimeoutMs(1), 30_000); assert.equal(goatSearchTimeoutMs(2), 15_000)
 
-// The map's results load: read-only GET, re-sent on network / 5xx, bounded,
-// never after a cancel.
+// Per-send controller: a timed-out send's controller stays aborted, so
+// each re-send gets a fresh one; Stop (searchAbortRef) always holds the
+// one in flight.
 {
-  let n = 0
-  const r = await readWithRetry(async () => { n++; if (n < 3) throw netErr(); return new Response('{}', { status: 200 }) }, undefined, noSleep)
-  assert.deepEqual([r.status, n], [200, 3])
-  let m = 0
-  const r2 = await readWithRetry(async () => { m++; return new Response('', { status: 503 }) }, undefined, noSleep)
-  assert.deepEqual([r2.status, m], [503, 3])
-  let k = 0
-  const r3 = await readWithRetry(async () => { k++; return new Response('', { status: 404 }) }, undefined, noSleep)
-  assert.deepEqual([r3.status, k], [404, 1])
-  let a = 0
-  await assert.rejects(readWithRetry(async () => { a++; throw Object.assign(new Error('x'), { name: 'AbortError' }) }, undefined, noSleep))
-  assert.equal(a, 1)
-  const ac = new AbortController(); let b = 0
-  await assert.rejects(readWithRetry(async () => { b++; throw netErr() }, ac.signal, async () => { ac.abort() }))
-  assert.equal(b, 1)
+  let ref: AbortController | null = null
+  const aborts = createSendAborts((c) => { ref = c })
+  const first = aborts.forSend(1)
+  assert.equal(ref, first)
+  first.abort() // our own 30 s timer fired
+  const second = aborts.forSend(2)
+  assert.notEqual(second, first); assert.equal(second.signal.aborted, false)
+  assert.equal(ref, second); assert.equal(aborts.current(), second)
+  ;(ref as unknown as AbortController).abort() // Stop
+  assert.equal(second.signal.aborted, true)
+}
+
+// A NEW search (or Stop) during the wait between sends: the old search sends
+// nothing more and its answer is never used (MapChatPanel stopped() =
+// userCanceled || !isMine()).
+{
+  let mine = true; let sends = 0
+  const out = await runGoatSearchWithRetry({
+    send: async () => { sends++; throw netErr() },
+    stopped: () => !mine,
+    sleep: async () => { mine = false }, // a newer search took the lock while we waited
+  })
+  assert.deepEqual([out.kind, sends], ['stopped', 1])
+  // An answer that lands after Stop is dropped, not shown.
+  let stoppedNow = false
+  const late = await runGoatSearchWithRetry({ send: async () => { stoppedNow = true; return 'late' }, stopped: () => stoppedNow, sleep: noSleep })
+  assert.equal(late.kind, 'stopped')
 }
 
 // Wording: no "try again", "snag", or blame — in the helper and on screen.
@@ -102,7 +115,9 @@ const map = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta
 assert.equal(/hit a snag/i.test(panel), false)
 assert.equal(map.includes("couldn\\'t load results — try again"), false)
 assert.ok(panel.includes('runGoatSearchWithRetry('))
-assert.ok(map.includes('readWithRetry('))
+assert.equal(map.includes('readWithRetry('), false, 'fetchWithAuth already re-asks GETs; no second layer')
+assert.ok(panel.includes('const mine = aborts.forSend(attemptNumber)') && panel.includes('createSendAborts((c) => { searchAbortRef.current = c })'))
+assert.match(GOAT_SEARCH_OFFLINE_TEXT, /^This device appears to be offline/)
 // Every re-send is the same search (same search_id): the body is built once per submit.
 assert.ok(panel.includes("chatFilterBody(text, searchId, 'web')"))
 

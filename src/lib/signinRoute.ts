@@ -15,7 +15,8 @@ export function signinErrorText(status: number | null): string {
 
 /** "Reset password" when our server answered something other than OK. */
 export function forgotPasswordErrorText(status: number): string {
-  if (status === 429) return 'Too many tries. Sign-in opens again in a minute.'
+  // Backend /api/auth/forgot-password: limiter 5/minute per address.
+  if (status === 429) return 'Too many tries. Password reset opens again in a minute.'
   if (status === 422 || status === 400) return 'Please enter a valid email address.'
   return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
 }

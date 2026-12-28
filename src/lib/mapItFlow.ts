@@ -206,7 +206,7 @@ export const STATE_NAMES: Record<string, string> = {
   VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 }
 
-const SEARCH_FAILED = "That search didn't go through. Moving the map to the spot finds it too."
+const SEARCH_FAILED = "That search didn't go through."
 
 /** A thrown search error → a sentence the user can act on. A server
  *  sentence (an upgrade message, "Sign in again…") passes through; a

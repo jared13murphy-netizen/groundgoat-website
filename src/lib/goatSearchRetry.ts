@@ -23,7 +23,7 @@ export const GOAT_SEARCH_RETRY_TIMEOUT_MS = 15_000
  *  blame, nothing that reads as missing data. */
 export const GOAT_SEARCH_NO_ANSWER_TEXT = "Goat Search didn't get an answer just now."
 /** Shown instead when the browser itself reports no connection. */
-export const GOAT_SEARCH_OFFLINE_TEXT = 'This computer appears to be offline, so Goat Search could not run.'
+export const GOAT_SEARCH_OFFLINE_TEXT = 'This device appears to be offline, so Goat Search could not run.'
 
 export function goatSearchTimeoutMs(attemptNumber: number): number {
   return attemptNumber <= 1 ? GOAT_SEARCH_FIRST_TIMEOUT_MS : GOAT_SEARCH_RETRY_TIMEOUT_MS
@@ -43,6 +43,24 @@ export function goatSearchRetryDelay(a: {
   if (a.elapsedMs >= GOAT_SEARCH_RETRY_BUDGET_MS) return null
   const i = Math.max(0, a.attemptsDone - 1)
   return GOAT_SEARCH_RETRY_DELAYS_MS[Math.min(i, GOAT_SEARCH_RETRY_DELAYS_MS.length - 1)]
+}
+
+/** One AbortController per send (a controller a timeout aborted stays
+ *  aborted, so a re-send on it would fail at once). `onCurrent` hears each
+ *  new one, so Stop always aborts the send in flight. */
+export function createSendAborts(onCurrent?: (c: AbortController) => void) {
+  let current = new AbortController()
+  onCurrent?.(current)
+  return {
+    forSend(attemptNumber: number): AbortController {
+      if (attemptNumber > 1) {
+        current = new AbortController()
+        onCurrent?.(current)
+      }
+      return current
+    },
+    current: () => current,
+  }
 }
 
 export type GoatSearchOutcome<T> =
@@ -82,32 +100,6 @@ export async function runGoatSearchWithRetry<T>(o: {
   }
 }
 
-/** Shown when the map's own load of a search's results got no answer after
- *  readWithRetry below. */
+/** Shown when the map's own load of a search's results got no answer
+ *  (fetchWithAuth already re-asks a GET on its own). */
 export const GOAT_SEARCH_MAP_LOAD_TEXT = "The map didn't load these results just now."
-
-/** A read-only GET (the map's load of a search's results) sent again by
- *  itself on no answer: a thrown network error or a 5xx, up to
- *  GOAT_SEARCH_MAX_ATTEMPTS sends. Safe to repeat: it changes nothing. A
- *  cancel (the signal, or an AbortError) is never re-sent. The last 5xx is
- *  returned as is; the last error is thrown. */
-export async function readWithRetry(
-  doFetch: () => Promise<Response>,
-  signal?: AbortSignal,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise<void>(r => setTimeout(r, ms)),
-): Promise<Response> {
-  for (let n = 1; ; n++) {
-    try {
-      const r = await doFetch()
-      if (r.status < 500 || n >= GOAT_SEARCH_MAX_ATTEMPTS || signal?.aborted) return r
-    } catch (e) {
-      if (signal?.aborted || (e as any)?.name === 'AbortError' || n >= GOAT_SEARCH_MAX_ATTEMPTS) throw e
-    }
-    await sleep(GOAT_SEARCH_RETRY_DELAYS_MS[Math.min(n - 1, GOAT_SEARCH_RETRY_DELAYS_MS.length - 1)])
-    if (signal?.aborted) {
-      const err: any = new Error('Aborted')
-      err.name = 'AbortError'
-      throw err
-    }
-  }
-}

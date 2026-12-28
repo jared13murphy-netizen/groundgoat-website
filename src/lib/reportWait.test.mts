@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  reportPollDelayMs, reportStillWaiting, reportErrorText, downloadWithRetry,
+  reportPollDelayMs, reportStillWaiting, reportErrorText, downloadWithRetry, reportPollStop, reportStopText,
   REPORT_ENDED_TEXT, REPORT_FAST_WAIT_MS, REPORT_MAX_WAIT_MS, REPORT_SLOW_POLL_MS,
+  REPORT_TOO_MANY_COMPS_TEXT, REPORT_HANDED_TO_INDICATOR_TEXT,
 } from './reportWait.ts'
 
 const noSleep = async () => {}
@@ -19,9 +20,13 @@ assert.equal(reportStillWaiting(REPORT_MAX_WAIT_MS), false)
 // The server's words, unless they ask the customer to do it again or are a program error.
 assert.equal(reportErrorText('This report could not be built. Ground Goat has been told and will follow up.'),
   'This report could not be built. Ground Goat has been told and will follow up.')
-for (const bad of [
+// The two main-branch report_jobs messages keep their one useful step.
+for (const m of [
   'This report took too long to build and was stopped. Please try again, or build it with fewer comparables.',
   'This report could not be built after several tries. Please try again, or build it with fewer comparables.',
+]) assert.equal(reportErrorText(m), REPORT_TOO_MANY_COMPS_TEXT)
+assert.equal(REPORT_TOO_MANY_COMPS_TEXT, 'This report has too many comparables to build. Build it with fewer comparables.')
+for (const bad of [
   'That report could not be downloaded. Build it again.',
   'ValueError: unknown report kind',
   'RuntimeError: the email did not send',
@@ -30,18 +35,25 @@ for (const bad of [
   '', null, undefined,
 ]) assert.equal(reportErrorText(bad), REPORT_ENDED_TEXT, String(bad))
 
-// Download: no file → asked again by itself, 3 tries; a 4xx is final; a file returns at once.
+// Download: no file -> asked again by itself, 3 tries; a 4xx comes back at once with its status.
 {
   let n = 0
-  assert.equal(await downloadWithRetry(async () => { n++; if (n < 3) throw new TypeError('Failed to fetch'); return { status: 200, value: 'pdf' } }, noSleep), 'pdf')
+  assert.deepEqual(await downloadWithRetry(async () => { n++; if (n < 3) throw new TypeError('Failed to fetch'); return { status: 200, value: 'pdf' } }, noSleep), { value: 'pdf' })
   assert.equal(n, 3)
   let m = 0
-  assert.equal(await downloadWithRetry(async () => { m++; return { status: 503, value: null } }, noSleep), null)
+  assert.deepEqual(await downloadWithRetry(async () => { m++; return { status: 503, value: null } }, noSleep), { value: null, status: 503 })
   assert.equal(m, 3)
-  let k = 0
-  assert.equal(await downloadWithRetry(async () => { k++; return { status: 409, value: null } }, noSleep), null)
-  assert.equal(k, 1)
+  for (const st of [401, 403, 404, 409, 410]) {
+    let k = 0
+    assert.deepEqual(await downloadWithRetry(async () => { k++; return { status: st, value: null } }, noSleep), { value: null, status: st })
+    assert.equal(k, 1)
+  }
 }
+// What a 4xx means for the card / the wait.
+assert.equal(reportPollStop(404), 'gone'); assert.equal(reportPollStop(410), 'gone')
+assert.equal(reportPollStop(403), 'upgrade'); assert.equal(reportPollStop(401), 'signedout')
+assert.equal(reportPollStop(409), null); assert.equal(reportPollStop(500), null)
+assert.equal(reportStopText('gone'), REPORT_ENDED_TEXT)
 
 // On screen: no "Build it again" pop-up, no 5-minute give-up, same job kept.
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -50,9 +62,19 @@ const bundle = src('./reportBundle.ts')
 const mapping = src('./configurableMapping.ts')
 assert.equal(/Build it again|alert\(/.test(indicator), false)
 assert.ok(indicator.includes('downloadWithRetry('))
+// Indicator on a 4xx: 404/410 -> "did not finish", no button; 403/401 -> card dropped.
+assert.ok(indicator.includes("if (stop === 'gone') setPhase((p) => ({ ...p, [job.job_id]: 'download-gone' }))\n    else manualDismiss(job.job_id)"))
+assert.ok(indicator.includes("else if (p === 'download-gone') subtitle = REPORT_ENDED_TEXT"))
+assert.ok(indicator.includes("{(p === 'download-fallback' || p === 'download-held') && ("), 'the Download button never shows for a gone report')
+assert.ok(indicator.includes("if (got.value == null) return (got.status != null && reportPollStop(got.status)) || 'held'"))
+// Waits stop at once when signed out / no access (no signed-out polling).
+for (const s of [bundle, mapping]) assert.ok(s.includes("if (stop === 'upgrade') openReportUpgrade()"))
+// Past the hour a parcel/tract job is handed to the indicator, never lost.
+assert.ok(bundle.includes('claimed.delete(jobId)\n  reportJobStarted()\n  throw new Error(REPORT_HANDED_TO_INDICATOR_TEXT)'))
+assert.ok(!/try again/i.test(REPORT_HANDED_TO_INDICATOR_TEXT))
 for (const s of [bundle, mapping]) {
   assert.equal(/within 5 minutes|taking too long|lost touch|5 \* 60 \* 1000/.test(s), false)
-  assert.ok(s.includes('reportStillWaiting(') && s.includes('reportErrorText('))
+  assert.ok(s.includes('reportStillWaiting(') && s.includes('reportErrorText(') && s.includes('reportPollStop('))
 }
 // Waiting never makes a second report: the create call is outside the wait loop.
 const waitLoop = bundle.slice(bundle.indexOf('while (reportStillWaiting('), bundle.indexOf('/** ONE try at the finished'))
