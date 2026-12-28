@@ -736,7 +736,7 @@ const handleResendVerification = async () => {
               </div>
 
               <p className="text-gg-gray-400 mb-4">
-                Are you sure you want to delete your account? This action cannot be undone and will permanently delete all your data.
+                Are you sure you want to delete your account? This action cannot be undone. Your Goat Search questions are kept unless you email info@groundgoat.com and ask us to delete them.
               </p>
 
               {deleteError && (

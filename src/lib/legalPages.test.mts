@@ -31,6 +31,19 @@ has(privacy, 'with the subject "Do Not Use My Activity" from the email address o
 assert.ok(src('privacy').includes('mailto:info@groundgoat.com?subject=Do%20Not%20Use%20My%20Activity'))
 has(privacy, 'Residents of Other States.')
 
+// /delete-account says the same as the Privacy Policy's Data Retention.
+const del = words('delete-account')
+assert.ok(!/Goat Search history/.test(del), 'delete-account: Goat Search is kept, not deleted')
+has(del, 'Your activity records and app crash reports tied to your account')
+has(del, 'Hourly counts of the features you used are removed after about 60 days.')
+has(del, 'Your Goat Search questions and answers are kept unless you ask us to delete them. To ask, email info@groundgoat.com.')
+
+// The delete buttons do not promise that everything goes.
+for (const page of ['account', 'account/profile']) {
+  assert.ok(!/delete all your data|all associated data/.test(src(page)), page)
+  has(src(page), 'Your Goat Search questions are kept unless you email info@groundgoat.com and ask us to delete them.')
+}
+
 // Terms sections run 1 to 18 in order; the one cross-reference is still right.
 const heads = [...src('terms').matchAll(/<h2[^>]*>(\d+)\. ([^<]+)<\/h2>/g)]
 assert.deepEqual(heads.map((h) => Number(h[1])), Array.from({ length: 18 }, (_, i) => i + 1))
@@ -42,7 +55,7 @@ assert.equal(title(16), 'Modifications')
 assert.deepEqual(terms.match(/\bSections? \d+(?: and \d+)?/g), ['Sections 4 and 5'])
 
 // No blanks left, and both pages show the one release date.
-for (const [name, text] of [['terms', terms], ['privacy', privacy]] as const) {
+for (const [name, text] of [['terms', terms], ['privacy', privacy], ['delete-account', del]] as const) {
   assert.ok(!/\[|_{4}|\bTBD\b/.test(text), `${name}: a placeholder is left in the text`)
   assert.ok(text.includes('Last Updated: {LEGAL_LAST_UPDATED}'), `${name}: uses the shared date`)
 }
