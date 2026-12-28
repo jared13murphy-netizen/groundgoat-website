@@ -9732,18 +9732,19 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!isLatest() || mapRef.current !== map || mapInteractionSuspendedRef.current
       || subjectTractIdRef.current || searchActiveRef.current !== searchAtClick) return
     const complete = countyTracts && (dots || !wantDots)
-    // No answer: frame the whole county and leave its circle on.
-    const box = (complete && pointsBox([
+    // No answer, or nothing found: frame the whole county and leave its circle on.
+    const found = (complete && pointsBox([
       ...(dots ?? []),
       ...countyTracts.map(t => {
         const at = resolveTractDotLngLat(t.latitude, t.longitude, t.polygon_coordinates)
         return { lat: at?.[1], lng: at?.[0] }
       }),
-    ])) || area
+    ])) || null
+    const box = found ?? area
     const bounds: [[number, number], [number, number]] = [[box.west, box.south], [box.east, box.north]]
     // more room at the top: the menu bar lies over the map
     const fit = { padding: { top: 100, bottom: 60, left: 60, right: 60 }, maxZoom: COUNTY_CLICK_MAX_ZOOM }
-    const from = complete ? openedFrom(map.cameraForBounds(bounds, fit)?.zoom ?? CIRCLES_STOP_ZOOM) : null
+    const from = found ? openedFrom(map.cameraForBounds(bounds, fit)?.zoom ?? CIRCLES_STOP_ZOOM) : null
     map.fitBounds(bounds, { ...fit, duration: 800 })
     setOpenedCounty(from == null ? null : { state, county, name, from, tractIds: (countyTracts ?? []).map(t => t.id) })
   }
