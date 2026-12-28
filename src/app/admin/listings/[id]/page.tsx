@@ -11,6 +11,7 @@ import { formatTillable } from '@/lib/tillable'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { listingPriceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -127,7 +128,7 @@ export default function EditListingPage() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -235,7 +236,7 @@ export default function EditListingPage() {
   // Re-pull the listing (and its tracts) after a tract sub-editor saves, so the
   // server-recomputed $/x and listing rollups show up immediately.
   const refreshListing = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (token) {
       await fetchListing(token)
       // Refresh amber advisory after any save
@@ -322,7 +323,7 @@ export default function EditListingPage() {
     setError('')
     setSuccess('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const updateData: any = {}
@@ -430,7 +431,7 @@ export default function EditListingPage() {
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this listing? This cannot be undone.')) return
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const response = await fetch(`${API_URL}/api/listings/${listingId}`, {
@@ -455,7 +456,7 @@ export default function EditListingPage() {
     setError('')
     setSuccess('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       let response: Response
@@ -502,7 +503,7 @@ export default function EditListingPage() {
     setAddingTract(true)
     setError('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const response = await fetch(`${API_URL}/api/listings/${listingId}/tracts`, {

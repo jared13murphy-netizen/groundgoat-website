@@ -15,6 +15,7 @@ import { funnelEvent } from '@/lib/funnelEvent'
 import { rememberAppOrigin } from '@/lib/appOrigin'
 import { reach, isReachError, reachErrorText, flushPending } from '@/lib/apiReach'
 import { createPageReporter, whoReason, signinOutcome } from '@/lib/pageOutcome'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -76,7 +77,7 @@ function SignInContent() {
       pageReport.report('account_not_loaded', isReachError(e) ? `who am I: no answer (${e.kind})` : `account read failed: ${(e as any)?.message || 'not read'}`)
       return
     }
-    localStorage.setItem('user', JSON.stringify(userData))
+    safeStorage.set('user', JSON.stringify(userData))
 
     const isIndividual = !['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user'].includes(userData.account_type)
       && !isAllowedForExplore(userData)

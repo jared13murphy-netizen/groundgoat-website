@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, ArrowLeft, ShieldCheck, AlertTriangle, AlertCircle, Check, Pencil, MapPin } from 'lucide-react'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -62,7 +63,7 @@ export default function AdminAuditPage() {
   const [dismissing, setDismissing] = useState<string | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     checkAuth()
   }, [router])

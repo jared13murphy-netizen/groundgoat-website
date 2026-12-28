@@ -1,6 +1,7 @@
 import { noteReportResponse } from './reportGate'
 import { apiPathOf, isAccountRead } from './apiRoute'
 import { DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_IDLE_MS, fetchWithStallGuard } from './downloadStream'
+import { safeStorage } from './safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -20,7 +21,7 @@ type RefreshResult =
   | { kind: 'transient' }
 
 async function refreshAccessToken(): Promise<RefreshResult> {
-  const refreshToken = localStorage.getItem('refresh_token')
+  const refreshToken = safeStorage.get('refresh_token')
   if (!refreshToken) return { kind: 'expired' }
 
   // HARD TIMEOUT on the refresh fetch — CRITICAL for app-wide reliability.
@@ -45,9 +46,9 @@ async function refreshAccessToken(): Promise<RefreshResult> {
 
     if (response.ok) {
       const data = await response.json()
-      localStorage.setItem('auth_token', data.access_token)
+      safeStorage.set('auth_token', data.access_token)
       if (data.refresh_token) {
-        localStorage.setItem('refresh_token', data.refresh_token)
+        safeStorage.set('refresh_token', data.refresh_token)
       }
       return { kind: 'ok', token: data.access_token }
     }
@@ -58,9 +59,9 @@ async function refreshAccessToken(): Promise<RefreshResult> {
     //   tokens. Otherwise every backend hiccup wipes the session and forces
     //   a re-login.
     if (response.status === 401) {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('refresh_token')
-      localStorage.removeItem('user')
+      safeStorage.remove('auth_token')
+      safeStorage.remove('refresh_token')
+      safeStorage.remove('user')
       return { kind: 'expired' }
     }
     console.warn(`Token refresh got HTTP ${response.status} — keeping tokens, will retry on next request`)
@@ -193,7 +194,7 @@ const SCRAPER_PROXY_TIMEOUT_MS = 120_000
 
 export async function fetchScraperProxy(path: string, init: RequestInit = {}): Promise<Response> {
   const SCRAPER_PROXY_BASE = '/api/scraper-proxy'
-  const token = (typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null) || ''
+  const token = safeStorage.get('auth_token') || ''
   const headers = new Headers(init.headers || {})
   headers.set('Authorization', `Bearer ${token}`)
   const url = `${SCRAPER_PROXY_BASE}${path}`
@@ -222,7 +223,7 @@ export async function fetchWithAuth(
   // retries on its own (a report PDF download) so tries never multiply.
   retry: boolean = true,
 ): Promise<Response> {
-  const token = localStorage.getItem('auth_token')
+  const token = safeStorage.get('auth_token')
 
   const headers = new Headers(options.headers || {})
   if (token) {
@@ -234,7 +235,7 @@ export async function fetchWithAuth(
   // Only attempt refresh on 401 (token actually rejected). 502/503/504 are
   // backend transients — we surface them to the caller so the UI can show
   // a retry / spinner instead of bouncing to /signin.
-  if (response.status === 401 && localStorage.getItem('refresh_token')) {
+  if (response.status === 401 && safeStorage.get('refresh_token')) {
     // De-dupe simultaneous refreshes via a shared promise.
     if (!cachedRefreshPromise) {
       cachedRefreshPromise = refreshAccessToken().finally(() => {

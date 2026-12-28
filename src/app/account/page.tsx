@@ -21,6 +21,7 @@ import { planPolls, confirmPlan, appReturnView, checkoutFinished, type CheckoutF
 import DialogKeys from '@/components/DialogKeys'
 import { mayLeavePage, SIGNED_OUT } from '@/lib/signedOut'
 import { createPageReporter, whoReason } from '@/lib/pageOutcome'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -100,7 +101,7 @@ function AccountContent() {
   }, [loading, hasSubscription, hasWebMap, appReturn, user, subscriptionData, pageReport])
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     pageReport.begin()
     if (!token) {
       pageReport.report('to_signin', 'no sign-in on this browser', { left: true })
@@ -109,7 +110,7 @@ function AccountContent() {
     }
 
     // Try to get cached user first
-    const cachedUser = localStorage.getItem('user')
+    const cachedUser = safeStorage.get('user')
     if (cachedUser) {
       setUser(JSON.parse(cachedUser))
     }
@@ -136,7 +137,7 @@ function AccountContent() {
           .then(p => setFirmMissing(Array.isArray(p?.missing_required) ? p.missing_required : []))
           .catch(() => {})
       }
-      localStorage.setItem('user', JSON.stringify(userData))
+      safeStorage.set('user', JSON.stringify(userData))
 
       // Skip subscription check for admins and firm users (firm users inherit firm access)
       if (userData.account_type === 'groundgoat_admin' ||
@@ -184,8 +185,8 @@ function AccountContent() {
     } catch (err) {
       if (mayLeavePage(err)) {
         pageReport.report('to_signin', `${whoReason(meStatusRef.current)}, our server said not signed in`, { left: true })
-        localStorage.removeItem('auth_token')
-        localStorage.removeItem('user')
+        safeStorage.remove('auth_token')
+        safeStorage.remove('user')
         router.push('/signin')
       }
     } finally {
@@ -194,7 +195,7 @@ function AccountContent() {
   }
 
 const handleResendVerification = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
 
     setSendingVerification(true)
@@ -217,8 +218,8 @@ const handleResendVerification = async () => {
 }
   
   const handleLogout = () => {
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('user')
+    safeStorage.remove('auth_token')
+    safeStorage.remove('user')
     router.push('/')
   }
 

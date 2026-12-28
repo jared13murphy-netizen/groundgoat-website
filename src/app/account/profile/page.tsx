@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
 import DialogKeys from '@/components/DialogKeys'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -36,7 +37,7 @@ export default function ProfilePage() {
   const [checkingSubscription, setCheckingSubscription] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -155,7 +156,7 @@ export default function ProfilePage() {
     setError('')
     setSuccess(false)
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

@@ -28,6 +28,7 @@ import { formatAcres } from '@/lib/format'
 import { formatAuctionDateForViewer, formatAuctionTimeForViewer } from '@/lib/auctionTime'
 import { HomeVideoSection } from '@/components/PromoVideo'
 import { shownValue } from '@/lib/missingValue'
+import { safeStorage } from '@/lib/safeStorage'
 
 const HomeTerrain3D = dynamic(() => import('@/components/HomeTerrain3D'), { ssr: false })
 
@@ -125,7 +126,7 @@ export default function Home({ initialPlanSwitch, initialHoliday = false, server
 
   // Redirect logged-in management/admin users to /access
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
     fetch(`${API_URL}/api/auth/me`, {
       headers: { 'Authorization': `Bearer ${token}` },

@@ -22,6 +22,7 @@ import {
   parseAlertStates, showAlertStatesEditor, alertStatesSummary, normalizeAlertStates,
   type AlertStatesData, type AlertStateOption,
 } from '@/lib/alertStates'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -544,7 +545,7 @@ export default function NotificationsPage() {
     setLoading(true)
     setLoadError(false)
     setGeoError(null)
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) { router.push('/signin'); return }
     let prefsData: PrefsResponse
     try {

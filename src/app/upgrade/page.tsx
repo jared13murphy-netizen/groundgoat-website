@@ -13,6 +13,7 @@ import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { billDate } from '@/lib/billDate'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -46,7 +47,7 @@ function UpgradePageContent() {
     { known: false, data: null, signedIn: true },
   )
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { setRouteAreas({ known: true, data: null, signedIn: false }); return }
     let live = true
     const load = async () => {
@@ -117,7 +118,7 @@ function UpgradePageContent() {
   const FALLBACK_STATE_CODES = ['IL', 'IA', 'MO', 'IN', 'WI']
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       setIsLoggedIn(false)
       setLoading(false)
@@ -239,7 +240,7 @@ function UpgradePageContent() {
       setError('Please select a state')
       return
     }
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       // Redirect to signin with return URL
       const returnUrl = encodeURIComponent(`/upgrade?state=${selectedState}${selectedCounty ? `&county=${selectedCounty}` : ''}`)

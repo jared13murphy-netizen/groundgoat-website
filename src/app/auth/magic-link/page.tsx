@@ -9,6 +9,7 @@ import { magicLinkProblem } from '@/lib/magicLinkProblem'
 import { clearResume } from '@/lib/signupResume'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp } from '@/lib/googleTags'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -78,9 +79,9 @@ function MagicLinkContent() {
         }
 
         // Store tokens (same pattern as signin page)
-        localStorage.setItem('auth_token', data.access_token)
+        safeStorage.set('auth_token', data.access_token)
         if (data.refresh_token) {
-          localStorage.setItem('refresh_token', data.refresh_token)
+          safeStorage.set('refresh_token', data.refresh_token)
         }
 
         // Fetch user data
@@ -89,7 +90,7 @@ function MagicLinkContent() {
         })
         if (userResponse.ok) {
           const userData = await userResponse.json()
-          localStorage.setItem('user', JSON.stringify(userData))
+          safeStorage.set('user', JSON.stringify(userData))
         }
 
         // Redirect to target page
@@ -100,7 +101,7 @@ function MagicLinkContent() {
         // link) already exchanged the token and stored a session, the only
         // honest outcome is to continue — the user IS signed in, and the
         // error would be about a token that did its job.
-        if (typeof window !== 'undefined' && localStorage.getItem('auth_token')) {
+        if (typeof window !== 'undefined' && safeStorage.get('auth_token')) {
           router.push(redirect)
           return
         }

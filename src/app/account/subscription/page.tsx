@@ -27,6 +27,7 @@ import { readQuoteChanged, quoteIsStale, quoteTsField } from '@/lib/quoteChanged
 import DialogKeys from '@/components/DialogKeys'
 import { shownValue } from '@/lib/missingValue'
 import { CONFIRM_ARM_MS, confirmArmed } from '@/lib/confirmArm'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -211,12 +212,12 @@ export default function SubscriptionPage() {
   const planSwitch = usePlanSwitch()
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
     }
-    const cachedUser = localStorage.getItem('user')
+    const cachedUser = safeStorage.get('user')
     if (cachedUser) {
       setUser(JSON.parse(cachedUser))
     }
@@ -324,7 +325,7 @@ export default function SubscriptionPage() {
   // Step 2: user clicks "Confirm" → actually charge the card and add the state
   const handleAddState = async () => {
     if (!selectedState) { setError('Please select a state'); return }
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
 
     setAddingState(true)
@@ -392,7 +393,7 @@ export default function SubscriptionPage() {
   }
 
   const handleRemoveState = async (subscriptionId: string) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
 
     setRemovingId(subscriptionId)
@@ -514,7 +515,7 @@ export default function SubscriptionPage() {
   }
 
   const handleUpgradePlan = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
 
     setUpgrading(true)
@@ -571,7 +572,7 @@ export default function SubscriptionPage() {
   const [trialPortal, setTrialPortal] = useState<{ url: string; notice: string } | null>(null)
 
   const handleManageBilling = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     try {
       const response = await fetch(`${API_URL}/api/subscriptions/billing-portal`, {
@@ -601,7 +602,7 @@ export default function SubscriptionPage() {
   // today's team on the firm's own billing (backend /api/firms/renew-checkout).
   const [renewingFirm, setRenewingFirm] = useState(false)
   const handleFirmRenew = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     setRenewingFirm(true)
     setError('')
@@ -625,7 +626,7 @@ export default function SubscriptionPage() {
   }
 
   const handleReactivate = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     setReactivating(true)
     setError('')

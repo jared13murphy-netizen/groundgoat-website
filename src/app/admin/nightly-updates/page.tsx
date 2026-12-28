@@ -21,6 +21,7 @@ import {
   Pencil,
   Trash2
 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -74,7 +75,7 @@ export default function NightlyUpdatesPage() {
   const [selectedReport, setSelectedReport] = useState<Report | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

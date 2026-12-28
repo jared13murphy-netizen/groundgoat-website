@@ -17,6 +17,7 @@ import FirmBackupPayMethod from '@/components/FirmBackupPayMethod'
 import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
 import { readQuoteChanged } from '@/lib/quoteChanged'
 import DialogKeys from '@/components/DialogKeys'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -124,13 +125,13 @@ export default function TeamPage() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
     }
     
-    const cachedUser = localStorage.getItem('user')
+    const cachedUser = safeStorage.get('user')
     if (cachedUser) {
       const userData = JSON.parse(cachedUser)
       setUser(userData)
@@ -181,7 +182,7 @@ export default function TeamPage() {
     setError('')
     setSuccess('')
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -350,7 +351,7 @@ export default function TeamPage() {
   }
 
   const handleRemoveMember = async (memberId: string) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -382,7 +383,7 @@ export default function TeamPage() {
   }
 
   const handleUpgradeSeats = async (seats: number) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
 
     setUpgradingSeats(true)

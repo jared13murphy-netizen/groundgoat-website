@@ -8,6 +8,7 @@ import { Loader2, Pencil, Trash2, Building2, ArrowLeft, ExternalLink, Plus, X, S
 import DeleteCompanyModal from '@/components/admin/DeleteCompanyModal'
 import PopupCancel from '@/components/PopupCancel'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -67,7 +68,7 @@ export default function AdminCompaniesPage() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

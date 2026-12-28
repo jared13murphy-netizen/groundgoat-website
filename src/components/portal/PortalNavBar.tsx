@@ -9,6 +9,7 @@ import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Fil
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import FilterCountBadge from '@/components/FilterCountBadge'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -70,7 +71,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
   useEffect(() => {
     const inFirm = user.account_type === 'firm_admin' || user.account_type === 'firm_user'
     if (!inFirm) return
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
     fetch(`${API_URL}/api/firms/admin-contact`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -91,9 +92,9 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
   }, [])
 
   const handleSignOut = () => {
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('refresh_token')
-    localStorage.removeItem('user')
+    safeStorage.remove('auth_token')
+    safeStorage.remove('refresh_token')
+    safeStorage.remove('user')
     router.push('/signin')
   }
 

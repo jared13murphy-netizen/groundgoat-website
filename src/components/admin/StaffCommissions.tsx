@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 
 import { referralCountsLine, type ReferralCounts } from '@/lib/referralRows'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -75,7 +76,7 @@ export default function StaffCommissions() {
   const [formError, setFormError] = useState('')
 
   const load = useCallback(async (refresh = false) => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
     setBusy(true)
     setError('')
@@ -106,7 +107,7 @@ export default function StaffCommissions() {
 
   const savePayment = async () => {
     if (!paying) return
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     setSaving(true)
     setFormError('')
     try {
