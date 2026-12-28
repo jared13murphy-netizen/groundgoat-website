@@ -2,22 +2,26 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  MAP_SETTINGS_PATH, MAP_SETTINGS_LOCAL_PREFIX, MAP_SETTINGS_SAVE_DELAY_MS, NATIONAL_OVERLAYS, BASE_OVERLAYS,
+  PLACE_GROUP_KEYS, MAP_SETTINGS_PATH, MAP_SETTINGS_LOCAL_PREFIX, MAP_SETTINGS_SAVE_DELAY_MS, NATIONAL_OVERLAYS, BASE_OVERLAYS,
   defaultMapSettings, toStored, fromStored, sameSettings, userIdFromToken, fromLegacy, loadLocalSettings,
   saveLocalSettings, settingsFromServer, createSettingsSync, LEGACY_KEYS,
   deriveSalesVisibility, isSoldPinStatus,
   type ExploreMapSettings,
 } from './exploreMapSettings.ts'
 import { relaySitePath } from './authRelay.ts'
+import { PLACE_GROUPS } from './places.ts'
 
 // ---- the stored keys (the app mirrors these names) -----------------------------
 const d = defaultMapSettings()
 assert.deepEqual(toStored(d), {
-  showParcels: true, showSales: true, showLabels: true, showSavedMaps: true, showMyPins: true, showElevators: true,
+  showParcels: true, showSales: true, showPlaces: false, showLabels: true, showSavedMaps: true, showMyPins: true, showElevators: true,
   baseOverlay: 'none',
   overlay_flood: false, overlay_wetlands: false, overlay_public: false, overlay_protected: false,
   overlay_tribal: false, overlay_plss: false, overlay_grazing: false, overlay_airports: false,
-  overlay_poi: false, overlay_light: false, overlay_transmission: false, overlay_railroads: false,
+  overlay_light: false, overlay_transmission: false, overlay_railroads: false,
+  places_fuel: true, places_food: true, places_groceries: true, places_lodging: true, places_farm_supply: true,
+  places_sale_barns: true, places_boat_ramps: true,
+  places_hardware: false, places_banks: false, places_vets: false, places_medical: false, places_community: false,
 })
 // fits the server's limits: at most 64 keys, keys <= 64 chars, <= 4 KB
 {
@@ -43,6 +47,8 @@ assert.equal(MAP_SETTINGS_PATH, '/api/users/me/map-settings/web')
   assert.deepEqual([...bm![1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]), [...BASE_OVERLAYS])
 }
 
+assert.deepEqual(PLACE_GROUPS.map((g) => g.key), [...PLACE_GROUP_KEYS])
+
 // ---- reading a stored object -----------------------------------------------------
 assert.ok(sameSettings(fromStored(null), d))
 assert.ok(sameSettings(fromStored([]), d))
@@ -53,6 +59,13 @@ assert.ok(sameSettings(fromStored('x'), d))
   assert.equal(s.showSales, true)          // wrong type -> default
   assert.equal(s.baseOverlay, 'nccpi')
   assert.equal(s.overlays.flood, true)
+  // Show Places: the switch and each kind are kept; the retired layer's key is ignored
+  const pl = fromStored({ showPlaces: true, places_food: false, places_banks: true, places_vets: 'yes', overlay_poi: true })
+  assert.equal(pl.showPlaces, true)
+  assert.equal(pl.places.food, false); assert.equal(pl.places.banks, true); assert.equal(pl.places.vets, false)
+  assert.equal(pl.places.fuel, true)
+  assert.equal(fromStored({ overlay_poi: true }).showPlaces, false)
+  assert.ok(sameSettings(fromStored(toStored(pl)), pl)); assert.ok(!sameSettings(pl, d))
   assert.equal(fromStored({ baseOverlay: 'none' }).baseOverlay, null)
   assert.equal(fromStored({ baseOverlay: 'lava' }).baseOverlay, null)
   // round trip
@@ -265,7 +278,7 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   assert.ok(src.includes('data-testid={`mymaps-show-${row.id}`}'))
   assert.ok(src.indexOf("label: 'Show Parcels'") > src.indexOf('<MyMapsSectionLabel>Show on Map</MyMapsSectionLabel>'))
   // every switch opens from the saved copy
-  for (const k of ['showParcels', 'showSales', 'showLabels', 'showMyPins', 'showElevators', 'baseOverlay']) {
+  for (const k of ['showParcels', 'showSales', 'showPlaces', 'showLabels', 'showMyPins', 'showElevators', 'baseOverlay']) {
     assert.ok(src.includes(`initialMapSettings.${k}`), k)
   }
   assert.ok(src.includes('initialMapSettings.overlays[k]'))

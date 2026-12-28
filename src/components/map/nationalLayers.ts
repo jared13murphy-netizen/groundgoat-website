@@ -1,13 +1,13 @@
 /**
  * National map layers (owner 11/10): flood, wetlands, slope, HEL, public
  * land, protected areas, tribal land, PLSS, grazing allotments, airports,
- * points of interest, light pollution, transmission lines and railroads
+ * light pollution, transmission lines and railroads
  * (owner 11/16), drawn from PMTiles archives on
  * tiles.groundgoat.com.
  *
  * File contract (national-layers/SPEC.md):
  *   per state  <ST>_flood | _wetlands | _slope | _hel | _public | _protected
- *              | _plss | _poi .pmtiles  (PLSS only exists for PLSS states)
+ *              | _plss .pmtiles  (PLSS only exists for PLSS states)
  *   national   tribal | airports | light_pollution | grazing | transmission
  *              | railroads .pmtiles
  * Which files exist is read from the tile server's own file listing (GET /,
@@ -23,7 +23,8 @@
 import type maplibregl from 'maplibre-gl'
 import { fmtAcres } from '@/lib/numberFormat'
 
-const TILES_BASE_URL = process.env.NEXT_PUBLIC_TILES_URL || 'https://tiles.groundgoat.com'
+/** The tile server (every PMTiles layer, Show Places included). */
+export const TILES_BASE_URL = process.env.NEXT_PUBLIC_TILES_URL || 'https://tiles.groundgoat.com'
 
 // HEL is computed from RUSLE with an approximate R factor and no wind factor
 // (layer-pilot-il). It stays out of the panel until it is checked against the
@@ -33,12 +34,12 @@ export const HEL_ENABLED = false
 export type NationalLayerKey =
   | 'flood' | 'wetlands' | 'slope' | 'hel'
   | 'public' | 'protected' | 'tribal' | 'plss'
-  | 'grazing' | 'airports' | 'poi' | 'light' | 'transmission' | 'railroads'
+  | 'grazing' | 'airports' | 'light' | 'transmission' | 'railroads'
 
 /** Free overlays (stack with each other and with one base overlay). */
 export type NationalOverlayKey = Exclude<NationalLayerKey, 'slope' | 'hel'>
 export const NATIONAL_OVERLAY_KEYS: NationalOverlayKey[] = [
-  'flood', 'wetlands', 'public', 'protected', 'tribal', 'plss', 'grazing', 'airports', 'poi', 'light',
+  'flood', 'wetlands', 'public', 'protected', 'tribal', 'plss', 'grazing', 'airports', 'light',
   'transmission', 'railroads',
 ]
 
@@ -108,23 +109,6 @@ export const AIRPORT_COLORS: Array<[string, string]> = [
   ['Heliport', '#a855f7'],
   ['Seaplane base', '#0ea5e9'],
   ['Other airfield', '#9ca3af'],
-]
-export const POI_COLORS: Array<[string, string, string]> = [
-  // [cat, label, colour]
-  ['grain_elevator', 'Grain elevator', '#facc15'],
-  ['silo', 'Silo', '#eab308'],
-  ['farm_supply', 'Farm supply', '#65a30d'],
-  ['hardware', 'Hardware', '#d97706'],
-  ['fuel', 'Fuel', '#10b981'],
-  ['veterinary', 'Veterinary', '#14b8a6'],
-  ['school', 'School', '#f59e0b'],
-  ['church', 'Church', '#a78bfa'],
-  ['cemetery', 'Cemetery', '#6b7280'],
-  ['hospital', 'Hospital', '#ef4444'],
-  ['clinic', 'Clinic', '#f87171'],
-  ['fire', 'Fire station', '#dc2626'],
-  ['police', 'Police', '#3b82f6'],
-  ['post_office', 'Post office', '#1d4ed8'],
 ]
 // Same stops build_lights.py bakes into the WebP tiles (log radiance ramp).
 // Transmission lines by voltage (HIFLD), brightest = highest voltage.
@@ -221,12 +205,6 @@ export const NATIONAL_LAYERS: Record<NationalLayerKey, NationalLayerDef> = {
     legend: AIRPORT_COLORS.map(([label, color]) => ({ label, color, kind: 'dot' as const })),
     legendNote: 'Public airports from zoom 6; every strip and heliport from zoom 9.',
   },
-  poi: {
-    key: 'poi', name: 'Points of interest', desc: 'Schools, churches, fuel, farm supply',
-    preview: 'poi', file: 'poi', perState: true, minzoom: 9, defaultOpacity: 1,
-    attribution: '© OpenStreetMap contributors',
-    legend: POI_COLORS.map(([, label, color]) => ({ label, color, kind: 'dot' as const })),
-  },
   light: {
     key: 'light', name: 'Light pollution', desc: 'Night sky brightness (VIIRS 2024)',
     preview: 'light-pollution', file: 'light_pollution.pmtiles', perState: false, minzoom: 3, defaultOpacity: 0.65,
@@ -258,7 +236,7 @@ export const NATIONAL_LAYERS: Record<NationalLayerKey, NationalLayerDef> = {
 export type NationalAvailability = Record<NationalLayerKey, string[]>  // states; ['*'] = national
 export const EMPTY_AVAILABILITY: NationalAvailability = {
   flood: [], wetlands: [], slope: [], hel: [], public: [], protected: [],
-  tribal: [], plss: [], grazing: [], airports: [], poi: [], light: [],
+  tribal: [], plss: [], grazing: [], airports: [], light: [],
   transmission: [], railroads: [],
 }
 
@@ -280,11 +258,12 @@ export function parseAvailability(files: string[]): NationalAvailability {
   return out
 }
 
-export async function fetchNationalAvailability(): Promise<NationalAvailability> {
+/** Every file the tile server holds. */
+export async function fetchTileFiles(): Promise<string[]> {
   const res = await fetch(`${TILES_BASE_URL}/`, { cache: 'no-store' })
   if (!res.ok) throw new Error(`tiles listing ${res.status}`)
   const body = await res.json()
-  return parseAvailability(Array.isArray(body?.available) ? body.available : [])
+  return Array.isArray(body?.available) ? body.available : []
 }
 
 export function isLayerAvailable(av: NationalAvailability, key: NationalLayerKey): boolean {
@@ -307,7 +286,7 @@ export function nationalLayerIds(key: NationalLayerKey, states: string[]): strin
       case 'tribal': out.push(`${s}-fill`, `${s}-line`, `${s}-dash`); break
       case 'plss': out.push(`${s}-sec-hit`, `${s}-twp-hit`, `${s}-sec-line`, `${s}-twp-line`, `${s}-sec-label`, `${s}-twp-label`); break
       case 'grazing': out.push(`${s}-fill`, `${s}-line`, `${s}-label`); break
-      case 'airports': case 'poi': out.push(`${s}-circle`, `${s}-icon`, `${s}-label`); break
+      case 'airports': out.push(`${s}-circle`, `${s}-icon`, `${s}-label`); break
       case 'light': out.push(`${s}-raster`); break
       case 'transmission': out.push(`${s}-hit`, `${s}-line`); break
       case 'railroads': out.push(`${s}-hit`, `${s}-minor`, `${s}-casing`, `${s}-ties`); break
@@ -361,19 +340,15 @@ const AIRPORT_PUBLIC: any = ['all', ['==', ['get', 'type'], 'Airport'], ['==', [
 const airportRadius: any = ['interpolate', ['linear'], ['zoom'], 6, byUse(4, 2.5), 10, byUse(7, 6), 14, byUse(11, 10)]
 
 // ── Dot icons (owner 11/16) ─────────────────────────────────────────────
-// A glyph on every airport / POI dot: public/map-icons/<name>.png (64 px,
+// A glyph on every airport dot: public/map-icons/<name>.png (64 px,
 // ~60 px glyph), the same PNGs the app bundles (built by the app repo's
 // scripts/build-map-icons.mjs). glyph ≈ 1.45 × dot radius → icon-size =
 // 0.0242 × radius. Icons wait for zoom 10 (8 for public airports).
 const iconSizeFor = (r: number) => Math.round(r * 0.0242 * 1000) / 1000
-const POI_CATS = POI_COLORS.map(([c]) => c)
-export const MAP_ICON_NAMES = ['gg-airport', 'gg-heliport', ...POI_CATS.map(c => `gg-poi-${c}`)]
+export const MAP_ICON_NAMES = ['gg-airport', 'gg-heliport']
 const airportIconImage: any = ['match', ['get', 'type'], 'Heliport', 'gg-heliport', 'gg-airport']
 const airportIconSize: any = ['interpolate', ['linear'], ['zoom'],
   6, byUse(iconSizeFor(4), iconSizeFor(2.5)), 10, byUse(iconSizeFor(7), iconSizeFor(6)), 14, byUse(iconSizeFor(11), iconSizeFor(10))]
-const poiRadius: any = ['interpolate', ['linear'], ['zoom'], 9, 3.5, 10, 6, 12, 8, 14, 10]
-const poiIconSize: any = ['interpolate', ['linear'], ['zoom'], 10, iconSizeFor(6), 12, iconSizeFor(8), 14, iconSizeFor(10)]
-const poiIconImage: any = ['match', ['get', 'cat'], ...POI_CATS.flatMap(c => [c, `gg-poi-${c}`]), `gg-poi-${POI_CATS[0]}`]
 
 /** Load the dot icons once per style (setStyle drops images). */
 function ensureMapIcons(map: maplibregl.Map) {
@@ -431,7 +406,7 @@ export function addNationalLayer(
   const v = clamp(opacity)
   const add = (spec: any) => { if (!map.getLayer(spec.id)) map.addLayer({ ...spec, layout: { ...(spec.layout || {}), visibility: vis } }, before) }
   if (key === 'flood') ensureHatch(map)
-  if (key === 'airports' || key === 'poi') ensureMapIcons(map)
+  if (key === 'airports') ensureMapIcons(map)
 
   for (const st of states) {
     const s = srcId(key, st)
@@ -538,25 +513,6 @@ export function addNationalLayer(
           },
           paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4, 'text-opacity': v } })
         break
-      case 'poi':
-        add({ ...base, id: `${s}-circle`, type: 'circle', 'source-layer': 'poi',
-          paint: {
-            'circle-color': ['match', ['get', 'cat'], ...POI_COLORS.flatMap(([c, , col]) => [c, col]), '#9ca3af'],
-            'circle-radius': poiRadius,
-            'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2, 'circle-opacity': v, 'circle-stroke-opacity': v,
-          } })
-        // One glyph per category on the dot (school cap, cross, fuel pump, …).
-        add({ ...base, id: `${s}-icon`, type: 'symbol', 'source-layer': 'poi', minzoom: 10,
-          filter: ['in', ['get', 'cat'], ['literal', POI_CATS]],
-          layout: { 'icon-image': poiIconImage, 'icon-size': poiIconSize, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
-          paint: { 'icon-opacity': v } })
-        add({ ...base, id: `${s}-label`, type: 'symbol', 'source-layer': 'poi', minzoom: 13,
-          layout: {
-            'text-field': ['get', 'name'], 'text-font': ['Open Sans Bold'], 'text-size': 11,
-            'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-allow-overlap': false, 'text-optional': true,
-          },
-          paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4, 'text-opacity': v } })
-        break
       case 'light':
         add({ ...base, id: `${s}-raster`, type: 'raster', paint: { 'raster-opacity': v, 'raster-resampling': 'linear' } })
         break
@@ -616,7 +572,7 @@ export function applyNationalOpacity(map: maplibregl.Map, key: NationalLayerKey,
         set(`${s}-sec-label`, 'text-opacity', v); set(`${s}-twp-label`, 'text-opacity', v); break
       case 'grazing':
         set(`${s}-fill`, 'fill-opacity', v * 0.12); set(`${s}-line`, 'line-opacity', v); set(`${s}-label`, 'text-opacity', v); break
-      case 'airports': case 'poi':
+      case 'airports':
         set(`${s}-circle`, 'circle-opacity', v); set(`${s}-circle`, 'circle-stroke-opacity', v)
         set(`${s}-icon`, 'icon-opacity', v); set(`${s}-label`, 'text-opacity', v); break
       case 'light':
@@ -682,10 +638,6 @@ export function describeNationalFeature(key: NationalLayerKey, p: Record<string,
         heading: `${p.name || 'Airport'}${p.ident ? ` (${p.ident})` : ''}`,
         lines: [[p.type, p.use].filter(Boolean).join(' · '), [p.city, p.state].filter(Boolean).join(', '), p.status && p.status !== 'OPERATIONAL' ? title(p.status) : null].filter(Boolean) as string[],
       }
-    case 'poi': {
-      const cat = POI_COLORS.find(([c]) => c === p.cat)
-      return { heading: p.name || (cat ? cat[1] : 'Place'), lines: [cat ? cat[1] : p.cat].filter(Boolean) }
-    }
     case 'transmission':
       return {
         heading: p.kv ? `${p.kv} kV transmission line` : 'Transmission line',
@@ -740,10 +692,6 @@ export function summarizeNationalFeature(key: NationalLayerKey, p: Record<string
     case 'plss': return `PLSS: ${p.label || (p.sec ? `Sec ${p.sec}` : '')}`
     case 'grazing': return `Grazing allotment: ${String(p.name || '').trim()}${p.allot_no ? ` (#${p.allot_no})` : ''}`
     case 'airports': return `Airport: ${p.name || ''}${p.ident ? ` (${p.ident})` : ''}`
-    case 'poi': {
-      const cat = POI_COLORS.find(([c]) => c === p.cat)
-      return `${cat ? cat[1] : 'Place'}: ${p.name || ''}`
-    }
     case 'transmission': return `Transmission line: ${p.kv ? `${p.kv} kV` : 'voltage unknown'}${p.owner ? ` (${p.owner})` : ''}`
     case 'railroads': return `${railName(p)}${p.owner ? ` (${p.owner})` : ''}`
     default: return null

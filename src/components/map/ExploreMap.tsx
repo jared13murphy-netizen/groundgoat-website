@@ -75,11 +75,14 @@ import SavedTractPanel from './SavedTractPanel'
 import ElevatorPanel from './ElevatorPanel'
 import LayersPanel, { TRACT_STATUS_ROWS, applyOverlayOpacity, loadOverlayOpacity, saveOverlayOpacity, OVERLAY_DEFAULT_OPACITY, SEARCH_RESULT_COLOR, type OpacityLayerKey } from './LayersPanel'
 import {
-  NATIONAL_LAYERS, NATIONAL_OVERLAY_KEYS, EMPTY_AVAILABILITY, fetchNationalAvailability, isLayerAvailable,
+  NATIONAL_LAYERS, NATIONAL_OVERLAY_KEYS, EMPTY_AVAILABILITY, fetchTileFiles, parseAvailability, isLayerAvailable,
   addNationalLayer, setNationalLayerVisible, nationalLayerIds, nationalClickLayerIds, describeNationalFeature,
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
+import { PLACES_MINZOOM, placeCatsFor, placeFilesIn, type PlaceGroup } from '@/lib/places'
+import { loadPlaceIcons, placeAt, placeLayerId, placeLayerIds, placePopup, removePlaces, syncPlaces } from './placesLayer'
+import PlacesChooser from './PlacesChooser'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
 import { bboxOf, LYR_VERTS } from '@/lib/cmShapes'
 import { deriveParcelDetail, ParcelDetailSections, LandTypeBadges, PARCEL_DISCLAIMER_TEXT, titleCase } from './parcelDetailFields'
@@ -2457,6 +2460,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Comps) always shows both: its "+" dots and parcels ARE the report.
   const [showParcels, setShowParcels] = useState(initialMapSettings.showParcels)
   const [showSales, setShowSales] = useState(initialMapSettings.showSales)
+  // Show Places (owner 12/28): off by default; which kinds is remembered too.
+  const [showPlaces, setShowPlaces] = useState(initialMapSettings.showPlaces)
+  const [placeGroups, setPlaceGroups] = useState<Record<PlaceGroup, boolean>>(initialMapSettings.places)
   // Modes that need parcels to work show them whatever the switch says
   // (the saved switch is untouched; leaving the mode hides them again):
   // Find Comps, Map It / the tract editor, Choose Parcel. A live Goat
@@ -2912,6 +2918,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setNationalOnState(cur => ({ ...cur, ...changes }))
   }, [])
   const [nationalAvailability, setNationalAvailability] = useState<NationalAvailability>(EMPTY_AVAILABILITY)
+  // The places archives in that same listing (none = no Show Places switch).
+  const [placeFiles, setPlaceFiles] = useState<string[]>([])
   const nationalAvailRef = useRef<NationalAvailability>(EMPTY_AVAILABILITY)
   useEffect(() => { nationalAvailRef.current = nationalAvailability }, [nationalAvailability])
   const nationalOnRef = useRef(nationalOn)
@@ -4912,12 +4920,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // "Show My Saved Maps" is the person's choice (savedMapsPrefRef), never
   // the forced-off state of an account that cannot use saved maps.
   const currentMapSettings = useMemo<ExploreMapSettings>(() => ({
-    showParcels, showSales, showLabels: labelsOn,
+    showParcels, showSales, showPlaces, places: placeGroups, showLabels: labelsOn,
     // myTractsOn is a dependency only to re-read the choice when it changes.
     showSavedMaps: savedMapsPrefRef.current,
     showMyPins: myPinsOn, showElevators: elevatorsOn,
     baseOverlay, overlays: { ...nationalOn },
-  }), [showParcels, showSales, labelsOn, myTractsOn, myPinsOn, elevatorsOn, baseOverlay, nationalOn]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [showParcels, showSales, showPlaces, placeGroups, labelsOn, myTractsOn, myPinsOn, elevatorsOn, baseOverlay, nationalOn]) // eslint-disable-line react-hooks/exhaustive-deps
   // The settings the map was last opened / set with; a difference from it
   // is the person changing a switch (or an action of theirs that turns one
   // on, e.g. saving a map), and only that is saved.
@@ -4928,6 +4936,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     knownMapSettingsRef.current = s
     setShowParcels(s.showParcels)
     setShowSales(s.showSales)
+    setShowPlaces(s.showPlaces)
+    setPlaceGroups(s.places)
     setLabelsOn(s.showLabels)
     savedMapsPrefRef.current = s.showSavedMaps
     setMyTractsOnState(canUseProjectMapsRef.current ? s.showSavedMaps : false)
@@ -8124,7 +8134,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Sale dots outrank the parcel fill (see SALE_DOT_LAYERS): all three
       // sale-dot layers must be here, not just parcel-sale-pin-plus.
       const topPinLayers = [ELEVATOR_LAYER, ...SALE_DOT_LAYERS, 'tract-pin-circles', 'tract-polygon-fill']
-      if (clickClaimedByLayers(map, e.point, topPinLayers)) return
+      if (clickClaimedByLayers(map, e.point, topPinLayers) || placeAt(map, e.point)) return
       const parcelProps: any = f.properties || {}
       // State-gate click guard (spec §6): this fill layer no longer hard-
       // filters out-of-state parcels (see the paint-opacity dimming
@@ -10800,7 +10810,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) return
+      ]) || placeAt(map, e.point)) return
 
       // One click, one panel: clear any open tract modal / comp popup,
       // AND (portalMode) tell the parent to close its Tract Detail slide-out.
@@ -10934,7 +10944,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) return
+      ]) || placeAt(map, e.point)) return
 
       // One click, one panel: clear any open tract modal / comp popup,
       // AND (portalMode) tell the parent to close its Tract Detail slide-out.
@@ -11221,8 +11231,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!layersEnabled) return
     let cancelled = false
     const load = () => {
-      fetchNationalAvailability()
-        .then(av => { if (!cancelled) setNationalAvailability(av) })
+      fetchTileFiles()
+        .then(files => {
+          if (cancelled) return
+          setNationalAvailability(parseAvailability(files))
+          const next = placeFilesIn(files)
+          setPlaceFiles(cur => (cur.join() === next.join() ? cur : next))
+        })
         .catch(() => { /* enrichment only — silent, like the overlay config */ })
     }
     load()
@@ -11283,10 +11298,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill', 'today-pin-core',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) { setNationalHere(null); return }
+      ]) || placeAt(map, e.point)) { setNationalHere(null); return }
       let feats: maplibregl.MapGeoJSONFeature[] = []
       try {
-        // Areas: exactly the clicked point. Points (airports, POIs): a
+        // Areas: exactly the clicked point. Points (airports): a
         // small box so a dot is easy to hit.
         const pad = 6
         const pts = ids.filter(id => id.endsWith('-circle'))
@@ -11325,6 +11340,58 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     map.on('click', onClick)
     return () => { map.off('click', onClick); popup.remove() }
   }, [mapLoaded])
+
+  // ── Show Places (owner 12/28, placesLayer.ts) ──────────────────────
+  // Same gate and file listing as the other map layers. Archives are added
+  // for the states in view as the map moves; switch off removes them all.
+  const placesOn = showPlaces && layersEnabled && placeFiles.length > 0
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    if (!placesOn) { removePlaces(map); return }
+    const w = window as any
+    if (!w.__ggPmtilesRegistered) {
+      maplibregl.addProtocol('pmtiles', new PMTilesProtocol().tile as any)
+      w.__ggPmtilesRegistered = true
+    }
+    let live = true
+    const cats = placeCatsFor(placeGroups)
+    const sync = () => { if (live) syncPlaces(map, placeFiles, cats) }
+    loadPlaceIcons(map).then(() => {
+      if (!live) return
+      sync()
+      map.on('moveend', sync)
+    }).catch(() => { /* map torn down */ })
+    return () => { live = false; map.off('moveend', sync) }
+  }, [mapLoaded, placesOn, placeFiles, placeGroups])
+  // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
+  // the tap; the ground under the place (parcel, soil, saved map) yields.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded || !placesOn) return
+    let popup: maplibregl.Popup | null = null
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (mapInteractionSuspendedRef.current) return
+      const f = placeAt(map, e.point)
+      if (!f || clickClaimedByLayers(map, e.point, [
+        ELEVATOR_LAYER, ...SALE_DOT_LAYERS, 'tract-pin-circles', 'tract-polygon-fill', 'today-pin-core', 'county-count-circles',
+      ])) return
+      setLandDetail(null)
+      popup = placePopup(f).addTo(map)
+    }
+    const onEnter = () => { if (!mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = 'pointer' }
+    const onLeave = () => { if (!mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = '' }
+    const layers = placeFiles.map(placeLayerId)
+    map.on('click', onClick)
+    map.on('mouseenter', layers, onEnter)
+    map.on('mouseleave', layers, onLeave)
+    return () => {
+      popup?.remove()
+      map.off('click', onClick)
+      map.off('mouseenter', layers, onEnter)
+      map.off('mouseleave', layers, onLeave)
+    }
+  }, [mapLoaded, placesOn, placeFiles])
 
   // ── 3D Terrain — all-zoom implementation ────────────────────────────
   //
@@ -11550,8 +11617,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // White hover outline over every boundary line (owner 12/21).
         ...parcelLayers(map, 'hover'),
         ...parcelLayers(map, 'label'),
-        // Point layers (airports, POIs) above the parcel labels, below pins.
-        ...nl(['poi', 'airports']),
+        // Point layers (airports, places) above the parcel labels, below pins.
+        ...nl(['airports']),
+        ...placeLayerIds(map),
       ]
       const tractAnchor = map.getLayer('tract-polygon-fill') ? 'tract-polygon-fill' : undefined
       for (const id of desiredBottomToTop) {
@@ -11938,7 +12006,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // than trusting whichever feature happened to be hit.
     const onMyTractClick = (e: any) => {
       if (mapInteractionSuspendedRef.current) return
-      if (clickClaimedByLayers(map, e.point, [ELEVATOR_LAYER])) return
+      if (clickClaimedByLayers(map, e.point, [ELEVATOR_LAYER]) || placeAt(map, e.point)) return
       const f = e.features?.[0]
       if (!f) return
       const hitId = f.properties?.tractId
@@ -14017,6 +14085,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   swatch: <span aria-hidden style={{ width: 14, height: 14, borderRadius: 2, flexShrink: 0, border: '2px solid #fff', background: 'rgba(236,72,153,0.25)' }} /> },
                 { id: 'sales', label: 'Show Sales', on: showSales, toggle: () => setShowSales(v => !v),
                   swatch: <span aria-hidden style={{ width: 12, height: 12, margin: '0 1px', borderRadius: '50%', flexShrink: 0, backgroundColor: '#F58CDE', border: '1.5px solid #fff' }} /> },
+                // Same gate as the Layers panel (owner 12/28).
+                ...(layersEnabled && placeFiles.length ? [{ id: 'places', label: 'Show Places', on: showPlaces,
+                  toggle: () => {
+                    if (!showPlaces && (mapRef.current?.getZoom() ?? PLACES_MINZOOM) < PLACES_MINZOOM) showZoomToast('Zoom in to view Places')
+                    setShowPlaces(v => !v)
+                  },
+                  swatch: <MapPinIcon aria-hidden size={14} color="#fff" style={{ flexShrink: 0 }} /> }] : []),
               ]).map(row => (
                 <div
                   key={row.id}
@@ -14044,6 +14119,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   </button>
                 </div>
               ))}
+              {layersEnabled && placeFiles.length > 0 && showPlaces && (
+                <PlacesChooser groups={placeGroups} onToggle={k => setPlaceGroups(g => ({ ...g, [k]: !g[k] }))} />
+              )}
               {/* ── Show My Project Maps — restored from history (commits
                   e781c43, 182d91e: "My Tracts"). Draws the ground this
                   subscriber drew in Configurable Mapping (fill, outline,
