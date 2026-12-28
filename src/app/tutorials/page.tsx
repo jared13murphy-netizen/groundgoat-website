@@ -17,6 +17,7 @@ import { ArrowLeft, Loader2, Pause, Play, Volume2, VolumeX, X } from 'lucide-rea
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { tutorialsBackHref } from '@/lib/stateAccess'
 import DialogKeys from '@/components/DialogKeys'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -131,7 +132,7 @@ export default function TutorialsPage() {
   const [back, setBack] = useState<'/access' | '/account'>('/account')
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.replace(`/signin?redirect=${encodeURIComponent('/tutorials')}`)
       return

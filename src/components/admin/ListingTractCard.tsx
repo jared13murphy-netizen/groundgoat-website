@@ -13,6 +13,7 @@ import { toRings } from '@/lib/polygonRings'
 import ConfirmDeleteTractModal from '@/components/admin/ConfirmDeleteTractModal'
 import { usePriceCheck } from '@/components/admin/PriceCheckModal'
 import { priceConfirmMessage } from '@/lib/priceWarning'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -237,7 +238,7 @@ export default function ListingTractCard({ tract, listing, onChanged, onDeleted,
 
   // Confirmation now happens in ConfirmDeleteTractModal before this is called.
   const handleDeleteTract = async () => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     setDeletingTract(true)
     setDeleteTractError(null)
     try {

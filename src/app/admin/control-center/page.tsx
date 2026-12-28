@@ -16,6 +16,7 @@ import { priceWarning, priceConfirmMessage } from '@/lib/priceWarning'
 import { fmtAcres, fmtMoney, fmtRate, roundHalfUp } from '@/lib/numberFormat'
 import { tractRatingLabel } from '@/lib/landSoilMethod'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -194,7 +195,7 @@ export default function ControlCenterPage() {
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -282,7 +283,7 @@ export default function ControlCenterPage() {
   const selectedDayRef = useRef<'today' | 'tomorrow'>('today')
 
   const fetchFreshListings = async (): Promise<Listing[] | null> => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return null
     const date = getDateParam(selectedDayRef.current)
     const url = date ? `${API_URL}/api/listings/today?date=${date}` : `${API_URL}/api/listings/today`
@@ -417,7 +418,7 @@ export default function ControlCenterPage() {
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (token) {
       await fetchTodaysAuctions(token, getDateParam(selectedDay))
     }
@@ -425,7 +426,7 @@ export default function ControlCenterPage() {
 
   // Re-fetch when switching between Today/Tomorrow
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (token && !loading) {
       setRefreshing(true)
       fetchTodaysAuctions(token, getDateParam(selectedDay))
@@ -876,7 +877,7 @@ export default function ControlCenterPage() {
   const handleSaveAndNotify = async (listingId: string) => {
     setSavingListing(listingId)
     setError('')
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     const listing = listings.find(l => l.id === listingId)
 
     if (!listing) {
@@ -1042,7 +1043,7 @@ export default function ControlCenterPage() {
   const handleSaveWithoutNotify = async (listingId: string) => {
     setSavingListing(listingId)
     setError('')
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     const listing = listings.find(l => l.id === listingId)
 
     if (!listing) {

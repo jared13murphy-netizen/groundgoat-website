@@ -7,6 +7,7 @@ import Link from 'next/link'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { isAllowedForExplore, getAllowedStates } from '@/lib/stateAccess'
 import { isPointInStateBounds } from '@/components/map/mapConstants'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -53,7 +54,7 @@ function GoPageInner() {
       const pin = searchParams.get('pin')
       const area = searchParams.get('area')
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+      const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
       if (searchParams.get('open') === 'tutorials' || !token || !lat || !lng) {
         if (!cancelled) { setShowGetApp(true); setChecking(false) }
         return

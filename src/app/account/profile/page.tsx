@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
 import DialogKeys from '@/components/DialogKeys'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -36,7 +37,7 @@ export default function ProfilePage() {
   const [checkingSubscription, setCheckingSubscription] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -138,9 +139,9 @@ export default function ProfilePage() {
       }
 
       // Clear local storage and redirect to home
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('refresh_token')
-      localStorage.removeItem('user')
+      safeStorage.remove('auth_token')
+      safeStorage.remove('refresh_token')
+      safeStorage.remove('user')
       router.push('/')
     } catch (err: any) {
       setDeleteError(err.message)
@@ -155,7 +156,7 @@ export default function ProfilePage() {
     setError('')
     setSuccess(false)
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -182,7 +183,7 @@ export default function ProfilePage() {
 
       const updatedUser = await response.json()
       setUser(updatedUser)
-      localStorage.setItem('user', JSON.stringify(updatedUser))
+      safeStorage.set('user', JSON.stringify(updatedUser))
       setSuccess(true)
       
       // Dispatch storage event to update navigation

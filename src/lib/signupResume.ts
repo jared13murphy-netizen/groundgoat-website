@@ -5,66 +5,153 @@
 // sign-up ran in another app's built-in browser — showed an empty account
 // form again.
 //
-// What this browser keeps: the email, the first name (for the screen) and
-// the resume token send-code gave it. Never the password: the server already
-// holds it (hashed) with the pending sign-up. Import-free so node can test it.
+// Two tabs never cross (12/28): each tab keeps its own copy and a reload reads
+// only that. The browser-wide copy is for a tab opened later (the first one
+// was closed), which takes it once.
+//
+// What this browser keeps: the email, the first name (for the screen), the
+// plan and the resume token send-code gave it. Once the code is verified
+// (12/28), this TAB also keeps what the plan step needs to come back after a
+// reload (sessionStorage: gone when the tab is closed), for the hour the
+// server honours it. Never the password: the server already holds it (hashed)
+// with the pending sign-up. Import-free so node can test it.
 
 export const RESUME_KEY = 'gg_signup_code_step'
 /** Forget a sign-up the page has not come back to within a day. */
 export const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
+/** This tab only: the verified half of the sign-up (the plan step). */
+export const VERIFIED_KEY = 'gg_signup_plan_step'
+/** The server honours a verified code for an hour. */
+export const VERIFIED_MAX_AGE_MS = 60 * 60 * 1000
+
+/** The code of the referral link this browser came in by. */
+export const REFERRAL_KEY = 'groundgoat_referral_code'
+
+export type Cycle = 'monthly' | 'annual'
+
+export interface VerifiedSignup {
+  /** verify-code's verification token. */
+  token: string
+  lastName: string
+  phone: string
+  homeState: string
+  homeCounty: string
+  /** verify-code's trial_eligible; null = it did not say. */
+  trialEligible: boolean | null
+}
+
 export interface SignupResume {
   email: string
   resumeToken: string
   firstName: string
-  /** The plan the sign-up page was opened for (?plan=), e.g. 'firm'. */
+  /** The plan and cycle chosen so far (?plan= / ?cycle=, or on the page). */
   plan: string | null
+  cycle?: Cycle | null
+  /** Absent / null: at the code box. */
+  verified?: VerifiedSignup | null
+  /** When the code was first sent; saving again never renews it. */
   savedAt: number
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function store(s?: Store | null): Store | null {
+function store(s: Store | null | undefined, kind: 'localStorage' | 'sessionStorage'): Store | null {
   if (s) return s
   try {
-    return typeof window !== 'undefined' ? window.localStorage : null
+    return typeof window !== 'undefined' ? window[kind] : null
   } catch {
     return null   // private mode / blocked storage: the page simply cannot resume
   }
 }
 
-export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s?: Store | null): void {
-  const st = store(s)
+function readJson(st: Store | null, key: string): any {
+  try { return JSON.parse(st?.getItem(key) || 'null') } catch { return null }
+}
+
+export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s?: Store | null, tab?: Store | null): void {
+  const st = store(s, 'localStorage')
+  const ts = store(tab, 'sessionStorage')
   if (!st || !r.email || !r.resumeToken) return
+  const { verified, ...rest } = r
+  const email = r.email.trim().toLowerCase()
+  const old = [readJson(ts, RESUME_KEY), readJson(st, RESUME_KEY)].find(o => o?.resumeToken === r.resumeToken)
+  const savedAt = typeof old?.savedAt === 'number' ? old.savedAt : now
+  for (const to of [st, ts]) {
+    try { to?.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt })) } catch { /* full or blocked storage */ }
+  }
   try {
-    st.setItem(RESUME_KEY, JSON.stringify({ ...r, email: r.email.trim().toLowerCase(), savedAt: now }))
+    if (!verified) { ts?.removeItem(VERIFIED_KEY); return }
+    const was = readJson(ts, VERIFIED_KEY)
+    const verifiedAt = was?.token === verified.token && typeof was.verifiedAt === 'number' ? was.verifiedAt : now
+    ts?.setItem(VERIFIED_KEY, JSON.stringify({ ...verified, resumeToken: r.resumeToken, verifiedAt }))
   } catch { /* full or blocked storage */ }
 }
 
-export function loadResume(now = Date.now(), s?: Store | null): SignupResume | null {
-  const st = store(s)
-  if (!st) return null
-  let raw: string | null = null
-  try { raw = st.getItem(RESUME_KEY) } catch { return null }
-  if (!raw) return null
-  try {
-    const r = JSON.parse(raw)
-    if (!r || typeof r.email !== 'string' || typeof r.resumeToken !== 'string' || !r.email || !r.resumeToken
-        || typeof r.savedAt !== 'number' || now - r.savedAt > RESUME_MAX_AGE_MS || r.savedAt > now + 60_000) {
-      clearResume(st)
-      return null
-    }
-    return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
-      plan: typeof r.plan === 'string' ? r.plan : null, savedAt: r.savedAt }
-  } catch {
-    clearResume(st)
+/** This tab's verified half: only for the same sign-up, only within the hour. */
+function loadVerified(resumeToken: string, now: number, ts: Store | null): VerifiedSignup | null {
+  const v = readJson(ts, VERIFIED_KEY)
+  if (!v) return null
+  if (typeof v.token !== 'string' || !v.token || v.resumeToken !== resumeToken || typeof v.verifiedAt !== 'number'
+      || now - v.verifiedAt >= VERIFIED_MAX_AGE_MS || v.verifiedAt > now + 60_000) {
+    try { ts?.removeItem(VERIFIED_KEY) } catch { /* ignore */ }
     return null
   }
+  const str = (x: unknown) => (typeof x === 'string' ? x : '')
+  return { token: v.token, lastName: str(v.lastName), phone: str(v.phone), homeState: str(v.homeState),
+    homeCounty: str(v.homeCounty), trialEligible: typeof v.trialEligible === 'boolean' ? v.trialEligible : null }
 }
 
-export function clearResume(s?: Store | null): void {
-  const st = store(s)
-  try { st?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+export function loadResume(now = Date.now(), s?: Store | null, tab?: Store | null): SignupResume | null {
+  const st = store(s, 'localStorage')
+  const ts = store(tab, 'sessionStorage')
+  let own: string | null = null
+  try { own = ts?.getItem(RESUME_KEY) ?? null } catch { /* blocked */ }
+  // A new tab takes the browser's sign-up, once; from then on (even with
+  // nothing to take: 'null') this tab reads only its own.
+  const r = readJson(own === null ? st : ts, RESUME_KEY)
+  if (own === null) {
+    try { ts?.setItem(RESUME_KEY, JSON.stringify(r)) } catch { /* full or blocked storage */ }
+  }
+  if (!r || typeof r.email !== 'string' || typeof r.resumeToken !== 'string' || !r.email || !r.resumeToken
+      || typeof r.savedAt !== 'number' || now - r.savedAt > RESUME_MAX_AGE_MS || r.savedAt > now + 60_000) {
+    if (r) clearResume(st, ts)
+    return null
+  }
+  return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
+    plan: typeof r.plan === 'string' ? r.plan : null, cycle: urlCycle(r.cycle),
+    verified: loadVerified(r.resumeToken, now, ts), savedAt: r.savedAt }
+}
+
+export function clearResume(s?: Store | null, tab?: Store | null): void {
+  try { store(s, 'localStorage')?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+  const ts = store(tab, 'sessionStorage')
+  try { ts?.removeItem(VERIFIED_KEY); ts?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+  // 'null', not gone: a reload of this tab must not take up another tab's.
+  try { ts?.setItem(RESUME_KEY, 'null') } catch { /* ignore */ }
+}
+
+/** ?cycle= as a cycle; null = the address does not name one. */
+export function urlCycle(v: unknown): Cycle | null {
+  return v === 'monthly' || v === 'annual' ? v : null
+}
+
+/** The address with the plan / cycle now chosen, where it names one (the
+ *  address wins on a reload, so it has to follow a change made on the page).
+ *  null = nothing to change. */
+export function followChoice(href: string, plan: string, cycle: Cycle): string | null {
+  const u = new URL(href)
+  if (u.searchParams.has('plan')) u.searchParams.set('plan', plan)
+  if (u.searchParams.has('cycle')) u.searchParams.set('cycle', cycle)
+  return u.search === new URL(href).search ? null : u.toString()
+}
+
+/** A page back from a reload sends no password: the server uses the verified
+ *  sign-up's saved one. When it asks for the password instead, that
+ *  verification has run out (1 hour) and the email needs a fresh code. */
+export function verificationLapsed(status: number, body: unknown, hasPassword: boolean): boolean {
+  if (hasPassword || (status !== 400 && status !== 422)) return false
+  return /password/i.test(JSON.stringify((body as any)?.detail ?? ''))
 }
 
 /** Short label of another app's built-in browser, from the User-Agent; null

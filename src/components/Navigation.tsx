@@ -7,6 +7,8 @@ import { Menu, X, LogOut, User, MapPin, Smartphone } from 'lucide-react'
 import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxButton'
 import { useRouter, usePathname } from 'next/navigation'
 import { isAllowedForExplore, isAppOnlySubscriber, isNationwidePlan } from '@/lib/stateAccess'
+import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const APP_STORE_URL = 'https://apps.apple.com/us/app/ground-goat/id6753321116'
@@ -60,8 +62,8 @@ export default function Navigation() {
 
   useEffect(() => {
     const checkAuth = () => {
-      const token = localStorage.getItem('auth_token')
-      const cachedUser = localStorage.getItem('user')
+      const token = safeStorage.get('auth_token')
+      const cachedUser = safeStorage.get('user')
       
       if (cachedUser) {
         setUser(JSON.parse(cachedUser))
@@ -99,7 +101,7 @@ export default function Navigation() {
       if (response.ok) {
         const userData = await response.json()
         setUser(userData)
-        localStorage.setItem('user', JSON.stringify(userData))
+        safeStorage.set('user', JSON.stringify(userData))
       } else {
         // Token invalid, clear auth
         handleLogout()
@@ -109,10 +111,17 @@ export default function Navigation() {
     }
   }
 
+  // Sign Out pressed. (handleLogout also runs by itself when an old session
+  // is refused, which must not lose a sign-up in progress.)
+  const handleSignOut = () => {
+    clearResume()
+    handleLogout()
+  }
+
   const handleLogout = () => {
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('refresh_token')
-    localStorage.removeItem('user')
+    safeStorage.remove('auth_token')
+    safeStorage.remove('refresh_token')
+    safeStorage.remove('user')
     setUser(null)
     setShowUserMenu(false)
     router.push('/')
@@ -121,7 +130,7 @@ export default function Navigation() {
   useEffect(() => {
     const inFirm = user?.account_type === 'firm_admin' || user?.account_type === 'firm_user'
     if (!inFirm) { setFirmContact(null); return }
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) return
     fetch(`${API_URL}/api/firms/admin-contact`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -251,7 +260,7 @@ export default function Navigation() {
                         </div>
                       )}
                       <button
-                        onClick={handleLogout}
+                        onClick={handleSignOut}
                         className="flex items-center gap-2 px-4 py-2 text-red-400 hover:bg-gg-gray-700 w-full text-left border-t border-gg-gray-700 mt-2 pt-2"
                       >
                         <LogOut size={16} />
@@ -359,7 +368,7 @@ export default function Navigation() {
                   <button
                     onClick={() => {
                       setIsMobileMenuOpen(false)
-                      handleLogout()
+                      handleSignOut()
                     }}
                     className="text-red-400 font-medium py-2 text-left"
                   >

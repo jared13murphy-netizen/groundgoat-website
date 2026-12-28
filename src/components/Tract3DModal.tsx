@@ -1,4 +1,5 @@
 'use client';
+import { safeStorage } from '@/lib/safeStorage';
 
 interface Tract3DModalProps {
   tractId: string;
@@ -10,7 +11,7 @@ interface Tract3DModalProps {
 export default function Tract3DModal({ tractId, tractName, isOpen, onClose }: Tract3DModalProps) {
   if (!isOpen) return null;
 
-  const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '';
+  const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : '';
   const url = `/3d-terrain?tractId=${tractId}&token=${token}`;
 
   return (

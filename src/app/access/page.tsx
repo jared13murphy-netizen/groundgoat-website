@@ -41,6 +41,7 @@ import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { parseFocusParams } from '@/lib/focusTarget'
 import { mayLeavePage } from '@/lib/signedOut'
 import { createPageReporter, whoReason } from '@/lib/pageOutcome'
+import { safeStorage } from '@/lib/safeStorage'
 
 const ExploreMap = dynamic(() => import('@/components/map/ExploreMap'), { ssr: false })
 const Tract3DModal = dynamic(() => import('@/components/Tract3DModal'), { ssr: false })
@@ -551,7 +552,7 @@ function AccessPortalPageInner() {
   const checkAuth = async () => {
     let meStatus: number | null = null // for the page report only
     try {
-      const token = localStorage.getItem('auth_token')
+      const token = safeStorage.get('auth_token')
       if (!token) {
         // A deep link (an old /listings/... link, an email, a staff "View
         // Listing") goes through sign-in and comes back here; a bare /access

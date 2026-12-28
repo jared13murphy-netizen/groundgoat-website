@@ -28,6 +28,7 @@ import { formatAcres } from '@/lib/format'
 import { fixed, fmtAcres, fmtPctFraction } from '@/lib/numberFormat'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const SCRAPER_PROXY = '/api/scraper-proxy'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -263,7 +264,7 @@ export default function MagicLabPage() {
 
   // Auth gate — same pattern as other admin pages
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     ;(async () => {
       try {

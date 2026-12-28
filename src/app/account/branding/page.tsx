@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, Upload, Trash2, Image as ImageIcon, AlertCircle } from 'lucide-react'
 import { fetchFirmLogoUrl, getFirmBranding, readLogoFile, setFirmBranding } from '@/lib/firmBranding'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -39,7 +40,7 @@ export default function FirmBrandingPage() {
   }, [])
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     fetchWithAuth(`${API_URL}/api/auth/me`)
       .then((r) => (r.ok ? r.json() : null))

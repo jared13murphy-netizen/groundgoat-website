@@ -320,7 +320,7 @@ const files: string[] = []
   const clears: string[] = []
   for (const p of files) {
     readFileSync(p, 'utf8').split('\n').forEach((line, i) => {
-      if (/removeItem\('auth_token'\)/.test(line)) clears.push(`${p.slice(root.length)}:${i + 1}`)
+      if (/(?:removeItem|safeStorage\.remove)\('auth_token'\)/.test(line)) clears.push(`${p.slice(root.length)}:${i + 1}`)
     })
   }
   assert.deepEqual(clears.map(c => c.replace(/:\d+$/, '')).sort(), TOKEN_CLEARS.slice().sort(),

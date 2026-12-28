@@ -27,6 +27,7 @@ import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
 import { fmtAcres, fmtMoney, fmtPctFraction, fmtRate, fmtRating } from '@/lib/numberFormat'
 import NassStagingPreview from '@/components/admin/NassStagingPreview'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -400,7 +401,7 @@ export default function MyDecImportPage() {
 
   // Auth check
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

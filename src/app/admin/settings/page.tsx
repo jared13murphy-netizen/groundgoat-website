@@ -8,6 +8,7 @@ import { ArrowLeft, Save, Bell, Mail, Shield, Database, Globe, Loader2, Check } 
 import { PRICING, MAX_STATES, formatPrice } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { money } from '@/lib/planSwitch'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -39,7 +40,7 @@ export default function AdminSettingsPage() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return

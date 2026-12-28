@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, CheckCircle, AlertCircle } from 'lucide-react'
 import { mayLeavePage } from '@/lib/signedOut'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -21,7 +22,7 @@ export default function MigratePage() {
 
   const checkAuth = async () => {
     try {
-      const token = localStorage.getItem('auth_token')
+      const token = safeStorage.get('auth_token')
       if (!token) {
         router.push('/signin')
         return
@@ -51,7 +52,7 @@ export default function MigratePage() {
     setError('')
     setResult(null)
 
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
 
     try {
       const response = await fetch(`${API_URL}/api/admin/migrate-verified-column`, {

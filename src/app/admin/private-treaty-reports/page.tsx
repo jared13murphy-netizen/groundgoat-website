@@ -14,6 +14,7 @@ import {
   Loader2,
   RefreshCw
 } from 'lucide-react'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const SCRAPER_PROXY = '/api/scraper-proxy'
@@ -46,7 +47,7 @@ export default function PrivateTreatyReportsPage() {
   const [selectedReport, setSelectedReport] = useState<Report | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
+    const token = safeStorage.get('auth_token')
     if (!token) {
       router.push('/signin')
       return
@@ -84,7 +85,7 @@ export default function PrivateTreatyReportsPage() {
       
       if (response.ok) {
         setTimeout(() => {
-          const token = localStorage.getItem('auth_token')
+          const token = safeStorage.get('auth_token')
           if (token) fetchReports(token)
         }, 2000)
       }
