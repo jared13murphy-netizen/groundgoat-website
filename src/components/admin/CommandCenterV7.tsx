@@ -544,6 +544,68 @@ const SUB_DOT: Record<string, string> = {
   basic: BLUE, premium: PINK, county: AQUA, firm_admin: ORANGE, firm_user: ORANGE, free: '#22c55e', staff: '#4a5466',
 }
 
+/* ── Trials ending (owner 12/27): everyone whose free trial ends in the next
+   7 days, their plan, and whether the charge can happen. No amounts (owner
+   12/2). Soonest first. The parts of the summary add up to the trials. All
+   Command Center staff see it (owner 12/27); if the server hides the list,
+   the card is not drawn. */
+const TRIAL_PILL: Record<string, string> = {
+  will_charge: 'g', cancelled: 'n', invoice: 'n', no_card: 'b', card_expires: 'b',
+  apple_retry: 'b', no_billing: 'b', unchecked: 'w', ended: 'w', nothing_due: 'n',
+}
+const TRIAL_SHORT: Record<string, string> = {
+  will_charge: 'Will be charged', cancelled: 'Cancelled', invoice: 'Invoice',
+  no_card: 'No card on file', card_expires: 'Card expires first', apple_retry: 'Apple can\u2019t charge',
+  no_billing: 'No billing', unchecked: 'Not checked yet',
+  ended: 'Trial ended', nothing_due: 'Nothing to charge',
+}
+const trialDay = (iso?: string | null) => {
+  if (!iso) return DASH
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? DASH
+    : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ })
+}
+const trialRead = (iso: string) => new Date(iso).toLocaleTimeString('en-US',
+  { hour: 'numeric', minute: '2-digit', timeZone: TZ })
+function TrialsEndingCard({ te, why }: { te: any; why: string }) {
+  const rows: any[] = te ? [...(te.overdue || []), ...(te.rows || [])] : []
+  const bs = te?.by_status || {}
+  const overdue = Number(te?.overdue_count) || 0
+  const problems = ['no_card', 'card_expires', 'apple_retry', 'no_billing']
+    .reduce((a, k) => a + (Number(bs[k]) || 0), 0)
+  return (
+    <div className="v-card" data-testid="v7-trials-ending">
+      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days</small><Info k="trialsEnding" /></div>
+      {!te ? <span className="v-mut">{DASH} {why}</span> : <>
+        <div className="v-tes" data-testid="v7-trials-summary">
+          <b>{n0(te.people)}</b> {te.people === 1 ? 'person' : 'people'} ·{' '}
+          {te.count !== te.people ? <>{n0(te.count)} trials · </> : null}
+          <span className="g">{n0(bs.will_charge)} will be charged</span> ·{' '}
+          <span>{n0(bs.cancelled)} cancelled</span>
+          {problems > 0 ? <> · <span className="b">{n0(problems)} can&apos;t be charged</span></> : null}
+          {bs.invoice > 0 ? <> · <span>{n0(bs.invoice)} by invoice</span></> : null}
+          {bs.unchecked > 0 ? <> · <span className="w">{n0(bs.unchecked)} not checked yet</span></> : null}
+          {bs.nothing_due > 0 ? <> · <span>{n0(bs.nothing_due)} nothing to charge</span></> : null}
+          {overdue > 0 ? <> · <span className="w">+ {n0(overdue)} past their end date</span></> : null}
+          {te.cards_checked_at ? <> · <span>cards read {trialRead(te.cards_checked_at)}</span></>
+            : <> · <span className="w">cards not read in the last hour</span></>}
+        </div>
+        <div className="v-feed">
+          {rows.length ? rows.map((r: any, i: number) => (
+            <div key={`${r.uid}${r.ends}${i}`} className="v-ter" data-testid="v7-trial-row"
+              title={`${r.email}${r.detail ? ` · ${r.detail}` : ''}`}>
+              <b>{r.name}</b>
+              <span className={`v-tp ${TRIAL_PILL[r.status] || 'n'}`}>{TRIAL_SHORT[r.status] || r.label}</span>
+              <span className="v-tl"><time>{trialDay(r.ends)}</time> · {r.plan}{r.detail ? ` · ${r.detail}` : ''}</span>
+            </div>
+          )) : <span className="v-mut">{DASH} no free trials end in the next 7 days</span>}
+          {te.more > 0 ? <div className="v-feedend">and {n0(te.more)} more</div> : null}
+        </div>
+      </>}
+    </div>
+  )
+}
+
 function SubscribersCard({ sub, why }: { sub: any; why: string }) {
   const rows: any[] = sub?.rows || []
   return (
@@ -1626,7 +1688,8 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
           </div>
         </div>
 
-        <div className="v-col" style={{ gridTemplateRows: 'minmax(0,1.45fr) minmax(0,1fr)' }}>
+        <div className={`v-col ${ns?.trials_ending_hidden ? '' : 'v-col3'}`}
+          style={ns?.trials_ending_hidden ? { gridTemplateRows: 'minmax(0,1.45fr) minmax(0,1fr)' } : undefined}>
           <div className="v-card">
             <div className="v-ct"><h3><span className="v-livedot" />Happening now</h3><small>every action, live</small><Info k="happening" /></div>
             <div className="v-ff" role="tablist" aria-label="Show">
@@ -1687,6 +1750,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
                 ? `newest ${emails.shown} of ${emails.rows_total}` : 'that is every automatic email from the last 30 days'}</div> : null}
             </div>
           </div>
+          {ns?.trials_ending_hidden ? null : <TrialsEndingCard te={ns?.trials_ending} why={why} />}
         </div>
 
         <div className="v-col" style={{ gridTemplateRows: 'minmax(4.4em,1fr) auto minmax(8.5em,.8fr)' }}>
@@ -2102,6 +2166,22 @@ const V7_CSS = `
 @keyframes v7slide{from{background:rgba(245,140,222,.14)}to{background:transparent}}
 .v7 .v-ic{width:2em;height:2em;border-radius:.45em;display:grid;place-items:center;font-size:.8em;font-weight:700}
 .v7 .v-m{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v7 .v-m b{color:var(--ink);font-weight:600}.v7 .v-m em{font-style:normal;color:var(--ink3)}
+.v7 .v-tes{font-size:.76em;color:var(--ink2);margin:.15em 0 .3em}
+.v7 .v-tes b{color:var(--ink);font-size:1.25em}
+.v7 .v-tes .g{color:var(--good)}.v7 .v-tes .b{color:var(--bad)}.v7 .v-tes .w{color:var(--warn)}
+.v7 .v-ter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .5em;align-items:start;padding:.28em .1em;border-bottom:1px solid var(--grid);font-size:.78em;flex:none}
+.v7 .v-ter>b{overflow-wrap:anywhere}
+/* Rows wrap; nothing in them is ever cut with "...". */
+.v7 .v-tl{grid-column:1/-1;color:var(--ink3);font-size:.92em;overflow-wrap:anywhere}
+.v7 .v-tl time{color:var(--ink2);font-variant-numeric:tabular-nums}
+.v7 .v-tp{border-radius:.35em;padding:.08em .45em;font-size:.88em;font-weight:600;white-space:nowrap;justify-self:end}
+/* Three cards share the middle column. On a short screen each keeps a
+   readable height and the column scrolls. */
+.v7 .v-col3{grid-template-rows:minmax(11em,1.1fr) minmax(8.5em,.7fr) minmax(15em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-tp.g{background:var(--goodbg);color:var(--good)}
+.v7 .v-tp.b{background:var(--badbg);color:var(--bad)}
+.v7 .v-tp.w{background:var(--warnbg);color:var(--warn)}
+.v7 .v-tp.n{background:var(--card2);color:var(--ink2)}
 .v7 .v-ev time{font-size:.85em;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v7 .i-sub{background:rgba(47,191,113,.16);color:#80e3ad}.v7 .i-rep{background:rgba(57,135,229,.18);color:#8dbbf2}
 .v7 .i-gs{background:rgba(245,140,222,.15);color:var(--pink)}.v7 .i-can{background:var(--warnbg);color:#ffd88a}.v7 .i-err{background:var(--badbg);color:#ffb0ae}
