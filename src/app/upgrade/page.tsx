@@ -364,7 +364,7 @@ function UpgradePageContent() {
             their trial or trigger an immediate charge. */}
         {activeSub?.status === 'trialing' && (activeSub as any).trial_end && (
           <div className="mb-6 rounded-xl border-2 border-gg-pink/50 bg-gg-pink/10 p-4">
-            {(activeSub as any).cancelled_at ? (
+            {(activeSub as any).cancelled_at && (activeSub as any).payment_platform !== 'apple' ? (
               <p className="text-white font-semibold text-sm">{runsUntilText(billDate((activeSub as any).trial_end) || '')}</p>
             ) : (<>
             <p className="text-white font-semibold text-sm">You&apos;re in your 30 days free — this keeps them.</p>

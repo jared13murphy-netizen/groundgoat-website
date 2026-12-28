@@ -57,7 +57,7 @@ export default function ProfilePage() {
       const areas = Array.isArray(data?.areas) ? data.areas : []
       const trialing = areas.find((s: any) => s.status === 'trialing' && s.trial_days_remaining != null)
       if (trialing) {
-        setTrialInfo({ daysRemaining: trialing.trial_days_remaining, trialEnd: trialing.trial_end, cancelled: !!trialing.cancelled_at })
+        setTrialInfo({ daysRemaining: trialing.trial_days_remaining, trialEnd: trialing.trial_end, cancelled: !!trialing.cancelled_at && trialing.payment_platform !== 'apple' })
       }
     } catch { /* non-fatal: just hides the banner */ }
   }
