@@ -14,6 +14,9 @@ const mem = () => {
     removeItem: (k: string) => { m.delete(k) } }
 }
 const s = mem(), tab = mem()
+/** Nothing of a sign-up left ('null' = this tab has none). */
+const empty = (all: ReturnType<typeof mem>, t: ReturnType<typeof mem>) =>
+  all.m.size === 0 && [...t.m].every(([k, v]) => k === RESUME_KEY && v === 'null')
 const verified = { token: 'vt-1', lastName: 'Test', phone: '5155550100', homeState: 'Iowa', homeCounty: 'Polk', trialEligible: false }
 const base = { email: 'vera@ggtest.example', resumeToken: 'rt-1', firstName: 'Vera', plan: 'premium_state', cycle: 'annual' as const }
 
@@ -31,10 +34,10 @@ assert.equal(loadResume(5000 + VERIFIED_MAX_AGE_MS, s, tab)!.verified, null)
 assert.equal(tab.m.has(VERIFIED_KEY), false)
 saveResume({ ...base, verified }, 1000 + RESUME_MAX_AGE_MS, s, tab)
 assert.equal(loadResume(1000 + RESUME_MAX_AGE_MS + 1, s, tab), null)
-assert.equal(s.m.size + tab.m.size, 0)
+assert.ok(empty(s, tab))
 // a new code (new resume token) starts again, and never picks up another sign-up's verified half
 saveResume({ ...base, verified }, 1000, s, tab)
-s.m.set(RESUME_KEY, JSON.stringify({ ...base, resumeToken: 'rt-2', savedAt: 9000 }))
+tab.m.set(RESUME_KEY, JSON.stringify({ ...base, resumeToken: 'rt-2', savedAt: 9000 }))
 assert.equal(loadResume(9000, s, tab)!.verified, null)
 // a damaged verified half: the code box
 tab.m.set(VERIFIED_KEY, '{oops')
@@ -42,7 +45,28 @@ assert.equal(loadResume(9000, s, tab)!.verified, null)
 // clearing clears both
 saveResume({ ...base, verified }, 1000, s, tab)
 clearResume(s, tab)
-assert.equal(s.m.size + tab.m.size, 0)
+assert.ok(empty(s, tab))
+
+// two tabs: a reload reads only the tab's own sign-up, whichever was saved last
+{
+  const all = mem(), a = mem(), b = mem()
+  const bob = { ...base, email: 'bob@ggtest.example', resumeToken: 'rt-b', firstName: 'Bob' }
+  assert.equal(loadResume(1000, all, b), null)              // b: opened, nothing started
+  saveResume({ ...base, verified }, 1000, all, a)
+  assert.equal(loadResume(2000, all, b), null)              // b reloads: not a's
+  saveResume(bob, 3000, all, b)
+  assert.deepEqual(loadResume(4000, all, a)!.email, base.email)
+  assert.ok(loadResume(4000, all, a)!.verified)
+  assert.equal(loadResume(4000, all, b)!.email, bob.email)
+  clearResume(all, b)                                       // b starts over; a is untouched
+  saveResume({ ...base, verified }, 5000, all, a)
+  assert.equal(loadResume(6000, all, b), null)
+  assert.equal(loadResume(6000, all, a)!.savedAt, 1000)
+  // a tab opened later (the first was closed) still comes back to the code box
+  const c = mem()
+  assert.equal(loadResume(6000, all, c)!.email, base.email)
+  assert.equal(loadResume(6000, all, c)!.verified, null)
+}
 
 // the address follows a change made on the page, only where it names a plan / cycle
 assert.equal(followChoice('https://x.test/signup?ref=A&plan=basic_state&cycle=monthly', 'firm', 'annual'),

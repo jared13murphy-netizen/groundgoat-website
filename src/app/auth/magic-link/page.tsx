@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { safeRedirect } from '@/lib/safeRedirect'
 import { rememberAppOrigin, appPlatform } from '@/lib/appOrigin'
 import { magicLinkProblem } from '@/lib/magicLinkProblem'
-import { clearResume } from '@/lib/signupResume'
+import { clearResume, REFERRAL_KEY } from '@/lib/signupResume'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp } from '@/lib/googleTags'
 import { safeStorage } from '@/lib/safeStorage'
@@ -73,6 +73,9 @@ function MagicLinkContent() {
         // here as the sign-up page does. Any sign-in forgets a sign-up left
         // half done in this browser.
         clearResume()
+        // A finished sign-up (this link, or back from a firm's payment): the
+        // next person on this browser is not its referrer's.
+        if (data.new_account || /[?&]firm=true\b/.test(redirect)) safeStorage.remove(REFERRAL_KEY)
         if (data.new_account) {
           trackCompleteRegistration()
           trackGoogleSignUp()

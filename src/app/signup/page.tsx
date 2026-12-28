@@ -24,7 +24,7 @@ import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRoute'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
-import { saveResume, loadResume, clearResume, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
+import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -81,6 +81,30 @@ interface TeamMember {
   phone: string
 }
 
+const NO_FIRM = {
+  firmName: '',
+  firmWebsite: '',
+  firmPhone: '',
+  firmAddress: '',
+  firmCity: '',
+  firmState: '',
+  firmZip: '',
+  firmLogo: '',  // data URL of the picture chosen on the form (optional)
+}
+const NO_MEMBER: TeamMember = { email: '', firstName: '', lastName: '', phone: '' }
+
+// The browser's own replaceState: Next's would count as a navigation and
+// scroll the page to the top (ScrollToTopOnNav).
+const setAddress = (href: string) =>
+  History.prototype.replaceState.call(window.history, window.history.state, '', href)
+
+const dropRefFromAddress = () => {
+  const u = new URL(window.location.href)
+  if (!u.searchParams.has('ref')) return
+  u.searchParams.delete('ref')
+  setAddress(u.toString())
+}
+
 interface ReferrerInfo {
   first_name: string
   account_type: string
@@ -95,12 +119,13 @@ function SignUpContent() {
   const initialPlan: keyof typeof PLANS = urlPlan || 'basic_state'
   const initialStep = signupStartStep(searchParams.get('step'), urlPlan, searchParams.get('plan'))
   const cancelled = searchParams.get('cancelled') === 'true'
-  // Capture referral code from URL, persist in localStorage so it survives page navigation
-  const urlRef = searchParams.get('ref')
-  if (urlRef && typeof window !== 'undefined') {
-    safeStorage.set('groundgoat_referral_code', urlRef)
-  }
-  const referralCode = urlRef || (typeof window !== 'undefined' ? safeStorage.get('groundgoat_referral_code') : null)
+  // Capture referral code from URL, persist in localStorage so it survives page navigation.
+  // Once a page load, not on every render: a finished sign-up forgets it (12/28).
+  const [referralCode, setReferralCode] = useState<string | null>(() => {
+    const urlRef = searchParams.get('ref')
+    if (urlRef) safeStorage.set(REFERRAL_KEY, urlRef)
+    return urlRef || safeStorage.get(REFERRAL_KEY)
+  })
   
   const [step, setStep] = useState(initialStep)
 
@@ -251,23 +276,9 @@ function SignUpContent() {
   const [showStateDropdown, setShowStateDropdown] = useState(false)
   
   // Firm-specific state
-  const [firmData, setFirmData] = useState({
-    firmName: '',
-    firmWebsite: '',
-    firmPhone: '',
-    firmAddress: '',
-    firmCity: '',
-    firmState: '',
-    firmZip: '',
-    firmLogo: '',  // data URL of the picture chosen on the form (optional)
-  })
+  const [firmData, setFirmData] = useState(NO_FIRM)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([])
-  const [newMember, setNewMember] = useState<TeamMember>({
-    email: '',
-    firstName: '',
-    lastName: '',
-    phone: '',
-  })
+  const [newMember, setNewMember] = useState<TeamMember>(NO_MEMBER)
   const [additionalSeats, setAdditionalSeats] = useState(0)
   const [showAddMember, setShowAddMember] = useState(false)
   const [promoCode, setPromoCode] = useState('')
@@ -298,6 +309,8 @@ function SignUpContent() {
   useEffect(() => {
     if (referralCode) {
       validateReferralCode(referralCode)
+    } else {
+      setReferrerInfo(null)
     }
   }, [referralCode])
 
@@ -794,6 +807,7 @@ function SignUpContent() {
 
           const authData = await registerResponse.json()
           clearResume()
+          forgetReferral()
           safeStorage.set('auth_token', authData.access_token)
           if (authData.refresh_token) {
             safeStorage.set('refresh_token', authData.refresh_token)
@@ -825,6 +839,14 @@ function SignUpContent() {
     }
   }
 
+  // The account is made and the server has its referrer: the next person on
+  // this browser must not be credited to it, nor by a reload of this address.
+  const forgetReferral = () => {
+    safeStorage.remove(REFERRAL_KEY)
+    setReferralCode(null)
+    dropRefFromAddress()
+  }
+
   // The email's link was tapped (here or in any other browser) and made the
   // account: carry on signed in, at the plan step, as a person sent here
   // from Sign In is (the form is emptied so checkout uses the session).
@@ -833,6 +855,7 @@ function SignUpContent() {
     safeStorage.set('auth_token', accessToken)
     if (refreshToken) safeStorage.set('refresh_token', refreshToken)
     clearResume()
+    forgetReferral()
     try {
       const r = await fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
       if (r.ok) safeStorage.set('user', JSON.stringify(await r.json()))
@@ -887,10 +910,8 @@ function SignUpContent() {
         trialEligible: readTrialEligible(verifyForTrial),
       },
     })
-    // The browser's own replaceState: Next's would count as a navigation and
-    // scroll the page to the top (ScrollToTopOnNav).
     const href = followChoice(window.location.href, selectedPlan, billingCycle)
-    if (href) History.prototype.replaceState.call(window.history, window.history.state, '', href)
+    if (href) setAddress(href)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, verificationToken, selectedPlan, billingCycle, formData.homeCounty])
 
@@ -1022,6 +1043,30 @@ function SignUpContent() {
   // person stays, on the page or in the browser.
   const startOver = () => {
     useDifferentEmail()
+    // No verification left = the account was already made here and its
+    // checkout did not open: that person's session goes too.
+    if (!verificationToken) {
+      for (const k of ['auth_token', 'refresh_token', 'user']) safeStorage.remove(k)
+    }
+    setMeForTrial(null)
+    setMeChecked(false)
+    setProfileHomeState(null)
+    setPickedHomeState('')
+    setSelectedPlan(initialPlan)
+    setBillingCycle(searchParams.get('cycle') === 'annual' ? 'annual' : 'monthly')
+    setSelectedAreas([])
+    upsellShown.current = false
+    setFirmData(NO_FIRM)
+    setFirmFieldErrors({ firmWebsite: '', firmPhone: '' })
+    setFirmLogoError('')
+    setTeamMembers([])
+    setNewMember(NO_MEMBER)
+    setShowAddMember(false)
+    setAdditionalSeats(0)
+    setPromoCode('')
+    setPromoValidation(null)
+    // Kept while no sign-up has used it (a mistyped email, same person).
+    setReferralCode(safeStorage.get(REFERRAL_KEY) || new URLSearchParams(window.location.search).get('ref'))
     setVerificationToken(null)
     setVerifyForTrial(null)
     pendingHomeCounty.current = null
@@ -1224,6 +1269,9 @@ function SignUpContent() {
         const data = await response.json()
         if (data.checkout_url) {
           funnelEvent(API_URL, 'stripe_redirect_started', funnelOpts('firm'))
+          // The stored code stays until the firm has paid (a cancelled payment
+          // sends it again); the address must not bring it back after that.
+          dropRefFromAddress()
           window.location.href = data.checkout_url
           return
         }
@@ -1355,7 +1403,7 @@ function SignUpContent() {
           safeStorage.set('refresh_token', authData.refresh_token)
         }
         // Clear referral code after successful registration
-        safeStorage.remove('groundgoat_referral_code')
+        forgetReferral()
 
         const userResponse = await fetch(`${API_URL}/api/auth/me`, {
           headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -1940,8 +1988,9 @@ function SignUpContent() {
               )}
 
               {formData.email.trim() && (
-                <p className="text-center text-sm">
-                  <button type="button" onClick={startOver} className="text-gg-gray-400 hover:text-white" data-testid="plan-different-email">
+                <p className="text-center text-sm text-gg-gray-400 break-words">
+                  Signing up as {formData.email.trim()}{' '}&middot;{' '}
+                  <button type="button" onClick={startOver} className="underline hover:text-white" data-testid="plan-different-email">
                     Use a different email
                   </button>
                 </p>

@@ -152,7 +152,7 @@ export async function openPage(file: string, url: string, b: Browser, server: Se
       await settle()
     },
     async type(id: string, value: string) {
-      const e = one(id, x => (x.t === 'input' || x.t === 'select') && (x.p.id === id || x.p.name === id))
+      const e = one(id, x => (x.t === 'input' || x.t === 'select') && (x.p.id === id || x.p.name === id || x.p.placeholder === id))
       e.p.onChange({ target: { name: e.p.name, value, checked: true, type: e.p.type } })
       await settle()
     },

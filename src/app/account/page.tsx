@@ -22,7 +22,7 @@ import DialogKeys from '@/components/DialogKeys'
 import { mayLeavePage, SIGNED_OUT } from '@/lib/signedOut'
 import { createPageReporter, whoReason } from '@/lib/pageOutcome'
 import { safeStorage } from '@/lib/safeStorage'
-import { clearResume } from '@/lib/signupResume'
+import { clearResume, REFERRAL_KEY } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -102,6 +102,8 @@ function AccountContent() {
   }, [loading, hasSubscription, hasWebMap, appReturn, user, subscriptionData, pageReport])
 
   useEffect(() => {
+    // Back from a firm's payment: that sign-up is finished (as in magic-link).
+    if (searchParams.get('firm') === 'true') safeStorage.remove(REFERRAL_KEY)
     const token = safeStorage.get('auth_token')
     pageReport.begin()
     if (!token) {

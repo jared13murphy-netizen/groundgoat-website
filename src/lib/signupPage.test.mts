@@ -28,6 +28,7 @@ function makeServer() {
     }
     if (path === '/api/auth/me') return { body: { email: 'vera@ggtest.example', home_state: 'IA', account_type: 'individual' } }
     if (path === '/api/subscriptions/checkout' || path === '/api/auth/firm-checkout') return { body: { checkout_url: 'https://pay.example.test/' } }
+    if (path === '/api/promo-codes/validate') return { body: { valid: true, description: '10% off' } }
     if (path === '/api/auth/login') return { body: { access_token: 'at', refresh_token: 'rf' } }
     if (path === '/api/auth/reset-password') return { body: { access_token: 'at', refresh_token: 'rf' } }
     return { body: {} }
@@ -43,18 +44,29 @@ const atCodeStep = (p: Page) => p.text().includes('Check Your Email') && p.text(
 const atEmptyForm = (p: Page) => p.has('Send Verification Code')
   && p.all().filter(e => e.t === 'input' && e.p.id?.startsWith('signup-')).every(e => !e.p.value)
 
-async function toPlanStep(b: Browser, server: Server, query = '') {
+async function toPlanStep(b: Browser, server: Server, query = '', email?: string) {
   const p = await signup(b, server, query)
-  for (const [k, v] of Object.entries({ firstName: 'Vera', lastName: 'Test', phone: '(515) 555-0142', email: 'vera@ggtest.example',
+  return fillToPlanStep(p, email)
+}
+async function fillForm(p: Page, email: string) {
+  for (const [k, v] of Object.entries({ firstName: 'Vera', lastName: 'Test', phone: '(515) 555-0142', email,
     password: 'secret-pw-1', confirmPassword: 'secret-pw-1' })) await p.type(k, v)
   await p.tick()
   await p.press('Select...'); await p.press('Iowa')
   await p.press('Select...'); await p.press('Polk')
   await p.press('Send Verification Code')
-  assert.ok(atCodeStep(p), p.text())
+  assert.ok(p.text().includes('Check Your Email') && p.text().includes(email), p.text())
+}
+async function fillToPlanStep(p: Page, email = 'vera@ggtest.example') {
+  await fillForm(p, email)
   await p.type('signup-code', '123456')
   assert.ok(atPlanStep(p), p.text())
   return p
+}
+async function fillFirm(p: Page) {
+  for (const [k, v] of Object.entries({ firmName: 'Test Farms', firmWebsite: 'testfarms.example.com', firmPhone: '(515) 555-0199',
+    firmAddress: '1 Main St', firmCity: 'Ames', firmZip: '50010' })) await p.type(k, v)
+  await p.type('firmState', 'IA')
 }
 const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
 
@@ -119,6 +131,20 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   const s = await signup(b, server); assert.ok(atEmptyForm(s), s.text()); s.close()
 }
 
+// ---- two tabs: reloading one never shows the other's sign-up ----
+{
+  const b = newBrowser(); const { server } = makeServer()
+  const other = { ...b, tab: newBrowser().tab }
+  ;(await signup(other, server)).close()                    // open, nothing typed yet
+  ;(await toPlanStep(b, server)).close()
+  const p = await signup(other, server); assert.ok(atEmptyForm(p), p.text()); p.close()
+  ;(await toPlanStep(other, server, '', 'bob@ggtest.example')).close()
+  const r = await signup(b, server)
+  assert.ok(r.text().includes('Signing up as vera@ggtest.example'), r.text()); r.close()
+  const q = await signup(other, server)
+  assert.ok(q.text().includes('Signing up as bob@ggtest.example'), q.text()); q.close()
+}
+
 // ---- another tab, or this one closed: the code box, not the plan step ----
 {
   const b = newBrowser(); const { server } = makeServer()
@@ -166,14 +192,126 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   const r = await signup(b, server); assert.ok(atEmptyForm(r)); r.close()
 }
 
+// ---- whose sign-up it is, and starting over leaves nothing of the first person or firm ----
+{
+  const b = newBrowser(); const { server } = makeServer()
+  ;(await toPlanStep(b, server, '?ref=ABC')).close()
+  const p = await signup(b, server)
+  assert.ok(p.text().includes('Signing up as vera@ggtest.example'), p.text())
+  await p.type('Enter promo code (optional)', 'VERA10'); await p.press('Apply')
+  await p.press('Annual'); await p.press('Management Firm')
+  await p.press('Company Info')
+  await fillFirm(p)
+  await p.press('Add Team Members')
+  await p.press('Add Team Member')
+  for (const [k, v] of Object.entries({ firstName: 'Mate', lastName: 'One', email: 'mate@ggtest.example', 'signup-cell-phone': '(515) 555-0111' })) await p.type(k, v)
+  await p.press('Add Member')
+  await p.press('+')
+  await p.press('Back'); await p.press('Back')
+  await p.press('Use a different email')
+  assert.ok(atEmptyForm(p), p.text())
+  assert.ok(!/vera|mate|Test Farms/i.test(saved(b)), saved(b))
+  await fillToPlanStep(p, 'bob@ggtest.example')
+  assert.ok(p.text().includes('Signing up as bob@ggtest.example') && p.has(START), 'the plan choice starts again too')
+  assert.equal(p.all().find(e => e.p.placeholder === 'Enter promo code (optional)')!.p.value, '')
+  await p.press('Management Firm'); await p.press('Company Info')
+  for (const k of ['firmName', 'firmWebsite', 'firmPhone', 'firmAddress', 'firmCity', 'firmState', 'firmZip'])
+    assert.equal(p.all().find(e => e.p.name === k)!.p.value, '', k)
+  await fillFirm(p)
+  await p.press('Add Team Members')
+  assert.ok(!p.text().includes('mate@'), p.text())
+  await p.press(START)
+  const f = body(p, '/api/auth/firm-checkout')
+  assert.deepEqual([f.admin_email, f.team_members, f.additional_seats, f.promo_code, f.referral_code],
+    ['bob@ggtest.example', [], 0, null, 'ABC'])   // no sign-up has used the referral yet
+  p.close()
+}
+// states picked by the first person (plans sold by state)
+{
+  sw.nationwide = false
+  const b = newBrowser(); const { server } = makeServer()
+  const p = await toPlanStep(b, server)
+  await p.press('Select States')
+  await p.press('Add a state...'); await p.press('Nebraska')
+  assert.ok(p.text().includes('Nebraska'))
+  await p.press('Back')
+  await p.press('Use a different email')
+  await fillToPlanStep(p, 'bob@ggtest.example')
+  await p.press('Select States')
+  assert.ok(!p.text().includes('Nebraska'), p.text())
+  p.close()
+  sw.nationwide = true
+}
+// the account was made but its payment page did not open: that session goes too
+{
+  const b = newBrowser(); const { server } = makeServer()
+  const p = await toPlanStep(b, (path, x) => path === '/api/subscriptions/checkout' ? { status: 500 } : server(path, x))
+  await p.press(START)
+  assert.ok(b.local.m.has('auth_token'))
+  await p.press('Use a different email')
+  assert.deepEqual(['auth_token', 'refresh_token', 'user'].filter(k => b.local.m.has(k)), [])
+  p.close()
+}
+
+// ---- a finished sign-up forgets who referred it, every way it can finish ----
+{
+  const REF = 'groundgoat_referral_code'
+  // paid by card: gone with the account, also from the address (Back, reload)
+  const b = newBrowser(); const { server } = makeServer()
+  const p = await toPlanStep(b, server, '?ref=ABC&plan=basic_state')
+  await p.press(START)
+  assert.equal(body(p, '/api/auth/register').referral_code, 'ABC')
+  assert.equal(p.url, `${SITE}/signup?plan=basic_state`)
+  p.close()
+  ;(await openPage('app/signup/page.tsx', p.url, b, server, stubs)).close()
+  assert.ok(!b.local.m.has(REF))
+
+  // Ground Goat staff: registered at the code box
+  const g = newBrowser()
+  const s = await signup(g, server, '?ref=ABC')
+  await fillForm(s, 'staff@groundgoat.com')
+  assert.equal(g.local.m.get(REF), 'ABC', 'kept until the account is made')
+  await s.type('signup-code', '123456')
+  assert.equal(body(s, '/api/auth/register').referral_code, 'ABC')
+  assert.ok(!g.local.m.has(REF) && !s.url.includes('ref='))
+  s.close()
+
+  // the email's link, tapped in another browser: this page hears of it
+  const e = newBrowser(); let tapped = false
+  const linked: Server = (path, x) => path === '/api/auth/signup-status' && tapped
+    ? { body: { status: 'verified', access_token: 'at', refresh_token: 'rf' } } : server(path, x)
+  const w = await signup(e, linked, '?ref=ABC')
+  await fillForm(w, 'vera@ggtest.example')
+  assert.equal(body(w, '/api/auth/send-code').referral_code, 'ABC')
+  w.close(); tapped = true
+  const w2 = await signup(e, linked)
+  assert.ok(atPlanStep(w2), w2.text()); w2.close()
+  assert.ok(!e.local.m.has(REF))
+
+  // the email's link in this browser; a plain sign-in link is no sign-up; back from a firm's payment
+  for (const [made, to, kept] of [[true, '/signup?step=2', false], [false, '/account', true], [false, '/access?welcome=true&firm=true', false]] as const) {
+    const m = newBrowser(); m.local.setItem(REF, 'ABC')
+    const l = await openPage('app/auth/magic-link/page.tsx', `${SITE}/auth/magic-link?token=t-${to}&redirect=${encodeURIComponent(to)}`, m,
+      (path, x) => path === '/api/auth/exchange-magic-link' ? { body: { access_token: 'at', new_account: made } } : server(path, x), stubs)
+    assert.deepEqual([l.pushed, m.local.m.has(REF)], [[to], kept])
+    l.close()
+  }
+
+  // a firm: kept while its payment can still be cancelled and sent again
+  const f = newBrowser()
+  const q = await toPlanStep(f, server, '?plan=firm&ref=ABC')
+  await q.press('Company Info'); await fillFirm(q); await q.press('Add Team Members'); await q.press(START)
+  assert.equal(body(q, '/api/auth/firm-checkout').referral_code, 'ABC')
+  assert.ok(f.local.m.get(REF) === 'ABC' && !q.url.includes('ref='))
+  q.close()
+}
+
 // ---- firm: no account until it pays, so cancelling or Back returns to the plan step ----
 for (const frozen of [false, true]) {
   const b = newBrowser(); const { server } = makeServer()
   const p = await toPlanStep(b, server, '?plan=firm')
   await p.press('Company Info')
-  for (const [k, v] of Object.entries({ firmName: 'Test Farms', firmWebsite: 'testfarms.example.com', firmPhone: '(515) 555-0199',
-    firmAddress: '1 Main St', firmCity: 'Ames', firmZip: '50010' })) await p.type(k, v)
-  await p.type('firmState', 'IA')
+  await fillFirm(p)
   await p.press('Add Team Members')
   await p.press(START)
   assert.equal(p.left, 'https://pay.example.test/', p.text())

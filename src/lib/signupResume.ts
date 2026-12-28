@@ -5,6 +5,10 @@
 // sign-up ran in another app's built-in browser — showed an empty account
 // form again.
 //
+// Two tabs never cross (12/28): each tab keeps its own copy and a reload reads
+// only that. The browser-wide copy is for a tab opened later (the first one
+// was closed), which takes it once.
+//
 // What this browser keeps: the email, the first name (for the screen), the
 // plan and the resume token send-code gave it. Once the code is verified
 // (12/28), this TAB also keeps what the plan step needs to come back after a
@@ -20,6 +24,9 @@ export const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const VERIFIED_KEY = 'gg_signup_plan_step'
 /** The server honours a verified code for an hour. */
 export const VERIFIED_MAX_AGE_MS = 60 * 60 * 1000
+
+/** The code of the referral link this browser came in by. */
+export const REFERRAL_KEY = 'groundgoat_referral_code'
 
 export type Cycle = 'monthly' | 'annual'
 
@@ -68,11 +75,11 @@ export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s
   if (!st || !r.email || !r.resumeToken) return
   const { verified, ...rest } = r
   const email = r.email.trim().toLowerCase()
-  const old = readJson(st, RESUME_KEY)
-  const savedAt = old?.resumeToken === r.resumeToken && typeof old.savedAt === 'number' ? old.savedAt : now
-  try {
-    st.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt }))
-  } catch { /* full or blocked storage */ }
+  const old = [readJson(ts, RESUME_KEY), readJson(st, RESUME_KEY)].find(o => o?.resumeToken === r.resumeToken)
+  const savedAt = typeof old?.savedAt === 'number' ? old.savedAt : now
+  for (const to of [st, ts]) {
+    try { to?.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt })) } catch { /* full or blocked storage */ }
+  }
   try {
     if (!verified) { ts?.removeItem(VERIFIED_KEY); return }
     const was = readJson(ts, VERIFIED_KEY)
@@ -98,10 +105,17 @@ function loadVerified(resumeToken: string, now: number, ts: Store | null): Verif
 export function loadResume(now = Date.now(), s?: Store | null, tab?: Store | null): SignupResume | null {
   const st = store(s, 'localStorage')
   const ts = store(tab, 'sessionStorage')
-  const r = readJson(st, RESUME_KEY)
+  let own: string | null = null
+  try { own = ts?.getItem(RESUME_KEY) ?? null } catch { /* blocked */ }
+  // A new tab takes the browser's sign-up, once; from then on (even with
+  // nothing to take: 'null') this tab reads only its own.
+  const r = readJson(own === null ? st : ts, RESUME_KEY)
+  if (own === null) {
+    try { ts?.setItem(RESUME_KEY, JSON.stringify(r)) } catch { /* full or blocked storage */ }
+  }
   if (!r || typeof r.email !== 'string' || typeof r.resumeToken !== 'string' || !r.email || !r.resumeToken
       || typeof r.savedAt !== 'number' || now - r.savedAt > RESUME_MAX_AGE_MS || r.savedAt > now + 60_000) {
-    clearResume(st, ts)
+    if (r) clearResume(st, ts)
     return null
   }
   return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
@@ -111,7 +125,10 @@ export function loadResume(now = Date.now(), s?: Store | null, tab?: Store | nul
 
 export function clearResume(s?: Store | null, tab?: Store | null): void {
   try { store(s, 'localStorage')?.removeItem(RESUME_KEY) } catch { /* ignore */ }
-  try { store(tab, 'sessionStorage')?.removeItem(VERIFIED_KEY) } catch { /* ignore */ }
+  const ts = store(tab, 'sessionStorage')
+  try { ts?.removeItem(VERIFIED_KEY); ts?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+  // 'null', not gone: a reload of this tab must not take up another tab's.
+  try { ts?.setItem(RESUME_KEY, 'null') } catch { /* ignore */ }
 }
 
 /** ?cycle= as a cycle; null = the address does not name one. */
