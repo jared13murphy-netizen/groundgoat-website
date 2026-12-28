@@ -14,7 +14,7 @@ import { firmPaymentProblem } from '@/lib/firmPayment'
 import FirmPaymentBanner from '@/components/FirmPaymentBanner'
 import FirmPayMethod from '@/components/FirmPayMethod'
 import FirmBackupPayMethod from '@/components/FirmBackupPayMethod'
-import { readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
+import { cancelledTrialUsersText, readAddUserQuote, quoteText, quoteIsStale, quoteInviteField, quoteFromRejection, type AddUserQuote } from '@/lib/addUserQuote'
 import { readQuoteChanged } from '@/lib/quoteChanged'
 import DialogKeys from '@/components/DialogKeys'
 
@@ -61,6 +61,7 @@ export default function TeamPage() {
   const [trialing, setTrialing] = useState(false)
   const [bill, setBill] = useState<FirmBill | null>(null)
   const [trialEnd, setTrialEnd] = useState<string | null>(null)
+  const [trialCancelled, setTrialCancelled] = useState(false)  // cancelled, on until trialEnd: nothing is billed
   const [paymentProblem, setPaymentProblem] = useState(false)
   // A failed seat payment that took a user back (Team seat_payment_notices).
   const [seatNotices, setSeatNotices] = useState<SeatPaymentNotice[]>([])
@@ -161,6 +162,7 @@ export default function TeamPage() {
         setSeatPrice(typeof data.seat_price === 'number' ? data.seat_price : null)
         setBill(readFirmBill(data.pricing))
         setTrialEnd(data.trial_end || null)
+        setTrialCancelled(data.trial_cancelled === true)
         setPaymentProblem(firmPaymentProblem(data?.subscription_status, data?.payment_failed))
         setTrialing(data?.subscription_status === 'trialing')
         setSeatNotices(readSeatNotices(data?.seat_payment_notices))
@@ -444,7 +446,7 @@ export default function TeamPage() {
   const inviteAndPay = usesInviteAndPay(bill)
   const trialRunningNow = !!trialEnd && new Date(trialEnd) > new Date()
   const inviteCharge = inviteAndPay && quote
-    ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow })
+    ? quoteText(quote.q, { nextBillDate: billDate(bill?.nextBillDate, 'long'), trialRunning: trialRunningNow, cancelledTrialEnd: trialCancelled && trialRunningNow ? billDate(trialEnd, 'long') : null })
     : null
   const removeNote = removalNote(bill, billDate, { trialing })
   // Every user limit comes from the server (pricing.max_users; null = none).
@@ -916,7 +918,7 @@ export default function TeamPage() {
                 <h2 className="font-display text-xl font-semibold text-white mb-2">Add users to your plan</h2>
                 <p className="text-gg-gray-400 text-sm mb-4">
                   You are using {teamMembers.length + 1} of {maxSeats} users. Each additional user is {addOfferText || seatPriceLabel}.{capText ? ` ${capText}.` : ''}
-                  {trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
+                  {trialCancelled && trialRunning ? ` ${cancelledTrialUsersText(billDate(trialEnd, 'long'))}` : trialDate ? ` Nothing is charged until your free days end on ${trialDate}; new users are then billed with your plan.` : ' New users are prorated for the rest of your current billing period.'}
                 </p>
                 <label className="block text-sm font-medium text-gg-gray-300 mb-2">How many users to add?</label>
                 <div className="flex items-center gap-3 mb-6">

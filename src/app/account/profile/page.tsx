@@ -113,7 +113,7 @@ export default function ProfilePage() {
         // owner 12/27) is already cancelled: the server allows the delete.
         const cancelledTrial = (sub: any) =>
           sub.status === 'trialing' && !!sub.cancelled_at && sub.payment_platform !== 'apple' && sub.subscription_type !== 'firm'
-        const hasActive = (data?.unlimited === true && !areas.some(cancelledTrial)) ||
+        const hasActive = (data?.unlimited === true && data?.trial_cancelled !== true && !areas.some(cancelledTrial)) ||
           areas.some((sub: any) => (sub.status === 'active' || sub.status === 'trialing') && !cancelledTrial(sub))
         setHasActiveSubscription(hasActive)
       }
