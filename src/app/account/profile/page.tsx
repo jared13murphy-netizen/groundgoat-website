@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
+import { runsUntilText } from '@/lib/trialCopy'
 import DialogKeys from '@/components/DialogKeys'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -19,7 +20,7 @@ export default function ProfilePage() {
   const [user, setUser] = useState<any>(null)
   // Free-trial banner (profile page only). Populated from the trialing
   // subscription's trial_days_remaining / trial_end (backend single source).
-  const [trialInfo, setTrialInfo] = useState<{ daysRemaining: number; trialEnd: string } | null>(null)
+  const [trialInfo, setTrialInfo] = useState<{ daysRemaining: number; trialEnd: string; cancelled?: boolean } | null>(null)
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -56,7 +57,7 @@ export default function ProfilePage() {
       const areas = Array.isArray(data?.areas) ? data.areas : []
       const trialing = areas.find((s: any) => s.status === 'trialing' && s.trial_days_remaining != null)
       if (trialing) {
-        setTrialInfo({ daysRemaining: trialing.trial_days_remaining, trialEnd: trialing.trial_end })
+        setTrialInfo({ daysRemaining: trialing.trial_days_remaining, trialEnd: trialing.trial_end, cancelled: !!trialing.cancelled_at })
       }
     } catch { /* non-fatal: just hides the banner */ }
   }
@@ -106,8 +107,12 @@ export default function ProfilePage() {
         // /api/subscriptions/areas returns { unlimited, areas: [...] }, not an array.
         const data = await response.json()
         const areas = Array.isArray(data?.areas) ? data.areas : []
-        const hasActive = data?.unlimited === true ||
-          areas.some((sub: any) => sub.status === 'active' || sub.status === 'trialing')
+        // A card plan cancelled in its free trial (on until the trial ends,
+        // owner 12/27) is already cancelled: the server allows the delete.
+        const cancelledTrial = (sub: any) =>
+          sub.status === 'trialing' && !!sub.cancelled_at && sub.payment_platform !== 'apple' && sub.subscription_type !== 'firm'
+        const hasActive = (data?.unlimited === true && !areas.some(cancelledTrial)) ||
+          areas.some((sub: any) => (sub.status === 'active' || sub.status === 'trialing') && !cancelledTrial(sub))
         setHasActiveSubscription(hasActive)
       }
     } catch (err) {
@@ -248,10 +253,14 @@ export default function ProfilePage() {
                 <h3 className="font-semibold text-white text-lg">
                   30 Days Free — {trialInfo.daysRemaining} {trialInfo.daysRemaining === 1 ? 'day' : 'days'} left
                 </h3>
+                {trialInfo.cancelled ? (
+                  <p className="text-sm text-gg-gray-300 mt-1">{runsUntilText(formatTrialDate(trialInfo.trialEnd))}</p>
+                ) : (
                 <p className="text-sm text-gg-gray-300 mt-1">
                   Your free trial ends <span className="text-white font-medium">{formatTrialDate(trialInfo.trialEnd)}</span>.
                   You won&apos;t be charged until then — and changing or upgrading your plan keeps the rest of your free days.
                 </p>
+                )}
               </div>
             </div>
           </div>

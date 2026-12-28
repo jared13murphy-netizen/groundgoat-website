@@ -1,7 +1,7 @@
 // Run: node src/lib/trialCopy.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { readTrialEligible, signupTrialEligible, trialCopy } from './trialCopy.ts'
+import { TRIAL_RESUME_NONE, TRIAL_RESUME_UNKNOWN, continuesText, promiseBroken, readTrialEligible, readTrialResume, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
 
 assert.equal(readTrialEligible({ trial_eligible: false }), false)
 assert.equal(readTrialEligible({ trial_eligible: true }), true)
@@ -42,4 +42,37 @@ assert.ok(!signup.includes('Start My 30 Days Free'), 'button follows trial_eligi
 assert.ok(!signup.includes('After 30 days free') && !signup.includes('Total after 30 days free'))
 assert.ok(signup.includes("const trialEligible = signupTrialEligible({ me: meForTrial, verify: verifyForTrial, plan: selectedPlan, promo: promoValidation })"))
 assert.ok(signup.includes('setVerifyForTrial(data)'), 'the code check answer is kept')
+
+// Coming back with free days left (owner 12/27): the server's sentence, never "charged today".
+const SENTENCE = 'Your free trial continues: $0 today. Your first charge is on January 25, 2027. Cancel anytime.'
+const back = readTrialResume({ how: 'checkout', text: SENTENCE, trial_end: '2027-01-25T15:00:00+00:00', known: true })
+const c = trialCopy(false, '$799.99/yr', undefined, back)
+assert.equal(c.assurance, SENTENCE)
+assert.equal(c.cardNote, SENTENCE)
+assert.equal(c.chargeNotice, null)
+for (const v of Object.values(c)) assert.ok(!/charged today|Pay \$|already used|30 days/i.test(String(v)), String(v))
+assert.equal(continuesText('January 25, 2027'), SENTENCE, 'one sentence on every page')
+assert.equal(runsUntilText('January 25, 2027'), "Your free trial runs until January 25, 2027. You won't be charged.")
+// no free days left: charged today, exactly as before
+assert.deepEqual(trialCopy(false, '$799.99/yr', undefined, readTrialResume({ how: null, text: null, trial_end: null, known: true })), used)
+// the server could not tell, an older server, or not answered yet: no amount promised either way
+for (const v of [null, {}, { detail: 'Not Found' }, { how: null, known: false }]) {
+  assert.deepEqual(readTrialResume(v), TRIAL_RESUME_UNKNOWN)
+  for (const w of Object.values(trialCopy(false, '$799.99/yr', undefined, TRIAL_RESUME_UNKNOWN))) {
+    assert.ok(!/\$|charged today|free/i.test(String(w)), String(w))
+  }
+}
+// someone still eligible is never touched by it
+assert.equal(trialCopy(true, '$1', undefined, back).button, 'Start My 30 Days Free')
+// promised $0, the checkout would charge today: not opened
+assert.equal(promiseBroken(back, { trial_days: 0 }), true)
+assert.equal(promiseBroken(back, { trial_days: 9 }), false)
+assert.equal(promiseBroken(back, {}), false, 'older server')
+assert.equal(promiseBroken(TRIAL_RESUME_NONE, { trial_days: 0 }), false)
+assert.equal(promiseBroken(null, { trial_days: 0 }), false)
+assert.ok(signup.includes('tcFor(key).badge') && signup.includes('tcFor(key).cardNote') && signup.includes("plan === 'firm' || !trialUsedHere ? TRIAL_RESUME_NONE"),
+  'each plan card has its own answer: a firm never continues a personal trial')
+const account = readFileSync(new URL('../app/account/subscription/page.tsx', import.meta.url), 'utf8')
+for (const page of [signup, account]) assert.ok(page.includes('fetchTrialResume(API_URL, token)') && page.includes('promiseBroken('))
+assert.ok(account.includes('runsUntilText(trialRunsUntil)') && account.includes('continuesText(trialRunsUntil)'))
 console.log('PASS trial copy')
