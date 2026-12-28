@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { CheckCircle } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -110,6 +111,7 @@ function FooterSubscribeRow() {
 }
 
 export default function Footer() {
+  const onHomePage = usePathname() === '/'
   return (
     <footer className="bg-gg-gray-900 border-t border-gg-gray-800">
       <div className="max-w-7xl mx-auto px-6 py-16">
@@ -207,7 +209,9 @@ export default function Footer() {
           </div>
         </div>
 
-        <FooterSubscribeRow />
+        {/* Email-updates box on the home page only (owner 12/28): on the
+            sign-up page people took it for the sign-up itself. */}
+        {onHomePage && <FooterSubscribeRow />}
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-gg-gray-800 flex flex-col md:flex-row justify-between items-center gap-4">
