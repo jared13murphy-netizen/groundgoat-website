@@ -38,6 +38,10 @@ has(del, 'Your activity records and app crash reports tied to your account')
 has(del, 'Hourly counts of the features you used are removed after about 60 days.')
 has(del, 'Your Goat Search questions and answers are kept unless you ask us to delete them. To ask, email info@groundgoat.com.')
 
+const FINGERPRINT = 'We also keep a scrambled, non-readable fingerprint of the email address of a deleted account so that a free trial cannot be claimed more than once; it cannot be turned back into your email address.'
+has(privacy, FINGERPRINT)
+has(del, FINGERPRINT)
+
 // The delete buttons do not promise that everything goes.
 for (const page of ['account', 'account/profile']) {
   assert.ok(!/delete all your data|all associated data/.test(src(page)), page)
@@ -53,6 +57,12 @@ assert.equal(title(5), 'Prohibited Uses of Ground Goat Data')
 assert.equal(title(10), 'Subscription and Billing')
 assert.equal(title(16), 'Modifications')
 assert.deepEqual(terms.match(/\bSections? \d+(?: and \d+)?/g), ['Sections 4 and 5'])
+
+// Basic and Premium prices come from the server's answer, as in the app.
+const { readPlanPrices } = await import('./planSwitch.ts')
+assert.deepEqual(readPlanPrices({ basic_state: { monthly: { price: 5.99 }, annual: { first_state: 71.99 } }, premium_state: { monthly: {} } }),
+  { basic_state: { monthly: 5.99, annual: 71.99 } })
+assert.ok(src('terms').includes('sw.planPrices?.basic_state') && src('terms').includes('sw.planPrices?.premium_state'))
 
 // No blanks left, and both pages show the one release date.
 for (const [name, text] of [['terms', terms], ['privacy', privacy], ['delete-account', del]] as const) {

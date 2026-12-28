@@ -72,6 +72,7 @@ export default function DeleteAccountPage() {
               <li>Subscription payment records required for tax and accounting purposes are retained by our payment processor for up to 7 years, as required by law. These records do not include your password or app activity.</li>
               <li>Hourly counts of the features you used are removed after about 60 days.</li>
               <li>Your Goat Search questions and answers are kept unless you ask us to delete them. To ask, email <a href="mailto:info@groundgoat.com" className="text-gg-green hover:underline">info@groundgoat.com</a>.</li>
+              <li>We also keep a scrambled, non-readable fingerprint of the email address of a deleted account so that a free trial cannot be claimed more than once; it cannot be turned back into your email address.</li>
               <li>Server logs that may contain your account ID are deleted automatically within 90 days.</li>
               <li>Public land-sale and auction data shown in Ground Goat is not personal data and is not affected by account deletion.</li>
             </ul>

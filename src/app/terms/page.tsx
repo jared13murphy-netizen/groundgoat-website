@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic'
 export default async function TermsPage() {
   const sw = await getPlanSwitch()
   const firm = sw.firm
-  const b = PRICING.basic_state, p = PRICING.premium_state
+  // The server's prices (the phone app's Terms reads the same ones), else the site's list.
+  const b = sw.planPrices?.basic_state ?? { monthly: PRICING.basic_state.monthly.first, annual: PRICING.basic_state.annual.first }
+  const p = sw.planPrices?.premium_state ?? { monthly: PRICING.premium_state.monthly.first, annual: PRICING.premium_state.annual.first }
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
       <div className="max-w-4xl mx-auto px-6">
@@ -91,8 +93,8 @@ export default async function TermsPage() {
             <ul className="list-disc list-inside mt-4 space-y-2">
               {sw.nationwide ? (
                 <>
-                  <li>Basic subscriptions at ${formatPrice(b.monthly.first)}/month or ${formatPrice(b.annual.first)}/year, covering every U.S. state</li>
-                  <li>Premium subscriptions at ${formatPrice(p.monthly.first)}/month or ${formatPrice(p.annual.first)}/year, covering every U.S. state</li>
+                  <li>Basic subscriptions at ${formatPrice(b.monthly)}/month or ${formatPrice(b.annual)}/year, covering every U.S. state</li>
+                  <li>Premium subscriptions at ${formatPrice(p.monthly)}/month or ${formatPrice(p.annual)}/year, covering every U.S. state</li>
                 </>
               ) : (
                 <>

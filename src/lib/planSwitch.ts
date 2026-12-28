@@ -46,11 +46,15 @@ export type FirmPricing = FirmPerUser | FirmLegacy
 
 export type PlanLabelMap = Partial<Record<'basic_state' | 'premium_state', string>>
 
+export type PlanPriceMap = Partial<Record<'basic_state' | 'premium_state', { monthly: number; annual: number }>>
+
 export interface PlanSwitch {
   nationwide: boolean
   firm: FirmPricing
   /** The server's plan names (GET /api/pricing plans[tier].label); {} when not sent. */
   planLabels: PlanLabelMap
+  /** The server's whole-plan prices; a tier it did not send is missing. */
+  planPrices?: PlanPriceMap
 }
 
 /** The public switch as it came from the server (firm null = the server sent
@@ -68,6 +72,20 @@ export function readPlanLabels(plans: unknown): PlanLabelMap {
   for (const tier of ['basic_state', 'premium_state'] as const) {
     const l = (plans as Record<string, any>)[tier]?.label
     if (typeof l === 'string' && l.trim()) out[tier] = l.trim()
+  }
+  return out
+}
+
+/** plans[tier] prices from GET /api/pricing, the same numbers the phone app
+ *  reads (`price`, else `first_state`). Only a tier with both cycles. */
+export function readPlanPrices(plans: unknown): PlanPriceMap {
+  const out: PlanPriceMap = {}
+  if (!plans || typeof plans !== 'object') return out
+  for (const tier of ['basic_state', 'premium_state'] as const) {
+    const p = (plans as Record<string, any>)[tier]
+    const monthly = num(p?.monthly?.price) ?? num(p?.monthly?.first_state)
+    const annual = num(p?.annual?.price) ?? num(p?.annual?.first_state)
+    if (monthly != null && annual != null) out[tier] = { monthly, annual }
   }
   return out
 }
