@@ -1,15 +1,13 @@
 /**
- * Show Places on the Explore map (owner 12/28). Rules: lib/places.ts.
+ * Places on the Explore map (owner 12/28). Rules: lib/places.ts; pop-up: placePopup.ts.
  * One symbol layer per archive (icon + name), so places never pile on top of
- * each other. An archive is added only while the switch is on, from zoom 9,
- * for the states in view; everything is removed when the switch goes off.
+ * each other. An archive is added only while places show, from zoom 9,
+ * for the states in view; everything is removed when they are hidden.
  */
 import maplibregl from 'maplibre-gl'
 import {
-  PLACE_CATS, PLACES_ATTRIBUTION, PLACES_MINZOOM, directionsUrl, placeFileKind, placeFilesInView, type PlaceCat,
+  PLACE_CATS, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeFileKind, placeFilesInView, type PlaceCat,
 } from '@/lib/places'
-import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
-import { usPhoneDigits } from '@/lib/usPhone'
 import { TILES_BASE_URL } from './nationalLayers'
 
 const PREFIX = 'gg-places-'
@@ -87,48 +85,4 @@ export function placeAt(map: maplibregl.Map, p: { x: number; y: number }): mapli
     return map.queryRenderedFeatures(p as maplibregl.Point, { layers })[0]
       ?? map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers })[0] ?? null
   } catch { return null /* layer torn down mid-click */ }
-}
-
-/** The pop-up: name, type, address, phone, website, Directions. */
-export function placePopup(f: maplibregl.MapGeoJSONFeature): maplibregl.Popup {
-  const p = f.properties || {}
-  const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
-  const type = p.type || PLACE_CATS.find((c) => c.cat === p.cat)?.label || 'Place'
-  const name = p.name || type
-
-  const box = document.createElement('div')
-  box.setAttribute('role', 'dialog')
-  box.setAttribute('aria-label', name)
-  box.style.cssText = 'font-size:12px;line-height:1.4;max-width:240px;color:#111;overflow-wrap:anywhere'
-  const add = (text: string, css: string, href?: string, newTab = true) => {
-    const row = document.createElement('div')
-    const el = href ? document.createElement('a') : row
-    if (el instanceof HTMLAnchorElement && href) {
-      el.href = href
-      if (newTab) { el.target = '_blank'; el.rel = 'noopener noreferrer' }
-      row.appendChild(el)
-    }
-    el.textContent = text
-    el.style.cssText = css
-    box.appendChild(row)
-    return el
-  }
-  const LINK = 'display:inline-block;padding:3px 0;color:#1d4ed8;text-decoration:underline'
-  add(type, 'color:#6b7280;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding-right:16px')
-  if (p.name) add(p.name, 'font-weight:700;font-size:13px')
-  if (p.street) add(p.street, 'color:#374151')
-  const town = [p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  if (town) add(town, 'color:#374151')
-  const digits = usPhoneDigits(p.phone)
-  if (digits) add(phoneLabel(digits), LINK, `tel:+1${digits}`, false).setAttribute('aria-label', `Call ${phoneLabel(digits)}`)
-  else if (p.phone) add(p.phone, 'color:#374151')
-  const site = websiteHref(p.website)
-  if (site) add(new URL(site).hostname.replace(/^www\./, ''), LINK, site).setAttribute('aria-label', `Website of ${name}, opens in a new tab`)
-  add('Directions', 'display:inline-block;margin-top:6px;padding:7px 14px;border-radius:8px;background:#F58CDE;color:#000;font-weight:700;text-decoration:none',
-    directionsUrl(Number(p.lat) || lat, Number(p.lng) || lng)).setAttribute('aria-label', `Directions to ${name}, opens Google Maps in a new tab`)
-
-  const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: '260px', className: 'gg-nl-popup' })
-    .setLngLat([lng, lat]).setDOMContent(box)
-  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') popup.remove() })
-  return popup
 }

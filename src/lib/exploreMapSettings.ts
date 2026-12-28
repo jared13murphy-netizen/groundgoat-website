@@ -16,7 +16,6 @@
  * THE KEYS (the mobile app mirrors these names for its own copy):
  *   showParcels    bool  parcel boundary lines, fills and their labels   default true
  *   showSales      bool  parcel sale dots + the pink tract boundaries    default true
- *   showPlaces     bool  fuel, food, sale barns, boat ramps, …           default false
  *   showLabels     bool  "Show labels" (parcel and tract text)           default true
  *   showSavedMaps  bool  "Show My Saved Maps"                            default true
  *   showMyPins     bool  "My Pins"                                       default true
@@ -25,9 +24,8 @@
  *                        of BASE_OVERLAYS                                default 'none'
  *   overlay_<k>    bool  each stacking Layers overlay, k in
  *                        NATIONAL_OVERLAYS (flood, wetlands, …)          default false
- *   places_<k>     bool  each kind under Show Places, k in
- *                        PLACE_GROUP_KEYS                                default: the
- *                        first seven on, the rest off
+ *   places         str   the Places icons: 'none', 'all' or one of
+ *                        PLACE_GROUP_KEYS                                default 'none'
  */
 
 export const MAP_SETTINGS_PLATFORM = 'web'
@@ -51,37 +49,35 @@ export const PLACE_GROUP_KEYS = [
   'hardware', 'banks', 'vets', 'medical', 'community',
 ] as const
 export type PlaceGroupKey = typeof PLACE_GROUP_KEYS[number]
-const PLACE_GROUPS_ON: readonly PlaceGroupKey[] = PLACE_GROUP_KEYS.slice(0, 7)
+export type PlacesSetting = 'none' | 'all' | PlaceGroupKey
 
 export interface ExploreMapSettings {
   showParcels: boolean
   showSales: boolean
-  showPlaces: boolean
   showLabels: boolean
   showSavedMaps: boolean
   showMyPins: boolean
   showElevators: boolean
   baseOverlay: BaseOverlay | null
   overlays: Record<NationalOverlay, boolean>
-  places: Record<PlaceGroupKey, boolean>
+  places: PlacesSetting
 }
 
 export function defaultMapSettings(): ExploreMapSettings {
   return {
     showParcels: true,
     showSales: true,
-    showPlaces: false,
     showLabels: true,
     showSavedMaps: true,
     showMyPins: true,
     showElevators: true,
     baseOverlay: null,
     overlays: Object.fromEntries(NATIONAL_OVERLAYS.map((k) => [k, false])) as Record<NationalOverlay, boolean>,
-    places: Object.fromEntries(PLACE_GROUP_KEYS.map((k) => [k, PLACE_GROUPS_ON.includes(k)])) as Record<PlaceGroupKey, boolean>,
+    places: 'none',
   }
 }
 
-const BOOL_KEYS = ['showParcels', 'showSales', 'showPlaces', 'showLabels', 'showSavedMaps', 'showMyPins', 'showElevators'] as const
+const BOOL_KEYS = ['showParcels', 'showSales', 'showLabels', 'showSavedMaps', 'showMyPins', 'showElevators'] as const
 
 /** The stored object (flat key → bool / string), exactly what is sent. */
 export function toStored(s: ExploreMapSettings): Record<string, boolean | string> {
@@ -89,14 +85,14 @@ export function toStored(s: ExploreMapSettings): Record<string, boolean | string
   for (const k of BOOL_KEYS) out[k] = !!s[k]
   out.baseOverlay = s.baseOverlay ?? 'none'
   for (const k of NATIONAL_OVERLAYS) out[`overlay_${k}`] = !!s.overlays[k]
-  for (const k of PLACE_GROUP_KEYS) out[`places_${k}`] = !!s.places[k]
+  out.places = s.places
   return out
 }
 
 /** A stored object (server or this browser) → settings. Anything missing,
  *  unknown or of the wrong type falls back to the default. */
 export function fromStored(raw: unknown, base: ExploreMapSettings = defaultMapSettings()): ExploreMapSettings {
-  const out: ExploreMapSettings = { ...base, overlays: { ...base.overlays }, places: { ...base.places } }
+  const out: ExploreMapSettings = { ...base, overlays: { ...base.overlays } }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   const r = raw as Record<string, unknown>
   for (const k of BOOL_KEYS) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
@@ -107,9 +103,8 @@ export function fromStored(raw: unknown, base: ExploreMapSettings = defaultMapSe
     const v = r[`overlay_${k}`]
     if (typeof v === 'boolean') out.overlays[k] = v
   }
-  for (const k of PLACE_GROUP_KEYS) {
-    const v = r[`places_${k}`]
-    if (typeof v === 'boolean') out.places[k] = v
+  if (typeof r.places === 'string') {
+    out.places = r.places === 'all' || (PLACE_GROUP_KEYS as readonly string[]).includes(r.places) ? r.places as PlacesSetting : 'none'
   }
   return out
 }

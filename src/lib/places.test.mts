@@ -1,14 +1,14 @@
-// Show Places (owner 12/28). node src/lib/places.test.mts
+// Places (owner 12/28). node src/lib/places.test.mts
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, type PlaceGroup,
+  PLACE_CATS, PLACE_GROUPS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, streetViewUrl,
 } from './places.ts'
 
-const only = (...on: PlaceGroup[]) =>
-  placeCatsFor(Object.fromEntries(PLACE_GROUPS.map((g) => [g.key, on.includes(g.key)])) as Record<PlaceGroup, boolean>)
+const only = placeCatsFor
 
-// every category has an icon and a chooser row, every row has a category
+assert.equal(placeCatsFor('none').length, 0); assert.equal(placeCatsFor('all').length, 19)
+// every category has an icon and a kind, every row has a category
 for (const c of PLACE_CATS) assert.ok(existsSync(new URL(`../../public/map-icons/gg-poi-${c.cat}.png`, import.meta.url)), c.cat)
 for (const g of PLACE_GROUPS) assert.ok(PLACE_CATS.some((c) => c.group === g.key), g.key)
 assert.equal(new Set(PLACE_CATS.map((c) => c.cat)).size, 19)
@@ -24,10 +24,10 @@ assert.equal(placeFileKind('IA_places_osm.pmtiles'), 'osm'); assert.equal(placeF
 
 // only states in view, only the kind of archive a chosen category is in
 const ames = { west: -93.9, south: 41.9, east: -93.4, north: 42.2 }
-assert.deepEqual(placeFilesInView(files, ames, only('fuel', 'boat_ramps')), ['IA_places_osm.pmtiles', 'IA_places.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('all')), ['IA_places_osm.pmtiles', 'IA_places.pmtiles'])
 assert.deepEqual(placeFilesInView(files, ames, only('fuel')), ['IA_places.pmtiles'])
 assert.deepEqual(placeFilesInView(files, ames, only('community')), ['IA_places_osm.pmtiles'])
-assert.deepEqual(placeFilesInView(files, ames, []), [])
+assert.deepEqual(placeFilesInView(files, ames, only('none')), [])
 // a state line shows both states; an archive the server lacks is never asked for
 assert.deepEqual(placeFilesInView(files, { west: -91.3, south: 41.3, east: -90.9, north: 41.6 }, only('food')), ['IA_places.pmtiles', 'IL_places.pmtiles'])
 assert.deepEqual(placeFilesInView(files, { west: -97.3, south: 31.4, east: -97, north: 31.7 }, only('food')), [])
@@ -36,12 +36,18 @@ assert.deepEqual(placeFilesInView(files, { west: 173, south: 52, east: 174, nort
 assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, north: 62 }, only('fuel')), ['AK_places.pmtiles'])
 
 assert.equal(directionsUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/dir/?api=1&destination=42.012629,-93.678246')
+assert.equal(streetViewUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.012629,-93.678246')
 
 // the map: same gate as the other layers, removed when off, the old layer gone
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
-assert.ok(src.includes('const placesOn = showPlaces && layersEnabled && placeFiles.length > 0'))
+assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
 assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
-assert.ok(src.includes("label: 'Show Places'"))
+assert.ok(!src.includes('Show Places') && src.includes('label="Places"') && src.includes('<PlacesPanel'))
+// the pop-up never makes the browser ask for the person's location
+const popupSrc = readFileSync(new URL('../components/map/placePopup.ts', import.meta.url), 'utf8')
+assert.ok(popupSrc.indexOf("state !== 'granted'") > 0 && popupSrc.indexOf("state !== 'granted'") < popupSrc.indexOf('getCurrentPosition'))
+const dsm = milesBetween({ lat: 41.5868, lng: -93.625 }, { lat: 42.0308, lng: -93.6319 })
+assert.ok(dsm > 30.5 && dsm < 30.9, String(dsm))
 for (const f of ['nationalLayers.ts', 'LayersPanel.tsx']) {
   assert.ok(!/Points of interest|'poi'/.test(readFileSync(new URL(`../components/map/${f}`, import.meta.url), 'utf8')), f)
 }

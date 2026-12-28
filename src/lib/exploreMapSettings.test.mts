@@ -14,14 +14,12 @@ import { PLACE_GROUPS } from './places.ts'
 // ---- the stored keys (the app mirrors these names) -----------------------------
 const d = defaultMapSettings()
 assert.deepEqual(toStored(d), {
-  showParcels: true, showSales: true, showPlaces: false, showLabels: true, showSavedMaps: true, showMyPins: true, showElevators: true,
+  showParcels: true, showSales: true, showLabels: true, showSavedMaps: true, showMyPins: true, showElevators: true,
   baseOverlay: 'none',
   overlay_flood: false, overlay_wetlands: false, overlay_public: false, overlay_protected: false,
   overlay_tribal: false, overlay_plss: false, overlay_grazing: false, overlay_airports: false,
   overlay_light: false, overlay_transmission: false, overlay_railroads: false,
-  places_fuel: true, places_food: true, places_groceries: true, places_lodging: true, places_farm_supply: true,
-  places_sale_barns: true, places_boat_ramps: true,
-  places_hardware: false, places_banks: false, places_vets: false, places_medical: false, places_community: false,
+  places: 'none',
 })
 // fits the server's limits: at most 64 keys, keys <= 64 chars, <= 4 KB
 {
@@ -59,13 +57,12 @@ assert.ok(sameSettings(fromStored('x'), d))
   assert.equal(s.showSales, true)          // wrong type -> default
   assert.equal(s.baseOverlay, 'nccpi')
   assert.equal(s.overlays.flood, true)
-  // Show Places: the switch and each kind are kept; the retired layer's key is ignored
-  const pl = fromStored({ showPlaces: true, places_food: false, places_banks: true, places_vets: 'yes', overlay_poi: true })
-  assert.equal(pl.showPlaces, true)
-  assert.equal(pl.places.food, false); assert.equal(pl.places.banks, true); assert.equal(pl.places.vets, false)
-  assert.equal(pl.places.fuel, true)
-  assert.equal(fromStored({ overlay_poi: true }).showPlaces, false)
-  assert.ok(sameSettings(fromStored(toStored(pl)), pl)); assert.ok(!sameSettings(pl, d))
+  // Places: one choice; the first version's switch and per-kind keys are ignored (hidden)
+  for (const k of ['all', ...PLACE_GROUP_KEYS]) assert.equal(fromStored({ places: k }).places, k)
+  assert.equal(fromStored({ places: 'casinos' }).places, 'none'); assert.equal(fromStored({ places: true }).places, 'none')
+  assert.equal(fromStored({ showPlaces: true, places_fuel: true, overlay_poi: true }).places, 'none')
+  assert.ok(sameSettings(fromStored(toStored(fromStored({ places: 'food' }))), fromStored({ places: 'food' })))
+  assert.ok(!sameSettings(fromStored({ places: 'food' }), d))
   assert.equal(fromStored({ baseOverlay: 'none' }).baseOverlay, null)
   assert.equal(fromStored({ baseOverlay: 'lava' }).baseOverlay, null)
   // round trip
@@ -278,7 +275,7 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   assert.ok(src.includes('data-testid={`mymaps-show-${row.id}`}'))
   assert.ok(src.indexOf("label: 'Show Parcels'") > src.indexOf('<MyMapsSectionLabel>Show on Map</MyMapsSectionLabel>'))
   // every switch opens from the saved copy
-  for (const k of ['showParcels', 'showSales', 'showPlaces', 'showLabels', 'showMyPins', 'showElevators', 'baseOverlay']) {
+  for (const k of ['showParcels', 'showSales', 'places', 'showLabels', 'showMyPins', 'showElevators', 'baseOverlay']) {
     assert.ok(src.includes(`initialMapSettings.${k}`), k)
   }
   assert.ok(src.includes('initialMapSettings.overlays[k]'))

@@ -23,7 +23,7 @@
 import type maplibregl from 'maplibre-gl'
 import { fmtAcres } from '@/lib/numberFormat'
 
-/** The tile server (every PMTiles layer, Show Places included). */
+/** The tile server (every PMTiles layer, Places included). */
 export const TILES_BASE_URL = process.env.NEXT_PUBLIC_TILES_URL || 'https://tiles.groundgoat.com'
 
 // HEL is computed from RUSLE with an approximate R factor and no wind factor

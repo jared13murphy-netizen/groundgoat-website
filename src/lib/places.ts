@@ -1,5 +1,5 @@
 /**
- * Show Places (owner 12/28): fuel, food, groceries, sale barns, boat ramps
+ * Places (owner 12/28): fuel, food, groceries, sale barns, boat ramps
  * and the rest, drawn on the Explore map from two archives per state on the
  * tile server (built by gg-places-build):
  *   <ST>_places.pmtiles      Overture Maps   (kind 'overture')
@@ -9,7 +9,7 @@
  */
 export type PlaceKind = 'overture' | 'osm'
 
-/** Chooser rows. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
+/** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
   { key: 'fuel', label: 'Fuel' },
   { key: 'food', label: 'Food' },
@@ -17,7 +17,7 @@ export const PLACE_GROUPS = [
   { key: 'lodging', label: 'Lodging' },
   { key: 'farm_supply', label: 'Farm supply' },
   { key: 'sale_barns', label: 'Sale barns' },
-  { key: 'boat_ramps', label: 'Boat ramps & access' },
+  { key: 'boat_ramps', label: 'Boat ramps', title: 'Boat ramps and water access' },
   { key: 'hardware', label: 'Hardware' },
   { key: 'banks', label: 'Banks' },
   { key: 'vets', label: 'Vets' },
@@ -92,9 +92,10 @@ export function placeFilesIn(listing: string[]): string[] {
   return listing.filter((f) => FILE_RE.test(f)).sort()
 }
 
-/** The categories of the groups that are on. */
-export function placeCatsFor(groups: Record<PlaceGroup, boolean>): PlaceCat[] {
-  return PLACE_CATS.filter((c) => groups[c.group])
+/** What the map shows: nothing, every kind, or one kind. */
+export type PlacesChoice = 'none' | 'all' | PlaceGroup
+export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
+  return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
 /** The archives to load for a view: only states it touches, only kinds a
@@ -111,7 +112,21 @@ export function placeFilesInView(
   }).sort((a, b) => Number(placeFileKind(b) === 'osm') - Number(placeFileKind(a) === 'osm'))
 }
 
-/** Google Maps directions: a plain link, no Google API. */
+/** Straight-line miles between two points. */
+export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180
+  const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
+    + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2
+  return 2 * 3958.8 * Math.asin(Math.sqrt(h))
+}
+
+// num-ok: map coordinates in a link, not a figure anyone reads
+const coords = (lat: number, lng: number) => `${Number(lat.toFixed(6))},${Number(lng.toFixed(6))}`
+/** Google Maps directions: a plain link, no Google API, no key. */
 export function directionsUrl(lat: number, lng: number): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${Number(lat.toFixed(6))},${Number(lng.toFixed(6))}`
+  return `https://www.google.com/maps/dir/?api=1&destination=${coords(lat, lng)}`
+}
+/** Google Maps Street View at the place: a plain link too. */
+export function streetViewUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coords(lat, lng)}`
 }
