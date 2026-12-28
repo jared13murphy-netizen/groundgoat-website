@@ -251,6 +251,14 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   await p.press('Use a different email')
   assert.deepEqual(['auth_token', 'refresh_token', 'user'].filter(k => b.local.m.has(k)), [])
   p.close()
+  // someone signed in from another tab since then: never signed out
+  const o = newBrowser()
+  const q = await toPlanStep(o, (path, x) => path === '/api/subscriptions/checkout' ? { status: 500 } : server(path, x))
+  await q.press(START)
+  o.local.setItem('auth_token', 'other-tab')
+  await q.press('Use a different email')
+  assert.ok(atEmptyForm(q) && o.local.m.get('auth_token') === 'other-tab' && o.local.m.has('refresh_token'))
+  q.close()
 }
 
 // ---- a finished sign-up forgets who referred it, every way it can finish ----
@@ -288,6 +296,15 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   assert.ok(atPlanStep(w2), w2.text()); w2.close()
   assert.ok(!e.local.m.has(REF))
 
+  // the sign-up ended and an older session is here: nothing was made, the referral stays
+  const n = newBrowser()
+  const n1 = await signup(n, server, '?ref=ABC'); await fillForm(n1, 'vera@ggtest.example'); n1.close()
+  n.local.setItem('auth_token', 'older')
+  const n2 = await signup(n, (path, x) => path === '/api/auth/signup-status' ? { body: { status: 'ended' } } : server(path, x), '?ref=ABC')
+  assert.ok(atPlanStep(n2), n2.text())
+  assert.ok(n.local.m.get(REF) === 'ABC' && n2.url.includes('ref=ABC'))
+  n2.close()
+
   // the email's link in this browser; a plain sign-in link is no sign-up; back from a firm's payment
   for (const [made, to, kept] of [[true, '/signup?step=2', false], [false, '/account', true], [false, '/access?welcome=true&firm=true', false]] as const) {
     const m = newBrowser(); m.local.setItem(REF, 'ABC')
@@ -304,6 +321,13 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   assert.equal(body(q, '/api/auth/firm-checkout').referral_code, 'ABC')
   assert.ok(f.local.m.get(REF) === 'ABC' && !q.url.includes('ref='))
   q.close()
+  // storage refused: the address is the only copy, so it keeps the code
+  const x = newBrowser(); x.local.setItem(REF, 'OLD'); x.local.setItem = () => { throw new Error('QuotaExceededError') }
+  const y = await toPlanStep(x, server, '?plan=firm&ref=ABC')
+  await y.press('Company Info'); await fillFirm(y); await y.press('Add Team Members'); await y.press(START)
+  assert.equal(body(y, '/api/auth/firm-checkout').referral_code, 'ABC')
+  assert.ok(y.left && y.url.includes('ref=ABC'), y.url)
+  y.close()
 }
 
 // ---- firm: no account until it pays, so cancelling or Back returns to the plan step ----

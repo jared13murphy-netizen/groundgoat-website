@@ -855,7 +855,6 @@ function SignUpContent() {
     safeStorage.set('auth_token', accessToken)
     if (refreshToken) safeStorage.set('refresh_token', refreshToken)
     clearResume()
-    forgetReferral()
     try {
       const r = await fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
       if (r.ok) safeStorage.set('user', JSON.stringify(await r.json()))
@@ -987,8 +986,10 @@ function SignUpContent() {
         if (!r.ok || !live) return
         const d = await r.json()
         if (d.status === 'verified' && d.access_token) {
+          forgetReferral()
           await continueSignedIn(d.access_token, d.refresh_token)
         } else if (d.status === 'ended') {
+          // An older session: no sign-up was made here, so the referral stays.
           const tok = safeStorage.get('auth_token')
           if (tok) { await continueSignedIn(tok, safeStorage.get('refresh_token')); return }
           clearResume()
@@ -1041,11 +1042,12 @@ function SignUpContent() {
 
   // The same on the plan step (12/28, a shared computer): nothing of the
   // person stays, on the page or in the browser.
+  const madeSession = useRef<string | null>(null)   // the auth token this page stored
   const startOver = () => {
     useDifferentEmail()
-    // No verification left = the account was already made here and its
-    // checkout did not open: that person's session goes too.
-    if (!verificationToken) {
+    // The account was already made here and its checkout did not open: that
+    // session goes too, never one signed in from another tab.
+    if (madeSession.current && safeStorage.get('auth_token') === madeSession.current) {
       for (const k of ['auth_token', 'refresh_token', 'user']) safeStorage.remove(k)
     }
     setMeForTrial(null)
@@ -1066,7 +1068,7 @@ function SignUpContent() {
     setPromoCode('')
     setPromoValidation(null)
     // Kept while no sign-up has used it (a mistyped email, same person).
-    setReferralCode(safeStorage.get(REFERRAL_KEY) || new URLSearchParams(window.location.search).get('ref'))
+    setReferralCode(new URLSearchParams(window.location.search).get('ref') || safeStorage.get(REFERRAL_KEY))
     setVerificationToken(null)
     setVerifyForTrial(null)
     pendingHomeCounty.current = null
@@ -1271,7 +1273,8 @@ function SignUpContent() {
           funnelEvent(API_URL, 'stripe_redirect_started', funnelOpts('firm'))
           // The stored code stays until the firm has paid (a cancelled payment
           // sends it again); the address must not bring it back after that.
-          dropRefFromAddress()
+          // Storage blocked: the address is the only copy, so it stays.
+          if (safeStorage.get(REFERRAL_KEY) === referralCode) dropRefFromAddress()
           window.location.href = data.checkout_url
           return
         }
@@ -1399,6 +1402,7 @@ function SignUpContent() {
         setVerificationToken(null)
         if (!formData.password) setFormData(prev => ({ ...prev, email: '' }))
         safeStorage.set('auth_token', authData.access_token)
+        madeSession.current = authData.access_token
         if (authData.refresh_token) {
           safeStorage.set('refresh_token', authData.refresh_token)
         }
