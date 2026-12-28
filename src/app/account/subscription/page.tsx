@@ -186,8 +186,9 @@ export default function SubscriptionPage() {
   const previewWanted = !!subscriptionData?.areas?.some(sub =>
     sub.subscription_type === 'basic_state' && sub.payment_platform !== 'apple' &&
     ['active', 'trialing', 'past_due'].includes(String(sub.status || '')))
+  const upgradedNow = useRef(false)   // already Premium: no more upgrade prices to ask for
   useEffect(() => {
-    if (!previewWanted && !showUpgradeConfirm) return
+    if (upgradedNow.current || (!previewWanted && !showUpgradeConfirm)) return
     let cancelled = false
     fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-preview?target_type=premium_state`)
       .then(r => (r.ok ? r.json() : null))
@@ -235,7 +236,8 @@ export default function SubscriptionPage() {
   // staff — never offered Add a State or Upgrade (the API refuses both too).
   const canBuyMore = () => canManageSubscription() && !subscriptionData?.manual_access
 
-  const fetchSubscriptions = async (token: string) => {
+  // renewing: the server just answered that the plan renews (Resume, Upgrade).
+  const fetchSubscriptions = async (token: string, renewing = false) => {
     try {
       const response = await fetch(`${API_URL}/api/subscriptions/areas`, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -245,6 +247,11 @@ export default function SubscriptionPage() {
         throw new Error('Failed to fetch subscriptions')
       }
       const data = await response.json()
+      // Never "Renewal is off" beside that answer: an older saved line is left out.
+      if (renewing && data?.next_payment?.kind === 'ends' && !data.areas?.some((sub: Subscription) =>
+        sub.cancelled_at && ['active', 'trialing'].includes(sub.status))) {
+        data.next_payment = null
+      }
       setSubscriptionData(data)
       // Free account (owner 12/17): /me has its end date (null = none).
       if (data?.free_account) {
@@ -414,6 +421,9 @@ export default function SubscriptionPage() {
       const data = await response.json()
       setSuccessMessage(data.message || 'State removed from your subscription.')
       setShowRemoveConfirm(null)
+      // The upgrade sentence for a cancelled plan, with its amounts, is ready
+      // before the page shows the plan as cancelled.
+      if (previewWanted) await refreshUpgradePreview()
       await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
@@ -580,8 +590,9 @@ export default function SubscriptionPage() {
 
       const data = await response.json()
       setSuccessMessage(data.message || 'Successfully upgraded to Premium.')
+      upgradedNow.current = true
       setShowUpgradeConfirm(false)
-      await fetchSubscriptions(token)
+      await fetchSubscriptions(token, true)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
       setError(err.message || 'Failed to upgrade plan')
@@ -661,7 +672,7 @@ export default function SubscriptionPage() {
         throw new Error(parseApiError(data, 'Failed to resume subscription'))
       }
       setSuccessMessage(data.message || 'Your subscription has been resumed.')
-      await fetchSubscriptions(token)
+      await fetchSubscriptions(token, true)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
       setError(err.message || 'Failed to resume subscription')
