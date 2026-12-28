@@ -147,7 +147,7 @@ export default function TutorialsPage() {
         if (!r.ok) throw new Error(String(r.status))
         setTutorials((await r.json()).tutorials || [])
       } catch {
-        setError('Could not load tutorials. Please try again.')
+        setError('The tutorials did not load.')
       } finally {
         setLoading(false)
       }

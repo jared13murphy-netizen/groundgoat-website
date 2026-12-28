@@ -32,7 +32,7 @@ export function magicLinkProblem(detail: string, fromApp: boolean, signup = fals
   }
   const appHint = fromApp ? 'Or go back to the Ground Goat app and tap the button again for a new link.' : null
   if (detail === 'network') {
-    return { title: "We couldn't reach Ground Goat", body: 'Check your connection, then try again.', retry: true, appHint: null }
+    return { title: "We couldn't reach Ground Goat", body: 'The connection to Ground Goat dropped.', retry: true, appHint: null }
   }
   if (detail === 'This magic link has already been used') {
     return { title: 'Link already used', body: 'This sign-in link was already used. Sign in to continue.', retry: false, appHint }

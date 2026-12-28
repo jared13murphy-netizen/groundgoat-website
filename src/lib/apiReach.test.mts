@@ -59,6 +59,7 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   assert.match(signinErrorText(503), /our side/)
   assert.doesNotMatch(forgotPasswordErrorText(500), /try again|sent/i)
   assert.match(forgotPasswordErrorText(429), /Too many tries/)
+  assert.equal(forgotPasswordErrorText(429), 'Too many tries. Password reset opens again in a minute.')
   assert.equal(eventDetail('login', ' Pat@Bank.Example ', ['api TypeError'], 'site'),
     'login: api TypeError -> answered by www.groundgoat.com; typed pat@bank.example')
 }
@@ -106,6 +107,36 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   const n = net(url => (url.startsWith(API) ? ok({}, 502) : ok({ access_token: 't' })))
   const r = await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) })
   assert.equal(r.status, 200)
+}
+
+// ---- every route answered 502 / 503: our server, not the network (12/28) --
+// The blocked-network case (no response at all) keeps the network line: the
+// "nothing answers" block below.
+for (const status of [502, 503]) {
+  const n = net(() => ok({}, status))
+  let err: unknown
+  try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+  assert.ok(isReachError(err) && (err as any).kind === 'server', String(status))
+  assert.equal(reachErrorText('server'), signinErrorText(503))
+  assert.doesNotMatch(reachErrorText('server'), /network|blocking/i)
+}
+assert.match(reachErrorText('unreachable'), /work or school network may be blocking us/)
+// Mixed (12/28): one route gets no response, the other 502 / 503 / 504 —
+// exactly as main: the network line, never the 5xx line.
+for (const status of [502, 503, 504]) {
+  for (const blockedRoute of [API, SITE]) {
+    const n = net(url => (url.startsWith(blockedRoute) ? blocked() : ok({}, status)))
+    let err: unknown
+    try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+    assert.ok(isReachError(err) && (err as any).kind === 'unreachable', `${status} ${blockedRoute}`)
+  }
+}
+// The relay missing (404 on www) with 502 on api is not "every try 5xx" either.
+{
+  const n = net(url => (url.startsWith(SITE) ? ok({}, 404) : ok({}, 502)))
+  let err: unknown
+  try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+  assert.ok(isReachError(err) && (err as any).kind === 'unreachable')
 }
 
 // ---- the www relay not installed (Next answers 404): not taken as an answer,

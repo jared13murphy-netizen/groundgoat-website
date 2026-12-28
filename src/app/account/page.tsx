@@ -275,7 +275,7 @@ const handleResendVerification = async () => {
           <div className="card max-w-md w-full text-center" data-testid="app-return-not-completed">
             <AlertCircle className="text-yellow-500 mx-auto mb-4" size={48} />
             <h1 className="font-display text-2xl font-bold text-white mb-2">Your payment was not completed</h1>
-            <p className="text-gg-gray-300 mb-6">No plan was added and you were not charged. Pick a plan to try again.</p>
+            <p className="text-gg-gray-300 mb-6">No plan was added and you were not charged.</p>
             <Link href="/signup?step=2" className="btn-primary w-full inline-flex items-center justify-center gap-2">
               Back to choosing a plan
             </Link>

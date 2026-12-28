@@ -97,7 +97,7 @@ const API = 'https://api.example'
   assert.ok(signin.includes("safeRedirect(searchParams.get('redirect'), '')"))
   assert.ok(signin.includes('hasNoPlan(subsData)'), 'plan check reuses lib/upgradeLanding')
   assert.ok(!signin.includes('subsData.areas.length > 0'), 'a cancelled row is not a plan')
-  assert.ok(signin.includes('SIGNIN_PROFILE_RETRY') && SIGNIN_PROFILE_RETRY.includes('Try again'))
+  assert.ok(signin.includes('SIGNIN_PROFILE_RETRY') && SIGNIN_PROFILE_RETRY.includes('did not load') && !/try again/i.test(SIGNIN_PROFILE_RETRY))
   assert.ok(signin.includes('signinErrorText(null)'), 'network failure is not "Incorrect email or password"')
 }
 
@@ -201,7 +201,7 @@ const API = 'https://api.example'
   const net = login.slice(login.indexOf('setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))'))
   assert.ok(net.startsWith('setError('))
   assert.ok(net.slice(0, 120).includes('setLoading(false)') && net.slice(0, 160).includes('return'))
-  assert.match(signinErrorText(null), /try again/)
+  assert.match(signinErrorText(null), /couldn't reach Ground Goat/); assert.doesNotMatch(signinErrorText(null), /try again/i)
 }
 
 console.log('signupAudit1220 ok')

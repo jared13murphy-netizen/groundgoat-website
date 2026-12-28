@@ -27,6 +27,7 @@ import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { fetchReportPdf, getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, queueAndAwaitBuilt, queueAndDownloadReport, queueReportSafely, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { reportErrorText, reportSendOutcome } from '@/lib/reportWait'
 import { buildLandReportJob, bundleFilename, downloadLandReportPdf, mergePdfs, savePdf } from '@/lib/reportBundle'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
@@ -273,14 +274,14 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
         setMsg({ ok: true, text: bundle ? `${countLabel(r.done)} downloaded in one file.` : delivery === 'email'
           ? (many ? `${countLabel(r.done)} on the way to your email.` : 'Building it — it will arrive in your email.')
           : (many ? `${countLabel(r.done)} downloaded.` : 'Downloaded.') })
-      } else if (!many) {
-        setMsg({ ok: false, text: r.failed[0].error || 'That report did not finish.' })
       } else {
-        const what = r.failed.slice(0, 3).map((f) => `${INFO[f.job.kind]?.name || f.job.kind}${f.job.groundName ? ` (${f.job.groundName})` : ''}`).join(', ')
-        setMsg({ ok: false, text: `${r.done} of ${list.length} done. Did not finish: ${what}${r.failed.length > 3 ? ` and ${r.failed.length - 3} more` : ''} — ${r.failed[0].error}` })
+        setMsg(reportSendOutcome(r.done, list.length, r.failed.map((f) => ({
+          name: `${INFO[f.job.kind]?.name || f.job.kind}${f.job.groundName ? ` (${f.job.groundName})` : ''}`,
+          error: f.error,
+        }))))
       }
     } catch (e: any) {
-      setMsg({ ok: false, text: e?.message || 'The reports did not finish.' })
+      setMsg({ ok: false, text: reportErrorText(e?.message) })
     } finally {
       setBusy(null)
     }

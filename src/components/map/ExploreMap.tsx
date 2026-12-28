@@ -35,6 +35,7 @@ import {
   aerialTileUrl,
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { GOAT_SEARCH_MAP_LOAD_TEXT } from '@/lib/goatSearchRetry'
 import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
@@ -5509,7 +5510,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         const wasASearch = Object.keys(incoming || {}).length > 0 && !restoring
         if (e.name !== 'AbortError' && !ac.signal.aborted && myGen === tractsGenRef.current) {
           console.error('chat search load:', e)
-          if (wasASearch) onChatSearchError?.('Search worked but the map couldn\'t load results — try again.', 'err')
+          if (wasASearch) onChatSearchError?.(GOAT_SEARCH_MAP_LOAD_TEXT, 'err')
         }
       })
       .finally(() => {

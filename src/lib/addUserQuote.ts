@@ -100,7 +100,7 @@ export function quoteText(q: AddUserQuote, opts: { nextBillDate?: string | null;
     return { pays: false, canAdd: true, headline: '$0.00 more', detail: 'Your plan already pays for this user, so adding them costs nothing. Your bill stays the same.' }
   }
   if (q.chargeNow == null) {
-    return { pays: false, canAdd: false, headline: 'Users cannot be added right now', detail: 'Your firm’s subscription is not active. Update your payment method in Manage Billing, then try again.' }
+    return { pays: false, canAdd: false, headline: 'Users cannot be added right now', detail: 'Your firm’s subscription is not active. Update your payment method in Manage Billing to add users.' }
   }
   const price = quoteUserPrice(q)
   const adds = price ? `This adds one user at ${price}.` : 'This adds one user.'

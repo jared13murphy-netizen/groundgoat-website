@@ -26,9 +26,9 @@ export default function FirmPaymentBanner({ isAdmin }: { isAdmin: boolean }) {
       })
       const data = res.ok ? await res.json().catch(() => null) : null
       if (data && typeof data.url === 'string') { window.location.href = data.url; return }
-      setError('Unable to open billing. Try again.')
+      setError('Billing did not open.')
     } catch {
-      setError('Unable to open billing. Try again.')
+      setError('Billing did not open.')
     }
     setBusy(false)
   }

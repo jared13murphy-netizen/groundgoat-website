@@ -36,7 +36,7 @@ function VerifyContent() {
         }
       } catch (err) {
         setStatus('error')
-        setMessage('Something went wrong. Please try again.')
+        setMessage('We could not confirm your email just now.')
       }
     }
 

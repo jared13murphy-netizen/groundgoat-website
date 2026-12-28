@@ -61,12 +61,12 @@ function ConfirmInner() {
         body: JSON.stringify({ email: reEmail.trim(), website: '' }),
       })
       if (!res.ok) {
-        setReError('Something went wrong. Please try again in a moment.')
+        setReError('That did not go through.')
         return
       }
       setReSuccess(true)
     } catch {
-      setReError('Something went wrong. Please try again in a moment.')
+      setReError('That did not go through.')
     } finally {
       setReSubmitting(false)
     }
