@@ -9,8 +9,17 @@ import { EyeOff, MapPin, X } from 'lucide-react'
 import { PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, PLACES_ATTRIBUTION, PLACES_NOTICE, type PlacesChoice } from '@/lib/places'
 
 const PINK = '#F58CDE'
-/** The Places icon: the round button and the Map Tools tile. Change it here only. */
-export const PlacesIcon = MapPin
+/** The Places icon (owner's pick 12/28: town buildings, Tabler
+ *  "building-community", MIT): the round button and the Map Tools tile. */
+export function PlacesIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 9l5 5v7h-5v-4m0 4h-5v-7l5 -5m1 1v-6a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v17h-8" />
+      <path d="M13 7v.01M17 7v.01M17 11v.01M17 15v.01" />
+    </svg>
+  )
+}
 
 export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
   open: boolean
@@ -65,7 +74,7 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
               className="absolute right-[10px] flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
               style={{ bottom: 148, zIndex: 10, background: on ? PINK : 'rgba(0,0,0,0.8)', color: on ? '#000' : '#fff',
                        border: '1px solid rgba(255,255,255,0.35)', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
-        <PlacesIcon size={20} aria-hidden />
+        <PlacesIcon size={22} />
       </button>
       <AnimatePresence>
         {open && (
