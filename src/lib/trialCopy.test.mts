@@ -1,7 +1,7 @@
 // Run: node src/lib/trialCopy.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { TRIAL_RESUME_NONE, TRIAL_RESUME_UNKNOWN, continuesText, promiseBroken, readTrialEligible, readTrialResume, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
+import { TRIAL_RESUME_NONE, TRIAL_RESUME_UNKNOWN, continuesText, PROMISE_BROKEN_TEXT, promiseBroken, trialPreviewOver, turnsBackOnText, readTrialEligible, readTrialResume, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
 
 assert.equal(readTrialEligible({ trial_eligible: false }), false)
 assert.equal(readTrialEligible({ trial_eligible: true }), true)
@@ -75,4 +75,18 @@ assert.ok(signup.includes('tcFor(key).badge') && signup.includes('tcFor(key).car
 const account = readFileSync(new URL('../app/account/subscription/page.tsx', import.meta.url), 'utf8')
 for (const page of [signup, account]) assert.ok(page.includes('fetchTrialResume(API_URL, token)') && page.includes('promiseBroken('))
 assert.ok(account.includes('runsUntilText(trialRunsUntil)') && account.includes('continuesText(trialRunsUntil)'))
+
+// ── review 12/27 ──
+assert.ok(!/ended/.test(PROMISE_BROKEN_TEXT) && PROMISE_BROKEN_TEXT.includes('Nothing was charged'), 'never says the trial ended: the server may only have been unable to look')
+assert.equal(turnsBackOnText('Upgrading turns your plan back on: $0 today, $399.99 on January 25, 2027.', 'January 25, 2027'),
+  'Upgrading turns your plan back on: $0 today, $399.99 on January 25, 2027.')
+assert.equal(turnsBackOnText(undefined, 'January 25, 2027'), 'Upgrading turns your plan back on: $0 today, billed on January 25, 2027.')
+assert.equal(turnsBackOnText(null, null), 'Upgrading turns your plan back on.')
+assert.equal(trialPreviewOver('2027-01-25T15:00:00+00:00', Date.parse('2027-01-25T14:59:59Z')), false)
+assert.equal(trialPreviewOver('2027-01-25T15:00:00+00:00', Date.parse('2027-01-25T15:00:00Z')), true)
+assert.equal(trialPreviewOver(null, Date.now()), false)
+assert.ok(!account.includes('if (!trialingSub && (!upgradePreview'), 'a trial does not skip the fresh price')
+assert.ok(account.includes('trialPreviewOver(upgradePreview.trial_end, Date.now())') && account.includes('{upgradePreview?.trial_end ? ('))
+assert.ok(/openUpgradeConfirm = \(\) => \{\s+setUpgradePreviewAt\(0\)/.test(account), 'the confirmation asks for its own price')
+assert.equal((account.match(/turnsBackOn && /g) || []).length, 3, 'banner, upgrade card, confirmation')
 console.log('PASS trial copy')

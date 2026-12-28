@@ -83,12 +83,28 @@ export async function fetchTrialResume(apiUrl: string, token: string): Promise<T
   }
 }
 
-/** The page said $0 today, but the checkout just made would charge today
- *  (the last free days ran out while the page was open): do not open it. */
+/** The page said $0 today, but the checkout just made would charge today (the
+ *  last free days ran out while the page was open, or they could not be read
+ *  just then): do not open it. */
 export function promiseBroken(shown: TrialResume | null, checkout: { trial_days?: unknown }): boolean {
   return shown?.how === 'checkout' && checkout.trial_days === 0
 }
-export const PROMISE_BROKEN_TEXT = 'Your free trial has now ended, so subscribing is charged today. The amount is shown below.'
+export const CHARGED_TODAY_TEXT = 'This checkout would charge you today, so it was not opened. Nothing was charged.'
+export const PROMISE_BROKEN_TEXT = `${CHARGED_TODAY_TEXT} The amount is shown below.`
+
+/** Upgrading a plan that is set to end turns it back on (owner 12/27). The
+ *  server's sentence (upgrade-preview turns_back_on_text) has the amounts;
+ *  until it is here, no price is guessed. Same words in the app. */
+export function turnsBackOnText(fromServer: unknown, trialDay: string | null): string {
+  if (typeof fromServer === 'string' && fromServer) return fromServer
+  return trialDay ? `Upgrading turns your plan back on: $0 today, billed on ${trialDay}.` : 'Upgrading turns your plan back on.'
+}
+
+/** A preview made in the free trial, looked at after the trial ended. */
+export function trialPreviewOver(trialEnd: unknown, nowMs: number): boolean {
+  const t = typeof trialEnd === 'string' ? Date.parse(trialEnd) : NaN
+  return Number.isFinite(t) && t <= nowMs
+}
 
 /** The same sentences as the server's (trial_guard.continues_text /
  *  runs_until_text), for a page that already has the plan's end date. */

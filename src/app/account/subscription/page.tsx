@@ -4,7 +4,7 @@ import { appOrigin } from '@/lib/appOrigin'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, useRef } from 'react'
 import { cancelWarning, needsTrialWarning, trialCancelNotice } from '@/lib/trialCancel'
-import { TRIAL_RESUME_NONE, continuesText, fetchTrialResume, promiseBroken, runsUntilText, type TrialResume } from '@/lib/trialCopy'
+import { CHARGED_TODAY_TEXT, TRIAL_RESUME_NONE, continuesText, fetchTrialResume, promiseBroken, runsUntilText, trialPreviewOver, turnsBackOnText, type TrialResume } from '@/lib/trialCopy'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
@@ -173,7 +173,7 @@ export default function SubscriptionPage() {
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   // Owner 10/1: an upgrade keeps the original subscription date. The server
   // prices today's charge (premium to the next anniversary minus unused credit).
-  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; renews_on_iso?: string; annual_total: number; renewal_total?: number; list_renewal_total?: number; quote_ts?: number | null; states?: number } | null>(null)
+  const [upgradePreview, setUpgradePreview] = useState<{ charged_today: number; credit_for_unused: number; premium_until_renewal: number; renews_on: string; renews_on_iso?: string; annual_total: number; renewal_total?: number; list_renewal_total?: number; quote_ts?: number | null; states?: number; trial_end?: string | null; turns_back_on_text?: string | null } | null>(null)
   // When the preview arrived (device clock): an old one is asked again
   // before the upgrade is confirmed (lib/quoteChanged).
   const [upgradePreviewAt, setUpgradePreviewAt] = useState(0)
@@ -467,7 +467,7 @@ export default function SubscriptionPage() {
       }
       if (promiseBroken(premiumResume, data)) {
         setPremiumResume(TRIAL_RESUME_NONE)
-        throw new Error('Your free trial has now ended, so subscribing is charged today.')
+        throw new Error(CHARGED_TODAY_TEXT)
       }
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
@@ -527,6 +527,13 @@ export default function SubscriptionPage() {
     }
   }
 
+  // The confirmation needs its own fresh price (12/27): until the preview it
+  // asks for arrives, the one loaded with the page counts as old.
+  const openUpgradeConfirm = () => {
+    setUpgradePreviewAt(0)
+    setShowUpgradeConfirm(true)
+  }
+
   const handleUpgradePlan = async () => {
     const token = localStorage.getItem('auth_token')
     if (!token) { router.push('/signin'); return }
@@ -534,16 +541,17 @@ export default function SubscriptionPage() {
     setUpgrading(true)
     setError('')
 
-    // The person only ever confirms a charge that is on screen and fresh:
-    // a missing or old preview is asked again and shown first.
-    if (!trialingSub && (!upgradePreview || quoteIsStale(upgradePreviewAt, Date.now()))) {
+    // The person only ever confirms a charge that is on screen and fresh, in
+    // a free trial too (12/27): a missing or old preview, or one from a trial
+    // that has ended since, is asked again and shown first.
+    if (!upgradePreview || quoteIsStale(upgradePreviewAt, Date.now()) || trialPreviewOver(upgradePreview.trial_end, Date.now())) {
       const before = previewNum(upgradePreview?.charged_today)
       const fresh = await refreshUpgradePreview()
       setUpgradeNotice(fresh
         ? (previewNum(fresh.charged_today) !== before
           ? 'The price was updated. Check it, then press Confirm Upgrade again.'
           : 'The price was checked again. Press Confirm Upgrade again to upgrade.')
-        : '')
+        : 'Your price has not loaded yet, so nothing was upgraded and nothing was charged.')
       setUpgrading(false)
       return
     }
@@ -889,6 +897,9 @@ export default function SubscriptionPage() {
   // The trialing sub (if any) drives the upgrade modal's "you keep your trial,
   // $0 today" reassurance so an upgrade never reads as an immediate charge.
   const trialingSub = activeSubscriptions.find(sub => sub.status === 'trialing' && sub.trial_end)
+  // Upgrading a cancelled plan turns it back on (owner 12/27): one sentence,
+  // the server's, wherever this page offers the upgrade.
+  const turnsBackOn = pendingCancellation ? turnsBackOnText(upgradePreview?.turns_back_on_text, upgradePreview ? null : trialRunsUntil) : null
   // Owner 2026-11-06: first state + a lower price for each additional state,
   // billed monthly or annually. What one MORE state costs this person:
   //  - a non-primary row already carries it (the additional-state price, or
@@ -945,7 +956,9 @@ export default function SubscriptionPage() {
   // Plan Overview shows (that row's period end through the one date helper).
   // The preview's "renews_on" text is a UTC day and could read one day later.
   const renewRow = activeSubscriptions[0]
-  const renewsOn = billDate(renewRow?.current_period_end) || billDate(upgradePreview?.renews_on_iso) || upgradePreview?.renews_on || null
+  // (The row still says free trial but the preview says it is over: the preview's day.)
+  const trialJustEnded = !!trialingSub && !!upgradePreview && !upgradePreview.trial_end
+  const renewsOn = (trialJustEnded ? null : billDate(renewRow?.current_period_end)) || billDate(upgradePreview?.renews_on_iso) || upgradePreview?.renews_on || null
   const upgradeStatesNote = upgradeUnits > 1 ? ` for all ${upgradeUnits} states` : ''
   const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : Math.max(premiumStates.length, 1))
   // The plan row whose status and dates stand for the whole plan.
@@ -1106,6 +1119,7 @@ export default function SubscriptionPage() {
                     <p className="text-gg-gray-400 text-sm mt-1" data-testid="trial-runs-until">
                       <span className="text-white">{runsUntilText(trialRunsUntil)}</span>{' '}
                       If you resume: {continuesText(trialRunsUntil)}
+                      {isBasicPlan && !premiumByCard && turnsBackOn && <>{' '}{turnsBackOn}</>}
                     </p>
                   ) : (
                   <p className="text-gg-gray-400 text-sm mt-1">
@@ -1387,12 +1401,15 @@ export default function SubscriptionPage() {
                   <p className="text-sm text-gg-gray-400">
                     {premiumByCard
                       ? <>Get premium features for ${formatPrice(premiumNewTotal, { cents: true })}/{cycleUnit(premiumCycle)}{sellNationwide ? ' for every U.S. state' : ''}</>
-                      : <>Get premium features for ${formatPrice(premiumAfterTotal, { cents: true })}/{unit}{upgradeStatesNote} (you pay ${formatPrice(basicNowTotal, { cents: true })}/{unit} now)</>}
+                      : <>Get premium features for ${formatPrice(premiumAfterTotal, { cents: true })}/{unit}{upgradeStatesNote} ({trialingSub ? 'Basic is' : 'you pay'} ${formatPrice(basicNowTotal, { cents: true })}/{unit}{trialingSub ? '' : ' now'})</>}
                   </p>
+                  {!premiumByCard && turnsBackOn && (
+                    <p className="text-sm text-white mt-1" data-testid="upgrade-turns-back-on">{turnsBackOn}</p>
+                  )}
                 </div>
               </div>
               <button
-                onClick={() => { setError(''); premiumByCard ? setShowPremiumCheckout(true) : setShowUpgradeConfirm(true) }}
+                onClick={() => { setError(''); if (premiumByCard) { setShowPremiumCheckout(true) } else { openUpgradeConfirm() } }}
                 className="btn-primary text-sm py-2 px-4"
               >
                 Upgrade
@@ -1757,14 +1774,18 @@ export default function SubscriptionPage() {
                 <h3 className="text-xl font-semibold text-white">Upgrade to Premium</h3>
               </div>
               <p className="text-gg-gray-400 mb-4">
-                Your plan will switch from Basic (${formatPrice(basicNowTotal, { cents: true })}/{unit}) to Premium (${formatPrice(premiumAfterTotal, { cents: true })}/{unit}){upgradeStatesNote}.
+                Your plan will switch from Basic (${formatPrice(basicNowTotal, { cents: true })}/{unit}) to Premium{upgradePreview ? <> (${formatPrice(premiumAfterTotal, { cents: true })}/{unit})</> : null}{upgradeStatesNote}.
               </p>
-              {trialingSub ? (
+              {turnsBackOn && (
+                <p className="text-white font-semibold text-sm mb-4" data-testid="upgrade-confirm-turns-back-on">{turnsBackOn}</p>
+              )}
+              {/* Every amount here is the server's preview of this very change (12/27) */}
+              {upgradePreview?.trial_end ? (
                 <div className="mb-6 rounded-lg border-2 border-gg-pink/50 bg-gg-pink/10 p-3">
                   <p className="text-white font-semibold text-sm">You&apos;re in your 30 days free — upgrading keeps them.</p>
                   <p className="text-gg-gray-300 text-sm mt-1">
                     <span className="text-white font-medium">$0.00 charged today.</span> Your free days continue until{' '}
-                    <span className="text-white font-medium">{formatDate(trialingSub.trial_end)}</span>. Only then will you be billed for
+                    <span className="text-white font-medium">{billDate(upgradePreview.trial_end)}</span>. Only then will you be billed for
                     Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal, { cents: true })}/{unit}</span>
                     {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
@@ -1781,7 +1802,7 @@ export default function SubscriptionPage() {
                       {upgradeListTotal != null && <> (list price ${formatPrice(upgradeListTotal, { cents: true })}/{unit})</>}.
                     </>
                   ) : (
-                    <>Your card is charged today for Premium up to your plan&apos;s next renewal date, less a credit for the unused part of your current plan. Your plan keeps its original renewal date.</>
+                    <>Getting your exact price. Nothing is charged until it is shown here and you confirm.</>
                   )}
                 </p>
               )}
