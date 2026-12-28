@@ -5,17 +5,24 @@
 // sign-up ran in another app's built-in browser — showed an empty account
 // form again.
 //
-// What this browser keeps: the email, the first name (for the screen) and
-// the resume token send-code gave it. Once the code is verified (12/28), also
-// what the plan step needs to come back after a reload. Never the password:
-// the server already holds it (hashed) with the pending sign-up. Import-free
-// so node can test it.
+// What this browser keeps: the email, the first name (for the screen), the
+// plan and the resume token send-code gave it. Once the code is verified
+// (12/28), this TAB also keeps what the plan step needs to come back after a
+// reload (sessionStorage: gone when the tab is closed), for the hour the
+// server honours it. Never the password: the server already holds it (hashed)
+// with the pending sign-up. Import-free so node can test it.
 
 export const RESUME_KEY = 'gg_signup_code_step'
 /** Forget a sign-up the page has not come back to within a day. */
 export const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
-/** Kept once the code is verified: the page comes back to the plan step. */
+/** This tab only: the verified half of the sign-up (the plan step). */
+export const VERIFIED_KEY = 'gg_signup_plan_step'
+/** The server honours a verified code for an hour. */
+export const VERIFIED_MAX_AGE_MS = 60 * 60 * 1000
+
+export type Cycle = 'monthly' | 'annual'
+
 export interface VerifiedSignup {
   /** verify-code's verification token. */
   token: string
@@ -23,7 +30,6 @@ export interface VerifiedSignup {
   phone: string
   homeState: string
   homeCounty: string
-  cycle: 'monthly' | 'annual'
   /** verify-code's trial_eligible; null = it did not say. */
   trialEligible: boolean | null
 }
@@ -32,64 +38,95 @@ export interface SignupResume {
   email: string
   resumeToken: string
   firstName: string
-  /** The plan the sign-up page was opened for (?plan=), e.g. 'firm'. */
+  /** The plan and cycle chosen so far (?plan= / ?cycle=, or on the page). */
   plan: string | null
-  /** Absent / null: still at the code box. */
+  cycle?: Cycle | null
+  /** Absent / null: at the code box. */
   verified?: VerifiedSignup | null
+  /** When the code was first sent; saving again never renews it. */
   savedAt: number
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function store(s?: Store | null): Store | null {
+function store(s: Store | null | undefined, kind: 'localStorage' | 'sessionStorage'): Store | null {
   if (s) return s
   try {
-    return typeof window !== 'undefined' ? window.localStorage : null
+    return typeof window !== 'undefined' ? window[kind] : null
   } catch {
     return null   // private mode / blocked storage: the page simply cannot resume
   }
 }
 
-export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s?: Store | null): void {
-  const st = store(s)
+function readJson(st: Store | null, key: string): any {
+  try { return JSON.parse(st?.getItem(key) || 'null') } catch { return null }
+}
+
+export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s?: Store | null, tab?: Store | null): void {
+  const st = store(s, 'localStorage')
+  const ts = store(tab, 'sessionStorage')
   if (!st || !r.email || !r.resumeToken) return
+  const { verified, ...rest } = r
+  const email = r.email.trim().toLowerCase()
+  const old = readJson(st, RESUME_KEY)
+  const savedAt = old?.resumeToken === r.resumeToken && typeof old.savedAt === 'number' ? old.savedAt : now
   try {
-    st.setItem(RESUME_KEY, JSON.stringify({ ...r, email: r.email.trim().toLowerCase(), savedAt: now }))
+    st.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt }))
+  } catch { /* full or blocked storage */ }
+  try {
+    if (!verified) { ts?.removeItem(VERIFIED_KEY); return }
+    const was = readJson(ts, VERIFIED_KEY)
+    const verifiedAt = was?.token === verified.token && typeof was.verifiedAt === 'number' ? was.verifiedAt : now
+    ts?.setItem(VERIFIED_KEY, JSON.stringify({ ...verified, resumeToken: r.resumeToken, verifiedAt }))
   } catch { /* full or blocked storage */ }
 }
 
-function readVerified(v: any): VerifiedSignup | null {
-  if (!v || typeof v.token !== 'string' || !v.token) return null
-  const str = (x: unknown) => (typeof x === 'string' ? x : '')
-  return { token: v.token, lastName: str(v.lastName), phone: str(v.phone), homeState: str(v.homeState),
-    homeCounty: str(v.homeCounty), cycle: v.cycle === 'annual' ? 'annual' : 'monthly',
-    trialEligible: typeof v.trialEligible === 'boolean' ? v.trialEligible : null }
-}
-
-export function loadResume(now = Date.now(), s?: Store | null): SignupResume | null {
-  const st = store(s)
-  if (!st) return null
-  let raw: string | null = null
-  try { raw = st.getItem(RESUME_KEY) } catch { return null }
-  if (!raw) return null
-  try {
-    const r = JSON.parse(raw)
-    if (!r || typeof r.email !== 'string' || typeof r.resumeToken !== 'string' || !r.email || !r.resumeToken
-        || typeof r.savedAt !== 'number' || now - r.savedAt > RESUME_MAX_AGE_MS || r.savedAt > now + 60_000) {
-      clearResume(st)
-      return null
-    }
-    return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
-      plan: typeof r.plan === 'string' ? r.plan : null, verified: readVerified(r.verified), savedAt: r.savedAt }
-  } catch {
-    clearResume(st)
+/** This tab's verified half: only for the same sign-up, only within the hour. */
+function loadVerified(resumeToken: string, now: number, ts: Store | null): VerifiedSignup | null {
+  const v = readJson(ts, VERIFIED_KEY)
+  if (!v) return null
+  if (typeof v.token !== 'string' || !v.token || v.resumeToken !== resumeToken || typeof v.verifiedAt !== 'number'
+      || now - v.verifiedAt >= VERIFIED_MAX_AGE_MS || v.verifiedAt > now + 60_000) {
+    try { ts?.removeItem(VERIFIED_KEY) } catch { /* ignore */ }
     return null
   }
+  const str = (x: unknown) => (typeof x === 'string' ? x : '')
+  return { token: v.token, lastName: str(v.lastName), phone: str(v.phone), homeState: str(v.homeState),
+    homeCounty: str(v.homeCounty), trialEligible: typeof v.trialEligible === 'boolean' ? v.trialEligible : null }
 }
 
-export function clearResume(s?: Store | null): void {
-  const st = store(s)
-  try { st?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+export function loadResume(now = Date.now(), s?: Store | null, tab?: Store | null): SignupResume | null {
+  const st = store(s, 'localStorage')
+  const ts = store(tab, 'sessionStorage')
+  const r = readJson(st, RESUME_KEY)
+  if (!r || typeof r.email !== 'string' || typeof r.resumeToken !== 'string' || !r.email || !r.resumeToken
+      || typeof r.savedAt !== 'number' || now - r.savedAt > RESUME_MAX_AGE_MS || r.savedAt > now + 60_000) {
+    clearResume(st, ts)
+    return null
+  }
+  return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
+    plan: typeof r.plan === 'string' ? r.plan : null, cycle: urlCycle(r.cycle),
+    verified: loadVerified(r.resumeToken, now, ts), savedAt: r.savedAt }
+}
+
+export function clearResume(s?: Store | null, tab?: Store | null): void {
+  try { store(s, 'localStorage')?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+  try { store(tab, 'sessionStorage')?.removeItem(VERIFIED_KEY) } catch { /* ignore */ }
+}
+
+/** ?cycle= as a cycle; null = the address does not name one. */
+export function urlCycle(v: unknown): Cycle | null {
+  return v === 'monthly' || v === 'annual' ? v : null
+}
+
+/** The address with the plan / cycle now chosen, where it names one (the
+ *  address wins on a reload, so it has to follow a change made on the page).
+ *  null = nothing to change. */
+export function followChoice(href: string, plan: string, cycle: Cycle): string | null {
+  const u = new URL(href)
+  if (u.searchParams.has('plan')) u.searchParams.set('plan', plan)
+  if (u.searchParams.has('cycle')) u.searchParams.set('cycle', cycle)
+  return u.search === new URL(href).search ? null : u.toString()
 }
 
 /** A page back from a reload sends no password: the server uses the verified

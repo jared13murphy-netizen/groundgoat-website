@@ -22,9 +22,9 @@ import { signupPlanParam, signupStartStep } from '@/lib/planParam'
 import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
-import { planStepBack, signinErrorText } from '@/lib/signinRoute'
+import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRoute'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
-import { saveResume, loadResume, clearResume, verificationLapsed, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
+import { saveResume, loadResume, clearResume, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -660,7 +660,7 @@ function SignUpContent() {
         const data = await response.json().catch(() => ({}))
         const rt = typeof data.resume_token === 'string' ? data.resume_token : null
         setResumeToken(rt)
-        if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan })
+        if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
         setCodeResumed(false)
         setSignupEnded(false)
         setCodeSent(true)
@@ -709,7 +709,7 @@ function SignUpContent() {
   // Back from a reload, and the server no longer holds the verification:
   // the code box again, email filled in, with a fresh code on its way.
   const backToCodeStep = async () => {
-    saveResume({ email: formData.email, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan })
+    saveResume({ email: formData.email, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
     setVerificationToken(null)
     setCodeResumed(true)
     setCodeSent(true)
@@ -850,17 +850,21 @@ function SignUpContent() {
   // this device: straight to the code box for the email it was sent to, or
   // to the plan step once that code was verified (12/28).
   useEffect(() => {
-    if (initialStep !== 1 || cancelled) return
+    if (initialStep !== 1) return
+    // Back from the payment page: a signed-in person goes on with the session
+    // (above); a firm has no account until it pays, so it comes back here.
+    if (cancelled && safeStorage.get('auth_token')) return
     const r = loadResume()
     if (!r) return
     setFormData(prev => ({ ...prev, email: r.email, firstName: prev.firstName || r.firstName }))
-    if (r.plan && r.plan in PLANS) setSelectedPlan(r.plan as keyof typeof PLANS)
+    // A plan or cycle in the address (just clicked) wins over the saved one.
+    if (!urlPlan && r.plan && r.plan in PLANS) setSelectedPlan(r.plan as keyof typeof PLANS)
+    if (!urlCycle(searchParams.get('cycle')) && r.cycle) setBillingCycle(r.cycle)
     setResumeToken(r.resumeToken)
     const v = r.verified
     if (v) {
       pendingHomeCounty.current = v.homeCounty
       setFormData(prev => ({ ...prev, lastName: v.lastName, phone: v.phone, homeState: v.homeState, homeCounty: v.homeCounty }))
-      setBillingCycle(v.cycle)
       setVerifyForTrial({ trial_eligible: v.trialEligible })
       setVerificationToken(v.token)
       setStep(2)
@@ -876,15 +880,29 @@ function SignUpContent() {
   useEffect(() => {
     if (step !== 2 || !verificationToken || !resumeToken) return
     saveResume({
-      email: formData.email, resumeToken, firstName: formData.firstName, plan: selectedPlan,
+      email: formData.email, resumeToken, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle,
       verified: {
         token: verificationToken, lastName: formData.lastName, phone: formData.phone,
-        homeState: formData.homeState, homeCounty: formData.homeCounty, cycle: billingCycle,
+        homeState: formData.homeState, homeCounty: formData.homeCounty,
         trialEligible: readTrialEligible(verifyForTrial),
       },
     })
+    // The browser's own replaceState: Next's would count as a navigation and
+    // scroll the page to the top (ScrollToTopOnNav).
+    const href = followChoice(window.location.href, selectedPlan, billingCycle)
+    if (href) History.prototype.replaceState.call(window.history, window.history.state, '', href)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, verificationToken, selectedPlan, billingCycle, formData.homeCounty])
+
+  // Browser Back from the payment page can show this page exactly as it was
+  // left, on "Setting Up Your Account": back to the plan step instead.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setStep((n) => (n === (selectedPlan === 'firm' ? 5 : 4) ? 2 : n))
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [selectedPlan])
 
   const onCodeScreen = step === 1 && codeSent
 
@@ -998,6 +1016,19 @@ function SignUpContent() {
     setCodeSent(false)
     setVerificationCode('')
     setError('')
+  }
+
+  // The same on the plan step (12/28, a shared computer): nothing of the
+  // person stays, on the page or in the browser.
+  const startOver = () => {
+    useDifferentEmail()
+    setVerificationToken(null)
+    setVerifyForTrial(null)
+    pendingHomeCounty.current = null
+    setFormData({ firstName: '', lastName: '', phone: '', email: '', password: '', confirmPassword: '', homeState: '', homeCounty: '' })
+    setAgreedToTerms(false)
+    setAgreedToPrivacy(false)
+    setStep(1)
   }
 
   // Funnel log (12/20): where a sign-up stopped, without ever asking them.
@@ -1192,7 +1223,6 @@ function SignUpContent() {
       if (response.ok) {
         const data = await response.json()
         if (data.checkout_url) {
-          clearResume()
           funnelEvent(API_URL, 'stripe_redirect_started', funnelOpts('firm'))
           window.location.href = data.checkout_url
           return
@@ -1281,7 +1311,8 @@ function SignUpContent() {
           if (resumeToken && verificationLapsed(registerResponse.status, data, !!formData.password)) { await backToCodeStep(); return }
           if (data.detail?.includes('already') || data.detail?.includes('exists')) {
             // Back from a reload there is no password to log in with.
-            if (!formData.password) { clearResume(); throw new CustomerMessage('This email already has an account.') }
+            // Nothing to come back to: no resume token, nothing is saved again.
+            if (!formData.password) { clearResume(); setResumeToken(null); throw new CustomerMessage(EMAIL_HAS_ACCOUNT) }
             // Account already exists — log in and continue to checkout
             const loginResponse = await fetch(`${API_URL}/api/auth/login`, {
               method: 'POST',
@@ -1397,6 +1428,10 @@ function SignUpContent() {
       setLoading(false)
     }
   }
+
+  const signInLink = error === EMAIL_HAS_ACCOUNT && (
+    <> <Link href="/signin" className="text-gg-pink hover:underline">Sign In</Link></>
+  )
 
   return (
     <div className="min-h-screen bg-gg-black pt-24 pb-12">
@@ -1904,13 +1939,21 @@ function SignUpContent() {
                 <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
               )}
 
-              {error && (
-                <p className="text-red-400 text-sm text-center">{error}</p>
+              {formData.email.trim() && (
+                <p className="text-center text-sm">
+                  <button type="button" onClick={startOver} className="text-gg-gray-400 hover:text-white" data-testid="plan-different-email">
+                    Use a different email
+                  </button>
+                </p>
               )}
 
               {/* Always in view at the bottom of the screen (owner 12/19): on a
                   phone the button used to sit a screen and a half down. */}
               <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="plan-actions">
+                {/* In the bar, so it is seen without scrolling (12/28). */}
+                {error && (
+                  <p className="text-red-400 text-sm text-center mb-3">{error}{signInLink}</p>
+                )}
                 <div className="flex gap-4">
                   {/* Back goes to the account form only for someone filling
                       it in now; a signed-in person has no form to go back
@@ -2139,7 +2182,7 @@ function SignUpContent() {
               </div>
 
               {error && (
-                <p className="text-red-400 text-sm text-center">{error}</p>
+                <p className="text-red-400 text-sm text-center">{error}{signInLink}</p>
               )}
 
               <div className="flex gap-4">
@@ -2349,7 +2392,7 @@ function SignUpContent() {
                 <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
               )}
               {error && (
-                <p className="text-red-400 text-sm text-center">{error}</p>
+                <p className="text-red-400 text-sm text-center">{error}{signInLink}</p>
               )}
 
               <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-3 bg-gg-black/95 backdrop-blur border-t border-gg-gray-800" data-testid="confirm-actions">
@@ -2609,7 +2652,7 @@ function SignUpContent() {
                 <p className="text-white text-sm text-center font-medium" data-testid="charged-today">{tc.chargeNotice}</p>
               )}
               {error && (
-                <p className="text-red-400 text-sm text-center">{error}</p>
+                <p className="text-red-400 text-sm text-center">{error}{signInLink}</p>
               )}
 
               <div className="flex gap-4">

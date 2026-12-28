@@ -22,6 +22,7 @@ import DialogKeys from '@/components/DialogKeys'
 import { mayLeavePage, SIGNED_OUT } from '@/lib/signedOut'
 import { createPageReporter, whoReason } from '@/lib/pageOutcome'
 import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -218,6 +219,7 @@ const handleResendVerification = async () => {
 }
   
   const handleLogout = () => {
+    clearResume()
     safeStorage.remove('auth_token')
     safeStorage.remove('user')
     router.push('/')
@@ -238,8 +240,8 @@ const handleResendVerification = async () => {
       }
 
       // Clear local storage and redirect to home
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user')
+      safeStorage.remove('auth_token')
+      safeStorage.remove('user')
       router.push('/')
     } catch (err: any) {
       setDeleteError(err.message)

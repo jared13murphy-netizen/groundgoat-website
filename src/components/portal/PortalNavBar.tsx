@@ -10,6 +10,7 @@ import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxBu
 import { SHOW_PRIVATE_TREATY } from '@/lib/featureFlags'
 import FilterCountBadge from '@/components/FilterCountBadge'
 import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -92,6 +93,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
   }, [])
 
   const handleSignOut = () => {
+    clearResume()
     safeStorage.remove('auth_token')
     safeStorage.remove('refresh_token')
     safeStorage.remove('user')

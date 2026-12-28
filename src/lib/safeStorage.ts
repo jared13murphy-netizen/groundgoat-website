@@ -12,8 +12,13 @@ export const safeStorage = {
   get(key: string): string | null {
     try { return store()?.getItem(key) ?? null } catch { return null }
   },
-  set(key: string, value: string): void {
-    try { store()?.setItem(key, value) } catch { /* full or blocked */ }
+  /** false = the browser did not keep it. */
+  set(key: string, value: string): boolean {
+    try {
+      const s = store()
+      s?.setItem(key, value)
+      return !!s
+    } catch { return false }
   },
   remove(key: string): void {
     try { store()?.removeItem(key) } catch { /* blocked */ }

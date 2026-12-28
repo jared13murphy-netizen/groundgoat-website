@@ -8,6 +8,7 @@ import GoToSandboxButton, { isGroundGoatStaff } from '@/components/GoToSandboxBu
 import { useRouter, usePathname } from 'next/navigation'
 import { isAllowedForExplore, isAppOnlySubscriber, isNationwidePlan } from '@/lib/stateAccess'
 import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 const APP_STORE_URL = 'https://apps.apple.com/us/app/ground-goat/id6753321116'
@@ -108,6 +109,13 @@ export default function Navigation() {
     } catch (err) {
       // Network error, keep cached user
     }
+  }
+
+  // Sign Out pressed. (handleLogout also runs by itself when an old session
+  // is refused, which must not lose a sign-up in progress.)
+  const handleSignOut = () => {
+    clearResume()
+    handleLogout()
   }
 
   const handleLogout = () => {
@@ -252,7 +260,7 @@ export default function Navigation() {
                         </div>
                       )}
                       <button
-                        onClick={handleLogout}
+                        onClick={handleSignOut}
                         className="flex items-center gap-2 px-4 py-2 text-red-400 hover:bg-gg-gray-700 w-full text-left border-t border-gg-gray-700 mt-2 pt-2"
                       >
                         <LogOut size={16} />
@@ -360,7 +368,7 @@ export default function Navigation() {
                   <button
                     onClick={() => {
                       setIsMobileMenuOpen(false)
-                      handleLogout()
+                      handleSignOut()
                     }}
                     className="text-red-400 font-medium py-2 text-left"
                   >

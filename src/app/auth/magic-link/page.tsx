@@ -70,10 +70,10 @@ function MagicLinkContent() {
         const data = await response.json()
 
         // The link made a new account (sign-up verify link): count the sign-up
-        // here as the sign-up page does, and forget the code step this
-        // browser may still hold for it.
+        // here as the sign-up page does. Any sign-in forgets a sign-up left
+        // half done in this browser.
+        clearResume()
         if (data.new_account) {
-          clearResume()
           trackCompleteRegistration()
           trackGoogleSignUp()
         }

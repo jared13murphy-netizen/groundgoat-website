@@ -139,9 +139,9 @@ export default function ProfilePage() {
       }
 
       // Clear local storage and redirect to home
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('refresh_token')
-      localStorage.removeItem('user')
+      safeStorage.remove('auth_token')
+      safeStorage.remove('refresh_token')
+      safeStorage.remove('user')
       router.push('/')
     } catch (err: any) {
       setDeleteError(err.message)
@@ -183,7 +183,7 @@ export default function ProfilePage() {
 
       const updatedUser = await response.json()
       setUser(updatedUser)
-      localStorage.setItem('user', JSON.stringify(updatedUser))
+      safeStorage.set('user', JSON.stringify(updatedUser))
       setSuccess(true)
       
       // Dispatch storage event to update navigation

@@ -10,12 +10,13 @@ import { isAllowedForExplore, tutorialsRedirect } from '@/lib/stateAccess'
 import { safeRedirect } from '@/lib/safeRedirect'
 import { hasAnyPlan } from '@/lib/freeAccount'
 import { hasNoPlan } from '@/lib/upgradeLanding'
-import { signinErrorText, forgotPasswordErrorText, signinLanding, SIGNIN_PROFILE_RETRY } from '@/lib/signinRoute'
+import { signinErrorText, forgotPasswordErrorText, signinLanding, SIGNIN_PROFILE_RETRY, SIGNIN_NOT_KEPT } from '@/lib/signinRoute'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { rememberAppOrigin } from '@/lib/appOrigin'
 import { reach, isReachError, reachErrorText, flushPending } from '@/lib/apiReach'
 import { createPageReporter, whoReason, signinOutcome } from '@/lib/pageOutcome'
 import { safeStorage } from '@/lib/safeStorage'
+import { clearResume } from '@/lib/signupResume'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -179,9 +180,14 @@ function SignInContent() {
         return
       }
       const data = await response.json()
-      localStorage.setItem('auth_token', data.access_token)
+      clearResume() // a sign-up left half done in this browser (12/28)
+      if (!safeStorage.set('auth_token', data.access_token)) {
+        setError(SIGNIN_NOT_KEPT)
+        pageReport.report('signin_failed', `sign-in: ${response.status}, the browser refuses storage, shown: ${SIGNIN_NOT_KEPT}`)
+        return
+      }
       if (data.refresh_token) {
-        localStorage.setItem('refresh_token', data.refresh_token)
+        safeStorage.set('refresh_token', data.refresh_token)
       }
       await routeAfterSignIn(data.access_token)
     } catch {
