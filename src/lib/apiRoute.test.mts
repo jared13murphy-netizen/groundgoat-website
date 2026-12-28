@@ -268,6 +268,19 @@ const files: string[] = []
   // the known places that do build such an address all go through sameOrigin()
   assert.match(read('./esriImageryClient.ts'), /const own = sameOrigin\(url\)/)
   assert.match(read('../components/map/ExploreMap.tsx'), /return \{ url: sameOrigin\(url\) \}/)
+  // 12/28: a map that attaches the sign-in to our own tiles must do it BEFORE
+  // esriTransformRequest (which also answers for our tiles, without the
+  // sign-in: the staff tract editor drew no parcel lines).
+  for (const f of ['../components/admin/TractMapEditor.tsx']) {
+    const src = read(f)
+    const start = src.indexOf('transformRequest: (url: string')
+    assert.ok(start > 0, f)
+    const body = src.slice(start, src.indexOf('\n    })', start))
+    const own = body.indexOf('ownTileRequest(url)'), esri = body.indexOf('esriTransformRequest(url')
+    assert.ok(own > 0 && esri > own, `${f}: signed-in tiles before esriTransformRequest`)
+    assert.ok(!/Authorization/.test(body), `${f}: the sign-in is attached by ownTileRequest only`)
+  }
+  assert.match(read('./esriImageryClient.ts'), /url: sameOrigin\(url\), headers: token \? \{ Authorization: `Bearer \$\{token\}` \} : \{\}/)
   assert.match(read('../components/SiteAnalytics.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/analytics\/visit`, 'POST'\)/)
   assert.match(read('../components/CardThumb.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)
   assert.match(read('../components/mapping/MyMapsShell.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)

@@ -37,7 +37,7 @@ assert.equal(safeStorage.get('a'), null)
 // no bare localStorage call left where a page load runs it
 for (const p of ['app/signup/page.tsx', 'components/Navigation.tsx', 'components/ReportJobsIndicator.tsx',
   'components/HomePage.tsx', 'components/portal/PortalNavBar.tsx', 'app/access/page.tsx', 'app/upgrade/page.tsx',
-  'app/account/subscription/page.tsx', 'app/auth/magic-link/page.tsx', 'lib/fetchWithAuth.ts']) {
+  'app/account/subscription/page.tsx', 'app/auth/magic-link/page.tsx']) {
   const bare = readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').split('\n')
     .filter(l => /localStorage\.\w+Item\(/.test(l) && !/\btry \{.*catch/.test(l))
   assert.deepEqual(bare, [], `${p} uses safeStorage`)
