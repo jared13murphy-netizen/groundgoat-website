@@ -7,6 +7,7 @@ import {
   reportPollDelayMs, reportStillWaiting, reportErrorText, downloadWithRetry, reportPollStop, reportStopText,
   REPORT_ENDED_TEXT, REPORT_FAST_WAIT_MS, REPORT_MAX_WAIT_MS, REPORT_SLOW_POLL_MS,
   REPORT_TOO_MANY_COMPS_TEXT, REPORT_HANDED_TO_INDICATOR_TEXT,
+  reportSendOutcome,
 } from './reportWait.ts'
 
 const noSleep = async () => {}
@@ -79,5 +80,31 @@ for (const s of [bundle, mapping]) {
 // Waiting never makes a second report: the create call is outside the wait loop.
 const waitLoop = bundle.slice(bundle.indexOf('while (reportStillWaiting('), bundle.indexOf('/** ONE try at the finished'))
 assert.equal(waitLoop.includes("method: 'POST'"), false)
+
+// Sandbox proof 12/28: a hand-off to the indicator is not a failure, and a
+// failure is said once.
+{
+  const H = REPORT_HANDED_TO_INDICATOR_TEXT
+  assert.deepEqual(reportSendOutcome(1, 2, [{ name: 'Tract Report', error: H }]),
+    { ok: true, text: "1 of 2 done. Still building: Tract Report — it will download by itself when it's ready." })
+  assert.deepEqual(reportSendOutcome(1, 2, [{ name: 'Tract Report', error: REPORT_ENDED_TEXT }]),
+    { ok: false, text: '1 of 2 done. Did not finish: Tract Report.' })
+  assert.equal(reportSendOutcome(1, 2, [{ name: 'Tract Report', error: 'KeyError: x' }]).text, '1 of 2 done. Did not finish: Tract Report.')
+  assert.equal(reportSendOutcome(1, 2, [{ name: 'Tract Report', error: 'Please try again, or build it with fewer comparables.' }]).text,
+    `1 of 2 done. Did not finish: Tract Report — ${REPORT_TOO_MANY_COMPS_TEXT}`)
+  assert.equal(reportSendOutcome(1, 3, [{ name: 'A', error: REPORT_ENDED_TEXT }, { name: 'B', error: H }]).text,
+    "1 of 3 done. Did not finish: A. Still building: B — it will download by itself when it's ready.")
+  assert.equal(reportSendOutcome(0, 5, ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, error: '' }))).text,
+    '0 of 5 done. Did not finish: A, B, C and 2 more.')
+  // One report: the hand-off is a calm line, a failure its one sentence.
+  assert.deepEqual(reportSendOutcome(0, 1, [{ name: 'A', error: H }]), { ok: true, text: H })
+  assert.deepEqual(reportSendOutcome(0, 1, [{ name: 'A', error: REPORT_ENDED_TEXT }]), { ok: false, text: REPORT_ENDED_TEXT })
+  for (const f of [[{ name: 'A', error: H }], [{ name: 'A', error: REPORT_ENDED_TEXT }]]) {
+    const t = reportSendOutcome(1, 2, f).text
+    assert.equal(/did not finish.*did not finish|still building.*did not finish/i.test(t), false, t)
+  }
+  const panel = readFileSync(new URL('../components/reports/ReportsPanel.tsx', import.meta.url), 'utf8')
+  assert.ok(panel.includes('setMsg(reportSendOutcome(r.done, list.length, r.failed.map('))
+}
 
 console.log('report wait tests passed')

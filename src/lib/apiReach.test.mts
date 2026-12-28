@@ -109,6 +109,19 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   assert.equal(r.status, 200)
 }
 
+// ---- every route answered 502 / 503: our server, not the network (12/28) --
+// The blocked-network case (no response at all) keeps the network line: the
+// "nothing answers" block below.
+for (const status of [502, 503]) {
+  const n = net(() => ok({}, status))
+  let err: unknown
+  try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
+  assert.ok(isReachError(err) && (err as any).kind === 'server', String(status))
+  assert.equal(reachErrorText('server'), signinErrorText(503))
+  assert.doesNotMatch(reachErrorText('server'), /network|blocking/i)
+}
+assert.match(reachErrorText('unreachable'), /work or school network may be blocking us/)
+
 // ---- the www relay not installed (Next answers 404): not taken as an answer,
 // and not remembered as the route that works ------------------------------
 {

@@ -64,7 +64,10 @@ export interface ReachOpts {
   info?: { repeated?: boolean; route?: Route }
 }
 
-export type ReachFailure = 'offline' | 'unreachable'
+/** offline: the browser has no connection. unreachable: no response at all
+ *  (blocked or dropped). server: only 502 / 503 / 504 came back — our side
+ *  answered, so the network is not to blame. */
+export type ReachFailure = 'offline' | 'unreachable' | 'server'
 
 export class ReachError extends Error {
   kind: ReachFailure
@@ -84,6 +87,11 @@ export function reachErrorText(kind: ReachFailure): string {
   if (kind === 'offline') {
     return "You're offline. Connect to the internet and this page will send it by itself."
   }
+  // Our own server answered 502 / 503 / 504: the 5xx sign-in line, never
+  // "your network may be blocking us".
+  // (The same words as signinRoute's 5xx line; this file stays import-free
+  // and the test holds the two equal.)
+  if (kind === 'server') return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
   return "We couldn't reach Ground Goat from this network. A work or school network may be blocking us. Email info@groundgoat.com and we'll get you in."
 }
 
@@ -232,6 +240,7 @@ export async function reach(apiUrl: string, path: string, init: RequestInit, opt
   const order = routeOrder(preferredRoute(d.session))
   const tries: string[] = []
   let attempt = 0
+  let gatewayAnswered = false
 
   for (let round = 0; round < 2; round++) {
     for (let i = 0; i < order.length; i++) {
@@ -243,6 +252,7 @@ export async function reach(apiUrl: string, path: string, init: RequestInit, opt
         // The www route answers 404/405 only when the relay is not there
         // (an older website build): no answer either.
         if (isNoAnswerStatus(r.status) || (route === 'site' && (r.status === 404 || r.status === 405))) {
+          if (isNoAnswerStatus(r.status)) gatewayAnswered = true
           tries.push(`${route} ${r.status}`)
           continue
         }
@@ -269,7 +279,7 @@ export async function reach(apiUrl: string, path: string, init: RequestInit, opt
     break
   }
 
-  const kind: ReachFailure = d.online() ? 'unreachable' : 'offline'
+  const kind: ReachFailure = !d.online() ? 'offline' : gatewayAnswered ? 'server' : 'unreachable'
   void logEvent(d, apiUrl, null, {
     event: 'auth_unreachable', detail: eventDetail(opts.action, opts.email, [...tries, kind]), at: Date.now(),
   })

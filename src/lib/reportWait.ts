@@ -86,3 +86,29 @@ export async function downloadWithRetry<T>(
     await sleep(REPORT_DOWNLOAD_WAITS_MS[n])
   }
 }
+
+/** What the Reports panel says when a send ends with some reports not
+ *  finished (sandbox proof 12/28). A report handed to the floating indicator
+ *  is still building, not failed; a real failure is named once, with a
+ *  reason after the dash only when it adds something (too many comparables). */
+export function reportSendOutcome(
+  done: number,
+  total: number,
+  failed: readonly { name: string; error: string }[],
+): { ok: boolean; text: string } {
+  const still = failed.filter((f) => f.error === REPORT_HANDED_TO_INDICATOR_TEXT)
+  const ended = failed.filter((f) => f.error !== REPORT_HANDED_TO_INDICATOR_TEXT)
+  if (total <= 1) {
+    if (still.length) return { ok: true, text: REPORT_HANDED_TO_INDICATOR_TEXT }
+    return { ok: false, text: reportErrorText(ended[0]?.error) }
+  }
+  const names = (list: readonly { name: string }[]) =>
+    list.slice(0, 3).map((f) => f.name).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '')
+  const parts = [`${done} of ${total} done.`]
+  if (ended.length) {
+    const reason = reportErrorText(ended[0].error)
+    parts.push(`Did not finish: ${names(ended)}${reason === REPORT_ENDED_TEXT ? '.' : ` — ${reason}`}`)
+  }
+  if (still.length) parts.push(`Still building: ${names(still)} — it will download by itself when it's ready.`)
+  return { ok: !ended.length, text: parts.join(' ') }
+}
