@@ -24,12 +24,12 @@ export const CANCEL_FEEDBACK_INFO =
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const pctText = (v: any) => (typeof v === 'number' ? `${fixed(v, 1)}%` : '—')
-const dayText = (v: any) => {
+export const dayText = (v: any) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''))
   return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : ''
 }
 
-function Split({ title, rows }: { title: string; rows: any[] }) {
+export function Split({ title, rows }: { title: string; rows: any[] }) {
   return (
     <table>
       <thead><tr><th>{title}</th><th className="r">People</th><th className="r">Share</th></tr></thead>
