@@ -565,6 +565,8 @@ const trialDay = (iso?: string | null) => {
   return Number.isNaN(d.getTime()) ? DASH
     : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ })
 }
+const trialRead = (iso: string) => new Date(iso).toLocaleTimeString('en-US',
+  { hour: 'numeric', minute: '2-digit', timeZone: TZ })
 function TrialsEndingCard({ te, why }: { te: any; why: string }) {
   const rows: any[] = te ? [...(te.overdue || []), ...(te.rows || [])] : []
   const bs = te?.by_status || {}
@@ -573,7 +575,7 @@ function TrialsEndingCard({ te, why }: { te: any; why: string }) {
     .reduce((a, k) => a + (Number(bs[k]) || 0), 0)
   return (
     <div className="v-card" data-testid="v7-trials-ending">
-      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days{te ? ` · ${te.cards_checked_at ? `cards read ${timeShort(te.cards_checked_at)}` : 'cards not read yet'}` : ''}</small><Info k="trialsEnding" /></div>
+      <div className="v-ct"><h3>Trials ending</h3><small>next 7 days{te ? ` · ${te.cards_checked_at ? `cards read ${trialRead(te.cards_checked_at)}` : 'cards not read in the last hour'}` : ''}</small><Info k="trialsEnding" /></div>
       {!te ? <span className="v-mut">{DASH} {why}</span> : <>
         <div className="v-tes" data-testid="v7-trials-summary">
           <b>{n0(te.people)}</b> {te.people === 1 ? 'person' : 'people'} ·{' '}
@@ -2174,7 +2176,7 @@ const V7_CSS = `
 .v7 .v-tp{border-radius:.35em;padding:.08em .45em;font-size:.88em;font-weight:600;white-space:nowrap;justify-self:end}
 /* Three cards share the middle column. On a short screen each keeps a
    readable height and the column scrolls. */
-.v7 .v-col3{grid-template-rows:minmax(13em,1.1fr) minmax(10.5em,.7fr) minmax(14em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-col3{grid-template-rows:minmax(11em,1.1fr) minmax(8.5em,.7fr) minmax(15em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-tp.g{background:var(--goodbg);color:var(--good)}
 .v7 .v-tp.b{background:var(--badbg);color:var(--bad)}
 .v7 .v-tp.w{background:var(--warnbg);color:var(--warn)}
