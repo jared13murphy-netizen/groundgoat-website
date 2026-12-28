@@ -22,6 +22,26 @@ export const GOAT_SEARCH_RETRY_TIMEOUT_MS = 15_000
 /** Shown only after every send above got no answer. No "try again", no
  *  blame, nothing that reads as missing data. */
 export const GOAT_SEARCH_NO_ANSWER_TEXT = "Goat Search didn't get an answer just now."
+/** A 403 from Goat Search with no sentence of its own. */
+export const GOAT_SEARCH_NEEDS_PLAN_TEXT = 'Goat Search needs a subscription.'
+/** A 429 (the server's 20-a-minute limit answers with no sentence). */
+export const GOAT_SEARCH_BUSY_TEXT = 'Too many searches right now. Wait a minute.'
+
+/** What a 4xx from Goat Search shows (phone proof 12/28): the server's own
+ *  sentence for 400 / 403 / 429 (it is a real answer, never re-sent), a
+ *  plain line when it sent none, and the no-answer line for anything else
+ *  or anything that reads like a program error. */
+export function goatSearchRefusalText(status: number, detail: unknown): string {
+  const d = typeof detail === 'string' ? detail.trim() : ''
+  const plain = d.length > 3 && d.length <= 200 && d !== 'Request failed'
+    && !/Error|Exception|Traceback|^\d+$|Rate limit exceeded/.test(d)
+  if (status === 400 || status === 403 || status === 429) {
+    if (plain) return /[.!?]$/.test(d) ? d : `${d}.`
+    if (status === 403) return GOAT_SEARCH_NEEDS_PLAN_TEXT
+    if (status === 429) return GOAT_SEARCH_BUSY_TEXT
+  }
+  return GOAT_SEARCH_NO_ANSWER_TEXT
+}
 /** Shown instead when the browser itself reports no connection. */
 export const GOAT_SEARCH_OFFLINE_TEXT = 'This device appears to be offline, so Goat Search could not run.'
 

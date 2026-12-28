@@ -11,7 +11,7 @@ import {
   XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { runGoatSearchWithRetry, createSendAborts, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT } from '@/lib/goatSearchRetry'
+import { runGoatSearchWithRetry, createSendAborts, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT, goatSearchRefusalText } from '@/lib/goatSearchRetry'
 import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
@@ -594,13 +594,13 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       // Stopped while the answer was on its way — drop it.
       if (!isMine()) return
       if (!res.ok) {
-        // Never surface raw `detail` here — historically that's a Python
-        // exception string, not something a farmer should see. Show a
-        // friendly generic message instead, but keep the real status/body
-        // in the console so backend 4xx/5xx stay debuggable.
+        // A 4xx is a real answer: its own sentence for 400 / 403 / 429
+        // (never a raw program error — goatSearchRefusalText). The real
+        // status/body stay in the console so backend errors stay debuggable.
         console.error('chat-filter non-OK response:', res.status, body)
-        setToast({ kind: 'err', text: GOAT_SEARCH_NO_ANSWER_TEXT })
-        scheduleToastDismiss('err', GOAT_SEARCH_NO_ANSWER_TEXT)
+        const refusal = goatSearchRefusalText(res.status, body?.detail)
+        setToast({ kind: 'err', text: refusal })
+        scheduleToastDismiss('err', refusal)
         return
       }
       // Four response shapes: owner-parcels (new) / out-of-scope /

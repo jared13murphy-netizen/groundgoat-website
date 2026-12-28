@@ -7,6 +7,7 @@ import {
   runGoatSearchWithRetry, goatSearchRetryDelay, goatSearchTimeoutMs, createSendAborts,
   GOAT_SEARCH_MAX_ATTEMPTS, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT, GOAT_SEARCH_MAP_LOAD_TEXT,
   GOAT_SEARCH_FIRST_TIMEOUT_MS, GOAT_SEARCH_RETRY_TIMEOUT_MS, GOAT_SEARCH_RETRY_BUDGET_MS,
+  goatSearchRefusalText, GOAT_SEARCH_NEEDS_PLAN_TEXT, GOAT_SEARCH_BUSY_TEXT,
 } from './goatSearchRetry.ts'
 
 const noSleep = async () => {}
@@ -120,5 +121,16 @@ assert.ok(panel.includes('const mine = aborts.forSend(attemptNumber)') && panel.
 assert.match(GOAT_SEARCH_OFFLINE_TEXT, /^This device appears to be offline/)
 // Every re-send is the same search (same search_id): the body is built once per submit.
 assert.ok(panel.includes("chatFilterBody(text, searchId, 'web')"))
+
+// Phone proof 12/28 #3: a 4xx shows its own sentence, never "no answer".
+assert.equal(goatSearchRefusalText(403, 'Goat Search requires a subscription'), 'Goat Search requires a subscription.')
+assert.equal(goatSearchRefusalText(403, undefined), GOAT_SEARCH_NEEDS_PLAN_TEXT)
+// slowapi's 429 body is {"error": "Rate limit exceeded: ..."} with no detail.
+assert.equal(goatSearchRefusalText(429, undefined), GOAT_SEARCH_BUSY_TEXT)
+assert.equal(goatSearchRefusalText(429, 'Rate limit exceeded: 20 per 1 minute'), GOAT_SEARCH_BUSY_TEXT)
+assert.equal(goatSearchRefusalText(400, 'message is required'), 'message is required.')
+assert.equal(goatSearchRefusalText(400, "KeyError: 'state'"), GOAT_SEARCH_NO_ANSWER_TEXT)
+assert.equal(goatSearchRefusalText(422, [{ msg: 'x' }]), GOAT_SEARCH_NO_ANSWER_TEXT)
+assert.ok(panel.includes('const refusal = goatSearchRefusalText(res.status, body?.detail)'))
 
 console.log('goat search retry tests passed')
