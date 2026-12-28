@@ -62,7 +62,9 @@ import {
   type ParcelSourcesConfig, type ParcelSourceSpec,
 } from '@/lib/parcelSources'
 import { createParcelConfigFeed, mountParcelLines } from '@/lib/parcelLines'
-import { useUnsavedWork } from '@/lib/useUnsavedWork'
+import { createParcelOutlines } from '@/lib/parcelOutlines'
+import { createParcelPicks } from '@/lib/parcelPicks'
+import { useSignInEnded, useUnsavedWork } from '@/lib/useUnsavedWork'
 import { attachEsriImagery, esriTransformRequest, ownTileRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -87,6 +89,23 @@ const parcelFeed = createParcelConfigFeed({
     return () => document.removeEventListener('visibilitychange', h)
   },
 })
+
+// Parcel ids for Snap: a data read, never drawn (lib/parcelOutlines).
+const OUTLINE_TIMEOUT_MS = 8000
+const parcelOutlines = createParcelOutlines({
+  now: () => Date.now(),
+  read: async (z, x, y) => {
+    const stop = new AbortController()
+    const t = setTimeout(() => stop.abort(), OUTLINE_TIMEOUT_MS)
+    try {
+      // no-store: an empty answer must not be repeated from the browser's copy
+      const res = await fetchWithAuth(`${API_URL}/api/tiles/parcels/${z}/${x}/${y}.mvt`, { signal: stop.signal, cache: 'no-store' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return await res.arrayBuffer()
+    } finally { clearTimeout(t) }
+  },
+})
+interface ClickedParcel { lng: number; lat: number; props: { parcelnumb?: unknown; owner?: unknown } }
 
 const parcelSpecs = (config: ParcelSourcesConfig) => parcelSourceSpecs(config)
 
@@ -791,6 +810,7 @@ export default function TractMapEditor({
   parcelsShownRef.current = showParcels || snapMode
   // The parcel lines did not come after several tries (lib/parcelLines).
   const [linesMissing, setLinesMissing] = useState(false)
+  const signInEnded = useSignInEnded()
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -829,32 +849,15 @@ export default function TractMapEditor({
     if (map.isStyleLoaded()) apply(); else map.once('idle', apply)
   }, [neighborPolygons])
 
-  // All rings available as snap targets near the cursor: the neighbor tract
-  // rings (always) + any parcel polygons rendered under the pointer.
-  const snapRingsNear = (map: maplibregl.Map, screenPt: { x: number; y: number }): Pt[][] => {
-    const rings: Pt[][] = [...neighborRingsRef.current]
-    try {
-      const snapLayers = parcelLayers(map, 'fill')
-      if (snapLayers.length) {
-        const box: [[number, number], [number, number]] = [
-          [screenPt.x - 40, screenPt.y - 40], [screenPt.x + 40, screenPt.y + 40]]
-        for (const f of map.queryRenderedFeatures(box, { layers: snapLayers })) {
-          const g: any = f.geometry
-          if (g?.type === 'Polygon') for (const r of g.coordinates) rings.push(r as Pt[])
-          else if (g?.type === 'MultiPolygon') for (const p of g.coordinates) for (const r of p) rings.push(r as Pt[])
-        }
-      }
-    } catch {/* parcels not ready */}
-    return rings
-  }
-
-  // The snap TARGET for a screen point: nearest neighbor/parcel VERTEX (≤18px)
+  // The snap TARGET for a screen point: nearest neighbor-tract VERTEX (≤18px)
   // — an identical shared vertex — else nearest EDGE (≤14px). null when nothing
   // close or snapping is off. Used both to snap clicks/drags AND to draw the
   // live cyan preview ring so snapping is visible.
   const findSnap = (map: maplibregl.Map, screenPt: { x: number; y: number }): Pt | null => {
     if (!snapEnabledRef.current) return null
-    const rings = snapRingsNear(map, screenPt)
+    // Neighbor tracts only: the drawn parcel tiles are too coarse to save
+    // (0.2 m steps). A parcel's exact outline comes from Snap to parcel.
+    const rings = neighborRingsRef.current
     if (!rings.length) return null
     let bestV: Pt | null = null; let bestVd = 18
     for (const r of rings) for (const v of r) {
@@ -912,16 +915,20 @@ export default function TractMapEditor({
     return fwd.length <= bwd.length ? fwd : bwd
   }
 
-  // Selected parcels: tile `path` (what the map highlights) -> current parcel id.
-  const selectedParcelsRef = useRef<Map<string, string>>(new Map())
-  const snapLookupRef = useRef(false)
-  // The latest one: the parcel lookup ends after a render.
-  const applySnapRef = useRef<(uuids: string[]) => Promise<void>>(async () => {})
   const [selectedParcelCount, setSelectedParcelCount] = useState(0)
   const [snapBusy, setSnapBusy] = useState(false)
-  // The once-attached map click handler calls the latest snap toggler via this
-  // ref (avoids stale closure over points/selection).
-  const snapClickRef = useRef<(path: string, at: { lat: number; lng: number }) => void | Promise<void>>(() => {})
+  // Gives the tract the outline of these parcels; the latest one, because the
+  // lookup ends after a render.
+  const applySnapRef = useRef<(uuids: string[], current: () => boolean) => Promise<boolean>>(async () => false)
+  const picksRef = useRef<ReturnType<typeof createParcelPicks<ClickedParcel>>>()
+  if (!picksRef.current) picksRef.current = createParcelPicks<ClickedParcel>({
+    lookup: (c) => parcelOutlines.at(c.lng, c.lat, c.props),
+    apply: (ids, current) => applySnapRef.current(ids, current),
+    mark: (path, on) => { if (mapRef.current) markParcel(mapRef.current, path, on) },
+    onChange: ({ count, busy }) => { setSelectedParcelCount(count); setSnapBusy(busy) },
+    note: (msg) => setSnapStatus(msg),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  })
   // Snap-to-fields (per user 2026-06-02): the scraped tract is often
   // offset ~1mi from the real field, so the FSA-CLU tillable workshop comes
   // up empty. This button asks the backend for the translation that lands
@@ -1636,7 +1643,9 @@ export default function TractMapEditor({
         const layers = parcelLayers(map, 'fill')
         const pf = layers.length ? map.queryRenderedFeatures(ev.point, { layers }) : []
         const path = pf[0]?.properties?.path as string | undefined
-        if (path) void snapClickRef.current(path, ev.lngLat)
+        if (path) void picksRef.current!.toggle(path, {
+          lng: ev.lngLat.lng, lat: ev.lngLat.lat, props: pf[0].properties || {},
+        })
         return
       }
       // Copy-edge: click a start then end vertex on a neighbor tract to copy
@@ -1723,17 +1732,10 @@ export default function TractMapEditor({
   // (+ its cyan highlight). ──
   useEffect(() => {
     snapModeRef.current = snapMode
-    const map = mapRef.current
-    if (!map) return
-    if (!snapMode && selectedParcelsRef.current.size) {
-      Array.from(selectedParcelsRef.current.keys()).forEach((path) => markParcel(map, path, false))
-      selectedParcelsRef.current.clear()
-      setSelectedParcelCount(0)
-    }
+    if (!snapMode) picksRef.current!.clear()
   }, [snapMode])
 
-  // Keep the snap click handler fresh — it closes over `points` for undo and
-  // over the current selection. Clicking a parcel toggles it in/out of the
+  // Keep the snap handler fresh — it closes over `points` for undo. Clicking a parcel toggles it in/out of the
   // tract, then re-unions all selected parcels server-side (ST_Union) and
   // adopts that exact boundary as the tract polygon.
   useEffect(() => {
@@ -1773,9 +1775,7 @@ export default function TractMapEditor({
       return rings
     }
 
-    applySnapRef.current = async (uuids: string[]) => {
-      if (uuids.length === 0) return
-      setSnapBusy(true)
+    applySnapRef.current = async (uuids, current) => {
       // Subtract the OTHER tracts already drawn on this listing → the snap
       // returns the REMAINDER of the parcel (parcel − existing tracts), so the
       // new tract shares their exact boundary and fills what's left. Also pass
@@ -1799,16 +1799,18 @@ export default function TractMapEditor({
         let res: Response
         try { res = await postUnion() }
         catch { res = await postUnion() }
+        if (!current()) return false
         if (!res.ok) {
           // Surface the failure instead of silently doing nothing — a silent
           // return here is what made a backend 503 look like "snap is broken
           // and nothing happens."
           let msg = `Snap failed (${res.status})`
           try { const e = await res.json(); if (e?.detail) msg = `Snap failed: ${e.detail}` } catch {}
-          setSnapStatus(msg)
-          return
+          if (current()) setSnapStatus(msg)
+          return false
         }
         const d = await res.json()
+        if (!current()) return false
         // MULTI-PIECE capture: when enabled and the selected parcels produce
         // multiple disjoint pieces, keep ALL of them (largest active, rest as
         // extras) instead of collapsing to the largest. Gated so single-poly
@@ -1844,42 +1846,11 @@ export default function TractMapEditor({
               : `Snapped to full parcel · ${ac} (no other tracts to subtract)`)
           }
         }
-      } catch { setSnapStatus('Snap failed (network error)') }
-      finally { setSnapBusy(false) }
-    }
-
-    snapClickRef.current = async (path, at) => {
-      const map = mapRef.current
-      if (!map || snapLookupRef.current) return
-      const sel = selectedParcelsRef.current
-      if (sel.has(path)) {
-        sel.delete(path)
-        markParcel(map, path, false)
-      } else {
-        // The current parcel id comes from the parcel record, read by the
-        // tile's path and the clicked point: what the Explore map does when
-        // a parcel is tapped.
-        snapLookupRef.current = true
-        setSnapBusy(true)
-        let id: string | null = null
-        let msg = 'Snap failed (network error)'
-        try {
-          const qs = new URLSearchParams({ lat: String(at.lat), lng: String(at.lng), path })
-          const res = await fetchWithAuth(`${API_URL}/api/regrid/parcel?${qs.toString()}`)
-          if (res.ok) id = (await res.json())?.parcel?.ll_uuid || null
-          msg = res.ok || res.status === 404
-            ? 'No parcel record here to snap to (small lots inside city limits have none). Draw this one by hand.'
-            : `Snap failed (${res.status})`
-        } catch { /* msg says it */ }
-        snapLookupRef.current = false
-        setSnapBusy(false)
-        if (!id) { setSnapStatus(msg); return }
-        if (!snapModeRef.current || mapRef.current !== map) return
-        sel.set(path, id)
-        markParcel(map, path, true)
+        return true
+      } catch {
+        if (current()) setSnapStatus('Snap failed (network error)')
+        return false
       }
-      setSelectedParcelCount(sel.size)
-      applySnapRef.current(Array.from(sel.values()))
     }
   }, [points, onPolygonChange])
 
@@ -2995,10 +2966,12 @@ export default function TractMapEditor({
 
   return (
     <div ref={wrapperRef} className={wrapperClass}>
-      {/* Blocking overlay while a snap is in flight. Covers the WHOLE editor
-          (incl. the toolbar at z-10) and captures every click, so the admin
-          can't hit Save mid-snap and persist an empty/partial polygon. */}
-      {(snapBusy || snapping) && (
+      {/* Blocking overlay while Snap to fields is in flight. Covers the WHOLE
+          editor (incl. the toolbar at z-10) and captures every click, so the
+          admin can't hit Save mid-snap and persist an empty/partial polygon.
+          Snap to parcel keeps the map open for the next click and only blocks
+          the toolbar (below). */}
+      {snapping && (
         <div
           className="absolute inset-0 z-[60] flex items-center justify-center bg-black/45 cursor-wait"
           aria-busy="true"
@@ -3008,7 +2981,7 @@ export default function TractMapEditor({
           <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-gg-gray-900/95 border border-gg-gray-600 text-white shadow-xl">
             <Loader2 className="animate-spin text-gg-pink" size={22} />
             <span className="text-sm font-medium">
-              {snapping ? 'Snapping to fields…' : 'Snapping to parcel…'}
+              Snapping to fields…
             </span>
           </div>
         </div>
@@ -3062,9 +3035,20 @@ export default function TractMapEditor({
               )}
             </div>
           )}
-          {linesMissing && (
+          {linesMissing && !signInEnded && (
             <div role="status" className="absolute bottom-12 left-2 z-10 max-w-xs px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-amber-600 text-white pointer-events-none">
               Some parcel lines did not load. They are being asked for again and will appear by themselves. Your drawing is safe.
+            </div>
+          )}
+          {signInEnded && (fullscreen || dirty) && (
+            <div role="alert" className="absolute bottom-12 left-2 z-20 max-w-xs px-3 py-2 text-xs font-semibold rounded shadow-lg bg-red-700 text-white">
+              Your sign-in has ended. Your drawing is kept on this page.{' '}
+              <a href="/signin" target="_blank" rel="noopener" className="underline">Sign in on a new tab</a>, then come back here and save.
+            </div>
+          )}
+          {snapBusy && (
+            <div role="status" className="absolute bottom-12 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-black/75 text-white flex items-center gap-1.5 pointer-events-none">
+              <Loader2 className="animate-spin" size={14} /> Snapping to {selectedParcelCount === 1 ? '1 parcel' : `${selectedParcelCount} parcels`}…
             </div>
           )}
           {/* Bottom-left: parcel show/hide toggle (Full Screen). */}
@@ -3429,7 +3413,11 @@ export default function TractMapEditor({
       {/* Toolbar — full-width below the map + image. shrink-0 keeps its
           natural height (never squeezed) and relative z-10 keeps it above
           the map so its buttons are always visible + clickable. */}
-      <div className="shrink-0 relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gg-gray-800 border-t border-gg-gray-700">
+      <div
+        className={`shrink-0 relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gg-gray-800 border-t border-gg-gray-700 ${snapBusy ? 'opacity-60 cursor-wait' : ''}`}
+        // No Save, Undo, Clear… while the snapped outline is on its way.
+        {...(snapBusy ? { inert: '' } as any : {})}
+      >
         <div className="flex flex-col gap-0.5 text-xs text-gg-gray-300">
           {drawTillableMode ? (
             <>

@@ -153,12 +153,15 @@ function world() {
   assert.equal(hasUnsavedWork(), true)
   setUnsavedWork(b, false)
   assert.equal(hasUnsavedWork(), false)
-  assert.match(readFileSync(join(SRC, 'lib/fetchWithAuth.ts'), 'utf8'), /if \(!hasUnsavedWork\(\)\) window\.location\.href = '\/signin'/)
+  assert.match(readFileSync(join(SRC, 'lib/fetchWithAuth.ts'), 'utf8'), /if \(hasUnsavedWork\(\)\)/)
 }
-{ // no screen has its own parcel line path again
+{ // no screen draws parcel lines its own way again
   for (const f of readdirSync(SRC, { recursive: true }) as string[]) {
     if (!/\.tsx?$/.test(f) || /\.test\./.test(f)) continue
-    assert.ok(!readFileSync(join(SRC, f), 'utf8').includes('/api/tiles/parcels/'), `${f} draws parcel lines its own way`)
+    for (const line of readFileSync(join(SRC, f), 'utf8').split('\n')) if (line.includes('/api/tiles/parcels/')) {
+      // the one read of ids and true outlines for Snap (lib/parcelOutlines): data, never a map source
+      assert.ok(f.endsWith('TractMapEditor.tsx') && /await fetchWithAuth\(/.test(line), `${f} draws parcel lines its own way`)
+    }
   }
   const ed = readFileSync(join(SRC, 'components/admin/TractMapEditor.tsx'), 'utf8')
   assert.match(ed, /mountParcelLines\(map/)

@@ -10,3 +10,6 @@ export function setUnsavedWork(owner: object, on: boolean): void {
   else unsaved.delete(owner)
 }
 export function hasUnsavedWork(): boolean { return unsaved.size > 0 }
+
+/** Sent on window when the sign-in ended and the page stayed for unsaved work. */
+export const SIGNIN_ENDED_EVENT = 'gg-signin-ended'
