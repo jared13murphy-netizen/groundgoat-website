@@ -172,7 +172,7 @@ export const CARD_INFO = {
   },
   trialsEnding: {
     title: 'Trials ending',
-    shows: 'Everyone whose free trial ends in the next 7 days, soonest first: their plan, the day it ends, and whether the first charge can happen. Only the owner sees this card.',
+    shows: 'Everyone whose free trial ends in the next 7 days, soonest first: their plan, the day it ends, and whether the first charge can happen. Staff who can open the Command Center see this card; it has no dollar amounts.',
     calc: [
       'The same people as the Trials that pay card’s "ending this week": a plan of their own on a free trial that ends from now to 7 days ahead. A firm counts once, at its admin; firm users never.',
       'One row per trial. When someone has two separate trials the card says both numbers, and the statuses add up to the trials.',

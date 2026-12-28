@@ -546,8 +546,9 @@ const SUB_DOT: Record<string, string> = {
 
 /* ── Trials ending (owner 12/27): everyone whose free trial ends in the next
    7 days, their plan, and whether the charge can happen. No amounts (owner
-   12/2). Soonest first. The parts of the summary add up to the trials. The
-   server sends the list to the owner only; for others the card is not drawn. */
+   12/2). Soonest first. The parts of the summary add up to the trials. All
+   Command Center staff see it (owner 12/27); if the server hides the list,
+   the card is not drawn. */
 const TRIAL_PILL: Record<string, string> = {
   will_charge: 'g', cancelled: 'n', invoice: 'n', no_card: 'b', card_expires: 'b',
   apple_retry: 'b', no_billing: 'b', unchecked: 'w', ended: 'w', nothing_due: 'n',
