@@ -130,3 +130,36 @@ export function directionsUrl(lat: number, lng: number): string {
 export function streetViewUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coords(lat, lng)}`
 }
+
+// ── Address line ─────────────────────────────────────────────────────────
+// The app copies this block word for word: keep the two the same.
+const STATE_CODES = 'AK AL AR AZ CA CO DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'
+/** Always capitals. */
+const KEEP = new Set('NE NW SE SW US PO II III IV MLK JFK'.split(' '))
+/** Capitals only as a road name: right before a number or a single letter (FM 1460, IA-17, CR W). */
+const ROADS = new Set(`${STATE_CODES} CR FM RM RR SR SH CSAH CTH STH`.split(' '))
+/** Small words, unless they come first. */
+const SMALL = new Set('OF THE AND AT DU'.split(' '))
+const UNIT_BEFORE = /(^|[^A-ZÀ-ÖØ-Þ])(STE|SUITE|APT|UNIT|BLDG|LOT|RM|#)[.\s#-]*$/
+
+/** "1114 SOUTH DAKOTA AVE" → "1114 South Dakota Ave". Text with any small letter is left alone. */
+function normalCase(text: string): string {
+  if (/[a-zß-öø-ÿ]/.test(text)) return text
+  return text.replace(/[0-9A-ZÀ-ÖØ-Þ]+(?:['’][A-ZÀ-ÖØ-Þ]+)*/g, (w, at: number) => {
+    const before = text.slice(0, at), after = text.slice(at + w.length)
+    if (/^\d+(ST|ND|RD|TH)$/.test(w)) return w.toLowerCase()
+    if (/\d/.test(w) || w.length === 1 || KEEP.has(w)) return w
+    if (ROADS.has(w) && /^[\s-]*(\d|[A-ZÀ-ÖØ-Þ](?![A-ZÀ-ÖØ-Þ'’]))/.test(after)) return w
+    if (w === 'CT' && /^-\d/.test(after)) return w // "CT 5" is a court, "CT-5" the highway
+    if (w.length === 2 && UNIT_BEFORE.test(before)) return w
+    if (SMALL.has(w) && /[A-ZÀ-ÖØ-Þ]/.test(before)) return w.toLowerCase()
+    const cap = (x: string) => x.charAt(0) + x.slice(1).toLowerCase()
+    if (/^[A-ZÀ-ÖØ-Þ]['’][A-ZÀ-ÖØ-Þ]{2,}/.test(w)) return w.slice(0, 2) + cap(w.slice(2))
+    return /^MC[A-ZÀ-ÖØ-Þ]{3,}/.test(w) ? `Mc${cap(w.slice(2))}` : cap(w)
+  })
+}
+
+/** "street, town" as shown to a person. Street and town are judged separately. */
+export function placeAddressLine(place: { street?: string | null; city?: string | null }): string {
+  return [place.street, place.city].map((t) => normalCase((t ?? '').trim())).filter(Boolean).join(', ')
+}

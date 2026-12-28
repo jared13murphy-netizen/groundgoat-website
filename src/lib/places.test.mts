@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, streetViewUrl,
+  PLACE_CATS, PLACE_GROUPS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, streetViewUrl,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -37,6 +37,28 @@ assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, no
 
 assert.equal(directionsUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/dir/?api=1&destination=42.012629,-93.678246')
 assert.equal(streetViewUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.012629,-93.678246')
+
+// addresses: ALL CAPS shown in normal case, anything else as it came
+for (const [street, city, want] of [
+  ['1114 SOUTH DAKOTA AVE', 'AMES', '1114 South Dakota Ave, Ames'],
+  ['2305 240TH ST', 'BOONE', '2305 240th St, Boone'],
+  ['101 1ST AVE NE', 'CEDAR RAPIDS', '101 1st Ave NE, Cedar Rapids'],
+  ['4500 N US-30', 'MISSOURI VALLEY', '4500 N US-30, Missouri Valley'],
+  ['1820 IA-17', 'WEBSTER CITY', '1820 IA-17, Webster City'],
+  ['12750 US HWY 69 S', null, '12750 US Hwy 69 S'],
+  ['900 FM 1460', 'GEORGETOWN', '900 FM 1460, Georgetown'],
+  ['77 CR 210 W', 'O\'FALLON', '77 CR 210 W, O\'Fallon'],
+  ['W4021 CTH W', 'FOND DU LAC', 'W4021 CTH W, Fond du Lac'],
+  ['PO BOX 88', 'MCCOOK', 'PO Box 88, McCook'],
+  ['P.O. BOX 12', 'ST. MARY\'S', 'P.O. Box 12, St. Mary\'s'],
+  ['200 MCDONALD DR STE B', 'WINSTON-SALEM', '200 McDonald Dr Ste B, Winston-Salem'],
+  ['12B MAIN ST UNIT AB', 'THE DALLES', '12B Main St Unit AB, The Dalles'],
+  ['3500 CO RD 12', 'CAÑON CITY', '3500 Co Rd 12, Cañon City'],
+  ['88 ELM CT 5', 'LA PORTE', '88 Elm Ct 5, La Porte'],
+  ['335 N Walnut St', 'COLFAX', '335 N Walnut St, Colfax'],
+  ['10 McKinley AVE sw', 'DeWitt', '10 McKinley AVE sw, DeWitt'],
+  ['', undefined, ''],
+] as const) assert.equal(placeAddressLine({ street, city }), want)
 
 // the map: same gate as the other layers, removed when off, the old layer gone
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')

@@ -5,7 +5,7 @@
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from 'maplibre-gl'
-import { PLACE_CATS, directionsUrl, milesBetween, streetViewUrl } from '@/lib/places'
+import { PLACE_CATS, directionsUrl, milesBetween, placeAddressLine, streetViewUrl } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -56,7 +56,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
     icon.append(glyph)
   }
 
-  const where = [p.street, p.city].filter(Boolean).join(', ')
+  const where = placeAddressLine(p)
   const buttons = el('div', 'gg-pp-buttons')
   const link = (text: string, href: string, label: string, newTab: boolean, className = '') => {
     const a = el('a', className, text)
