@@ -1,5 +1,6 @@
 import { noteReportResponse } from './reportGate'
 import { apiPathOf, isAccountRead } from './apiRoute'
+import { hasUnsavedWork } from './unsavedWork'
 import { DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_IDLE_MS, fetchWithStallGuard } from './downloadStream'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -250,7 +251,9 @@ export async function fetchWithAuth(
       // Genuinely signed out. Skip redirect when we're already on /signin
       // so we don't create a redirect loop.
       if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/signin')) {
-        window.location.href = '/signin'
+        // Never over unsaved work (staff tract editor): it stays on screen,
+        // and saves once the person has signed in on another tab.
+        if (!hasUnsavedWork()) window.location.href = '/signin'
       }
     }
     // result.kind === 'transient' → return the original 401 response. We
