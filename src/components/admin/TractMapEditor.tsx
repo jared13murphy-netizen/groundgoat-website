@@ -91,7 +91,7 @@ const parcelFeed = createParcelConfigFeed({
 })
 
 // Parcel ids for Snap: a data read, never drawn (lib/parcelOutlines).
-const OUTLINE_TIMEOUT_MS = 8000
+const OUTLINE_TIMEOUT_MS = 4000
 const parcelOutlines = createParcelOutlines({
   now: () => Date.now(),
   read: async (z, x, y) => {
@@ -917,6 +917,12 @@ export default function TractMapEditor({
 
   const [selectedParcelCount, setSelectedParcelCount] = useState(0)
   const [snapBusy, setSnapBusy] = useState(false)
+  // The new outline is on its way: the shape's points are locked, like the
+  // toolbar, so nothing drawn meanwhile is lost under it.
+  const snapBusyRef = useRef(false)
+  // What a parcel click has to say (left out, slow); snapStatus says what the
+  // snap did. Both show.
+  const [pickNote, setPickNote] = useState('')
   // Gives the tract the outline of these parcels; the latest one, because the
   // lookup ends after a render.
   const applySnapRef = useRef<(uuids: string[], current: () => boolean) => Promise<boolean>>(async () => false)
@@ -925,8 +931,9 @@ export default function TractMapEditor({
     lookup: (c) => parcelOutlines.at(c.lng, c.lat, c.props),
     apply: (ids, current) => applySnapRef.current(ids, current),
     mark: (path, on) => { if (mapRef.current) markParcel(mapRef.current, path, on) },
-    onChange: ({ count, busy }) => { setSelectedParcelCount(count); setSnapBusy(busy) },
-    note: (msg) => setSnapStatus(msg),
+    onChange: ({ count, busy }) => { snapBusyRef.current = busy; setSelectedParcelCount(count); setSnapBusy(busy) },
+    note: (msg) => setPickNote(msg),
+    now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   })
   // Snap-to-fields (per user 2026-06-02): the scraped tract is often
@@ -1415,6 +1422,7 @@ export default function TractMapEditor({
       // draw mode. In tillable mode the tract verts are hidden so this
       // shouldn't fire anyway, but guard for safety.
       map.on('mousedown', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1494,6 +1502,7 @@ export default function TractMapEditor({
         setTimeout(() => { recentVertexInteraction.current = false }, 0)
       }
       map.on('touchstart', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1529,6 +1538,7 @@ export default function TractMapEditor({
       // MapLibre's double-click zoom. Guarded to keep at least 3 points
       // so the polygon stays valid, and snapshots for Undo.
       map.on('dblclick', 'verts', (ev: any) => {
+        if (snapBusyRef.current) return  // locked while a snap is on its way
         if (!fullscreenRef.current) return  // read-only inline; edit in Full Screen
         if (drawTillableModeRef.current) return
         const feature = ev.features?.[0]
@@ -1640,6 +1650,8 @@ export default function TractMapEditor({
       // Snap-to-parcel mode: a click toggles the parcel under the cursor into
       // the tract selection (which re-unions the boundary); never adds vertices.
       if (snapModeRef.current) {
+        // The second half of a double-click is not a second click on the parcel.
+        if (ev.originalEvent.detail > 1) return
         const layers = parcelLayers(map, 'fill')
         const pf = layers.length ? map.queryRenderedFeatures(ev.point, { layers }) : []
         const path = pf[0]?.properties?.path as string | undefined
@@ -1735,7 +1747,7 @@ export default function TractMapEditor({
     if (!snapMode) picksRef.current!.clear()
   }, [snapMode])
 
-  // Keep the snap handler fresh — it closes over `points` for undo. Clicking a parcel toggles it in/out of the
+  // Keep the snap handler fresh. Clicking a parcel toggles it in/out of the
   // tract, then re-unions all selected parcels server-side (ST_Union) and
   // adopts that exact boundary as the tract polygon.
   useEffect(() => {
@@ -1798,7 +1810,10 @@ export default function TractMapEditor({
         // a single retry clears most of those without a manual re-click.
         let res: Response
         try { res = await postUnion() }
-        catch { res = await postUnion() }
+        catch {
+          if (!current()) return false
+          res = await postUnion()
+        }
         if (!current()) return false
         if (!res.ok) {
           // Surface the failure instead of silently doing nothing — a silent
@@ -1821,7 +1836,7 @@ export default function TractMapEditor({
         const pieces = (MULTI_POLY_ENABLED && (liveTractId || stagingId != null)) ? geojsonToRings(d.pieces_geojson) : []
         if (pieces.length > 1) {
           pieces.sort((a, b) => polygonAcres(b) - polygonAcres(a))
-          pointsHistory.current.push(points.map(p => [...p] as Pt))
+          pointsHistory.current.push(pointsRefMP.current.map(p => [...p] as Pt))
           setPoints(pieces[0])
           setExtraPolygons(pieces.slice(1))
           setDirty(true)
@@ -1832,7 +1847,7 @@ export default function TractMapEditor({
         } else {
           const ring = geojsonToRing(d.geojson)
           if (ring) {
-            pointsHistory.current.push(points.map(p => [...p] as Pt))
+            pointsHistory.current.push(pointsRefMP.current.map(p => [...p] as Pt))
             setPoints(ring)
             setExtraPolygons([])  // single-piece snap defines the whole tract
             setDirty(true)
@@ -1852,7 +1867,7 @@ export default function TractMapEditor({
         return false
       }
     }
-  }, [points, onPolygonChange])
+  }, [onPolygonChange, liveTractId, stagingId, tractIndex])
 
   // Update map sources on points / tillable change.
   // - drawn: tract polygon outline + fill (pink) — always reflects points
@@ -3063,6 +3078,11 @@ export default function TractMapEditor({
               <LandPlot size={14} className={(showParcels || snapMode) ? 'text-yellow-300' : 'text-gg-gray-400'} />
               {(showParcels || snapMode) ? 'Parcels: On' : 'Parcels: Off'}
             </button>
+          )}
+          {fullscreen && pickNote && (
+            <div role="status" className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg bg-amber-600 text-white">
+              {pickNote}
+            </div>
           )}
           {fullscreen && snapStatus && (
             <div className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 text-xs font-semibold rounded shadow-lg backdrop-blur-sm ${snapStatus.startsWith('Snapped to remainder') ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>

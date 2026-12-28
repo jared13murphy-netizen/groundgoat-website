@@ -64,6 +64,12 @@ function inRing([px, py]: Pt, r: Pt[]): boolean {
   }
   return hit
 }
+const size = (o: Outline) => o.polygons.reduce((sum, [r]) => {
+  let a = 0
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]
+  return sum + Math.abs(a) / 2
+}, 0)
+const word = (v: unknown) => (v == null || v === '' ? null : String(v))
 const holds = (o: Outline, at: Pt) => o.polygons.some(([outer, ...holes]) => inRing(at, outer) && !holes.some((h) => inRing(at, h)))
 
 export interface OutlineDeps {
@@ -105,19 +111,21 @@ export function createParcelOutlines(d: OutlineDeps) {
   return {
     /** The parcel at a clicked point: null = none there; throws = not readable
      *  (an empty tile where the map draws parcels counts as not readable).
-     *  Stacked parcels share one outline: the clicked one's number, then
-     *  owner, says which. */
+     *  The drawn tile carries no id. Of the parcels holding the point: the one
+     *  with the clicked parcel's number (or, like it, none), then its owner,
+     *  then the smallest, then the lowest id. */
     async at(lng: number, lat: number, clicked: { parcelnumb?: unknown; owner?: unknown }): Promise<string | null> {
       const all = await load(ZOOM, Math.floor(tileX(lng, ZOOM)), Math.floor(tileY(lat, ZOOM)))
       if (!all.length) throw new Error('empty')
       const here = all.filter((o) => holds(o, [lng, lat]))
-      const same = here.filter((o) => clicked.parcelnumb != null && o.parcelnumb === String(clicked.parcelnumb))
+      const pn = word(clicked.parcelnumb), own = word(clicked.owner)
+      const same = here.filter((o) => word(o.parcelnumb) === pn)
       // A click a hair off the true line (the drawn one is coarser) is still
       // the parcel that was clicked.
-      const named = same.length || clicked.parcelnumb == null ? []
-        : all.filter((o) => o.parcelnumb === String(clicked.parcelnumb) && (clicked.owner == null || o.owner === String(clicked.owner)))
+      const named = same.length || !pn ? [] : all.filter((o) => word(o.parcelnumb) === pn && (!own || word(o.owner) === own))
       const from = same.length ? same : named.length === 1 ? named : here
-      return (from.find((o) => clicked.owner != null && o.owner === String(clicked.owner)) ?? from[0])?.id ?? null
+      const other = (o: Outline) => (own && word(o.owner) === own ? 0 : 1)
+      return [...from].sort((a, b) => other(a) - other(b) || size(a) - size(b) || (a.id < b.id ? -1 : 1))[0]?.id ?? null
     },
   }
 }

@@ -153,7 +153,7 @@ function world() {
   assert.equal(hasUnsavedWork(), true)
   setUnsavedWork(b, false)
   assert.equal(hasUnsavedWork(), false)
-  assert.match(readFileSync(join(SRC, 'lib/fetchWithAuth.ts'), 'utf8'), /if \(hasUnsavedWork\(\)\)/)
+  assert.match(readFileSync(join(SRC, 'lib/fetchWithAuth.ts'), 'utf8'), /&& !hasUnsavedWork\(\)\) \{\s+window\.location\.href = '\/signin'/)
 }
 { // no screen draws parcel lines its own way again
   for (const f of readdirSync(SRC, { recursive: true }) as string[]) {
