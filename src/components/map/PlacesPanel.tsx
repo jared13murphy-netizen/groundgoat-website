@@ -5,21 +5,17 @@
 // choice at a time; choosing closes the panel.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { EyeOff, MapPin, X } from 'lucide-react'
+import { EyeOff, MapPin, X, createLucideIcon } from 'lucide-react'
 import { PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, PLACES_ATTRIBUTION, PLACES_NOTICE, type PlacesChoice } from '@/lib/places'
 
 const PINK = '#F58CDE'
 /** The Places icon (owner's pick 12/28: town buildings, Tabler
- *  "building-community", MIT): the round button and the Map Tools tile. */
-export function PlacesIcon({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
-         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M8 9l5 5v7h-5v-4m0 4h-5v-7l5 -5m1 1v-6a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v17h-8" />
-      <path d="M13 7v.01M17 7v.01M17 11v.01M17 15v.01" />
-    </svg>
-  )
-}
+ *  "building-community", MIT), made as a lucide icon so it takes the same
+ *  size / strokeWidth as every other icon. Round button + Map Tools tile. */
+export const PlacesIcon = createLucideIcon('town-buildings', [
+  ['path', { d: 'M8 9l5 5v7h-5v-4m0 4h-5v-7l5 -5m1 1v-6a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v17h-8', key: 'walls' }],
+  ['path', { d: 'M13 7v.01M17 7v.01M17 11v.01M17 15v.01', key: 'windows' }],
+])
 
 export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
   open: boolean
@@ -68,13 +64,14 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
 
   return (
     <>
-      <button ref={buttonRef} type="button" data-testid="places-button" aria-label={PLACE_LABELS.tool} title={PLACE_LABELS.tool}
+      <button ref={buttonRef} type="button" data-testid="places-button" aria-label={on ? `${PLACE_LABELS.tool}, on` : PLACE_LABELS.tool} title={PLACE_LABELS.tool}
               aria-haspopup="dialog" aria-expanded={open}
               onClick={() => onOpenChange(!open)}
-              className="absolute right-[10px] flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-              style={{ bottom: 148, zIndex: 10, background: on ? PINK : 'rgba(0,0,0,0.8)', color: on ? '#000' : '#fff',
-                       border: '1px solid rgba(255,255,255,0.35)', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
-        <PlacesIcon size={22} />
+              // White with dark icons, like the zoom and compass buttons above it.
+              className="absolute right-[10px] flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#333] hover:bg-[#f2f2f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563eb]"
+              style={{ bottom: 148, zIndex: 10, boxShadow: '0 0 0 2px rgba(0,0,0,0.1)' }}>
+        <PlacesIcon size={20} aria-hidden />
+        {on && <span aria-hidden data-testid="places-on-dot" className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: PINK }} />}
       </button>
       <AnimatePresence>
         {open && (
