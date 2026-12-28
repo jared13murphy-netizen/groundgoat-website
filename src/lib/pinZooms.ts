@@ -6,6 +6,8 @@
  * as they did before 11/12 ("I need them to show up when more zoomed out like
  * they used to"). Owner 11/13: a Goat Search on the map shows its pins at any
  * zoom. The app uses the same rule (src/utils/pinZooms.js).
+ * Owner 12/28: with a filter on they show from where the count circles stop
+ * (`filteredFrom`, src/lib/countyPins.ts).
  */
 
 /** Comp-report mode: the pre-11/12 floor for sale dots and tract pins. */
@@ -16,7 +18,7 @@ export const COMP_TILE_DOT_MIN_ZOOM = 11
 /** Goat Search on the map: result pins at any zoom. */
 export const SEARCH_PIN_MIN_ZOOM = 0
 
-export interface PinMode { search?: boolean; comp?: boolean }
+export interface PinMode { search?: boolean; comp?: boolean; filteredFrom?: number | null }
 
 /** Lowest zoom a sale dot / tract pin draws (and loads) at. `exploreFloor`
  *  is the normal Explore-map floor; comp mode and a Goat Search lower it,
@@ -24,6 +26,7 @@ export interface PinMode { search?: boolean; comp?: boolean }
 export function pinMinZoom(mode: PinMode, exploreFloor: number): number {
   if (mode.search) return Math.min(SEARCH_PIN_MIN_ZOOM, exploreFloor)
   if (mode.comp) return Math.min(COMP_PIN_MIN_ZOOM, exploreFloor)
+  if (mode.filteredFrom != null) return Math.min(mode.filteredFrom, exploreFloor)
   return exploreFloor
 }
 
