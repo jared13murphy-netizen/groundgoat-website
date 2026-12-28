@@ -11,7 +11,7 @@ import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } 
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
-import { signupTrialEligible, trialCopy } from '@/lib/trialCopy'
+import { readTrialEligible, signupTrialEligible, trialCopy } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -24,7 +24,8 @@ import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack, signinErrorText } from '@/lib/signinRoute'
 import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
-import { saveResume, loadResume, clearResume, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
+import { saveResume, loadResume, clearResume, verificationLapsed, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
+import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -97,9 +98,9 @@ function SignUpContent() {
   // Capture referral code from URL, persist in localStorage so it survives page navigation
   const urlRef = searchParams.get('ref')
   if (urlRef && typeof window !== 'undefined') {
-    localStorage.setItem('groundgoat_referral_code', urlRef)
+    safeStorage.set('groundgoat_referral_code', urlRef)
   }
-  const referralCode = urlRef || (typeof window !== 'undefined' ? localStorage.getItem('groundgoat_referral_code') : null)
+  const referralCode = urlRef || (typeof window !== 'undefined' ? safeStorage.get('groundgoat_referral_code') : null)
   
   const [step, setStep] = useState(initialStep)
 
@@ -169,7 +170,7 @@ function SignUpContent() {
   const [meChecked, setMeChecked] = useState(false)
   useEffect(() => {
     if (step < 2 || meForTrial) return
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) { setMeChecked(true); return }
     let live = true
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
@@ -210,7 +211,7 @@ function SignUpContent() {
   // admin user page shows it (the account already exists at this point).
   useEffect(() => {
     if (!cancelled) return
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) return
     // Their account already exists and they are signed in: go back to the
     // plan step (checkout reuses the session there). Step 1 would make them
@@ -452,7 +453,7 @@ function SignUpContent() {
   // (PATCH /api/auth/me takes home_state + home_county together and checks
   // the county belongs to the state). False = not saved, error shown.
   const saveHomeToProfile = async (): Promise<boolean> => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) return true // not signed in: step 1 already carries the home county
     try {
       const r = await fetch(`${API_URL}/api/auth/me`, {
@@ -681,6 +682,10 @@ function SignUpContent() {
   const resendCode = async () => {
     funnelEvent(API_URL, 'code_resend_tapped', codeFunnelOpts())
     if (!resumeToken || formData.password) return sendVerificationCode()
+    await emailFreshCode()
+  }
+
+  const emailFreshCode = async () => {
     setLoading(true)
     setError('')
     try {
@@ -699,6 +704,17 @@ function SignUpContent() {
     } finally {
       setLoading(false)
     }
+  }
+
+  // Back from a reload, and the server no longer holds the verification:
+  // the code box again, email filled in, with a fresh code on its way.
+  const backToCodeStep = async () => {
+    saveResume({ email: formData.email, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan })
+    setVerificationToken(null)
+    setCodeResumed(true)
+    setCodeSent(true)
+    setStep(1)
+    await emailFreshCode()
   }
 
   // The code screen's funnel rows: filed under the email with this
@@ -736,11 +752,10 @@ function SignUpContent() {
         const data = await response.json()
         setVerificationToken(data.verification_token)
         setVerifyForTrial(data)
-        clearResume()
         // A page that came back after a reload has only the email: the rest
         // comes from the sign-up (the password stays on the server).
         if (!formData.password) {
-          if (data.home_county) pendingHomeCounty.current = data.home_county
+          if (data.home_county && !formData.homeState) pendingHomeCounty.current = data.home_county
           setFormData(prev => ({
             ...prev,
             firstName: prev.firstName || data.first_name || '',
@@ -778,9 +793,10 @@ function SignUpContent() {
           }
 
           const authData = await registerResponse.json()
-          localStorage.setItem('auth_token', authData.access_token)
+          clearResume()
+          safeStorage.set('auth_token', authData.access_token)
           if (authData.refresh_token) {
-            localStorage.setItem('refresh_token', authData.refresh_token)
+            safeStorage.set('refresh_token', authData.refresh_token)
           }
 
           // Get user data
@@ -789,7 +805,7 @@ function SignUpContent() {
           })
           if (userResponse.ok) {
             const userData = await userResponse.json()
-            localStorage.setItem('user', JSON.stringify(userData))
+            safeStorage.set('user', JSON.stringify(userData))
           }
 
           router.push('/account?welcome=true')
@@ -814,12 +830,12 @@ function SignUpContent() {
   // from Sign In is (the form is emptied so checkout uses the session).
   const continueSignedIn = async (accessToken: string, refreshToken?: string | null) => {
     const email = formData.email.trim().toLowerCase()
-    localStorage.setItem('auth_token', accessToken)
-    if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
+    safeStorage.set('auth_token', accessToken)
+    if (refreshToken) safeStorage.set('refresh_token', refreshToken)
     clearResume()
     try {
       const r = await fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
-      if (r.ok) localStorage.setItem('user', JSON.stringify(await r.json()))
+      if (r.ok) safeStorage.set('user', JSON.stringify(await r.json()))
     } catch { /* the plan step reads it again */ }
     if (email.endsWith('@groundgoat.com')) { router.push('/account?welcome=true'); return }
     setFormData({ firstName: '', lastName: '', phone: '', email: '', password: '', confirmPassword: '', homeState: '', homeCounty: '' })
@@ -831,7 +847,8 @@ function SignUpContent() {
   }
 
   // Back at the sign-up page after a reload, a discarded tab, or later on
-  // this device: straight to the code box for the email it was sent to.
+  // this device: straight to the code box for the email it was sent to, or
+  // to the plan step once that code was verified (12/28).
   useEffect(() => {
     if (initialStep !== 1 || cancelled) return
     const r = loadResume()
@@ -839,10 +856,35 @@ function SignUpContent() {
     setFormData(prev => ({ ...prev, email: r.email, firstName: prev.firstName || r.firstName }))
     if (r.plan && r.plan in PLANS) setSelectedPlan(r.plan as keyof typeof PLANS)
     setResumeToken(r.resumeToken)
+    const v = r.verified
+    if (v) {
+      pendingHomeCounty.current = v.homeCounty
+      setFormData(prev => ({ ...prev, lastName: v.lastName, phone: v.phone, homeState: v.homeState, homeCounty: v.homeCounty }))
+      setBillingCycle(v.cycle)
+      setVerifyForTrial({ trial_eligible: v.trialEligible })
+      setVerificationToken(v.token)
+      setStep(2)
+      return
+    }
     setCodeResumed(true)
     setCodeSent(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // At the plan step with a verified code: keep what a reload needs to come
+  // back here (phones reload the tab after the mail app, 12/28).
+  useEffect(() => {
+    if (step !== 2 || !verificationToken || !resumeToken) return
+    saveResume({
+      email: formData.email, resumeToken, firstName: formData.firstName, plan: selectedPlan,
+      verified: {
+        token: verificationToken, lastName: formData.lastName, phone: formData.phone,
+        homeState: formData.homeState, homeCounty: formData.homeCounty, cycle: billingCycle,
+        trialEligible: readTrialEligible(verifyForTrial),
+      },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, verificationToken, selectedPlan, billingCycle, formData.homeCounty])
 
   const onCodeScreen = step === 1 && codeSent
 
@@ -908,8 +950,8 @@ function SignUpContent() {
         if (d.status === 'verified' && d.access_token) {
           await continueSignedIn(d.access_token, d.refresh_token)
         } else if (d.status === 'ended') {
-          const tok = localStorage.getItem('auth_token')
-          if (tok) { await continueSignedIn(tok, localStorage.getItem('refresh_token')); return }
+          const tok = safeStorage.get('auth_token')
+          if (tok) { await continueSignedIn(tok, safeStorage.get('refresh_token')); return }
           clearResume()
           setSignupEnded(true)
         }
@@ -1150,12 +1192,14 @@ function SignUpContent() {
       if (response.ok) {
         const data = await response.json()
         if (data.checkout_url) {
+          clearResume()
           funnelEvent(API_URL, 'stripe_redirect_started', funnelOpts('firm'))
           window.location.href = data.checkout_url
           return
         }
       } else {
         const errorData = await response.json().catch(() => ({}))
+        if (resumeToken && verificationLapsed(response.status, errorData, !!formData.password)) { await backToCodeStep(); return }
         // A 4xx detail is written for the customer; a 5xx means we broke.
         if (response.status < 500) throw new CustomerMessage(parseApiError(errorData, ''))
         throw new Error(`firm checkout HTTP ${response.status}`)
@@ -1182,7 +1226,7 @@ function SignUpContent() {
         // No account details on the form — the user arrived directly at plan
         // selection (redirected from /signin or the "Choose a Plan" banner)
         // and is already signed in. Use the existing session for checkout.
-        const existingToken = localStorage.getItem('auth_token')
+        const existingToken = safeStorage.get('auth_token')
         if (!existingToken) {
           router.push('/signin')
           return
@@ -1192,13 +1236,13 @@ function SignUpContent() {
         })
         if (!meResponse.ok) {
           // Stale session — have them sign in again
-          localStorage.removeItem('auth_token')
+          safeStorage.remove('auth_token')
           router.push('/signin')
           return
         }
         accessToken = existingToken
         const userData = await meResponse.json()
-        localStorage.setItem('user', JSON.stringify(userData))
+        safeStorage.set('user', JSON.stringify(userData))
 
         // Skip subscription for Ground Goat employees
         if (userData.account_type === 'groundgoat_sales' || userData.account_type === 'groundgoat_admin') {
@@ -1234,7 +1278,10 @@ function SignUpContent() {
 
         if (!registerResponse.ok) {
           const data = await registerResponse.json().catch(() => ({}))
+          if (resumeToken && verificationLapsed(registerResponse.status, data, !!formData.password)) { await backToCodeStep(); return }
           if (data.detail?.includes('already') || data.detail?.includes('exists')) {
+            // Back from a reload there is no password to log in with.
+            if (!formData.password) { clearResume(); throw new CustomerMessage('This email already has an account.') }
             // Account already exists — log in and continue to checkout
             const loginResponse = await fetch(`${API_URL}/api/auth/login`, {
               method: 'POST',
@@ -1267,12 +1314,17 @@ function SignUpContent() {
         }
 
         accessToken = authData.access_token
-        localStorage.setItem('auth_token', authData.access_token)
+        // The account exists: nothing to come back to. Without a password
+        // here, pressing the button again goes on with the session.
+        clearResume()
+        setVerificationToken(null)
+        if (!formData.password) setFormData(prev => ({ ...prev, email: '' }))
+        safeStorage.set('auth_token', authData.access_token)
         if (authData.refresh_token) {
-          localStorage.setItem('refresh_token', authData.refresh_token)
+          safeStorage.set('refresh_token', authData.refresh_token)
         }
         // Clear referral code after successful registration
-        localStorage.removeItem('groundgoat_referral_code')
+        safeStorage.remove('groundgoat_referral_code')
 
         const userResponse = await fetch(`${API_URL}/api/auth/me`, {
           headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -1280,7 +1332,7 @@ function SignUpContent() {
 
         if (userResponse.ok) {
           const userData = await userResponse.json()
-          localStorage.setItem('user', JSON.stringify(userData))
+          safeStorage.set('user', JSON.stringify(userData))
 
           // Skip subscription for Ground Goat employees
           if (userData.account_type === 'groundgoat_sales' || userData.account_type === 'groundgoat_admin') {
@@ -1338,7 +1390,7 @@ function SignUpContent() {
       
     } catch (err: any) {
       console.error('Registration error:', err)
-      reportPaymentError(API_URL, typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null, err)
+      reportPaymentError(API_URL, typeof window !== 'undefined' ? safeStorage.get('auth_token') : null, err)
       setError(paymentErrorText(err))
       setStep(skipConfirm ? 2 : 3)
     } finally {

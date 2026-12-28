@@ -6,12 +6,27 @@
 // form again.
 //
 // What this browser keeps: the email, the first name (for the screen) and
-// the resume token send-code gave it. Never the password: the server already
-// holds it (hashed) with the pending sign-up. Import-free so node can test it.
+// the resume token send-code gave it. Once the code is verified (12/28), also
+// what the plan step needs to come back after a reload. Never the password:
+// the server already holds it (hashed) with the pending sign-up. Import-free
+// so node can test it.
 
 export const RESUME_KEY = 'gg_signup_code_step'
 /** Forget a sign-up the page has not come back to within a day. */
 export const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+/** Kept once the code is verified: the page comes back to the plan step. */
+export interface VerifiedSignup {
+  /** verify-code's verification token. */
+  token: string
+  lastName: string
+  phone: string
+  homeState: string
+  homeCounty: string
+  cycle: 'monthly' | 'annual'
+  /** verify-code's trial_eligible; null = it did not say. */
+  trialEligible: boolean | null
+}
 
 export interface SignupResume {
   email: string
@@ -19,6 +34,8 @@ export interface SignupResume {
   firstName: string
   /** The plan the sign-up page was opened for (?plan=), e.g. 'firm'. */
   plan: string | null
+  /** Absent / null: still at the code box. */
+  verified?: VerifiedSignup | null
   savedAt: number
 }
 
@@ -41,6 +58,14 @@ export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s
   } catch { /* full or blocked storage */ }
 }
 
+function readVerified(v: any): VerifiedSignup | null {
+  if (!v || typeof v.token !== 'string' || !v.token) return null
+  const str = (x: unknown) => (typeof x === 'string' ? x : '')
+  return { token: v.token, lastName: str(v.lastName), phone: str(v.phone), homeState: str(v.homeState),
+    homeCounty: str(v.homeCounty), cycle: v.cycle === 'annual' ? 'annual' : 'monthly',
+    trialEligible: typeof v.trialEligible === 'boolean' ? v.trialEligible : null }
+}
+
 export function loadResume(now = Date.now(), s?: Store | null): SignupResume | null {
   const st = store(s)
   if (!st) return null
@@ -55,7 +80,7 @@ export function loadResume(now = Date.now(), s?: Store | null): SignupResume | n
       return null
     }
     return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
-      plan: typeof r.plan === 'string' ? r.plan : null, savedAt: r.savedAt }
+      plan: typeof r.plan === 'string' ? r.plan : null, verified: readVerified(r.verified), savedAt: r.savedAt }
   } catch {
     clearResume(st)
     return null
@@ -65,6 +90,14 @@ export function loadResume(now = Date.now(), s?: Store | null): SignupResume | n
 export function clearResume(s?: Store | null): void {
   const st = store(s)
   try { st?.removeItem(RESUME_KEY) } catch { /* ignore */ }
+}
+
+/** A page back from a reload sends no password: the server uses the verified
+ *  sign-up's saved one. When it asks for the password instead, that
+ *  verification has run out (1 hour) and the email needs a fresh code. */
+export function verificationLapsed(status: number, body: unknown, hasPassword: boolean): boolean {
+  if (hasPassword || (status !== 400 && status !== 422)) return false
+  return /password/i.test(JSON.stringify((body as any)?.detail ?? ''))
 }
 
 /** Short label of another app's built-in browser, from the User-Agent; null
