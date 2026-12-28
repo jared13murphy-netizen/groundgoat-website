@@ -57,7 +57,7 @@ import { countyCentroids } from '@/data/countyCentroids'
 import { fetchWithAuth, fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { fetchRegridConfig } from '@/components/map/regridLayer'
 import { parcelSourceSpecs, parcelLayerId, parcelLayers, usesStateTiles } from '@/lib/parcelSources'
-import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { attachEsriImagery, esriTransformRequest, ownTileRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 
 // "County, ST" → [lat, lng], built once (view-only map start fallback)
 const countyCentreLookup = makeCountyCentreLookup(countyCentroids)
@@ -1104,14 +1104,14 @@ export default function TractMapEditor({
       // Attach the admin bearer token to our parcel vector-tile requests
       // (the /api/tiles/parcels endpoint is admin-only).
       transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
-        const esri = esriTransformRequest(url, resourceType)
-        if (esri) return esri
+        // Our own signed-in tiles FIRST: esriTransformRequest also answers for
+        // them (it moves them to the website's own address), and returning
+        // its answer here dropped the sign-in, so no parcel lines drew.
         if (url.includes(`${API_URL}/api/tiles/parcels/`) || url.includes(`${API_URL}/api/tiles/soils/`)
             || url.includes(`${API_URL}/api/regrid/tile/`)) {
-          const token = localStorage.getItem('auth_token')
-          return { url, headers: token ? { Authorization: `Bearer ${token}` } : {} }
+          return ownTileRequest(url)
         }
-        return { url }
+        return esriTransformRequest(url, resourceType) || { url }
       },
     })
     attachEsriImagery(map, 'imagery', undefined, () => { map.addControl(new maplibregl.AttributionControl({ compact: true })) })  // paid Esri imagery: swaps once if the session arrives later

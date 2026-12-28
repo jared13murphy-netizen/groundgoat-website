@@ -123,6 +123,16 @@ export const esriTransformRequest = (url: string, resourceType?: string) => {
   return own !== url ? { url: own } : undefined
 }
 
+/** A tile from our own server that needs the person's sign-in: asked for at
+ *  the website's own address, with the sign-in attached. A map's
+ *  transformRequest must use this BEFORE esriTransformRequest for such tiles
+ *  (that one also answers for our tiles, without the sign-in). */
+export const ownTileRequest = (url: string): { url: string; headers: Record<string, string> } => {
+  let token: string | null = null
+  try { token = localStorage.getItem('auth_token') } catch { /* storage blocked: no sign-in to attach */ }
+  return { url: sameOrigin(url), headers: token ? { Authorization: `Bearer ${token}` } : {} }
+}
+
 export function currentImagery(): ImageryState {
   return esriImagery()?.state() ?? {
     mode: 'fallback', tileUrl: KEYLESS_IMAGERY_TILE_URL, tileSize: 256,
