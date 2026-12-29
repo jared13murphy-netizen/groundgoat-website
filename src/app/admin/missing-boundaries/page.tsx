@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, ExternalLink, MapPin, Trash2 } from 'lucide-react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth, { fetchScraperProxy } from '@/lib/fetchWithAuth'
 import { formatAcres } from '@/lib/format'
@@ -670,7 +670,7 @@ function EditableExtractMap({
         layout: {
           'text-field': ['get', 'label'],
           'text-size': 16, 'text-anchor': 'center',
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+          'text-font': ['Open Sans Bold'],
         },
         paint: { 'text-color': '#ffffff', 'text-halo-color': '#000000', 'text-halo-width': 2 },
       })
