@@ -4,7 +4,7 @@
 
 import { usePathname } from 'next/navigation'
 import { GTM_ID, GOOGLE_TAGS_ENABLED } from '@/lib/googleTags'
-import { AD_PAGES } from '@/lib/internalVisitor'
+import { AD_PAGES } from '@/lib/pageKinds'
 
 export default function GoogleTagManagerNoScript() {
   const pathname = usePathname()

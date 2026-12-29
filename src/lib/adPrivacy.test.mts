@@ -9,7 +9,8 @@ import vm from 'node:vm'
 registerHooks({
   resolve: (spec, ctx, next) => next(spec.startsWith('@/lib/') ? new URL(`./${spec.slice(6)}.ts`, import.meta.url).href : spec, ctx),
 })
-const { SECRET_PAGES, AD_TAGS_OFF_JS, adTagsOff } = await import('./internalVisitor.ts')
+const { AD_TAGS_OFF_JS, adTagsOff } = await import('./internalVisitor.ts')
+const { SECRET_PAGES } = await import('./pageKinds.ts')
 const { AD_GUARD_JS } = await import('./adGuard.ts')
 const { GTM_HEAD_SNIPPET } = await import('./gtmSnippet.ts')
 
@@ -83,7 +84,7 @@ assert.equal(t.sent.length, 0, 'unreadable: not sent')
 
 // Moving on to a product page in the same tab: nobody gets anything there.
 t.sent.length = 0
-for (const page of ['/account', '/account/subscription', '/contact', '/access', '/map-portfolio', '/configure-map', '/admin']) {
+for (const page of ['/account', '/account/subscription', '/go?lat=42&lng=-93', '/upgrade', '/access', '/map-portfolio', '/configure-map', '/admin']) {
   t.w.location = new URL(page, 'https://www.groundgoat.com')
   t.say(t.w.location.href)
   assert.equal(t.sent.length, 0, page)
@@ -96,7 +97,7 @@ assert.equal(t.sent.length, 0, 'back from a product page')
 const none: [string, Record<string, string>?, boolean?][] = [
   ...SECRET_PAGES.flatMap((p) => [[`https://www.groundgoat.com${p}?t=1`], [`https://www.groundgoat.com${p}/`]] as [string][]),
   ['https://www.groundgoat.com/anything?x=1&token=a'], ['https://www.groundgoat.com/?code=a'], ['https://www.groundgoat.com/signup?email=a%40b.com'],
-  ['https://www.groundgoat.com/admin/users'], ['https://www.groundgoat.com/access?listing=5'], ['https://www.groundgoat.com/account'],
+  ['https://www.groundgoat.com/admin/users'], ['https://www.groundgoat.com/access?listing=5'], ['https://www.groundgoat.com/account'], ['https://www.groundgoat.com/go?lat=42.1&lng=-93.2&pin=1'],
   ['https://www.groundgoat.com/account/areas?subscription=success&session_id=cs_1'], ['https://www.groundgoat.com/account?subscription=success'], ['https://www.groundgoat.com/', { gg_internal: '1' }],
   ['https://www.groundgoat.com/', { user: '{"account_type":"groundgoat_sales"}' }], ['https://www.groundgoat.com/', {}, true],
 ]
@@ -129,6 +130,6 @@ for (const url of ['https://api.groundgoat.com/api/x?u=' + link, 'https://tiles.
 
 assert.ok(read('../components/AdClickCapture.tsx').includes('adPageReady()'))
 // Every tag asks the shared rule; the guard is the first thing in the Google snippet.
-for (const f of ['metaPixel.ts', 'tiktokPixel.ts', 'googleTags.ts']) assert.ok(/\b(?:adTagsOff|tikTokOff)\(\)/.test(read(`./${f}`)), f)
+for (const f of ['metaPixel.ts', 'tiktokPixel.ts', 'adEvents.ts']) assert.ok(/\b(?:adTagsOff|tikTokOff)\(\)/.test(read(`./${f}`)), f)
 assert.ok(GTM_HEAD_SNIPPET.startsWith(AD_GUARD_JS) && read('../components/GoogleTagManager.tsx').includes('__html: GTM_HEAD_SNIPPET'))
 console.log('PASS ad privacy')

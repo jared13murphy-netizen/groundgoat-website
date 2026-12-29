@@ -1,7 +1,7 @@
 /**
  * TikTok Pixel — ad campaigns (owner 2026-12-29).
  *
- * PageView only, on AD_PAGES (internalVisitor.ts: marketing, sign-in, sign-up).
+ * PageView only, on the public pages (pageKinds.ts).
  * Off on the sandbox site, for Ground Goat staff, on pages with a secret in the
  * address and for browsers sending Global Privacy Control. adGuard.ts decides what TikTok's own script may send.
  *

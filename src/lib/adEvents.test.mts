@@ -40,11 +40,13 @@ async function open(address: string, o: Opts = {}) {
   let read = 0
   /** The scripts finish loading and work through what is queued. */
   const run = () => {
+    if (w.ggGtm && !w.google_tag_manager) {
+      w.google_tag_manager = { [google.GTM_ID]: {} }
+      loaded.find((s) => s.src.includes('gtm.js')).onload()
+    }
     if (w.ggGtm) for (; read < w.dataLayer.length; read++) {
       const e = w.dataLayer[read]
       if (e.event && e.event !== 'gtm.js' && !w.ggAdStop) reported.push(`google ${e.event}${e.ecommerce ? ` ${e.ecommerce.transaction_id} ${e.ecommerce.value} ${e.ecommerce.currency}` : ''}`)
-      e.eventCallback?.('AW-1') // another Google tag's answer does not count
-      e.eventCallback?.(google.GTM_ID)
     }
     if (w.fbq && !w.fbq.callMethod) {
       const take = (...a: any[]) => { if (a[0] === 'track' && a[1] !== 'PageView') reported.push(`meta ${a[1]}`) }
@@ -65,19 +67,28 @@ async function open(address: string, o: Opts = {}) {
 }
 
 const ALL = [true, true, true], NONE = [false, false, false]
-const AD_PAGES = ['/', '/basic', '/expo-awards', '/image-gallery', '/management-firm', '/premium', '/privacy', '/signin', '/signup', '/terms']
+const { PAGE_KINDS, AD_PAGES } = await import('./pageKinds.ts')
 const BACK = '/account?subscription=success&session_id=cs_1'
 const customer = () => ({ user: '{"account_type":"individual","email":"a@b.com"}' })
 
-// Every page of the site, signed in: the listed ones have all three, the rest
-// (map, parcels, reports, account, staff, links with a secret) none.
+// Every page of the site is classified in pageKinds.ts: a new one fails here
+// until it is. Signed in: the public ones have all three, the rest (map,
+// parcels, reports, account, staff, links with a secret) none.
 const routes = execSync('git ls-files src/app', { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/page.tsx'))
   .map((f) => f.slice('src/app'.length, -'/page.tsx'.length) || '/')
 assert.ok(routes.length > 70)
+assert.deepEqual(routes.filter((p) => !p.startsWith('/admin/')).sort(), Object.keys(PAGE_KINDS).sort(), 'add the new page to src/lib/pageKinds.ts')
+assert.deepEqual([...AD_PAGES].sort(), ['/', '/agents', '/basic', '/contact', '/delete-account', '/expo-awards', '/go', '/image-gallery', '/lenders', '/management-firm', '/premium', '/privacy', '/signin', '/signup', '/terms'])
+// A page that sends signed-out people to sign in is not public (/signup sends
+// people who already have an account there).
+for (const p of AD_PAGES.filter((path: string) => path !== '/signup')) {
+  const page = readFileSync(new URL(`../app${p === '/' ? '' : p}/page.tsx`, import.meta.url), 'utf8')
+  assert.ok(!/router\.(push|replace)\([`'"]\/signin/.test(page), p)
+}
 for (const path of [...routes, '/some-new-page']) assert.deepEqual((await open(path, { store: customer() })).has(), AD_PAGES.includes(path) ? ALL : NONE, path)
 assert.deepEqual((await open('/premium/')).has(), ALL)
 assert.deepEqual((await open(BACK)).has(), [true, true, false])
-for (const path of ['/account?subscription=success', '/account?session_id=cs_1', '/access?subscription=success&session_id=cs_1', '/account/areas?subscription=success&session_id=cs_1', '/signup?email=a', '/?token=a']) {
+for (const path of ['/account?subscription=success', '/account?session_id=cs_1', '/access?subscription=success&session_id=cs_1', '/account/areas?subscription=success&session_id=cs_1', '/signup?email=a', '/?token=a', '/go?lat=42.1&lng=-93.2', '/go?area=x']) {
   assert.deepEqual((await open(path)).has(), NONE, path)
 }
 // Never staff, Global Privacy Control or the sandbox: nothing loads, nothing is kept.
@@ -105,8 +116,10 @@ async function never(store: any) {
 // Sign-up on /signup: at once.
 let store: any = {}
 let t = await open('/signup', { store })
-signUp(t); t.go('/premium')
-assert.deepEqual(t.reported.sort(), SIGN_UP)
+signUp(t)
+assert.deepEqual([t.reported.sort(), waiting(store)], [SIGN_UP, 0], 'sent now, nothing kept')
+t.go('/premium'); t.go('/signup') // and the back button
+assert.deepEqual(t.reported, SIGN_UP)
 await never(store)
 
 // Sign-up by the emailed link: on the next ad page, in the same tab...
@@ -128,7 +141,7 @@ await never(store)
 // stay off, and the sign-up is counted on the way back from Stripe.
 store = {}
 t = await open('/', { store })
-t.go('/contact'); t.go('/signup')
+t.go('/tutorials'); t.go('/signup')
 signUp(t)
 assert.deepEqual([t.reported, t.w.ggAdStop, waiting(store)], [[], 1, 2])
 assert.deepEqual((await open(BACK, { store })).reported.sort(), SIGN_UP)
@@ -140,6 +153,8 @@ for (const [result, event] of [[{ ...facts, paid: false, free_trial: true, value
   store = customer()
   t = await open(BACK, { store })
   t.google.trackCheckoutResult(result); t.google.trackCheckoutResult(result); t.finish()
+  assert.deepEqual([t.reported, waiting(store)], [[event], 0], 'sent now, nothing kept')
+  t.go('/access'); t.go(BACK); t.google.trackCheckoutResult(result); t.finish() // back button
   assert.deepEqual(t.reported, [event])
   t = await open(BACK, { store })
   t.google.trackCheckoutResult(result); t.finish()

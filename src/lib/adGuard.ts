@@ -15,7 +15,8 @@
  *
  * Plain JS in a string because it must run before the site's own scripts.
  */
-import { AD_TAGS_OFF_JS, AD_PAGES } from '@/lib/internalVisitor'
+import { AD_TAGS_OFF_JS } from '@/lib/internalVisitor'
+import { AD_PAGES } from '@/lib/pageKinds'
 
 export const AD_GUARD_JS = String.raw`(function(w){
 if(w.ggAdGuard)return;w.ggAdGuard=1;

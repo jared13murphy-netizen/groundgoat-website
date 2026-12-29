@@ -5,7 +5,7 @@
  * src/components/GoogleTagManager.tsx. Everything Google-side (the Google Ads
  * conversion tag, any GA4 tag) is configured INSIDE the container and listens
  * for the dataLayer events this file pushes. The container runs only on
- * AD_PAGES and Stripe's return page (internalVisitor.ts); an event from any
+ * the public pages (pageKinds.ts) and Stripe's return page; an event from any
  * other page waits for the next one of those (adEvents.ts):
  *
  *   sign_up   — a new account was just created on /signup (the 30-day free
@@ -34,8 +34,8 @@
  * below is sent with sign-up so those server rows match the click.
  */
 
-import { adTagsOff, hasGlobalPrivacyControl } from '@/lib/internalVisitor'
-import { reportConversion, setAdSender } from '@/lib/adEvents'
+import { hasGlobalPrivacyControl } from '@/lib/internalVisitor'
+import { reportConversion, setTracker } from '@/lib/adEvents'
 
 export const GTM_ID = 'GTM-M6FXC226'
 export const GOOGLE_ADS_PURCHASE_SEND_TO = 'AW-18571440294/6XddCOKw4bsdEKbhxpdF'
@@ -48,16 +48,9 @@ declare global {
   }
 }
 
-// Google's container calls eventCallback when its tags for the event are done.
-// On a page where they may no longer report, nothing was sent: it keeps waiting.
-setAdSender('google', (events, taken) => {
-  const last = events.length - 1
-  window.dataLayer = window.dataLayer || []
-  events.forEach((event, i) => window.dataLayer!.push(i < last ? event : {
-    ...event,
-    eventCallback: (container?: string) => { if ((!container || container === GTM_ID) && !adTagsOff()) taken() },
-  }))
-  return true
+setTracker('google', {
+  ready: () => !!(window as any).google_tag_manager?.[GTM_ID],
+  send: (events) => { (window.dataLayer = window.dataLayer || []).push(...events) },
 })
 
 /** Call only after /api/auth/register succeeded (a brand-new account). */
@@ -91,7 +84,7 @@ export function trackCheckoutResult(result: CheckoutResult) {
   if (result?.free_trial && result.session_id) {
     try {
       if (onceFor(`gg_trial_sent_${result.session_id}`)) {
-        reportConversion('google', [{ event: 'start_trial', checkout_id: result.session_id }], `trial:${result.session_id}`)
+        reportConversion('google', [{ event: 'start_trial', checkout_id: result.session_id }])
       }
     } catch {
       // Tracking must never break the account page.
@@ -119,7 +112,7 @@ export function trackGooglePurchase(result: CheckoutResult): boolean {
           currency: result.currency || 'USD',
         },
       },
-    ], `purchase:${result.session_id}`)
+    ])
     return true
   } catch {
     // Tracking must never break the account page.

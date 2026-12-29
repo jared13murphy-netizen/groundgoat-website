@@ -3,7 +3,7 @@
  *
  * Pixel ID from the "Bailey Mrozinski sent you instructions on setting up
  * Meta Pixel" email. Two things are tracked:
- *   - PageView on AD_PAGES (internalVisitor.ts)            → <MetaPixel />
+ *   - PageView on the public pages (pageKinds.ts)          → <MetaPixel />
  *   - CompleteRegistration ONLY after /api/auth/register   → trackCompleteRegistration()
  *     returns OK — never on visiting /signup or starting it. Sent from the
  *     next ad page when the account was made on another one (adEvents.ts).
@@ -15,7 +15,7 @@
  */
 
 import { adTagsOff } from '@/lib/internalVisitor'
-import { reportConversion, sendWaiting, setAdSender } from '@/lib/adEvents'
+import { reportConversion, sendWaiting, setTracker } from '@/lib/adEvents'
 
 export const META_PIXEL_ID = '3595310273970927'
 
@@ -77,12 +77,8 @@ export function trackCompleteRegistration() {
   reportConversion('meta', ['CompleteRegistration'])
 }
 
-// Handed over only once Meta's script runs (callMethod), else it could be
-// dropped with the page; s.onload above asks again.
-setAdSender('meta', ([event], taken) => {
-  const fbq = ensureFbq()
-  if (!fbq?.callMethod) return false
-  fbq('track', event)
-  taken()
-  return true
+// Running, not only asked for: a queued call would be lost with the page.
+setTracker('meta', {
+  ready: () => !!ensureFbq()?.callMethod,
+  send: ([event]) => window.fbq!('track', event),
 })

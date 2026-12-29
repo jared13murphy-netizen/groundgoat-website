@@ -1,7 +1,6 @@
-// The TikTok pixel follows the Meta one's rules and runs only on marketing
-// pages, sign-in and sign-up; the legal pages name no ad company. Run: node src/lib/tiktokPixel.test.mts
+// The TikTok pixel follows the Meta one's rules and runs only on public
+// pages; the legal pages name no ad company. Run: node src/lib/tiktokPixel.test.mts
 import assert from 'node:assert/strict'
-import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 
@@ -38,7 +37,7 @@ const cases: [string, Case, boolean, boolean?][] = [
   ['home', {}, true, true],
   ['sign-in', { path: '/signin' }, true, true],
   ['sign-up', { path: '/signup' }, true, true],
-  ['contact', { path: '/contact' }, false],
+  ['contact', { path: '/contact' }, true, true],
   ['signed-in subscriber', { path: '/access', user: { account_type: 'individual', email: 'a@b.com' } }, false],
   ['firm admin', { path: '/account', user: { account_type: 'firm_admin', email: 'a@b.com' } }, false],
   ['back from Stripe', { path: '/account', search: '?subscription=success&session_id=cs_1' }, true],
@@ -73,19 +72,8 @@ assert.equal(code('../components/TikTokPixel.tsx').replaceAll('TikTok', 'Meta').
 const csp = read('../../next.config.js')
 assert.ok(/"script-src [^"]*https:\/\/analytics\.tiktok\.com/.test(csp) && csp.includes("  'https://analytics.tiktok.com',"))
 
-// Every page of the site, from src/app: only these ten have ad tags. A new page
-// has none until it is put on the list here and in internalVisitor.ts.
-const { AD_PAGES, tikTokOff } = await import('./internalVisitor.ts')
+const { tikTokOff } = await import('./internalVisitor.ts')
 const { adPageReady } = await import('./adEvents.ts')
-const routes = execSync('git ls-files src/app', { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/page.tsx'))
-  .map((f) => f.slice('src/app'.length, -'/page.tsx'.length) || '/')
-assert.ok(routes.length > 70 && routes.includes('/access') && routes.includes('/account/team'))
-const allowed = ['/', '/basic', '/expo-awards', '/image-gallery', '/management-firm', '/premium', '/privacy', '/signin', '/signup', '/terms']
-assert.deepEqual([...AD_PAGES].sort(), allowed)
-for (const path of [...routes, '/some-new-page']) {
-  const r = await visit({ path })
-  assert.deepEqual([r.tiktok, r.meta], [allowed.includes(path), allowed.includes(path)], path)
-}
 // Moved on inside the tab: stopped, and still stopped back on a marketing page.
 const tab = await visit({ path: '/premium' })
 assert.equal(tikTokOff(), false)

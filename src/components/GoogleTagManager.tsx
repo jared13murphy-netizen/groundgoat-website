@@ -2,7 +2,7 @@
  * Google Tag Manager container GTM-M6FXC226 (TEDDYco Media, 11/19).
  *
  * These are Google's OFFICIAL install snippets, unchanged except for JSX
- * syntax: the <script> goes as high in <head> as possible, the <noscript>
+ * syntax and a call when the script has loaded: the <script> goes as high in <head> as possible, the <noscript>
  * iframe (GoogleTagManagerNoScript.tsx) immediately after the opening <body>.
  * (The snippet in the agency email loaded gtm.js and then set up gtag('js') — a mix of two install
  * methods; Ads/GA4 tags belong inside the container instead.)
