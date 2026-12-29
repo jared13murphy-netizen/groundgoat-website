@@ -12,6 +12,7 @@ import { billDate, BUSINESS_TIME_ZONE } from '@/lib/billDate'
 import { rowPrice } from '@/lib/billedPrice'
 import { freeAccountMarker, stillBilledIndex, stillBilledMarker } from '@/lib/freeAccount'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import { PrivacyRequestByEmail } from '@/components/admin/PrivacyRequestControl'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { mayLeavePage } from '@/lib/signedOut'
 import {
@@ -831,6 +832,8 @@ export default function AdminUsersPage() {
             if (t) fetchUsers(t)
           }} />
         </div>
+
+        <PrivacyRequestByEmail />
 
         {/* Filters */}
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
