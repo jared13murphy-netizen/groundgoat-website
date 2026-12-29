@@ -4,7 +4,9 @@
  * The container (GTM-M6FXC226) is installed with Google's official snippets in
  * src/components/GoogleTagManager.tsx. Everything Google-side (the Google Ads
  * conversion tag, any GA4 tag) is configured INSIDE the container and listens
- * for the dataLayer events this file pushes:
+ * for the dataLayer events this file pushes. The container runs only on
+ * the public pages (pageKinds.ts) and Stripe's return page; an event from any
+ * other page waits for the next one of those (adEvents.ts):
  *
  *   sign_up   — a new account was just created on /signup (the 30-day free
  *               trial sign-up). Same spot as Meta's CompleteRegistration.
@@ -32,9 +34,10 @@
  * below is sent with sign-up so those server rows match the click.
  */
 
-import { adTagsOff, onAdPage, hasGlobalPrivacyControl } from '@/lib/internalVisitor'
+import { hasGlobalPrivacyControl } from '@/lib/internalVisitor'
+import { reportConversion, setTracker } from '@/lib/adEvents'
+import { GTM_ID } from '@/lib/gtmSnippet'
 
-export const GTM_ID = 'GTM-M6FXC226'
 export const GOOGLE_ADS_PURCHASE_SEND_TO = 'AW-18571440294/6XddCOKw4bsdEKbhxpdF'
 
 export const GOOGLE_TAGS_ENABLED = process.env.NEXT_PUBLIC_IS_SANDBOX !== 'true'
@@ -45,21 +48,14 @@ declare global {
   }
 }
 
-function push(event: Record<string, unknown>) {
-  if (!GOOGLE_TAGS_ENABLED || typeof window === 'undefined' || adTagsOff()) return
-  window.dataLayer = window.dataLayer || []
-  window.dataLayer.push(event)
-}
+setTracker('google', {
+  ready: () => !!(window as any).google_tag_manager?.[GTM_ID],
+  send: (events) => { (window.dataLayer = window.dataLayer || []).push(...events) },
+})
 
 /** Call only after /api/auth/register succeeded (a brand-new account). */
 export function trackGoogleSignUp() {
-  onAdPage(() => {
-    try {
-      push({ event: 'sign_up', method: 'email' })
-    } catch {
-      // Tracking must never break sign-up.
-    }
-  })
+  reportConversion('google', [{ event: 'sign_up', method: 'email' }])
 }
 
 export type CheckoutResult = {
@@ -88,7 +84,7 @@ export function trackCheckoutResult(result: CheckoutResult) {
   if (result?.free_trial && result.session_id) {
     try {
       if (onceFor(`gg_trial_sent_${result.session_id}`)) {
-        push({ event: 'start_trial', checkout_id: result.session_id })
+        reportConversion('google', [{ event: 'start_trial', checkout_id: result.session_id }])
       }
     } catch {
       // Tracking must never break the account page.
@@ -106,15 +102,17 @@ export function trackGooglePurchase(result: CheckoutResult): boolean {
   try {
     if (!result?.paid || !(result.value > 0) || !result.session_id) return false
     if (!onceFor(sentKey(result.session_id))) return false
-    push({ ecommerce: null }) // Google's guidance: clear the previous ecommerce object
-    push({
-      event: 'purchase',
-      ecommerce: {
-        transaction_id: result.session_id,
-        value: result.value,
-        currency: result.currency || 'USD',
+    reportConversion('google', [
+      { ecommerce: null }, // Google's guidance: clear the previous ecommerce object
+      {
+        event: 'purchase',
+        ecommerce: {
+          transaction_id: result.session_id,
+          value: result.value,
+          currency: result.currency || 'USD',
+        },
       },
-    })
+    ])
     return true
   } catch {
     // Tracking must never break the account page.

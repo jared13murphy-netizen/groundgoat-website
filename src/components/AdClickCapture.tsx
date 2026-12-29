@@ -12,7 +12,7 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { captureAdClick } from '@/lib/googleTags'
 import { captureFirstTouch } from '@/lib/firstTouch'
-import { adPageReady } from '@/lib/internalVisitor'
+import { adPageReady } from '@/lib/adEvents'
 import { isShortLink } from '@/lib/campaignLinks'
 
 export default function AdClickCapture() {

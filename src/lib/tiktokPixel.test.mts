@@ -1,7 +1,6 @@
-// The TikTok pixel follows the Meta one's rules and runs only on marketing
-// pages, sign-in and sign-up; the legal pages name no ad company. Run: node src/lib/tiktokPixel.test.mts
+// The TikTok pixel follows the Meta one's rules and runs only on public
+// pages; the legal pages name no ad company. Run: node src/lib/tiktokPixel.test.mts
 import assert from 'node:assert/strict'
-import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 
@@ -18,7 +17,7 @@ async function visit(c: Case) {
   if (c.user) store.user = JSON.stringify(c.user)
   if (c.mark) store.gg_internal = c.mark
   const scripts: string[] = []
-  const win: any = { location: { pathname: c.path ?? '/', search: c.search ?? '' } }
+  const win: any = { ggAdGuard: 1, location: { pathname: c.path ?? '/', search: c.search ?? '' } }
   const set = (k: string, value: unknown) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true })
   set('window', win)
   set('navigator', { globalPrivacyControl: c.gpc })
@@ -32,15 +31,16 @@ async function visit(c: Case) {
   return { scripts, ttq: win.ttq, meta: scripts.some((s) => s.includes('facebook')), tiktok: scripts.some((s) => s.includes('tiktok')) }
 }
 
-// [who, where, Meta loads, TikTok loads]
+// [who, where, Meta loads, TikTok loads]. Google and every page: adEvents.test.mts.
 const cases: [string, Case, boolean, boolean?][] = [
   ['visitor', { path: '/premium' }, true, true],
   ['home', {}, true, true],
   ['sign-in', { path: '/signin' }, true, true],
   ['sign-up', { path: '/signup' }, true, true],
-  ['contact', { path: '/contact' }, true],
-  ['signed-in subscriber', { path: '/access', user: { account_type: 'individual', email: 'a@b.com' } }, true],
-  ['firm admin', { path: '/account', user: { account_type: 'firm_admin', email: 'a@b.com' } }, true],
+  ['contact', { path: '/contact' }, true, true],
+  ['signed-in subscriber', { path: '/access', user: { account_type: 'individual', email: 'a@b.com' } }, false],
+  ['firm admin', { path: '/account', user: { account_type: 'firm_admin', email: 'a@b.com' } }, false],
+  ['back from Stripe', { path: '/account', search: '?subscription=success&session_id=cs_1' }, true],
   ['staff page', { path: '/admin/users' }, false],
   ['admin', { path: '/premium', user: { account_type: 'groundgoat_admin' } }, false],
   ['sales', { path: '/premium', user: { account_type: 'groundgoat_sales' } }, false],
@@ -63,6 +63,10 @@ assert.deepEqual(scripts.filter((s) => s.includes('tiktok')),
   ['https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=DCPFLAJC77U2DH3IAIJ0&lib=ttq'])
 assert.deepEqual([...ttq], [['page'], ['page']])
 
+// Meta's automatic collection is off before the pixel starts.
+await visit({ path: '/premium' })
+assert.deepEqual((globalThis as any).window.fbq.queue.slice(0, 2), [['set', 'autoConfig', false, '3595310273970927'], ['init', '3595310273970927']])
+
 // Drawn once for the whole site, beside Meta, with the same page rule.
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const layout = read('../app/layout.tsx')
@@ -72,15 +76,8 @@ assert.equal(code('../components/TikTokPixel.tsx').replaceAll('TikTok', 'Meta').
 const csp = read('../../next.config.js')
 assert.ok(/"script-src [^"]*https:\/\/analytics\.tiktok\.com/.test(csp) && csp.includes("  'https://analytics.tiktok.com',"))
 
-// Every page of the site, from src/app: only these ten have TikTok. A new page
-// has none until it is put on the list here and in internalVisitor.ts.
-const { TIKTOK_PAGES, tikTokOff, adPageReady } = await import('./internalVisitor.ts')
-const routes = execSync('git ls-files src/app', { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/page.tsx'))
-  .map((f) => f.slice('src/app'.length, -'/page.tsx'.length) || '/')
-assert.ok(routes.length > 70 && routes.includes('/access') && routes.includes('/account/team'))
-const allowed = ['/', '/basic', '/expo-awards', '/image-gallery', '/management-firm', '/premium', '/privacy', '/signin', '/signup', '/terms']
-assert.deepEqual([...TIKTOK_PAGES].sort(), allowed)
-for (const path of [...routes, '/some-new-page']) assert.equal((await visit({ path })).tiktok, allowed.includes(path), path)
+const { tikTokOff } = await import('./internalVisitor.ts')
+const { adPageReady } = await import('./adEvents.ts')
 // Moved on inside the tab: stopped, and still stopped back on a marketing page.
 const tab = await visit({ path: '/premium' })
 assert.equal(tikTokOff(), false)

@@ -1,22 +1,19 @@
 /**
  * TikTok Pixel — ad campaigns (owner 2026-12-29).
  *
- * PageView only, on TIKTOK_PAGES (internalVisitor.ts: marketing, sign-in, sign-up),
- * and otherwise under the same rules as the Meta Pixel (metaPixel.ts): off on the sandbox site, for Ground Goat staff, on
- * /admin, on pages with a secret in the address and for browsers sending
- * Global Privacy Control. adGuard.ts decides what TikTok's own script may send.
+ * PageView only, on the public pages (pageKinds.ts).
+ * Off on the sandbox site, for Ground Goat staff, on pages with a secret in the
+ * address and for browsers sending Global Privacy Control. adGuard.ts decides what TikTok's own script may send.
  *
  * ensureTtq() is TikTok's standard base snippet, typed: it creates the ttq
  * queue and loads events.js once, so a call made before the script finishes
  * downloading is queued, not lost.
  */
 
-// Never for staff or on a page with a secret in its address — see internalVisitor.ts.
 import { tikTokOff } from '@/lib/internalVisitor'
+import { mayTrack } from '@/lib/adEvents'
 
 export const TIKTOK_PIXEL_ID = 'DCPFLAJC77U2DH3IAIJ0'
-
-const IS_SANDBOX = process.env.NEXT_PUBLIC_IS_SANDBOX === 'true'
 
 const METHODS = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group',
   'enableCookie', 'disableCookie', 'holdConsent', 'revokeConsent', 'grantConsent']
@@ -29,7 +26,7 @@ declare global {
 }
 
 function ensureTtq(): any {
-  if (IS_SANDBOX || typeof window === 'undefined' || tikTokOff()) return null
+  if (!mayTrack() || tikTokOff()) return null
   if (!window.ttq) {
     window.TiktokAnalyticsObject = 'ttq'
     const ttq: any = (window.ttq = [])
