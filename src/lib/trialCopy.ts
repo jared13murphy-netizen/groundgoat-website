@@ -83,8 +83,16 @@ export const runsUntilText = (day: string) => `Your free trial runs until ${day}
 
 // ── The pages that sell a plan (/, /basic, /premium, /management-firm) ──
 
+// These pages arrive with the signed-out words. With a sign-in token in the
+// browser every trial / charge piece ([data-trial-line], hidden in globals.css)
+// keeps its space but shows nothing until the plan answer is in (12/28). The
+// script runs in <head>, before the first paint; no token: it does nothing.
+export const TRIAL_WAIT_ATTR = 'data-trial-wait'
+export const TRIAL_WAIT_SCRIPT =
+  `try{if(localStorage.getItem('auth_token'))document.documentElement.setAttribute('${TRIAL_WAIT_ATTR}','')}catch(e){}`
+
 /** What such a page knows about a signed-in visitor. 'checking': not
- *  answered yet. 'plan on': has access through a plan now. null: signed out,
+ *  answered yet (the pieces are hidden). 'plan on': has access through a plan now. null: signed out,
  *  or no plan and still has the free trial. */
 export type PlanPageVisitor = 'checking' | 'plan on' | { resume: TrialResume | null } | null
 
@@ -99,11 +107,11 @@ export function hasPlanOn(me: unknown, resume: TrialResume | null = null): boole
 }
 
 /** The words in place of "30 Days Free"; null = the page as it is. A visitor
- *  with a plan on (or not known yet) is told neither "free" nor "charged
+ *  with a plan on (or whose answer never came) is told neither "free" nor "charged
  *  today". A firm never continues a personal trial. */
 export function planPageCopy(v: PlanPageVisitor, isFirm: boolean): { badge: string; note: string | null } | null {
-  if (v === null) return null
-  if (v === 'checking' || v === 'plan on') return { badge: 'Cancel anytime', note: null }
+  if (v === null || v === 'checking') return null
+  if (v === 'plan on') return { badge: 'Cancel anytime', note: null }
   const c = trialCopy(false, '', undefined, isFirm ? null : v.resume)
   return { badge: c.badge, note: c.cardNote }
 }

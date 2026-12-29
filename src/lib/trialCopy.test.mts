@@ -1,7 +1,7 @@
 // Run: node src/lib/trialCopy.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { continuesText, hasPlanOn, planPageCopy, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
+import { TRIAL_WAIT_ATTR, TRIAL_WAIT_SCRIPT, continuesText, hasPlanOn, planPageCopy, promiseBroken, readTrialEligible, runsUntilText, signupTrialEligible, trialCopy } from './trialCopy.ts'
 
 assert.equal(readTrialEligible({ trial_eligible: false }), false)
 assert.equal(readTrialEligible({ trial_eligible: true }), true)
@@ -76,8 +76,9 @@ assert.deepEqual(paid, { badge: 'Charged today', note: used.cardNote })
 assert.deepEqual(planPageCopy({ resume: null }, true), paid, 'the server did not answer')
 assert.deepEqual(planPageCopy({ resume: back }, false), { badge: 'Free trial continues', note: SENTENCE })
 assert.deepEqual(planPageCopy({ resume: back }, true), paid, 'a firm never continues a personal trial')
-for (const v of ['checking', 'plan on'] as const)
-  assert.deepEqual(planPageCopy(v, false), { badge: 'Cancel anytime', note: null }, 'a plan is on: neither free nor charged today')
+assert.equal(planPageCopy('checking', false), null, 'the page\u2019s own words hold the space, hidden')
+for (const firm of [false, true])
+  assert.deepEqual(planPageCopy('plan on', firm), { badge: 'Cancel anytime', note: null }, 'a plan is on: neither free nor charged today')
 // A plan is on: own plan, firm admin, firm seat (a seat member still has a trial of their own).
 const seat = { account_type: 'firm_user', trial_eligible: true, nationwide_plan: false }
 for (const firm_billing_status of ['active', 'trialing']) assert.ok(hasPlanOn({ ...seat, firm_billing_status }), firm_billing_status)
@@ -94,8 +95,27 @@ for (const f of ['HomePage', 'PlanLanding']) {
   const src = readFileSync(new URL(`../components/${f}.tsx`, import.meta.url), 'utf8')
   assert.ok(src.includes('usePlanPageVisitor()'), f)
   const promises = src.split('\n').filter(l => /\{FREE_LABEL|charged for 30 days/.test(l))
+  // every piece that depends on the visitor is hidden while the answer is out
+  const lines = src.split('\n')
+  lines.forEach((l, i) => {
+    if (/\{(firmBack|back)$|\{(firmBack|back) \?/.test(l)) assert.ok((lines[i - 1] + l).includes('data-trial-line'), `${f} can flash: ${l.trim()}`)
+  })
   for (const l of promises) assert.ok(/[bB]ack\b/.test(l) || l.includes(': <><b'), `${f} promises a trial to everyone: ${l.trim()}`)
 }
+
+// Hidden before the first paint with a token; nothing at all without one, or
+// with storage blocked.
+const waits = (store: unknown) => {
+  const set: string[] = []
+  new Function('localStorage', 'document', TRIAL_WAIT_SCRIPT)(store, { documentElement: { setAttribute: (k: string) => set.push(k) } })
+  return set
+}
+assert.deepEqual(waits({ getItem: (k: string) => (k === 'auth_token' ? 't' : null) }), [TRIAL_WAIT_ATTR])
+assert.deepEqual(waits({ getItem: () => null }), [], 'signed out: as today')
+assert.deepEqual(waits({ getItem: () => { throw new Error('blocked') } }), [])
+const at = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
+assert.ok(at('../app/globals.css').includes(`html[${TRIAL_WAIT_ATTR}] [data-trial-line] { visibility: hidden; }`))
+assert.ok(at('../app/layout.tsx').includes('__html: TRIAL_WAIT_SCRIPT'))
 
 // Resume: the page shows the state in the answer itself, not a later read (12/28).
 assert.ok(account.includes('if (data.subscription) setSubscriptionData(data.subscription)\n      else await fetchSubscriptions(token)'))

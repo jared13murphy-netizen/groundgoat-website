@@ -169,7 +169,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
           <h1 className="font-display text-[34px] leading-tight sm:text-5xl md:text-6xl font-bold text-white max-w-4xl mx-auto mb-4">
             {c.topHeadline}
           </h1>
-          <p className="text-base md:text-xl text-gg-gray-300">
+          <p data-trial-line className="text-base md:text-xl text-gg-gray-300">
             {back
               ? <>{thenLine.charAt(0).toUpperCase() + thenLine.slice(1)}. {back.note ?? 'Cancel anytime.'}</>
               : <><b className="text-white">{FREE_LABEL}</b>, then {thenLine}. Cancel anytime.</>}
@@ -267,7 +267,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
             </div>
           )}
           <div className="card border-gg-pink glow-pink-sm hover:translate-y-0">
-            <span className="inline-block text-gg-pink text-sm font-semibold mb-3">{back ? back.badge : FREE_LABEL}</span>
+            <span data-trial-line className="inline-block text-gg-pink text-sm font-semibold mb-3">{back ? back.badge : FREE_LABEL}</span>
             <h2 className="font-display text-3xl font-bold text-white mb-2">{c.eyebrow}</h2>
             <p className="text-gg-gray-400 mb-6">{PRICING[plan].description}</p>
             <div className="mb-1">
@@ -286,7 +286,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
             <div className="flex flex-col">
               <CTA big />
             </div>
-            <p className="text-center text-gg-gray-500 text-sm mt-4">
+            <p data-trial-line className="text-center text-gg-gray-500 text-sm mt-4">
               {back ? (back.note ?? `${billedLine} · Cancel anytime`) : <>Nothing is charged for 30 days · {billedLine} · Cancel anytime</>}
             </p>
           </div>
@@ -307,10 +307,10 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
       <section className="py-20 md:py-24 bg-gg-black relative overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-gg-pink/10 rounded-full blur-[150px]" />
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 text-center">
-          <h2 className="font-display text-3xl md:text-5xl font-bold text-white mb-4">
+          <h2 data-trial-line className="font-display text-3xl md:text-5xl font-bold text-white mb-4">
             {back ? <>Start <span className="text-gradient">{c.eyebrow}</span></> : <>Start with <span className="text-gradient">{FREE_LABEL}</span></>}
           </h2>
-          <p className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {back
+          <p data-trial-line className="text-lg md:text-xl text-gg-gray-400 mb-8">{c.eyebrow} · {back
             ? `${isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`} · ${back.badge === 'Cancel anytime' ? '' : `${back.badge} · `}Cancel anytime`
             : `${isFirm && planSwitch.firm.perUser ? `Then ${firmRates(planSwitch.firm, cycle)}` : `${price.amount}/${price.unit} after that`} · Cancel anytime`}</p>
           <CTA big />
@@ -323,7 +323,7 @@ export default function PlanLanding({ plan, initialPlanSwitch }: { plan: PlanKey
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 md:py-4 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-between md:justify-center gap-4 md:gap-7">
           <span className="text-black text-sm md:text-lg font-semibold leading-snug">
             {c.eyebrow}<span className="hidden md:inline"> · </span><br className="md:hidden" />
-            {back ? back.badge.toLowerCase() : FREE_LABEL.toLowerCase()}<span className="hidden md:inline">{back ? ' · ' : ', then '}{isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`}</span>
+            <span data-trial-line>{back ? back.badge.toLowerCase() : FREE_LABEL.toLowerCase()}<span className="hidden md:inline">{back ? ' · ' : ', then '}{isFirm && planSwitch.firm.perUser ? firmRates(planSwitch.firm, cycle) : `${price.amount}/${price.unit}`}</span></span>
           </span>
           <Link href={href} className="h-12 md:h-[52px] px-5 md:px-7 rounded-xl bg-black text-white text-base md:text-[17px] font-bold inline-flex items-center hover:bg-gg-gray-800 transition-colors">
             Start Subscription
