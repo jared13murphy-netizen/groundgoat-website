@@ -422,11 +422,7 @@ export default function UserDetailPage() {
           </div>
         )}
 
-        {userInfo && (
-          <div className="card mb-6">
-            <PrivacyRequestControl userId={userInfo.id} email={userInfo.email} />
-          </div>
-        )}
+        {userInfo && <PrivacyRequestControl key={userInfo.id} userId={userInfo.id} email={userInfo.email} />}
 
         <div className="card mb-6">
           <h2 className="text-lg font-semibold text-white mb-1">Signup Steps</h2>
