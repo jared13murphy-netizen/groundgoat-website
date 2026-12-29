@@ -3,7 +3,7 @@
 import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { sameOrigin } from '@/lib/apiRouteInstall'
@@ -45,7 +45,7 @@ import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
-import { parcelLabelTextField } from '@/lib/parcelLabel'
+import { parcelLabelSortKey, parcelLabelTextField } from '@/lib/parcelLabel'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
@@ -91,6 +91,7 @@ import { formatStateList } from '@/lib/stateAccess'
 // the Regrid parcel layers are unfiltered by design as of 2026-07-30 (see
 // the setFilter effect below). Only the layer-id list is still needed.
 import { REGRID_PARCEL_LAYER_IDS } from '@/lib/regridParcelFilter'
+import { animateMapLayers } from '@/lib/mapAnimation'
 import {
   parcelSourceSpecs, parcelLayerId, parcelLayers, expandParcelLayerIds, isParcelSourceId,
   setParcelFeatureState, removeParcelFeatureState, parcelSourceLayer, parcelConfigRefreshDelayMs, refreshParcelSourceTiles,
@@ -6778,11 +6779,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           visibility: 'none',
           'text-field': ['case', ['>', ['get', 'projectCount'], 1],
             ['format',
-              ['get', 'projectName'], { 'text-font': ['literal', ['Open Sans Bold', 'Arial Unicode MS Bold']] },
+              ['get', 'projectName'], { 'text-font': ['literal', ['Open Sans Bold']] },
               '\n', {},
-              ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular', 'Arial Unicode MS Regular']] }],
-            ['format', ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular', 'Arial Unicode MS Regular']] }]],
-          'text-font': ['Open Sans Semibold', 'Arial Unicode MS Bold'],
+              ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular']] }],
+            ['format', ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular']] }]],
+          'text-font': ['Open Sans Semibold'],
           'text-size': 12,
           'text-max-width': 12,
           'text-justify': 'center',
@@ -7936,6 +7937,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // gg_label_* strings, printed as sent (src/lib/parcelLabel.ts).
         // Show Sales off (owner 12/26): owner + acres only, no last sale.
         'text-field': parcelLabelTextField('Sold: ', salesShownRef.current),
+        // Tiny lots only get the room bigger parcels leave (12/29).
+        'symbol-sort-key': parcelLabelSortKey(),
         'text-font': ['Open Sans Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
@@ -12001,30 +12004,20 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (src) src.setData(todayPinGeoJSON)
   }, [mapLoaded, todayPinGeoJSON])
 
-  // Pulse the today-pin halo (radius + fade) via rAF — restores the "live"
-  // pulse the old DOM markers had, now on the GL layer (whose dot position is
-  // shader-exact at every zoom). Only runs while there are today dots, so the
-  // map isn't perpetually repainting for nothing.
+  // Pulse the today-pin halo (radius + fade) — restores the "live" pulse the
+  // old DOM markers had, now on the GL layer (whose dot position is
+  // shader-exact at every zoom). Runs only while there are today dots AND the
+  // layer is shown (3D; in 2D the dots are DOM markers) — see mapAnimation.ts.
   const hasTodayDots = todayTracts.length > 0
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded || !hasTodayDots) return
-    let raf = 0
     const PERIOD = 1600 // ms per pulse
-    const step = (ts: number) => {
+    return animateMapLayers(map, ['today-pin-pulse'], (ts) => {
       const phase = (ts % PERIOD) / PERIOD // 0..1
-      const radius = 6 + phase * 16        // 6 → 22 px
-      const opacity = 0.45 * (1 - phase)   // 0.45 → 0
-      if (map.getLayer('today-pin-pulse')) {
-        try {
-          map.setPaintProperty('today-pin-pulse', 'circle-radius', radius)
-          map.setPaintProperty('today-pin-pulse', 'circle-opacity', opacity)
-        } catch {/* mid-teardown */}
-      }
-      raf = requestAnimationFrame(step)
-    }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+      map.setPaintProperty('today-pin-pulse', 'circle-radius', 6 + phase * 16)          // 6 → 22 px
+      map.setPaintProperty('today-pin-pulse', 'circle-opacity', 0.45 * (1 - phase))     // 0.45 → 0
+    })
   }, [mapLoaded, hasTodayDots])
 
   // Shared today-pin click dispatch. A green dot represents the WHOLE

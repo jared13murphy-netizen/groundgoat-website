@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './CountySalesMap.css'
 import { TILE_URL, TILE_ATTRIBUTION, GLYPH_URL } from './mapConstants'
