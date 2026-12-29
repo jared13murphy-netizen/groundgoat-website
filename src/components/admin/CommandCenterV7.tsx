@@ -1997,10 +1997,12 @@ function MailingsCard({ m, why, onOpen }: { m: any; why: string; onOpen: () => v
       title={m ? 'Click to see who made them' : undefined} onClick={m ? onOpen : undefined}
       onKeyDown={m ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } } : undefined}>
       <div className="v-ct m-ct"><h3>Mailings</h3>
-        {!m ? <span className="v-mut">{DASH} {why}</span> : <>
-          <span><b>{n0(m.lists)}</b> {m.lists === 1 ? 'list' : 'lists'}</span>
-          <span><b>{n0(m.avg_addresses)}</b> addresses avg</span>
-        </>}
+        <div className="m-nums">
+          {!m ? <span className="v-mut">{DASH} {why}</span> : <>
+            <span><b>{n0(m.lists)}</b> {m.lists === 1 ? 'list' : 'lists'}</span>
+            <span><b>{n0(m.avg_addresses)}</b> addresses avg</span>
+          </>}
+        </div>
         <Info k="mailings" /></div>
     </div>
   )
@@ -2271,8 +2273,10 @@ const V7_CSS = `
 .v7 .v-campcol .v-ar.v-cph>span{padding:0 .15em;line-height:1.15}
 .v7 .m-card{cursor:pointer}.v7 .m-card:hover{background:var(--card2)}
 .v7 .m-card:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
-.v7 .m-ct{margin-bottom:0;flex-wrap:wrap;gap:.1em .8em}
-.v7 .m-ct>span{font-size:.76em;color:var(--ink2);white-space:nowrap}
+.v7 .m-ct{margin-bottom:0;gap:.55em}
+.v7 .m-ct .v-info{align-self:flex-start}
+.v7 .m-nums{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.1em .55em}
+.v7 .m-nums>span{font-size:.76em;color:var(--ink2);white-space:nowrap}
 .v7 .m-ct b{color:var(--ink);font-size:1.35em;font-variant-numeric:tabular-nums}
 .v7 .m-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-cp.m-cp{flex:none;display:block}
