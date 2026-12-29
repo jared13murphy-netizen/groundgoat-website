@@ -46,7 +46,6 @@ import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
 import { parcelLabelSortKey, parcelLabelTextField } from '@/lib/parcelLabel'
-import { skipHiddenLabels } from '@/lib/skipHiddenLabels'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
@@ -6413,7 +6412,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return { url: sameOrigin(url) }
       },
     })
-    skipHiddenLabels(map) // before the first frame builds the shaders
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
     const detachImagery = attachEsriImagery(map, 'osm', () => aerialYearRef.current !== null)

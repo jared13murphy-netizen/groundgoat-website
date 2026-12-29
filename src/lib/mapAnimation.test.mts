@@ -76,6 +76,15 @@ assert.deepEqual([early.paints, early.idles], [0, 0])
 run(early, 20)
 assert.ok(early.idles === 1 && early.paints > 10)
 
+// Reduced motion: no loop, no repaint, and the map is left alone.
+g.window = { matchMedia: (q: string) => ({ matches: /prefers-reduced-motion: reduce/.test(q) }) }
+const calm = new FakeMap()
+calm.vis = { live: 'visible' }; queue = []
+animateMapLayers(calm, ['live'], () => calm.paint())()
+run(calm, 20)
+assert.deepEqual([calm.paints, calm.idles, queue.length], [0, 0, 0])
+delete g.window
+
 // General rule: no other file drives map paint from its own frame loop. (Loops
 // are written `raf = requestAnimationFrame(`; a one-shot call is fine.)
 const files = execSync("git ls-files 'src/*.ts' 'src/*.tsx'", { encoding: 'utf8' }).trim().split('\n')

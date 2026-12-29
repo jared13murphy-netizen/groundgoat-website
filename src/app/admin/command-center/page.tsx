@@ -3901,9 +3901,6 @@ function LiveMap({ points, full, onToggleFull, tv }: {
   useEffect(() => {
     const m = map.current
     if (!m || !ready || !show.live) return
-    if (typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-
     const CYCLE = 2200
     return animateMapLayers(m, ['cc_live_pulse1', 'cc_live_pulse2'], (t) => {
       if (!document.hidden && m.getLayer('cc_live_pulse1')) {

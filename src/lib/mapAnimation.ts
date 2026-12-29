@@ -7,7 +7,9 @@
  * did, for a layer that is hidden in 2D, and the parcel map crawled. So:
  *   - nothing animates before the map's first idle;
  *   - the loop stops while none of its layers is visible, and starts again
- *     when one is shown.
+ *     when one is shown;
+ *   - nothing animates for someone whose device asks for reduced motion (the
+ *     layer keeps the look it was given).
  */
 export interface AnimatedMap {
   on(type: any, fn: any): any
@@ -23,6 +25,7 @@ const idled = new WeakSet<object>()
 
 /** Runs `frame(now)` every animation frame while a layer of `layerIds` is visible. Returns stop(). */
 export function animateMapLayers(map: AnimatedMap, layerIds: string[], frame: (now: number) => void): () => void {
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return () => {}
   let raf = 0
   let stopped = false
   const visible = () => {
