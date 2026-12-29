@@ -16,7 +16,7 @@
  * map: transformRequest reads the current token.
  */
 import { sameOrigin } from './apiRouteInstall'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import {
   ImagerySessionManager, KEYLESS_IMAGERY_ATTRIBUTION, KEYLESS_IMAGERY_TILE_URL,
   PENDING_IMAGERY_PROTOCOL, tileUrlForMap,

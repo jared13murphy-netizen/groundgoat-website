@@ -13,8 +13,8 @@
  * script finishes downloading is queued, not lost.
  */
 
-// Ground Goat staff never count (owner 2026-11-20) — see internalVisitor.ts.
-import { isInternalVisitor } from '@/lib/internalVisitor'
+// Never for staff or on a page with a secret in its address — see internalVisitor.ts.
+import { adTagsOff, onAdPage } from '@/lib/internalVisitor'
 
 export const META_PIXEL_ID = '3595310273970927'
 
@@ -38,7 +38,7 @@ declare global {
 let initialized = false
 
 function ensureFbq(): Fbq | null {
-  if (IS_SANDBOX || typeof window === 'undefined' || isInternalVisitor()) return null
+  if (IS_SANDBOX || typeof window === 'undefined' || adTagsOff()) return null
   if (!window.fbq) {
     const n = function (...args: unknown[]) {
       if (n.callMethod) n.callMethod(...args)
@@ -72,9 +72,11 @@ export function trackMetaPageView() {
 
 /** Call only after the account was actually created. */
 export function trackCompleteRegistration() {
-  try {
-    ensureFbq()?.('track', 'CompleteRegistration')
-  } catch {
-    // Tracking must never break sign-up.
-  }
+  onAdPage(() => {
+    try {
+      ensureFbq()?.('track', 'CompleteRegistration')
+    } catch {
+      // Tracking must never break sign-up.
+    }
+  })
 }

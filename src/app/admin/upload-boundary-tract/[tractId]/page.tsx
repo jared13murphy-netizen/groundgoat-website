@@ -25,7 +25,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ArrowLeft, Sparkles, Save, Loader2, RotateCcw, ImageIcon } from 'lucide-react'
 import { fetchScraperProxy } from '@/lib/fetchWithAuth'

@@ -40,9 +40,10 @@
 import { billDate } from '@/lib/billDate'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { animateMapLayers } from '@/lib/mapAnimation'
 import { formatTillable } from '@/lib/tillable'
 import { fixed, fmtAcres, fmtMoney, fmtRate, fmtRating, isNoRating } from '@/lib/numberFormat'
 import CommandCenterV7 from '@/components/admin/CommandCenterV7'
@@ -3900,15 +3901,8 @@ function LiveMap({ points, full, onToggleFull, tv }: {
   useEffect(() => {
     const m = map.current
     if (!m || !ready || !show.live) return
-    if (typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-
-    let raf = 0
-    let stopped = false
     const CYCLE = 2200
-
-    const frame = (t: number) => {
-      if (stopped) return
+    return animateMapLayers(m, ['cc_live_pulse1', 'cc_live_pulse2'], (t) => {
       if (!document.hidden && m.getLayer('cc_live_pulse1')) {
         for (const [id, offset] of [['cc_live_pulse1', 0], ['cc_live_pulse2', 0.5]] as const) {
           const phase = (((t % CYCLE) / CYCLE) + offset) % 1
@@ -3918,10 +3912,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
           m.setPaintProperty(id, 'circle-stroke-opacity', 0.5 * (1 - phase))
         }
       }
-      raf = requestAnimationFrame(frame)
-    }
-    raf = requestAnimationFrame(frame)
-    return () => { stopped = true; cancelAnimationFrame(raf) }
+    })
   }, [ready, show.live, points])
 
   /* Click and hover on the county shading, attached once the layer exists. */

@@ -32,7 +32,7 @@
  * below is sent with sign-up so those server rows match the click.
  */
 
-import { isInternalVisitor, hasGlobalPrivacyControl } from '@/lib/internalVisitor'
+import { adTagsOff, onAdPage, hasGlobalPrivacyControl } from '@/lib/internalVisitor'
 
 export const GTM_ID = 'GTM-M6FXC226'
 export const GOOGLE_ADS_PURCHASE_SEND_TO = 'AW-18571440294/6XddCOKw4bsdEKbhxpdF'
@@ -46,18 +46,20 @@ declare global {
 }
 
 function push(event: Record<string, unknown>) {
-  if (!GOOGLE_TAGS_ENABLED || typeof window === 'undefined' || isInternalVisitor()) return
+  if (!GOOGLE_TAGS_ENABLED || typeof window === 'undefined' || adTagsOff()) return
   window.dataLayer = window.dataLayer || []
   window.dataLayer.push(event)
 }
 
 /** Call only after /api/auth/register succeeded (a brand-new account). */
 export function trackGoogleSignUp() {
-  try {
-    push({ event: 'sign_up', method: 'email' })
-  } catch {
-    // Tracking must never break sign-up.
-  }
+  onAdPage(() => {
+    try {
+      push({ event: 'sign_up', method: 'email' })
+    } catch {
+      // Tracking must never break sign-up.
+    }
+  })
 }
 
 export type CheckoutResult = {

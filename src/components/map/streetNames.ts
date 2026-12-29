@@ -11,7 +11,7 @@
  * The SAME constants drive the mobile app (ground-goat-mobile
  * ExploreMapView 'gg-street-names') so both look identical.
  */
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 
 export const STREET_NAMES_TILEJSON = 'https://tiles.openfreemap.org/planet'
 export const STREET_NAMES_SOURCE = 'gg-street-names'
