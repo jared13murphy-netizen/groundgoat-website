@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, streetViewUrl,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, streetViewUrl,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -23,6 +23,14 @@ assert.equal(placeLabelCase(undefined), '')
 // food starts at zoom 11 in the files, the rest at 9
 assert.equal(placeChoiceMinZoom('food'), 11)
 for (const c of ['all', 'fuel', 'community'] as const) assert.equal(placeChoiceMinZoom(c), 9)
+
+// what a layer draws (the app's test holds the same): the kinds, and only places with room at the zoom
+assert.deepEqual(placeCatFilter(only('boat_ramps')), ['all', ['in', ['get', 'cat'], ['literal', ['boat_ramp', 'access_point']]],
+  ['<=', ['coalesce', ['get', 'k'], 0], ['zoom']]]) // one kind: its own spacing
+assert.deepEqual(placeCatFilter(only('all'))[2], ['<=', ['coalesce', ['get', 'z'], 0], ['zoom']]) // Show All
+const layerSrc = readFileSync(new URL('../components/map/placesLayer.ts', import.meta.url), 'utf8')
+assert.ok(!layerSrc.includes("'symbol-sort-key':") && layerSrc.includes("'symbol-z-order': 'source'")) // one draw per tile, not one per rank
+assert.ok(layerSrc.includes("'text-field': ['step', ['zoom'], '', 13,"))
 
 // only the new archives, never the retired <ST>_poi ones
 const listing = ['IA_poi.pmtiles', 'IA_places.pmtiles', 'IA_places_osm.pmtiles', 'IL_places.pmtiles', 'IL_places_osm.pmtiles',

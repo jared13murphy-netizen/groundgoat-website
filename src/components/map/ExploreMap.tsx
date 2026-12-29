@@ -81,7 +81,7 @@ import {
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
 import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, type PlacesChoice } from '@/lib/places'
-import { loadPlaceIcons, placeAt, placeLayerId, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
+import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
 import PlacesPanel, { PlacesIcon } from './PlacesPanel'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
@@ -11371,8 +11371,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map || !mapLoaded || !placesOn) return
     const check = () => setPlacesTooFar(map.getZoom() < placeChoiceMinZoom(places))
     check()
-    map.on('zoom', check)
-    return () => { map.off('zoom', check); setPlacesTooFar(false) }
+    map.on('zoomend', check)
+    return () => { map.off('zoomend', check); setPlacesTooFar(false) }
   }, [mapLoaded, placesOn, places])
   // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
   // the tap; the ground under the place (parcel, soil, saved map) yields.
@@ -11390,19 +11390,25 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       popup?.remove()
       popup = openPlacePopup(map, f)
     }
-    const onEnter = () => { if (!mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = 'pointer' }
-    const onLeave = () => { if (!mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = '' }
-    const layers = placeFiles.map(placeLayerId)
+    // Hand cursor over a place. Not mouseenter/mouseleave: those look the
+    // places up on every mouse move of a drag too.
+    let over = false
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (map.isMoving() || mapInteractionSuspendedRef.current) return
+      const now = !!placeAt(map, e.point, 0)
+      if (now === over) return
+      over = now
+      map.getCanvas().style.cursor = now ? 'pointer' : ''
+    }
     map.on('click', onClick)
-    map.on('mouseenter', layers, onEnter)
-    map.on('mouseleave', layers, onLeave)
+    map.on('mousemove', onMove)
     return () => {
       popup?.remove()
       map.off('click', onClick)
-      map.off('mouseenter', layers, onEnter)
-      map.off('mouseleave', layers, onLeave)
+      map.off('mousemove', onMove)
+      if (over && !mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = ''
     }
-  }, [mapLoaded, placesOn, placeFiles])
+  }, [mapLoaded, placesOn])
 
   // ── 3D Terrain — all-zoom implementation ────────────────────────────
   //

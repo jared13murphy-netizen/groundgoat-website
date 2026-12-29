@@ -6,7 +6,7 @@
  */
 import maplibregl from 'maplibre-gl'
 import {
-  PLACE_CATS, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeFileKind, placeFilesInView, type PlaceCat,
+  PLACE_CATS, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeCatFilter, placeFileKind, placeFilesInView, type PlaceCat,
 } from '@/lib/places'
 import { TILES_BASE_URL } from './nationalLayers'
 
@@ -37,13 +37,15 @@ export async function loadPlaceIcons(map: maplibregl.Map): Promise<void> {
   }))
 }
 
-/** Make the map hold what the view and the chosen categories need. */
+/** Make the map hold what the view and the chosen categories need. Runs when a
+ *  move ends; the same files and choice as before touch nothing. */
 export function syncPlaces(map: maplibregl.Map, files: string[], cats: PlaceCat[]): void {
-  const filter: any = ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]]
+  const filter = placeCatFilter(cats) as any
   const kinds = new Set(cats.map((c) => c.kind))
   for (const id of placeLayerIds(map)) {
-    if (kinds.has(placeFileKind(`${id}.pmtiles`))) map.setFilter(id, filter)
-    else { map.removeLayer(id); map.removeSource(id) }
+    if (kinds.has(placeFileKind(`${id}.pmtiles`))) {
+      if (JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter)) map.setFilter(id, filter)
+    } else { map.removeLayer(id); map.removeSource(id) }
   }
   if (map.getZoom() < PLACES_MINZOOM) return
   const b = map.getBounds()
@@ -61,9 +63,10 @@ export function syncPlaces(map: maplibregl.Map, files: string[], cats: PlaceCat[
       layout: {
         'icon-image': ['concat', 'gg-place-icon-', ['get', 'cat']],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 12, 0.8, 14, 1],
-        // Best-known first when there is no room for all.
-        'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'rank'], 0]],
-        'text-field': ['step', ['zoom'], '', 12, ['coalesce', ['get', 'name'], '']],
+        // Best-known first = the order of the files. No symbol-sort-key: with
+        // one the map draws every rank of every tile on its own.
+        'symbol-z-order': 'source',
+        'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'name'], '']],
         'text-font': ['Open Sans Bold'], 'text-size': 11, 'text-max-width': 9,
         'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true,
       },
@@ -77,12 +80,11 @@ export function removePlaces(map: maplibregl.Map): void {
 }
 
 /** The place under a tap (a few pixels of slack, for fingers), or null. */
-export function placeAt(map: maplibregl.Map, p: { x: number; y: number }): maplibregl.MapGeoJSONFeature | null {
+export function placeAt(map: maplibregl.Map, p: { x: number; y: number }, pad = 6): maplibregl.MapGeoJSONFeature | null {
   const layers = placeLayerIds(map)
   if (!layers.length) return null
-  const pad = 6
   try {
     return map.queryRenderedFeatures(p as maplibregl.Point, { layers })[0]
-      ?? map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers })[0] ?? null
+      ?? (pad ? map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers })[0] : null) ?? null
   } catch { return null /* layer torn down mid-click */ }
 }

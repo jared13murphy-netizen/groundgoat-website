@@ -110,6 +110,15 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
   return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
+/** The chosen kinds, and of those only the places that have room at this zoom
+ *  (the same rule as the app): each place carries the first zoom it shows at
+ *  with every kind on (`z`) and with only its own kind on (`k`), worked out
+ *  when the files are made. A file without the numbers shows every place. */
+export const placeCatFilter = (cats: PlaceCat[]) => ['all',
+  ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
+  ['<=', ['coalesce', ['get', new Set(cats.map((c) => c.group)).size > 1 ? 'z' : 'k'], 0], ['zoom']],
+]
+
 /** The archives to load for a view: only states it touches, only kinds a
  *  chosen category is in. OpenStreetMap first, so it is drawn underneath. */
 export function placeFilesInView(
