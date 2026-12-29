@@ -2465,7 +2465,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const [showSales, setShowSales] = useState(initialMapSettings.showSales)
   // Places (owner 12/28): hidden by default; the last choice is remembered.
   const [places, setPlaces] = useState<PlacesChoice>(initialMapSettings.places)
-  const [placesPanelOpen, setPlacesPanelOpen] = useState(false)
   // Modes that need parcels to work show them whatever the switch says
   // (the saved switch is untouched; leaving the mode hides them again):
   // Find Comps, Map It / the tract editor, Choose Parcel. A live Goat
@@ -2921,7 +2920,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setNationalOnState(cur => ({ ...cur, ...changes }))
   }, [])
   const [nationalAvailability, setNationalAvailability] = useState<NationalAvailability>(EMPTY_AVAILABILITY)
-  // The places archives in that same listing (none = no Places button).
+  // The places archives in that same listing (none = no Places tile).
   const [placeFiles, setPlaceFiles] = useState<string[]>([])
   const nationalAvailRef = useRef<NationalAvailability>(EMPTY_AVAILABILITY)
   useEffect(() => { nationalAvailRef.current = nationalAvailability }, [nationalAvailability])
@@ -3000,7 +2999,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Utilities control (map-outline icon + wrench badge). Replaces the old
   // separate bottom-left Layers button/panel and Aerial-year button/popup.
   const [utilitiesOpen, setUtilitiesOpen] = useState(false)
-  const [utilitiesView, setUtilitiesView] = useState<'menu' | 'layers' | 'year' | 'pin' | 'drawArea'>('menu')
+  const [utilitiesView, setUtilitiesView] = useState<'menu' | 'layers' | 'places' | 'year' | 'pin' | 'drawArea'>('menu')
   // Map Year picker opened from the Layers panel's "Aerial year" basemap
   // tile returns to Layers after a pick; from the menu tile, to the menu.
   const [yearReturnView, setYearReturnView] = useState<'menu' | 'layers'>('menu')
@@ -13904,17 +13903,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           just no longer opened from here. See utilitiesToggleSignal
           effect above for the nav-bar wiring. */}
 
-      {/* Places (owner 12/28): round button above Goat Search + its panel.
-          Not while mapping: the Map It bar is at the bottom then. */}
-      {layersEnabled && placeFiles.length > 0 && !mappingMode && (
-        <PlacesPanel
-          open={placesPanelOpen}
-          onOpenChange={setPlacesPanelOpen}
-          choice={places}
-          onChoose={setPlaces}
-        />
-      )}
-
       {/* No click-catcher behind the Utilities panel (owner 2026-09-08:
           the map must stay fully usable — pan/zoom/click — while the
           panel is open). The panel closes via its X or Escape. */}
@@ -13975,7 +13963,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               </button>
             )}
             <span style={{ color: '#fff', fontSize: 16, fontWeight: 700 }}>
-              {utilitiesView === 'layers' ? 'Layers' : utilitiesView === 'year' ? 'Map Year' : utilitiesView === 'pin' ? (pin?.savedId ? 'Saved Pin' : 'Pin') : utilitiesView === 'drawArea' ? 'Quick Draw' : 'My Maps'}
+              {utilitiesView === 'layers' ? 'Layers' : utilitiesView === 'places' ? PLACE_LABELS.tool : utilitiesView === 'year' ? 'Map Year' : utilitiesView === 'pin' ? (pin?.savedId ? 'Saved Pin' : 'Pin') : utilitiesView === 'drawArea' ? 'Quick Draw' : 'My Maps'}
             </span>
           </div>
           <button
@@ -14049,6 +14037,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     onClick={() => setUtilitiesView('layers')}
                   />
                 )}
+                {/* Same gate as Layers (owner 12/28). */}
+                {layersEnabled && placeFiles.length > 0 && (
+                  <UtilityTile
+                    icon={<PlacesIcon size={20} />}
+                    label={PLACE_LABELS.tool}
+                    active={placesOn}
+                    onClick={() => setUtilitiesView('places')}
+                  />
+                )}
                 <UtilityTile
                   icon={<CalendarIcon size={20} />}
                   label="Map Year"
@@ -14092,15 +14089,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                   label="Goat Search"
                   onClick={() => { setUtilitiesOpen(false); onOpenGoatSearch?.() }}
                 />
-                {/* Same gate as Layers (owner 12/28). */}
-                {layersEnabled && placeFiles.length > 0 && (
-                  <UtilityTile
-                    icon={<PlacesIcon size={20} />}
-                    label={PLACE_LABELS.tool}
-                    active={placesOn}
-                    onClick={() => { setUtilitiesOpen(false); setPlacesPanelOpen(true) }}
-                  />
-                )}
               </div>
               <MyMapsSectionLabel>Show on Map</MyMapsSectionLabel>
               {/* Show Parcels / Show Sales (owner 12/24: "the screen is too
@@ -14363,6 +14351,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               nationalOn={nationalOn}
               setNationalOn={setNationalOn}
             />
+          )}
+
+          {/* Choosing closes My Maps, so the places show on the map. */}
+          {utilitiesView === 'places' && layersEnabled && placeFiles.length > 0 && (
+            <PlacesPanel choice={places} onChoose={(c) => { setPlaces(c); setUtilitiesOpen(false) }} />
           )}
 
           {utilitiesView === 'year' && (

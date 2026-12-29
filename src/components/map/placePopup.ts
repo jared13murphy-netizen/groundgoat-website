@@ -1,11 +1,11 @@
 /**
  * A place's pop-up on the Explore map (owner-approved design 12/28): photo
- * with the distance on it, the kind's icon, name, "Kind · street, town", then
+ * with the distance on it, the kind's icon, name, "Kind · street, town" (no name: the kind once), then
  * Directions, Call, Site and Street View. With no photo the icon sits beside the name. Looks are in globals.css (.gg-place-popup). Text is always
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from '@/lib/maplibre'
-import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, streetViewUrl } from '@/lib/places'
+import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines, streetViewUrl } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -38,7 +38,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   const at = { lng: Number(p.lng) || x, lat: Number(p.lat) || y }
   const cat = PLACE_CATS.find((c) => c.cat === p.cat)
   const kind: string = placeLabelCase(p.type) || cat?.label || 'Place'
-  const name: string = p.name || kind
+  const { name, sub: subText } = placeTitleLines(p.name, kind, placeAddressLine(p))
 
   const box = el('div', 'gg-pp')
   box.setAttribute('role', 'dialog')
@@ -56,7 +56,6 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
     icon.append(glyph)
   }
 
-  const where = placeAddressLine(p)
   const buttons = el('div', 'gg-pp-buttons')
   const link = (text: string, href: string, label: string, newTab: boolean, className = '') => {
     const a = el('a', className, text)
@@ -74,7 +73,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   link(PLACE_LABELS.streetView, streetViewUrl(at.lat, at.lng), `Street View at ${name}, opens Google Maps in a new tab`, true)
 
   const text = el('div', 'gg-pp-text')
-  const sub = el('div', 'gg-pp-sub', where ? `${kind} · ${where}` : kind)
+  const sub = el('div', 'gg-pp-sub', subText)
   text.append(el('div', 'gg-pp-name', name), sub)
   const head = el('div', 'gg-pp-head')
   head.append(icon, text)
@@ -112,7 +111,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   void knownPosition().then((me) => {
     if (!me || !popup.isOpen()) return
     const away = `${fmtMiles(Math.max(milesBetween(me, at), 0.1))} mi`
-    sub.append(el('span', 'gg-pp-away-text', ` · ${away}`))
+    sub.append(el('span', 'gg-pp-away-text', subText ? ` · ${away}` : away))
     box.append(el('div', 'gg-pp-away', away))
   })
   return popup

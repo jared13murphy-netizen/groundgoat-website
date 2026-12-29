@@ -180,6 +180,14 @@ function normalCase(text: string): string {
   })
 }
 
+/** A pop-up's name line and the grey line under it. No name (or a name that only
+ *  repeats the kind): the kind is the name line and is not said again below. */
+export function placeTitleLines(name: unknown, kind: string, where: string): { name: string; sub: string } {
+  const own = String(name ?? '').trim()
+  const named = own !== '' && own.toLowerCase() !== kind.toLowerCase()
+  return { name: named ? own : kind, sub: [named ? kind : '', where].filter(Boolean).join(' · ') }
+}
+
 /** "street, town" as shown to a person. Street and town are judged separately. */
 export function placeAddressLine(place: { street?: string | null; city?: string | null }): string {
   return [place.street, place.city].map((t) => normalCase((t ?? '').trim())).filter(Boolean).join(', ')

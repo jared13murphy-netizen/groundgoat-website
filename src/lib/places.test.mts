@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, streetViewUrl,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, streetViewUrl,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -78,6 +78,16 @@ for (const [street, city, want] of [
   ['', undefined, ''],
 ] as const) assert.equal(placeAddressLine({ street, city }), want)
 
+// a place with no name says its kind once, in every category (owner 12/29)
+for (const { label } of PLACE_CATS) {
+  for (const none of [undefined, null, '', ' ', label, label.toUpperCase()]) {
+    assert.deepEqual(placeTitleLines(none, label, ''), { name: label, sub: '' })
+    assert.deepEqual(placeTitleLines(none, label, 'Ames'), { name: label, sub: 'Ames' })
+  }
+  assert.deepEqual(placeTitleLines('Big Creek', label, 'Polk City'), { name: 'Big Creek', sub: `${label} · Polk City` })
+}
+assert.deepEqual(placeTitleLines('Big Creek', 'Boat Ramp', ''), { name: 'Big Creek', sub: 'Boat Ramp' })
+
 // the map: every paying subscriber (accessGate.test.mts), like the other layers; removed when off, the old layer gone
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
 assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
@@ -85,6 +95,14 @@ assert.ok(src.includes('setLayersEnabled(canUseLayersAndPlaces(me))') && src.spl
 assert.ok(src.includes('map.getZoom() < placeChoiceMinZoom(places)'))
 assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
 assert.ok(!src.includes('Show Places') && src.includes('label={PLACE_LABELS.tool}') && src.includes('<PlacesPanel'))
+// the website's Places is a My Maps tile right after Layers, opening inside My Maps; no button on the map (owner 12/29)
+const tools = src.slice(src.indexOf('>Map Tools</MyMapsSectionLabel>'), src.indexOf('>Show on Map</MyMapsSectionLabel>'))
+const tileAt = (label: string) => tools.indexOf(`label=${label}`)
+assert.ok(tileAt('"Layers"') > 0 && tileAt('"Layers"') < tileAt('{PLACE_LABELS.tool}') && tileAt('{PLACE_LABELS.tool}') < tileAt('"Map Year"'))
+assert.match(tools, /\{layersEnabled && placeFiles\.length > 0 && \(\s*<UtilityTile\s*icon=\{<PlacesIcon size=\{20\} \/>\}\s*label=\{PLACE_LABELS\.tool\}\s*active=\{placesOn\}\s*onClick=\{\(\) => setUtilitiesView\('places'\)\}/)
+assert.match(src, /\{utilitiesView === 'places' && layersEnabled && placeFiles\.length > 0 && \(\s*<PlacesPanel /)
+assert.ok(src.split('<PlacesPanel').length === 2 && src.split('<PlacesIcon').length === 2)
+assert.ok(!readFileSync(new URL('../components/map/PlacesPanel.tsx', import.meta.url), 'utf8').includes('places-button'))
 // the pop-up never makes the browser ask for the person's location
 const popupSrc = readFileSync(new URL('../components/map/placePopup.ts', import.meta.url), 'utf8')
 assert.ok(popupSrc.indexOf("state !== 'granted'") > 0 && popupSrc.indexOf("state !== 'granted'") < popupSrc.indexOf('getCurrentPosition'))
