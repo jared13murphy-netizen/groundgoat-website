@@ -5,16 +5,17 @@
 // choice at a time; choosing closes the panel.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { EyeOff, MapPin, X, createLucideIcon } from 'lucide-react'
+import { EyeOff, Grip, X, createLucideIcon } from 'lucide-react'
 import { PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, PLACES_ATTRIBUTION, PLACES_NOTICE, type PlacesChoice } from '@/lib/places'
 
 const PINK = '#F58CDE'
-/** The Places icon (owner's pick 12/28: town buildings, Tabler
- *  "building-community", MIT), made as a lucide icon so it takes the same
- *  size / strokeWidth as every other icon. Round button + Map Tools tile. */
-export const PlacesIcon = createLucideIcon('town-buildings', [
-  ['path', { d: 'M8 9l5 5v7h-5v-4m0 4h-5v-7l5 -5m1 1v-6a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v17h-8', key: 'walls' }],
-  ['path', { d: 'M13 7v.01M17 7v.01M17 11v.01M17 15v.01', key: 'windows' }],
+/** The Places icon (owner 12/28): two buildings, the shape of Ionicons
+ *  "business-outline" (MIT) that the app uses, made as a lucide icon so it
+ *  takes the same size / strokeWidth. Round button + Map Tools tile. */
+export const PlacesIcon = createLucideIcon('two-buildings', [
+  ['path', { d: 'M8.25 19.5v3M3.75 1.5h9a1.5 1.5 0 0 1 1.5 1.5v19.3125a.1875 .1875 0 0 1 -.1875 .1875H2.25V3a1.5 1.5 0 0 1 1.5 -1.5z', key: 'tall' }],
+  ['path', { d: 'M15 9h5.25a1.5 1.5 0 0 1 1.5 1.5v12h-7.5V9.75a.75 .75 0 0 1 .75 -.75z', key: 'low' }],
+  ['path', { d: 'M4.5 4.5v.01M4.5 8.25v.01M4.5 12v.01M4.5 15.75v.01M4.5 19.5v.01M8.25 4.5v.01M8.25 8.25v.01M8.25 12v.01M8.25 15.75v.01M12 4.5v.01M12 8.25v.01M12 12v.01M12 15.75v.01M12 19.5v.01M15.75 12v.01M15.75 15.75v.01M15.75 19.5v.01M18.75 12v.01M18.75 15.75v.01M18.75 19.5v.01', strokeWidth: 1.3, key: 'windows' }],
 ])
 
 export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
@@ -31,7 +32,9 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
   const close = () => { onOpenChange(false); buttonRef.current?.focus({ preventScroll: true }) }
   useEffect(() => {
     if (!open) return
-    panelRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    const kinds = panelRef.current
+    const first = kinds?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? kinds?.querySelector<HTMLElement>('[aria-pressed]')
+    first?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       onOpenChange(false)
@@ -70,7 +73,8 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
               // White with dark icons, like the zoom and compass buttons above it.
               className="absolute right-[10px] flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#333] hover:bg-[#f2f2f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563eb]"
               style={{ bottom: 148, zIndex: 10, boxShadow: '0 0 0 2px rgba(0,0,0,0.1)' }}>
-        <PlacesIcon size={20} aria-hidden />
+        {/* 3 px lines, as the zoom buttons' + and − are drawn. */}
+        <PlacesIcon size={26} strokeWidth={3} absoluteStrokeWidth aria-hidden />
         {on && <span aria-hidden data-testid="places-on-dot" className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: PINK }} />}
       </button>
       <AnimatePresence>
@@ -90,14 +94,14 @@ export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
               </button>
             </div>
             <div role="group" aria-label={PLACE_LABELS.tool} className="grid grid-cols-4 gap-x-2 gap-y-3">
-              {item('all', PLACE_LABELS.all, '#fff', <MapPin size={24} color="#000" />)}
+              {item('all', PLACE_LABELS.all, PINK, <Grip size={26} strokeWidth={3} color="#000" />)}
               {PLACE_GROUPS.map((g) => {
                 const c = PLACE_CATS.find((k) => k.group === g.key)!
                 // eslint-disable-next-line @next/next/no-img-element
                 return item(g.key, g.label, c.color, <img src={`/map-icons/gg-poi-${c.cat}.png`} alt="" width={26} height={26} />,
                   'title' in g ? g.title : undefined)
               })}
-              {item('none', PLACE_LABELS.none, '#3f3f46', <EyeOff size={22} color="#fff" />)}
+              {on && item('none', PLACE_LABELS.none, '#3f3f46', <EyeOff size={22} color="#fff" />)}
             </div>
             <details className="mt-3 text-[10px] leading-snug text-white/60">
               <summary className="cursor-pointer">{PLACES_ATTRIBUTION.overture}, {PLACES_ATTRIBUTION.osm}</summary>

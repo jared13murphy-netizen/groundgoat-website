@@ -15,6 +15,10 @@ export const PLACE_LABELS = {
   directions: 'Directions', call: 'Call', site: 'Site', streetView: 'Street View',
 } as const
 
+/** The files say "Truck stop", "Breakfast and brunch restaurant" (the same rule as the app). */
+export const placeLabelCase = (s: unknown): string =>
+  String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
+
 /** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
   { key: 'fuel', label: 'Fuel' },
@@ -58,6 +62,8 @@ export const PLACE_CATS: PlaceCat[] = [
 
 /** Nothing is drawn or requested below this zoom (food starts at 11, in the files). */
 export const PLACES_MINZOOM = 9
+/** The zoom a choice starts drawing at (the same rule as the app). */
+export const placeChoiceMinZoom = (choice: PlacesChoice): number => (choice === 'food' ? 11 : PLACES_MINZOOM)
 
 export const PLACES_ATTRIBUTION: Record<PlaceKind, string> = {
   overture: '© Overture Maps Foundation',

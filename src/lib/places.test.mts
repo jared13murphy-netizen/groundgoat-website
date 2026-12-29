@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, streetViewUrl,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, streetViewUrl,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -17,6 +17,12 @@ assert.deepEqual(only('boat_ramps').map((c) => c.cat), ['boat_ramp', 'access_poi
 // owner 12/28: every word of a label is capitalised
 for (const l of [...PLACE_GROUPS, ...PLACE_CATS].map((x) => x.label).concat(Object.values(PLACE_LABELS))) assert.ok(/^[A-Z][a-z]+( [A-Z][a-z]+)*$/.test(l), l)
 assert.deepEqual([PLACE_LABELS.all, PLACE_LABELS.none, PLACE_LABELS.streetView], ['Show All', 'Hide Places', 'Street View'])
+
+assert.equal(placeLabelCase('Coffee shop'), 'Coffee Shop'); assert.equal(placeLabelCase('Breakfast and brunch restaurant'), 'Breakfast and Brunch Restaurant')
+assert.equal(placeLabelCase(undefined), '')
+// food starts at zoom 11 in the files, the rest at 9
+assert.equal(placeChoiceMinZoom('food'), 11)
+for (const c of ['all', 'fuel', 'community'] as const) assert.equal(placeChoiceMinZoom(c), 9)
 
 // only the new archives, never the retired <ST>_poi ones
 const listing = ['IA_poi.pmtiles', 'IA_places.pmtiles', 'IA_places_osm.pmtiles', 'IL_places.pmtiles', 'IL_places_osm.pmtiles',
@@ -67,6 +73,7 @@ for (const [street, city, want] of [
 // the map: same gate as the other layers, removed when off, the old layer gone
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
 assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
+assert.ok(src.includes('map.getZoom() < placeChoiceMinZoom(places)'))
 assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
 assert.ok(!src.includes('Show Places') && src.includes('label={PLACE_LABELS.tool}') && src.includes('<PlacesPanel'))
 // the pop-up never makes the browser ask for the person's location

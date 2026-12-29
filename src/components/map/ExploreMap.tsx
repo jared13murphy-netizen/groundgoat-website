@@ -80,7 +80,7 @@ import {
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
-import { PLACE_LABELS, PLACES_MINZOOM, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
+import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, type PlacesChoice } from '@/lib/places'
 import { loadPlaceIcons, placeAt, placeLayerId, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
 import PlacesPanel, { PlacesIcon } from './PlacesPanel'
@@ -11364,6 +11364,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }).catch(() => { /* map torn down */ })
     return () => { live = false; map.off('moveend', sync) }
   }, [mapLoaded, placesOn, placeFiles, places])
+  // The choice (new or remembered) draws nothing this far out: say so.
+  const [placesTooFar, setPlacesTooFar] = useState(false)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded || !placesOn) return
+    const check = () => setPlacesTooFar(map.getZoom() < placeChoiceMinZoom(places))
+    check()
+    map.on('zoom', check)
+    return () => { map.off('zoom', check); setPlacesTooFar(false) }
+  }, [mapLoaded, placesOn, places])
   // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
   // the tap; the ground under the place (parcel, soil, saved map) yields.
   useEffect(() => {
@@ -13441,7 +13451,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       {/* Persistent toast: visible while an overlay is active and the map
           is zoomed out too far to render it. Clears automatically on zoom-in
           or overlay toggle. White bg / black text per spec. */}
-      {zoomTooFar && (
+      {(zoomTooFar || placesTooFar) && (
         <div
           role="status"
           aria-live="polite"
@@ -13462,7 +13472,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             whiteSpace: 'nowrap',
           }}
         >
-          {zoomTooFar}
+          {zoomTooFar || `Zoom in to see ${PLACE_LABELS.tool}`}
         </div>
       )}
 
@@ -13906,10 +13916,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           open={placesPanelOpen}
           onOpenChange={setPlacesPanelOpen}
           choice={places}
-          onChoose={(c) => {
-            if (c !== 'none' && (mapRef.current?.getZoom() ?? PLACES_MINZOOM) < PLACES_MINZOOM) showZoomToast(`Zoom in to view ${PLACE_LABELS.tool}`)
-            setPlaces(c)
-          }}
+          onChoose={setPlaces}
         />
       )}
 

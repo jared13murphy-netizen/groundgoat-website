@@ -5,7 +5,7 @@
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from 'maplibre-gl'
-import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, streetViewUrl } from '@/lib/places'
+import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, streetViewUrl } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -37,7 +37,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   const [x, y] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
   const at = { lng: Number(p.lng) || x, lat: Number(p.lat) || y }
   const cat = PLACE_CATS.find((c) => c.cat === p.cat)
-  const kind: string = cat?.label || 'Place'
+  const kind: string = placeLabelCase(p.type) || cat?.label || 'Place'
   const name: string = p.name || kind
 
   const box = el('div', 'gg-pp')
@@ -111,7 +111,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   // On the photo as a pill, else at the end of the grey line (globals.css).
   void knownPosition().then((me) => {
     if (!me || !popup.isOpen()) return
-    const away = `${fmtMiles(milesBetween(me, at))} mi`
+    const away = `${fmtMiles(Math.max(milesBetween(me, at), 0.1))} mi`
     sub.append(el('span', 'gg-pp-away-text', ` · ${away}`))
     box.append(el('div', 'gg-pp-away', away))
   })

@@ -587,3 +587,6 @@ select:-webkit-autofill {
 .gg-pp-with-photo .gg-pp-close { right: auto; left: 8px; background: rgba(0,0,0,0.6); color: #fff; }
 .gg-pp-with-photo .gg-pp-away { display: block; position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.6); color: #fff; font-size: 12px; font-weight: 600; }
 .gg-pp-with-photo .gg-pp-away-text { display: none; }
+
+/* Signed in, plan answer not in yet: no trial / charge words (lib/trialCopy). */
+html[data-trial-wait] [data-trial-line] { visibility: hidden; }
