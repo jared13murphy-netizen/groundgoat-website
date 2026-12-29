@@ -19,20 +19,25 @@ export const PLACE_LABELS = {
 export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
-/** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
+/** `zoom` = the first zoom each kind draws at; below
+ *  it the map says to zoom in. From there every spot with places of the kind
+ *  shows at least the best-known one, and the others as they separate. Food and
+ *  Community are the crowded kinds, so they start later. The tile build keeps the
+ *  same numbers (gg-places-build scripts/tile_places.py FLOOR).
+ *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
-  { key: 'fuel', label: 'Fuel' },
-  { key: 'food', label: 'Food' },
-  { key: 'groceries', label: 'Groceries' },
-  { key: 'lodging', label: 'Lodging' },
-  { key: 'farm_supply', label: 'Farm Supply' },
-  { key: 'sale_barns', label: 'Sale Barns' },
-  { key: 'boat_ramps', label: 'Boat Ramps', title: 'Boat Ramps and Water Access' },
-  { key: 'hardware', label: 'Hardware' },
-  { key: 'banks', label: 'Banks' },
-  { key: 'vets', label: 'Vets' },
-  { key: 'medical', label: 'Medical' },
-  { key: 'community', label: 'Community', title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
+  { key: 'fuel', label: 'Fuel', zoom: 9 },
+  { key: 'food', label: 'Food', zoom: 11 },
+  { key: 'groceries', label: 'Groceries', zoom: 9 },
+  { key: 'lodging', label: 'Lodging', zoom: 9 },
+  { key: 'farm_supply', label: 'Farm Supply', zoom: 9 },
+  { key: 'sale_barns', label: 'Sale Barns', zoom: 9 },
+  { key: 'boat_ramps', label: 'Boat Ramps', zoom: 9, title: 'Boat Ramps and Water Access' },
+  { key: 'hardware', label: 'Hardware', zoom: 9 },
+  { key: 'banks', label: 'Banks', zoom: 9 },
+  { key: 'vets', label: 'Vets', zoom: 9 },
+  { key: 'medical', label: 'Medical', zoom: 9 },
+  { key: 'community', label: 'Community', zoom: 11, title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
 ] as const
 export type PlaceGroup = typeof PLACE_GROUPS[number]['key']
 
@@ -60,10 +65,15 @@ export const PLACE_CATS: PlaceCat[] = [
   { cat: 'post_office', label: 'Post Office', color: '#1d4ed8', group: 'community', kind: 'osm' },
 ]
 
-/** Nothing is drawn or requested below this zoom (food starts at 11, in the files). */
+/** Nothing is drawn or requested below this zoom. */
 export const PLACES_MINZOOM = 9
-/** The zoom a choice starts drawing at (the same rule as the app). */
-export const placeChoiceMinZoom = (choice: PlacesChoice): number => (choice === 'food' ? 11 : PLACES_MINZOOM)
+const groupZoom = (group: PlaceGroup): number => PLACE_GROUPS.find((g) => g.key === group)!.zoom
+/** The zoom from which every kind of a choice is drawn (the same rule as the
+ *  app). Show All: each kind starts at its own zoom, so this is the last one. */
+export const placeChoiceMinZoom = (choice: PlacesChoice): number =>
+  Math.max(PLACES_MINZOOM, ...placeCatsFor(choice).map((c) => groupZoom(c.group)))
+/** "Zoom in to see …" while part of the choice is not drawn yet. */
+export const placesHint = (choice: PlacesChoice): string => (choice === 'all' ? 'More Places' : PLACE_LABELS.tool)
 
 export const PLACES_ATTRIBUTION: Record<PlaceKind, string> = {
   overture: '© Overture Maps Foundation',
@@ -110,10 +120,11 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
   return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
-/** The chosen kinds, and of those only the places that have room at this zoom
- *  (the same rule as the app): each place carries the first zoom it shows at
- *  with every kind on (`z`) and with only its own kind on (`k`), worked out
- *  when the files are made. A file without the numbers shows every place. */
+/** The chosen kinds, and of those the places with room for their icon at this
+ *  zoom: each place carries the first zoom it shows at with every kind on (`z`)
+ *  and with only its own kind on (`k`), worked out by the tile build
+ *  (gg-places-build scripts/tile_places.py). Only a better-known place ever
+ *  holds one back, so the layer draws all of these, whatever label is there. */
 export const placeCatFilter = (cats: PlaceCat[]) => ['all',
   ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
   ['<=', ['coalesce', ['get', new Set(cats.map((c) => c.group)).size > 1 ? 'z' : 'k'], 0], ['zoom']],
