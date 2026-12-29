@@ -94,13 +94,20 @@ export function quoteUserPrice(q: AddUserQuote): string | null {
 
 export interface QuoteText { pays: boolean; canAdd: boolean; headline: string; detail: string }
 
-export function quoteText(q: AddUserQuote, opts: { nextBillDate?: string | null; trialRunning?: boolean }): QuoteText {
+/** Adding users while the firm's cancelled free trial is still on (12/28). */
+export const cancelledTrialUsersText = (day: string | null): string =>
+  `Your plan is cancelled${day ? ` and ends on ${day}` : ''}. New users have access ${day ? 'until then' : 'until it ends'} and nothing is charged.`
+
+export function quoteText(q: AddUserQuote, opts: { nextBillDate?: string | null; trialRunning?: boolean; trialCancelled?: boolean; cancelledTrialEnd?: string | null }): QuoteText {
   if (q.freeSeat) {
     // Includes the 2nd user of a 1-user firm: the 2-user minimum already pays for them.
     return { pays: false, canAdd: true, headline: '$0.00 more', detail: 'Your plan already pays for this user, so adding them costs nothing. Your bill stays the same.' }
   }
   if (q.chargeNow == null) {
     return { pays: false, canAdd: false, headline: 'Users cannot be added right now', detail: 'Your firm’s subscription is not active. Update your payment method in Manage Billing to add users.' }
+  }
+  if (opts.trialCancelled && q.chargeNow <= 0) {
+    return { pays: false, canAdd: true, headline: 'Nothing is charged', detail: cancelledTrialUsersText(opts.cancelledTrialEnd ?? null) }
   }
   const price = quoteUserPrice(q)
   const adds = price ? `This adds one user at ${price}.` : 'This adds one user.'
