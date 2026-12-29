@@ -38,7 +38,7 @@ assert.ok(!landing2.includes('firmRates(planSwitch.firm, cycle) : `${price.amoun
 const home = readFileSync(new URL('../components/HomePage.tsx', import.meta.url), 'utf8')
 assert.ok(home.includes("alt={nationwide ? 'Ground Goat Explore Map — every U.S. state covered' : 'Ground Goat Explore Map'}"))
 const terms = readFileSync(new URL('../app/terms/page.tsx', import.meta.url), 'utf8')
-assert.ok(!terms.includes('Every subscription begins with a 30-day free trial') && terms.includes('if you have already used a free trial, you are charged when you subscribe'))
+assert.ok(!terms.includes('Every subscription begins with a 30-day free trial') && terms.includes('If you come back after using your free trial, you are charged when you subscribe'))
 // Discounted add-user price: now the server's quote (addUserQuote.test.mts).
 
 const upgrade = read('../app/upgrade/page.tsx')

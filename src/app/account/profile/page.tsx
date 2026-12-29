@@ -386,7 +386,7 @@ export default function ProfilePage() {
         <div className="card mt-8 border-red-500/30">
           <h3 className="font-semibold text-white mb-2">Delete Account</h3>
           <p className="text-gg-gray-400 text-sm mb-4">
-            Permanently delete your account and all associated data. This action cannot be undone.
+            Permanently delete your account. This action cannot be undone. Your Goat Search questions are kept unless you email info@groundgoat.com and ask us to delete them.
           </p>
           <button
             onClick={handleDeleteClick}
@@ -448,7 +448,7 @@ export default function ProfilePage() {
             ) : (
               <>
                 <p className="text-gg-gray-400 mb-4">
-                  Are you sure you want to delete your account? This action cannot be undone and will permanently delete all your data.
+                  Are you sure you want to delete your account? This action cannot be undone. Your Goat Search questions are kept unless you email info@groundgoat.com and ask us to delete them.
                 </p>
 
                 {deleteError && (
