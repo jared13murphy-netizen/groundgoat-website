@@ -45,7 +45,8 @@ import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
-import { parcelLabelTextField } from '@/lib/parcelLabel'
+import { parcelLabelSortKey, parcelLabelTextField } from '@/lib/parcelLabel'
+import { skipHiddenLabels } from '@/lib/skipHiddenLabels'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
@@ -6412,6 +6413,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return { url: sameOrigin(url) }
       },
     })
+    skipHiddenLabels(map) // before the first frame builds the shaders
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
     const detachImagery = attachEsriImagery(map, 'osm', () => aerialYearRef.current !== null)
@@ -7937,6 +7939,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // gg_label_* strings, printed as sent (src/lib/parcelLabel.ts).
         // Show Sales off (owner 12/26): owner + acres only, no last sale.
         'text-field': parcelLabelTextField('Sold: ', salesShownRef.current),
+        // Tiny lots only get the room bigger parcels leave (12/29).
+        'symbol-sort-key': parcelLabelSortKey(),
         'text-font': ['Open Sans Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
