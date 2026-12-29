@@ -3,7 +3,7 @@
 // set. The server says so on:
 //   GET /api/auth/me            free_account: 'basic_state' | 'premium_state'
 //                               (left out when not free), free_account_expires_at,
-//                               nationwide_plan true, trial_eligible false
+//                               nationwide_plan true (trial_eligible is checkout's answer)
 //   GET /api/subscriptions/areas free_account (same), manual_access true;
 //                               `areas` lists only the person's REAL rows
 //   GET /api/subscriptions      + one synthetic row is_free_account true,

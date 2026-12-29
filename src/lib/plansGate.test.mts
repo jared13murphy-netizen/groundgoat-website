@@ -13,7 +13,7 @@ assert.ok(PLANS_RETRY_DELAYS_MS.length >= 2 && PLANS_RETRY_DELAYS_MS.every((ms) 
 
 const su = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')
 assert.ok(su.includes("if (step >= 2 && gate !== 'ok') return"), 'no checkout on a guess')
-assert.ok(su.includes("{step === 2 && gate === 'ok' && ("))
+assert.ok(su.includes("{step === 2 && gate === 'ok' && !planPending && ("))
 assert.ok(su.includes("{step === 3 && gate === 'ok' && selectedPlan === 'firm' && ("))
 assert.ok(su.includes("{step === 3 && gate === 'ok' && selectedPlan !== 'firm' && ("), 'no state picker on a guess')
 assert.ok(su.includes("We couldn&apos;t load the plans."))

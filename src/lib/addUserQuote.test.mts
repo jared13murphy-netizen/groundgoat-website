@@ -28,6 +28,9 @@ assert.equal(quoteText(free, {}).headline, '$0.00 more')
 // trial: nothing today
 const trial = readAddUserQuote({ ...{ quote_ts: 1, free_seat: false, charge_now: 0, per_user_price: 40,
   per_user_price_after_discount: 40, discount: null, cycle: 'monthly' } })!
+const ct = quoteText(trial, { trialRunning: true, trialCancelled: true, cancelledTrialEnd: 'January 5, 2027' })
+assert.equal(ct.detail, 'Your plan is cancelled and ends on January 5, 2027. New users have access until then and nothing is charged.')
+assert.ok(ct.canAdd && !ct.pays)
 const tt = quoteText(trial, { nextBillDate: 'January 5, 2027', trialRunning: true })
 assert.equal(tt.headline, 'Nothing is charged today')
 assert.ok(tt.detail.includes('Your 30 days free run until January 5, 2027.'))
