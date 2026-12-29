@@ -29,7 +29,7 @@ import { STATE_NAMES } from '@/components/map/mapConstants'
 // under plain node); re-exported here so every page keeps one import path.
 export {
   ALLOWED_ROLES, getAllowedStates, isRestrictedIndividual, isAppOnlySubscriber,
-  isAllowedForExplore, isNationwidePlan, tutorialsBackHref, tutorialsRedirect,
+  isAllowedForExplore, isNationwidePlan, canUseLayersAndPlaces, tutorialsBackHref, tutorialsRedirect,
 } from './accessGate'
 
 // Shared "restricted" definition for UI surfaces that already have an

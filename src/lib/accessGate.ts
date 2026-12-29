@@ -62,6 +62,14 @@ export function isAllowedForExplore(me: any): boolean {
   return ALLOWED_ROLES.includes(me?.account_type) || isRestrictedIndividual(me)
 }
 
+/** Layers and Places (owner 12/17, 12/28): every paying subscriber (Basic,
+ *  Premium, firms) and staff, never only Premium. The server's answer
+ *  (get_layers_entitlement); a Basic subscriber still has no website map
+ *  to see them on. The admin check covers an older server without the field. */
+export function canUseLayersAndPlaces(me: any): boolean {
+  return me?.can_use_layers === true || me?.account_type === 'groundgoat_admin'
+}
+
 /** Where /tutorials' Back link goes (CONTRACT §8): the map for anyone who
  *  has it, else the account page. */
 export function tutorialsBackHref(me: any): '/access' | '/account' {

@@ -4,7 +4,7 @@
  * Directions, Call, Site and Street View. With no photo the icon sits beside the name. Looks are in globals.css (.gg-place-popup). Text is always
  * set as text, never as HTML: it comes from public map data.
  */
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, streetViewUrl } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'

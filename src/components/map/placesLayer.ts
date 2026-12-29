@@ -4,7 +4,7 @@
  * each other. An archive is added only while places show, from zoom 9,
  * for the states in view; everything is removed when they are hidden.
  */
-import maplibregl from 'maplibre-gl'
+import type maplibregl from 'maplibre-gl'
 import {
   PLACE_CATS, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeCatFilter, placeFileKind, placeFilesInView, type PlaceCat,
 } from '@/lib/places'

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  getAllowedStates, isRestrictedIndividual, isAppOnlySubscriber, isAllowedForExplore, isNationwidePlan,
+  getAllowedStates, isRestrictedIndividual, isAppOnlySubscriber, isAllowedForExplore, isNationwidePlan, canUseLayersAndPlaces,
   tutorialsBackHref, tutorialsRedirect, ALLOWED_ROLES,
 } from './accessGate.ts'
 
@@ -62,6 +62,30 @@ for (const role of ALLOWED_ROLES) {
 assert.equal(isNationwidePlan({ nationwide_plan: true }), true)
 assert.equal(isNationwidePlan({ nationwide_plan: 'true' }), false, 'only a real true')
 assert.equal(isNationwidePlan(null), false)
+
+// Layers and Places: every paying subscriber (owner 12/28), nobody else. The
+// flags are what GET /api/auth/me sends for each kind of account.
+const firm = (account_type: string, paid: boolean): Me => ({ account_type, allowed_states: null, can_use_layers: paid, can_use_reports: paid })
+const places: [string, Me | null | undefined, boolean][] = [
+  ['Basic', basic({ nationwide_plan: true, can_use_layers: true }), true],
+  ['Basic trial', basic({ nationwide_plan: true, can_use_layers: true, subscription_status: 'trialing' }), true],
+  ['Premium', premium({ nationwide_plan: true }), true],
+  ['Premium trial', premium({ nationwide_plan: true, subscription_status: 'trialing' }), true],
+  ['firm user', firm('firm_user', true), true],
+  ['firm admin', firm('firm_admin', true), true],
+  ['sales', firm('groundgoat_sales', true), true],
+  ['admin, older server', { account_type: 'groundgoat_admin' }, true],
+  ['expired Basic', basic({ allowed_states: [] }), false],
+  ['expired Premium', premium({ can_use_web_map: false, can_use_reports: false, can_use_layers: false, allowed_states: [] }), false],
+  ['expired firm user', firm('firm_user', false), false],
+  ['expired firm admin', firm('firm_admin', false), false],
+  ['signed out', null, false], ['no answer', undefined, false], ['empty answer', {}, false],
+]
+for (const [name, me, yes] of places) assert.equal(canUseLayersAndPlaces(me), yes, `places: ${name}`)
+// Places for Basic opens nothing else: no website map, no Premium features.
+const basicNow = basic({ nationwide_plan: true, can_use_layers: true })
+assert.equal(isAllowedForExplore(basicNow), false)
+assert.equal(isAppOnlySubscriber(basicNow), true)
 
 // /tutorials Back (CONTRACT §8) and the sign-in return.
 assert.equal(tutorialsBackHref(premium()), '/access')

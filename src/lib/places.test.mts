@@ -78,9 +78,10 @@ for (const [street, city, want] of [
   ['', undefined, ''],
 ] as const) assert.equal(placeAddressLine({ street, city }), want)
 
-// the map: same gate as the other layers, removed when off, the old layer gone
+// the map: every paying subscriber (accessGate.test.mts), like the other layers; removed when off, the old layer gone
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
 assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
+assert.ok(src.includes('setLayersEnabled(canUseLayersAndPlaces(me))') && src.split('setLayersEnabled(').length === 2)
 assert.ok(src.includes('map.getZoom() < placeChoiceMinZoom(places)'))
 assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
 assert.ok(!src.includes('Show Places') && src.includes('label={PLACE_LABELS.tool}') && src.includes('<PlacesPanel'))

@@ -81,6 +81,7 @@ import {
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
 import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, type PlacesChoice } from '@/lib/places'
+import { canUseLayersAndPlaces } from '@/lib/stateAccess'
 import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
 import PlacesPanel, { PlacesIcon } from './PlacesPanel'
@@ -4765,14 +4766,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // while this list is empty.
   const ENGINE_PMTILES_STATES: string[] = []
   const [isAdmin, setIsAdmin] = useState(false)
-  // Layers-panel entitlement, from /api/auth/me's can_use_layers —
-  // firm_admin / firm_user / premium_state / staff, NOT basic_state
-  // (owner 2026-07-30). Backed by get_layers_entitlement() server-side,
-  // the same rule that decides Goat Search and the mobile Layers button,
-  // so the three can't drift. The admin OR is a deploy-order fallback:
-  // this frontend can ship before the backend starts sending the field.
-  const [canUseLayers, setCanUseLayers] = useState(false)
-  const layersEnabled = canUseLayers || isAdmin
+  // Layers panel and Places: every paying subscriber, Basic included (owner
+  // 12/17, 12/28). One rule, canUseLayersAndPlaces (lib/accessGate).
+  const [layersEnabled, setLayersEnabled] = useState(false)
 
   // ── Grain elevators (owner 11/9): a yellow grain-bin pin on every elevator;
   // a click opens ElevatorPanel (its bids + the 15 closest within 75 mi).
@@ -4854,11 +4850,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [elevatorOpen])
   // Download/Email Parcel report-button entitlement (owner 2026-08-17:
   // "allow for premium_state and hide for basic_state" — see
-  // main._require_report_access). NOT the same rule as canUseLayers
+  // main._require_report_access). NOT the same rule as layersEnabled
   // above (no firm-level 'firm' subscription bypass, no
   // groundgoat_sales_manager, no @groundgoat.com email bypass) — this is
   // deliberately narrower, so it gets its own state and its own
-  // ALLOWED_ROLES-style fallback rather than reusing canUseLayers.
+  // ALLOWED_ROLES-style fallback rather than reusing layersEnabled.
   //
   // Three-value default (null = "not yet resolved") so the buttons never
   // flash visible then disappear: LandDetailPanel only shows them once
@@ -5024,7 +5020,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (!res.ok) {
           // Don't strand an entitled user behind a transient /me failure —
           // fail open on the report-button gate specifically (isAdmin/
-          // canUseLayers intentionally stay at their false defaults here;
+          // layersEnabled intentionally stay at their false defaults here;
           // canUseReports has the stricter "never hide permanently on a
           // failed lookup" requirement, see its declaration above).
           if (!cancelled) setCanUseReports(true)
@@ -5034,7 +5030,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (cancelled) return
         const admin = me?.account_type === 'groundgoat_admin'
         setIsAdmin(admin)
-        setCanUseLayers(Boolean(me?.can_use_layers))
+        setLayersEnabled(canUseLayersAndPlaces(me))
         setCanUseReports(
           REPORT_ALLOWED_ROLES.includes(me?.account_type) || Boolean(me?.can_use_reports)
         )
