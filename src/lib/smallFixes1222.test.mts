@@ -20,3 +20,8 @@ assert.match(footer, /id="footer-updates-email"\s+type="email"/)
 assert.ok(!/subscription/i.test(footer.slice(footer.indexOf('footer-updates-email') - 200, footer.indexOf('footer-updates-email') + 400)),
   'the updates list is not called a subscription')
 console.log('smallFixes1222: ok')
+
+// Owner 12/28: the email-updates box shows on the home page footer only.
+assert.match(footer, /const onHomePage = usePathname\(\) === '\/'/)
+assert.match(footer, /\{onHomePage && <FooterSubscribeRow \/>\}/)
+assert.equal((footer.match(/<FooterSubscribeRow \/>/g) || []).length, 1)

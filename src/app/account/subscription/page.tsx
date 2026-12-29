@@ -3,7 +3,8 @@
 import { appOrigin } from '@/lib/appOrigin'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { useState, useEffect, useRef } from 'react'
-import { TRIAL_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from '@/lib/trialCancel'
+import { cancelWarning, needsTrialWarning, trialCancelNotice } from '@/lib/trialCancel'
+import { PROMISE_BROKEN_TEXT, continuesText, fetchTrialResume, promiseBroken, readTrialEligible, runsUntilText, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
@@ -69,6 +70,8 @@ interface SubscriptionData {
    *  invoice or Apple's renewal price — the same server reading as the app
    *  and the admin screens. Missing on an older server. */
   next_payment?: NextPayment | null
+  /** A cancelled firm plan that is still on: the server's sentence (12/28). */
+  plan_end_text?: string
 }
 
 // The one self-serve way this account reaches Premium (owner 11/30: every
@@ -428,6 +431,19 @@ export default function SubscriptionPage() {
   // already off, be taken over by the paid Premium plan (the old row is
   // retired when the payment completes); a renewing Apple plan is never
   // offered this (it would bill twice).
+  // Free days left after an ended plan (owner 12/27): read when the box opens.
+  const [premiumResume, setPremiumResume] = useState<TrialResume | null>(null)
+  const [premiumTrialUsed, setPremiumTrialUsed] = useState(false)
+  useEffect(() => {
+    const token = safeStorage.get('auth_token')
+    if (!showPremiumCheckout || !token) return
+    let live = true
+    Promise.all([
+      fetchTrialResume(API_URL, token),
+      fetch(`${API_URL}/api/auth/me`, { headers: { 'Authorization': `Bearer ${token}` } }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([r, me]) => { if (live) { setPremiumResume(r); setPremiumTrialUsed(readTrialEligible(me) === false) } })
+    return () => { live = false }
+  }, [showPremiumCheckout])
   const handlePremiumCheckout = async () => {
     // Switch ON (CONTRACT §2.5): one plan for every state, sent with the home
     // state (the server uses the profile's home state first).
@@ -455,6 +471,10 @@ export default function SubscriptionPage() {
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Checkout did not open.'))
+      }
+      if (promiseBroken(premiumResume, data)) {
+        setPremiumResume(null)
+        throw new Error(PROMISE_BROKEN_TEXT)
       }
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
@@ -581,12 +601,12 @@ export default function SubscriptionPage() {
       })
       if (response.ok) {
         const data = await response.json()
-        // Owner 11/29: on a free trial, say that cancelling ends access at
-        // once BEFORE the Stripe billing page opens.
+        // Owner 11/29: on a free trial, say what cancelling does BEFORE the
+        // Stripe billing page opens (the server's words, 12/27).
         const pageSeesTrial = (subscriptionData?.areas || []).some(
           (sub: any) => sub.status === 'trialing' && sub.payment_platform !== 'apple')
         if (needsTrialWarning(data.on_trial, pageSeesTrial)) {
-          setTrialPortal({ url: data.url, notice: data.trial_cancel_notice || TRIAL_CANCEL_NOTICE })
+          setTrialPortal({ url: data.url, notice: data.trial_cancel_notice || trialCancelNotice(null) })
         } else {
           window.location.href = data.url
         }
@@ -640,7 +660,9 @@ export default function SubscriptionPage() {
         throw new Error(parseApiError(data, 'Failed to resume subscription'))
       }
       setSuccessMessage(data.message || 'Your subscription has been resumed.')
-      await fetchSubscriptions(token)
+      // The answer carries the plan as it is now (12/28); an older server: read it.
+      if (data.subscription) setSubscriptionData(data.subscription)
+      else await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
       setError(err.message || 'Failed to resume subscription')
@@ -855,8 +877,14 @@ export default function SubscriptionPage() {
   // A Stripe sub that's been cancelled stays "active" (with cancelled_at set)
   // until the paid period ends. Offer a one-click resume to undo the pending
   // cancellation. Apple subs can't be resumed from the web.
-  const pendingCancellation = !isAppleManaged && activeSubscriptions.some(sub => sub.cancelled_at)
-  const cancellationDate = activeSubscriptions.find(sub => sub.cancelled_at)?.current_period_end || null
+  // An end date already past (Stripe's end event is late): nothing left to resume.
+  const setToEnd = activeSubscriptions.filter(sub => sub.cancelled_at && !(sub.current_period_end && new Date(sub.current_period_end) <= new Date()))
+  const pendingCancellation = !isAppleManaged && setToEnd.length > 0
+  const cancellationDate = setToEnd[0]?.current_period_end || null
+  // Cancelled during the free trial (owner 12/27): on until the trial ends, never charged.
+  const cancelledTrial = setToEnd.find(sub => sub.status === 'trialing' && sub.payment_platform !== 'apple')
+  const trialEndDay = cancelledTrial?.trial_end || cancelledTrial?.current_period_end
+  const trialRunsUntil = trialEndDay ? formatDate(trialEndDay) : null
   const currentPlanType = activeSubscriptions[0]?.subscription_type || null
   const currentBillingCycle = activeSubscriptions[0]?.billing_cycle || null
   const isBasicPlan = currentPlanType === 'basic_state'
@@ -931,6 +959,10 @@ export default function SubscriptionPage() {
   const renewsOn = billDate(renewRow?.current_period_end) || billDate(upgradePreview?.renews_on_iso) || upgradePreview?.renews_on || null
   const upgradeStatesNote = upgradeUnits > 1 ? ` for all ${upgradeUnits} states` : ''
   const premiumNewTotal = planTotal('premium_state', premiumCycle, sellNationwide ? 1 : Math.max(premiumStates.length, 1))
+  // Get Premium box: trial already used -> charged today (or the free days left), said before checkout.
+  const premiumTrial = premiumTrialUsed || premiumResume?.how === 'checkout'
+    ? trialCopy(false, `$${formatPrice(premiumNewTotal, { cents: true })}/${cycleUnit(premiumCycle)}`, undefined, premiumResume)
+    : null
   // The plan row whose status and dates stand for the whole plan.
   const primaryRow = activeSubscriptions.find(sub => sub.is_primary) || activeSubscriptions[0]
   const stateRows = nationwide ? (primaryRow ? [primaryRow] : []) : activeSubscriptions
@@ -1085,11 +1117,18 @@ export default function SubscriptionPage() {
                 </div>
                 <div>
                   <h3 className="font-semibold text-white">Subscription set to cancel</h3>
+                  {trialRunsUntil ? (
+                    <p className="text-gg-gray-400 text-sm mt-1" data-testid="trial-runs-until">
+                      <span className="text-white">{runsUntilText(trialRunsUntil)}</span>{' '}
+                      If you resume: {continuesText(trialRunsUntil)}
+                    </p>
+                  ) : (
                   <p className="text-gg-gray-400 text-sm mt-1">
                     {shownValue(formatDate(cancellationDate))
                       ? `Your subscription will end on ${formatDate(cancellationDate)}. Resume now to keep your access and continue renewing.`
                       : 'Your subscription is scheduled to cancel. Resume now to keep your access and continue renewing.'}
                   </p>
+                  )}
                 </div>
               </div>
               <button
@@ -1115,6 +1154,9 @@ export default function SubscriptionPage() {
                 <div>
                   <h3 className="font-semibold text-white">Management Firm - Unlimited Access</h3>
                   <p className="text-gg-gray-400 text-sm">You have access to all states and counties.</p>
+                  {subscriptionData.plan_end_text && (
+                    <p className="text-white text-sm mt-1" data-testid="plan-end">Your plan is cancelled. {subscriptionData.plan_end_text}</p>
+                  )}
                 </div>
               </div>
               {/* Firm admins need a way to update their card / view
@@ -1744,6 +1786,7 @@ export default function SubscriptionPage() {
                     Premium — <span className="text-white font-medium">${formatPrice(premiumAfterTotal, { cents: true })}/{unit}</span>
                     {upgradeUnits > 1 ? ` (${upgradeUnits} states)` : ''}.
                   </p>
+                  {cancelledTrial && <p className="text-white font-semibold text-sm mt-1">Upgrading turns your plan back on.</p>}
                 </div>
               ) : (
                 <p className="text-gg-gray-500 text-sm mb-6">
@@ -1821,6 +1864,9 @@ export default function SubscriptionPage() {
                     ? 'Premium starts as soon as you pay and replaces the Basic access Ground Goat set up for you.'
                     : 'You enter your card on the next, secure page. You can cancel anytime.'}
               </p>
+              {premiumTrial && (
+                <p className="text-white text-sm font-medium mb-4" data-testid="trial-continues">{premiumTrial.chargeNotice || premiumTrial.assurance}</p>
+              )}
               {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
               <div className="flex gap-3">
                 <button onClick={() => { setShowPremiumCheckout(false); setError('') }} className="btn-secondary flex-1" disabled={startingCheckout}>

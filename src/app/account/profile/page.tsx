@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Check, User, Trash2, AlertCircle, ExternalLink } from 'lucide-react'
 import { billDate } from '@/lib/billDate'
 import DialogKeys from '@/components/DialogKeys'
+import { runsUntilText } from '@/lib/trialCopy'
 import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -20,7 +21,7 @@ export default function ProfilePage() {
   const [user, setUser] = useState<any>(null)
   // Free-trial banner (profile page only). Populated from the trialing
   // subscription's trial_days_remaining / trial_end (backend single source).
-  const [trialInfo, setTrialInfo] = useState<{ daysRemaining: number; trialEnd: string } | null>(null)
+  const [trialInfo, setTrialInfo] = useState<{ daysRemaining: number | null; trialEnd: string } | null>(null)
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -55,9 +56,11 @@ export default function ProfilePage() {
       const data = await res.json()
       if (data?.free_account) return  // free account (owner 12/17): no trial banner
       const areas = Array.isArray(data?.areas) ? data.areas : []
+      // A trial already cancelled comes without a day count: nothing is charged at its end.
       const trialing = areas.find((s: any) => s.status === 'trialing' && s.trial_days_remaining != null)
+        || areas.find((s: any) => s.status === 'trialing' && s.cancelled_at && s.trial_end && s.payment_platform !== 'apple')
       if (trialing) {
-        setTrialInfo({ daysRemaining: trialing.trial_days_remaining, trialEnd: trialing.trial_end })
+        setTrialInfo({ daysRemaining: trialing.trial_days_remaining ?? null, trialEnd: trialing.trial_end })
       }
     } catch { /* non-fatal: just hides the banner */ }
   }
@@ -107,8 +110,12 @@ export default function ProfilePage() {
         // /api/subscriptions/areas returns { unlimited, areas: [...] }, not an array.
         const data = await response.json()
         const areas = Array.isArray(data?.areas) ? data.areas : []
-        const hasActive = data?.unlimited === true ||
-          areas.some((sub: any) => sub.status === 'active' || sub.status === 'trialing')
+        // A card plan cancelled in its free trial (on until the trial ends,
+        // owner 12/27) is already cancelled: the server allows the delete.
+        const cancelledTrial = (sub: any) =>
+          sub.status === 'trialing' && !!sub.cancelled_at && sub.payment_platform !== 'apple' && sub.subscription_type !== 'firm'
+        const hasActive = (data?.unlimited === true && data?.trial_cancelled !== true && !areas.some(cancelledTrial)) ||
+          areas.some((sub: any) => (sub.status === 'active' || sub.status === 'trialing') && !cancelledTrial(sub))
         setHasActiveSubscription(hasActive)
       }
     } catch (err) {
@@ -241,7 +248,12 @@ export default function ProfilePage() {
         {/* Free-trial banner — makes it obvious they're not charged yet and
             that upgrading keeps the trial (addresses the "will I be charged?"
             worry). Shown only while a subscription is trialing. */}
-        {trialInfo && (
+        {trialInfo && trialInfo.daysRemaining === null && (
+          <div className="card mb-8 border-2 border-gg-pink/50 bg-gradient-to-r from-gg-pink/10 to-purple-500/10">
+            <p className="text-sm text-gg-gray-300">{runsUntilText(formatTrialDate(trialInfo.trialEnd))}</p>
+          </div>
+        )}
+        {trialInfo && trialInfo.daysRemaining !== null && (
           <div className="card mb-8 border-2 border-gg-pink/50 bg-gradient-to-r from-gg-pink/10 to-purple-500/10">
             <div className="flex items-start gap-3">
               <Check className="text-gg-pink flex-shrink-0 mt-0.5" size={22} />
