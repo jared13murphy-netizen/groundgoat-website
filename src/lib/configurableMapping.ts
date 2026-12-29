@@ -850,7 +850,7 @@ export function normalizeGeometry(boundary: any, polygons: { cls: LandClass; geo
  *  published; say so rather than drawing it as bare. */
 /** Quick Draw stats (owner 10/2): engine land-type acres + the state soil
  *  rating over the tillable ground for ANY drawn polygon; `covered` is
- *  false outside the six engine states (then only `acres` is real). */
+ *  false where the state is not mapped yet (then only `acres` is real). */
 export interface DrawStats {
   acres: number; state: string | null; county: string | null; covered: boolean
   tillable_acres: number | null; timber_acres: number | null; pasture_acres: number | null
