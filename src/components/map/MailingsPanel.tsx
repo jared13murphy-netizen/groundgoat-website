@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { animateMapLayers } from '@/lib/mapAnimation'
 import { buyShownFor, sendSeen } from '@/lib/mailingsFunnel'
 import { dismissIdFor, isDismissed, sendDismiss, wasClosed, forgetClosed } from '@/lib/mailingsDismiss'
 import { openReportUpgrade } from '@/lib/reportGate'
@@ -357,16 +358,14 @@ export default function MailingsPanel({
     const dashes = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
       [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]]
     const t0 = performance.now()
-    let raf = 0, step = -1
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame)
+    try { map.setPaintProperty(LINE, 'line-dasharray', dashes[0]) } catch { /* next change */ }
+    let step = -1
+    return animateMapLayers(map, [LINE], (now) => {
       const i = Math.floor(((now - t0) / 1000) * 18) % dashes.length // num-ok: animation frame
       if (i === step) return
+      map.setPaintProperty(LINE, 'line-dasharray', dashes[i])
       step = i
-      try { map.setPaintProperty(LINE, 'line-dasharray', dashes[i]) } catch { /* style swapping: next frame */ }
-    }
-    raf = requestAnimationFrame(frame)
-    return () => { cancelAnimationFrame(raf) }
+    })
   }, [map, mapLoaded, hasCircle])
 
   // Stop polling only when the panel itself goes away. (This used to sit in
