@@ -648,6 +648,12 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
           const emptyText = body.reply || 'No results found.'
           setToast({ kind: 'info', text: emptyText })
           scheduleToastDismiss('info', emptyText)
+        } else if (typeof body.notice === 'string' && body.notice.trim()) {
+          // Results are on the map AND the server has something the user
+          // must be told about them (owner 12/29: "none in Carthage, but
+          // here is the land owned by that name in Hancock County").
+          setToast({ kind: 'info', text: body.notice })
+          scheduleToastDismiss('info', body.notice)
         } else {
           setToast(null)
         }
