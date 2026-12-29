@@ -87,7 +87,13 @@ const nextConfig = {
   // signed-out visitors through sign-in and Basic State users to /account.
   // Temporary (307) so nothing is cached for good. Query strings carry over.
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }]
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Their address carries a secret: the next page must not see it as its
+      // referrer. Same list as SECRET_PAGES in src/lib/internalVisitor.ts.
+      ...['/auth/magic-link', '/reset-password', '/verify', '/unsubscribe', '/updates/confirm', '/updates/unsubscribe',
+        '/feedback/cancel', '/3d-terrain'].map((source) => ({ source, headers: [{ key: 'Referrer-Policy', value: 'strict-origin' }] })),
+    ]
   },
   async redirects() {
     return [

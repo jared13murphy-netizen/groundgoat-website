@@ -1,17 +1,18 @@
 /**
  * TikTok Pixel — ad campaigns (owner 2026-12-29).
  *
- * PageView only, on the same pages and under the same rules as the Meta
- * Pixel (metaPixel.ts): off on the sandbox site, for Ground Goat staff, on
- * /admin and for browsers sending Global Privacy Control.
+ * PageView only, on TIKTOK_PAGES (internalVisitor.ts: marketing, sign-in, sign-up),
+ * and otherwise under the same rules as the Meta Pixel (metaPixel.ts): off on the sandbox site, for Ground Goat staff, on
+ * /admin, on pages with a secret in the address and for browsers sending
+ * Global Privacy Control. adGuard.ts decides what TikTok's own script may send.
  *
  * ensureTtq() is TikTok's standard base snippet, typed: it creates the ttq
  * queue and loads events.js once, so a call made before the script finishes
  * downloading is queued, not lost.
  */
 
-// Ground Goat staff never count (owner 2026-11-20) — see internalVisitor.ts.
-import { isInternalVisitor } from '@/lib/internalVisitor'
+// Never for staff or on a page with a secret in its address — see internalVisitor.ts.
+import { tikTokOff } from '@/lib/internalVisitor'
 
 export const TIKTOK_PIXEL_ID = 'DCPFLAJC77U2DH3IAIJ0'
 
@@ -28,7 +29,7 @@ declare global {
 }
 
 function ensureTtq(): any {
-  if (IS_SANDBOX || typeof window === 'undefined' || isInternalVisitor()) return null
+  if (IS_SANDBOX || typeof window === 'undefined' || tikTokOff()) return null
   if (!window.ttq) {
     window.TiktokAnalyticsObject = 'ttq'
     const ttq: any = (window.ttq = [])
@@ -54,7 +55,8 @@ function ensureTtq(): any {
       s.src = `${url}?sdkid=${id}&lib=ttq`
       document.head.appendChild(s)
     }
-    ttq.load(TIKTOK_PIXEL_ID)
+    // One page view per page, sent by <TikTokPixel />, not one per address change.
+    ttq.load(TIKTOK_PIXEL_ID, { historyObserver: false })
   }
   return window.ttq
 }
