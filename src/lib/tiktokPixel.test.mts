@@ -32,15 +32,16 @@ async function visit(c: Case) {
   return { scripts, ttq: win.ttq, meta: scripts.some((s) => s.includes('facebook')), tiktok: scripts.some((s) => s.includes('tiktok')) }
 }
 
-// [who, where, Meta loads, TikTok loads]
+// [who, where, Meta loads, TikTok loads]. Google and every page: adEvents.test.mts.
 const cases: [string, Case, boolean, boolean?][] = [
   ['visitor', { path: '/premium' }, true, true],
   ['home', {}, true, true],
   ['sign-in', { path: '/signin' }, true, true],
   ['sign-up', { path: '/signup' }, true, true],
-  ['contact', { path: '/contact' }, true],
-  ['signed-in subscriber', { path: '/access', user: { account_type: 'individual', email: 'a@b.com' } }, true],
-  ['firm admin', { path: '/account', user: { account_type: 'firm_admin', email: 'a@b.com' } }, true],
+  ['contact', { path: '/contact' }, false],
+  ['signed-in subscriber', { path: '/access', user: { account_type: 'individual', email: 'a@b.com' } }, false],
+  ['firm admin', { path: '/account', user: { account_type: 'firm_admin', email: 'a@b.com' } }, false],
+  ['back from Stripe', { path: '/account', search: '?subscription=success&session_id=cs_1' }, true],
   ['staff page', { path: '/admin/users' }, false],
   ['admin', { path: '/premium', user: { account_type: 'groundgoat_admin' } }, false],
   ['sales', { path: '/premium', user: { account_type: 'groundgoat_sales' } }, false],
@@ -72,15 +73,19 @@ assert.equal(code('../components/TikTokPixel.tsx').replaceAll('TikTok', 'Meta').
 const csp = read('../../next.config.js')
 assert.ok(/"script-src [^"]*https:\/\/analytics\.tiktok\.com/.test(csp) && csp.includes("  'https://analytics.tiktok.com',"))
 
-// Every page of the site, from src/app: only these ten have TikTok. A new page
+// Every page of the site, from src/app: only these ten have ad tags. A new page
 // has none until it is put on the list here and in internalVisitor.ts.
-const { TIKTOK_PAGES, tikTokOff, adPageReady } = await import('./internalVisitor.ts')
+const { AD_PAGES, tikTokOff } = await import('./internalVisitor.ts')
+const { adPageReady } = await import('./adEvents.ts')
 const routes = execSync('git ls-files src/app', { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/page.tsx'))
   .map((f) => f.slice('src/app'.length, -'/page.tsx'.length) || '/')
 assert.ok(routes.length > 70 && routes.includes('/access') && routes.includes('/account/team'))
 const allowed = ['/', '/basic', '/expo-awards', '/image-gallery', '/management-firm', '/premium', '/privacy', '/signin', '/signup', '/terms']
-assert.deepEqual([...TIKTOK_PAGES].sort(), allowed)
-for (const path of [...routes, '/some-new-page']) assert.equal((await visit({ path })).tiktok, allowed.includes(path), path)
+assert.deepEqual([...AD_PAGES].sort(), allowed)
+for (const path of [...routes, '/some-new-page']) {
+  const r = await visit({ path })
+  assert.deepEqual([r.tiktok, r.meta], [allowed.includes(path), allowed.includes(path)], path)
+}
 // Moved on inside the tab: stopped, and still stopped back on a marketing page.
 const tab = await visit({ path: '/premium' })
 assert.equal(tikTokOff(), false)

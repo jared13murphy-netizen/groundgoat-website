@@ -9,8 +9,9 @@ import vm from 'node:vm'
 registerHooks({
   resolve: (spec, ctx, next) => next(spec.startsWith('@/lib/') ? new URL(`./${spec.slice(6)}.ts`, import.meta.url).href : spec, ctx),
 })
-const { SECRET_PAGES, AD_TAGS_OFF_JS, adTagsOff, onAdPage, adPageReady } = await import('./internalVisitor.ts')
+const { SECRET_PAGES, AD_TAGS_OFF_JS, adTagsOff } = await import('./internalVisitor.ts')
 const { AD_GUARD_JS } = await import('./adGuard.ts')
+const { GTM_HEAD_SNIPPET } = await import('./gtmSnippet.ts')
 
 // Every page that reads a secret from its address is on the list, and nothing else is.
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -63,10 +64,10 @@ function browser(address: string, storage: Record<string, string> = {}, gpc = fa
 const text = (s: any) => s.url + ' ' + (s.body instanceof FormData ? [...s.body.values()].join(' ') : String(s.body ?? ''))
 
 // Ordinary page: the address without ?query and #hash, everything else kept.
-for (const page of ['https://www.groundgoat.com/access?focusLat=SECRET&b=SECRET#SECRET', 'https://groundgoat.com/#SECRET', 'https://www.groundgoat.com?x=SECRET']) {
+for (const page of ['https://www.groundgoat.com/account?subscription=success&session_id=cs_SECRET', 'https://www.groundgoat.com/premium?b=SECRET#SECRET', 'https://groundgoat.com/#SECRET', 'https://www.groundgoat.com?x=SECRET']) {
   const b = browser(page)
   b.say(page)
-  assert.equal(b.sent.length, page.includes('/access') ? 7 : 9) // no TikTok on the map
+  assert.equal(b.sent.length, page.includes('/account') ? 7 : 9) // no TikTok on Stripe's return page
   for (const s of b.sent) { assert.ok(!text(s).includes('SECRET'), text(s)); assert.ok(text(s).includes('groundgoat.com'), text(s)) }
   assert.ok(b.sent[0].url.endsWith('&ts=5') && b.sent[1].url.endsWith('&tiba=x') && b.sent[3].url.endsWith('&auid=7'))
 }
@@ -80,21 +81,23 @@ t.sent.length = 0
 t.w.navigator.sendBeacon('https://analytics.tiktok.com/api/v2/pixel', new Uint8Array(3))
 assert.equal(t.sent.length, 0, 'unreadable: not sent')
 
-// Moving on to a product page in the same tab: TikTok gets nothing there.
+// Moving on to a product page in the same tab: nobody gets anything there.
+t.sent.length = 0
 for (const page of ['/account', '/account/subscription', '/contact', '/access', '/map-portfolio', '/configure-map', '/admin']) {
   t.w.location = new URL(page, 'https://www.groundgoat.com')
   t.say(t.w.location.href)
-  assert.ok(!t.sent.some((s) => s.url.includes('tiktok')), page)
+  assert.equal(t.sent.length, 0, page)
 }
-t.w.location = new URL('https://www.groundgoat.com/premium'); t.w.ggTikTokStop = 1
+t.w.location = new URL('https://www.groundgoat.com/premium'); t.w.ggAdStop = 1
 t.say(t.w.location.href)
-assert.ok(!t.sent.some((s) => s.url.includes('tiktok')), 'back from a product page')
+assert.equal(t.sent.length, 0, 'back from a product page')
 
 // Nothing at all from a secret page, staff, /admin or GPC.
 const none: [string, Record<string, string>?, boolean?][] = [
   ...SECRET_PAGES.flatMap((p) => [[`https://www.groundgoat.com${p}?t=1`], [`https://www.groundgoat.com${p}/`]] as [string][]),
   ['https://www.groundgoat.com/anything?x=1&token=a'], ['https://www.groundgoat.com/?code=a'], ['https://www.groundgoat.com/signup?email=a%40b.com'],
-  ['https://www.groundgoat.com/admin/users'], ['https://www.groundgoat.com/', { gg_internal: '1' }],
+  ['https://www.groundgoat.com/admin/users'], ['https://www.groundgoat.com/access?listing=5'], ['https://www.groundgoat.com/account'],
+  ['https://www.groundgoat.com/account/areas?subscription=success&session_id=cs_1'], ['https://www.groundgoat.com/account?subscription=success'], ['https://www.groundgoat.com/', { gg_internal: '1' }],
   ['https://www.groundgoat.com/', { user: '{"account_type":"groundgoat_sales"}' }], ['https://www.groundgoat.com/', {}, true],
 ]
 for (const [address, storage, gpc] of none) {
@@ -124,19 +127,8 @@ for (const url of ['https://api.groundgoat.com/api/x?u=' + link, 'https://tiles.
   assert.deepEqual(o.sent.pop(), { how: 'fetch', url, body: link })
 }
 
-// A sign-up finished on the magic-link page is counted once, on the next page.
-const g = globalThis as any
-g.window = { location: { pathname: '/auth/magic-link', search: '?token=a' } }
-g.localStorage = { getItem: () => null, setItem() {} }
-Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true })
-let counted = 0
-onAdPage(() => { counted++ }); adPageReady()
-assert.equal(counted, 0)
-g.window.location = { pathname: '/account/areas', search: '' }
-adPageReady(); adPageReady()
-assert.equal(counted, 1)
 assert.ok(read('../components/AdClickCapture.tsx').includes('adPageReady()'))
 // Every tag asks the shared rule; the guard is the first thing in the Google snippet.
-for (const f of ['metaPixel.ts', 'tiktokPixel.ts', 'googleTags.ts']) assert.ok(/\|\| (?:adTagsOff|tikTokOff)\(\)\) return/.test(read(`./${f}`)), f)
-assert.ok(read('../components/GoogleTagManager.tsx').includes('const GTM_HEAD_SNIPPET = `${AD_GUARD_JS}'))
+for (const f of ['metaPixel.ts', 'tiktokPixel.ts', 'googleTags.ts']) assert.ok(/\b(?:adTagsOff|tikTokOff)\(\)/.test(read(`./${f}`)), f)
+assert.ok(GTM_HEAD_SNIPPET.startsWith(AD_GUARD_JS) && read('../components/GoogleTagManager.tsx').includes('__html: GTM_HEAD_SNIPPET'))
 console.log('PASS ad privacy')

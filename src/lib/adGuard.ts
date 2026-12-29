@@ -4,24 +4,24 @@
  * Google's, Meta's and TikTok's scripts read the full page address and keep
  * reporting on their own once loaded, and offer no complete switch for it. So
  * this runs in <head> before any of them and, for requests to their hosts:
- *   - sends nothing while adTagsOff() (staff, /admin, GPC, a page with a
- *     secret in its address), at once, without a reload;
+ *   - sends nothing while adTagsOff() (any page not in AD_PAGES, staff, GPC, a
+ *     secret in the address), at once, without a reload;
  *   - cuts the ?query and #hash off every address of our site, the page's and
  *     the referrer's (an ad click id is kept: the tags send it separately);
- *   - to TikTok, only from TIKTOK_PAGES: page views and the hashed email and
+ *   - to TikTok, only page views and the hashed email and
  *     phone its script reads there. Never an address, a click or the text of a
  *     page. Anything it cannot read is not sent.
  * Requests to any other host are untouched.
  *
  * Plain JS in a string because it must run before the site's own scripts.
  */
-import { AD_TAGS_OFF_JS, TIKTOK_PAGES } from '@/lib/internalVisitor'
+import { AD_TAGS_OFF_JS, AD_PAGES } from '@/lib/internalVisitor'
 
 export const AD_GUARD_JS = String.raw`(function(w){
 if(w.ggAdGuard)return;w.ggAdGuard=1;
 var AD=/(^|\.)(facebook\.com|facebook\.net|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|analytics\.google\.com|googlesyndication\.com|tiktok\.com|tiktokw\.us|on\.aws)$/;
 var GOOGLE=/^\/(ccm|rmkt|pagead|measurement|g|td|gmp|ads)\//;
-function off(l){${AD_TAGS_OFF_JS}return gi||(/(^|\.)tiktok/.test(l.hostname)&&(w.ggTikTokStop===1||${JSON.stringify(TIKTOK_PAGES)}.indexOf(w.location.pathname.replace(/\/$/,'')||'/')<0))}
+function off(l){${AD_TAGS_OFF_JS}return gi||(/(^|\.)tiktok/.test(l.hostname)&&${JSON.stringify(AD_PAGES)}.indexOf(gp)<0)}
 function link(u){try{return new URL(String(u),w.location.href)}catch(e){return null}}
 function isAd(l){return !!l&&(AD.test(l.hostname)||(/(^|\.)google\.[a-z.]+$/.test(l.hostname)&&GOOGLE.test(l.pathname)))}
 var HOST='(?:(?:www\\.)?groundgoat\\.com|'+w.location.hostname.replace(/\./g,'\\.')+')(?![\\w.-])';

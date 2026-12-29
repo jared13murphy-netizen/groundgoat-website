@@ -3,9 +3,10 @@
  *
  * Pixel ID from the "Bailey Mrozinski sent you instructions on setting up
  * Meta Pixel" email. Two things are tracked:
- *   - PageView on every page (retargeting audiences)       → <MetaPixel />
+ *   - PageView on AD_PAGES (internalVisitor.ts)            → <MetaPixel />
  *   - CompleteRegistration ONLY after /api/auth/register   → trackCompleteRegistration()
- *     returns OK — never on visiting /signup or starting it.
+ *     returns OK — never on visiting /signup or starting it. Sent from the
+ *     next ad page when the account was made on another one (adEvents.ts).
  *
  * Off on the sandbox site so test sign-ups never count as conversions.
  * ensureFbq() is Meta's standard base snippet: it creates the fbq queue
@@ -13,8 +14,8 @@
  * script finishes downloading is queued, not lost.
  */
 
-// Never for staff or on a page with a secret in its address — see internalVisitor.ts.
-import { adTagsOff, onAdPage } from '@/lib/internalVisitor'
+import { adTagsOff } from '@/lib/internalVisitor'
+import { reportConversion, sendWaiting, setAdSender } from '@/lib/adEvents'
 
 export const META_PIXEL_ID = '3595310273970927'
 
@@ -53,6 +54,7 @@ function ensureFbq(): Fbq | null {
     const s = document.createElement('script')
     s.async = true
     s.src = 'https://connect.facebook.net/en_US/fbevents.js'
+    s.onload = () => sendWaiting()
     document.head.appendChild(s)
   }
   if (!initialized) {
@@ -72,11 +74,15 @@ export function trackMetaPageView() {
 
 /** Call only after the account was actually created. */
 export function trackCompleteRegistration() {
-  onAdPage(() => {
-    try {
-      ensureFbq()?.('track', 'CompleteRegistration')
-    } catch {
-      // Tracking must never break sign-up.
-    }
-  })
+  reportConversion('meta', ['CompleteRegistration'])
 }
+
+// Handed over only once Meta's script runs (callMethod), else it could be
+// dropped with the page; s.onload above asks again.
+setAdSender('meta', ([event], taken) => {
+  const fbq = ensureFbq()
+  if (!fbq?.callMethod) return false
+  fbq('track', event)
+  taken()
+  return true
+})

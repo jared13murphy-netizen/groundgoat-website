@@ -16,8 +16,9 @@
  *
  * Pages whose address carries a secret (a sign-in, password or unsubscribe
  * link) load no ad tag either (owner 2026-12-29): SECRET_PAGES below, and any
- * address with ?token= / code= / email=. adTagsOff() is the whole rule; every
- * ad tag asks it, and adGuard.ts asks it again at each request they make.
+ * address with ?token= / code= / email=. And the tags run only on AD_PAGES.
+ * adTagsOff() is the whole rule; every ad tag asks it, and adGuard.ts asks it
+ * again at each request they make.
  * The backend applies the same exclusion to server-side conversions
  * (ad_conversions.py).
  */
@@ -74,46 +75,42 @@ export function isSecretPage(): boolean {
   return SECRET_PAGES.includes(window.location.pathname.replace(/\/$/, '')) || new RegExp(SECRET_QUERY).test(window.location.search)
 }
 
-/** No ad tag may load or report now: staff, GPC, /admin, or a secret page. */
-export function adTagsOff(): boolean {
-  return isInternalVisitor() || isSecretPage()
-}
-
-// TikTok's script reads the email and phone a person types into a form and
-// sends them hashed (Automatic Advanced Matching; owner 2026-12-29: on, for our
-// own users). Landowner, parcel and mailing data never goes to an outside
-// service, so it runs ONLY on these pages: public marketing, sign-in, sign-up.
-// Any other page, new ones included, has no TikTok.
-export const TIKTOK_PAGES = [
+// ── The only pages with ad tags ─────────────────────────────────────────────
+// Google's, Meta's and TikTok's scripts can read what is on the page and typed
+// into it. Landowner, parcel and mailing data never goes to an outside service
+// (owner 2026-12-29), so all three run ONLY on these pages: public marketing,
+// sign-in, sign-up. Any other page, new ones included, has none.
+export const AD_PAGES = [
   '/', '/basic', '/premium', '/management-firm', '/image-gallery', '/expo-awards', '/terms', '/privacy', '/signin', '/signup',
 ]
+// One more for Google and Meta: the page Stripe sends a buyer back to, where a
+// trial or purchase is counted. It shows the buyer's own account and nothing
+// about land. TikTok counts no trial or purchase, so it stays off there.
+const CHECKOUT_RETURN = '[?&]subscription=success(&|$)'
+const CHECKOUT_ID = '[?&]session_id=cs_'
 
-const onTikTokPage = () => TIKTOK_PAGES.includes(window.location.pathname.replace(/\/$/, '') || '/')
+const onListedPage = () => AD_PAGES.includes(window.location.pathname.replace(/\/$/, '') || '/')
 
-/** Off, and off for good in this tab once it moved on to any other page: the
- *  script is still there and may have read that page. A full load starts clean. */
+export function isAdPage(): boolean {
+  const { pathname, search } = window.location
+  return onListedPage() ||
+    (pathname.replace(/\/$/, '') === '/account' && new RegExp(CHECKOUT_RETURN).test(search) && new RegExp(CHECKOUT_ID).test(search))
+}
+
+/** No ad tag may load or report now: staff, GPC, a page not listed above, a
+ *  secret in the address, or a tab where the scripts were already running when
+ *  it moved on to another page (ggAdStop, set by adPageReady in adEvents.ts):
+ *  they may have read that page, so they stay off until a full page load. */
+export function adTagsOff(): boolean {
+  return isInternalVisitor() || isSecretPage() || !isAdPage() || (window as any).ggAdStop === 1
+}
+
 export function tikTokOff(): boolean {
-  return adTagsOff() || !onTikTokPage() || (window as any).ggTikTokStop === 1
+  return adTagsOff() || !onListedPage()
 }
 
 /** adTagsOff() as plain JS for the <head> scripts; sets `gi`. */
 export const AD_TAGS_OFF_JS =
-  `${INTERNAL_CHECK_JS}if(${JSON.stringify(SECRET_PAGES)}.indexOf(location.pathname.replace(/\\/$/,''))>=0||/${SECRET_QUERY}/.test(location.search))gi=true;`
-
-// A sign-up finished on a secret page (the magic link) is reported from the
-// next page instead.
-const waiting: (() => void)[] = []
-
-export function onAdPage(report: () => void) {
-  if (isSecretPage()) waiting.push(report)
-  else report()
-}
-
-/** On every page change: start Google if a secret page held it back, and
- *  report what waited. */
-export function adPageReady() {
-  if ((window as any).ttq && !onTikTokPage()) (window as any).ggTikTokStop = 1
-  if (adTagsOff()) return
-  ;(window as any).ggLoadGtm?.()
-  for (const report of waiting.splice(0)) report()
-}
+  `${INTERNAL_CHECK_JS}var gp=location.pathname.replace(/\\/$/,'')||'/',gq=location.search;` +
+  `if(window.ggAdStop===1||/${SECRET_QUERY}/.test(gq)||(${JSON.stringify(AD_PAGES)}.indexOf(gp)<0&&` +
+  `!(gp==='/account'&&/${CHECKOUT_RETURN}/.test(gq)&&/${CHECKOUT_ID}/.test(gq))))gi=true;`
