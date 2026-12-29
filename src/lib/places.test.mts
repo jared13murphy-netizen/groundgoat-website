@@ -1,0 +1,114 @@
+// Places (owner 12/28). node src/lib/places.test.mts
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import {
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, streetViewUrl,
+} from './places.ts'
+
+const only = placeCatsFor
+
+assert.equal(placeCatsFor('none').length, 0); assert.equal(placeCatsFor('all').length, 19)
+// every category has an icon and a kind, every row has a category
+for (const c of PLACE_CATS) assert.ok(existsSync(new URL(`../../public/map-icons/gg-poi-${c.cat}.png`, import.meta.url)), c.cat)
+for (const g of PLACE_GROUPS) assert.ok(PLACE_CATS.some((c) => c.group === g.key), g.key)
+assert.equal(new Set(PLACE_CATS.map((c) => c.cat)).size, 19)
+assert.deepEqual(only('boat_ramps').map((c) => c.cat), ['boat_ramp', 'access_point'])
+
+// owner 12/28: every word of a label is capitalised
+for (const l of [...PLACE_GROUPS, ...PLACE_CATS].map((x) => x.label).concat(Object.values(PLACE_LABELS))) assert.ok(/^[A-Z][a-z]+( [A-Z][a-z]+)*$/.test(l), l)
+assert.deepEqual([PLACE_LABELS.all, PLACE_LABELS.none, PLACE_LABELS.streetView], ['Show All', 'Hide Places', 'Street View'])
+
+assert.equal(placeLabelCase('Coffee shop'), 'Coffee Shop'); assert.equal(placeLabelCase('Breakfast and brunch restaurant'), 'Breakfast and Brunch Restaurant')
+assert.equal(placeLabelCase(undefined), '')
+// food starts at zoom 11 in the files, the rest at 9
+assert.equal(placeChoiceMinZoom('food'), 11)
+for (const c of ['all', 'fuel', 'community'] as const) assert.equal(placeChoiceMinZoom(c), 9)
+
+// what a layer draws (the app's test holds the same): the kinds, and only places with room at the zoom
+assert.deepEqual(placeCatFilter(only('boat_ramps')), ['all', ['in', ['get', 'cat'], ['literal', ['boat_ramp', 'access_point']]],
+  ['<=', ['coalesce', ['get', 'k'], 0], ['zoom']]]) // one kind: its own spacing
+assert.deepEqual(placeCatFilter(only('all'))[2], ['<=', ['coalesce', ['get', 'z'], 0], ['zoom']]) // Show All
+const layerSrc = readFileSync(new URL('../components/map/placesLayer.ts', import.meta.url), 'utf8')
+assert.ok(!layerSrc.includes("'symbol-sort-key':") && layerSrc.includes("'symbol-z-order': 'source'")) // one draw per tile, not one per rank
+assert.ok(layerSrc.includes("'text-field': ['step', ['zoom'], '', 13,"))
+
+// only the new archives, never the retired <ST>_poi ones
+const listing = ['IA_poi.pmtiles', 'IA_places.pmtiles', 'IA_places_osm.pmtiles', 'IL_places.pmtiles', 'IL_places_osm.pmtiles',
+  'MT_places.pmtiles', 'AK_places.pmtiles', 'DC_places.pmtiles', 'manifest.json', 'IA_places.pmtiles.tmp']
+const files = placeFilesIn(listing)
+assert.equal(files.length, 7)
+assert.ok(!files.some((f) => f.includes('_poi')))
+assert.equal(placeFileKind('IA_places_osm.pmtiles'), 'osm'); assert.equal(placeFileKind('IA_places.pmtiles'), 'overture')
+
+// only states in view, only the kind of archive a chosen category is in
+const ames = { west: -93.9, south: 41.9, east: -93.4, north: 42.2 }
+assert.deepEqual(placeFilesInView(files, ames, only('all')), ['IA_places_osm.pmtiles', 'IA_places.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('fuel')), ['IA_places.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('community')), ['IA_places_osm.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('none')), [])
+// a state line shows both states; an archive the server lacks is never asked for
+assert.deepEqual(placeFilesInView(files, { west: -91.3, south: 41.3, east: -90.9, north: 41.6 }, only('food')), ['IA_places.pmtiles', 'IL_places.pmtiles'])
+assert.deepEqual(placeFilesInView(files, { west: -97.3, south: 31.4, east: -97, north: 31.7 }, only('food')), [])
+// Alaska on both sides of the date line
+assert.deepEqual(placeFilesInView(files, { west: 173, south: 52, east: 174, north: 53 }, only('fuel')), ['AK_places.pmtiles'])
+assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, north: 62 }, only('fuel')), ['AK_places.pmtiles'])
+
+assert.equal(directionsUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/dir/?api=1&destination=42.012629,-93.678246')
+assert.equal(streetViewUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.012629,-93.678246')
+
+// addresses: ALL CAPS shown in normal case, anything else as it came
+for (const [street, city, want] of [
+  ['1114 SOUTH DAKOTA AVE', 'AMES', '1114 South Dakota Ave, Ames'],
+  ['2305 240TH ST', 'BOONE', '2305 240th St, Boone'],
+  ['101 1ST AVE NE', 'CEDAR RAPIDS', '101 1st Ave NE, Cedar Rapids'],
+  ['4500 N US-30', 'MISSOURI VALLEY', '4500 N US-30, Missouri Valley'],
+  ['1820 IA-17', 'WEBSTER CITY', '1820 IA-17, Webster City'],
+  ['12750 US HWY 69 S', null, '12750 US Hwy 69 S'],
+  ['900 FM 1460', 'GEORGETOWN', '900 FM 1460, Georgetown'],
+  ['77 CR 210 W', 'O\'FALLON', '77 CR 210 W, O\'Fallon'],
+  ['W4021 CTH W', 'FOND DU LAC', 'W4021 CTH W, Fond du Lac'],
+  ['PO BOX 88', 'MCCOOK', 'PO Box 88, McCook'],
+  ['P.O. BOX 12', 'ST. MARY\'S', 'P.O. Box 12, St. Mary\'s'],
+  ['200 MCDONALD DR STE B', 'WINSTON-SALEM', '200 McDonald Dr Ste B, Winston-Salem'],
+  ['12B MAIN ST UNIT AB', 'THE DALLES', '12B Main St Unit AB, The Dalles'],
+  ['3500 CO RD 12', 'CAÑON CITY', '3500 Co Rd 12, Cañon City'],
+  ['88 ELM CT 5', 'LA PORTE', '88 Elm Ct 5, La Porte'],
+  ['335 N Walnut St', 'COLFAX', '335 N Walnut St, Colfax'],
+  ['10 McKinley AVE sw', 'DeWitt', '10 McKinley AVE sw, DeWitt'],
+  ['', undefined, ''],
+] as const) assert.equal(placeAddressLine({ street, city }), want)
+
+// a place with no name says its kind once, in every category (owner 12/29)
+for (const { label } of PLACE_CATS) {
+  for (const none of [undefined, null, '', ' ', label, label.toUpperCase()]) {
+    assert.deepEqual(placeTitleLines(none, label, ''), { name: label, sub: '' })
+    assert.deepEqual(placeTitleLines(none, label, 'Ames'), { name: label, sub: 'Ames' })
+  }
+  assert.deepEqual(placeTitleLines('Big Creek', label, 'Polk City'), { name: 'Big Creek', sub: `${label} · Polk City` })
+}
+assert.deepEqual(placeTitleLines('Big Creek', 'Boat Ramp', ''), { name: 'Big Creek', sub: 'Boat Ramp' })
+
+// the map: every paying subscriber (accessGate.test.mts), like the other layers; removed when off, the old layer gone
+const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
+assert.ok(src.includes('setLayersEnabled(canUseLayersAndPlaces(me))') && src.split('setLayersEnabled(').length === 2)
+assert.ok(src.includes('map.getZoom() < placeChoiceMinZoom(places)'))
+assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
+assert.ok(!src.includes('Show Places') && src.includes('label={PLACE_LABELS.tool}') && src.includes('<PlacesPanel'))
+// the website's Places is a My Maps tile right after Layers, opening inside My Maps; no button on the map (owner 12/29)
+const tools = src.slice(src.indexOf('>Map Tools</MyMapsSectionLabel>'), src.indexOf('>Show on Map</MyMapsSectionLabel>'))
+const tileAt = (label: string) => tools.indexOf(`label=${label}`)
+assert.ok(tileAt('"Layers"') > 0 && tileAt('"Layers"') < tileAt('{PLACE_LABELS.tool}') && tileAt('{PLACE_LABELS.tool}') < tileAt('"Map Year"'))
+assert.match(tools, /\{layersEnabled && placeFiles\.length > 0 && \(\s*<UtilityTile\s*icon=\{<PlacesIcon size=\{20\} \/>\}\s*label=\{PLACE_LABELS\.tool\}\s*active=\{placesOn\}\s*onClick=\{\(\) => setUtilitiesView\('places'\)\}/)
+assert.match(src, /\{utilitiesView === 'places' && layersEnabled && placeFiles\.length > 0 && \(\s*<PlacesPanel /)
+assert.ok(src.split('<PlacesPanel').length === 2 && src.split('<PlacesIcon').length === 2)
+assert.ok(!readFileSync(new URL('../components/map/PlacesPanel.tsx', import.meta.url), 'utf8').includes('places-button'))
+// the pop-up never makes the browser ask for the person's location
+const popupSrc = readFileSync(new URL('../components/map/placePopup.ts', import.meta.url), 'utf8')
+assert.ok(popupSrc.indexOf("state !== 'granted'") > 0 && popupSrc.indexOf("state !== 'granted'") < popupSrc.indexOf('getCurrentPosition'))
+const dsm = milesBetween({ lat: 41.5868, lng: -93.625 }, { lat: 42.0308, lng: -93.6319 })
+assert.ok(dsm > 30.5 && dsm < 30.9, String(dsm))
+for (const f of ['nationalLayers.ts', 'LayersPanel.tsx']) {
+  assert.ok(!/Points of interest|'poi'/.test(readFileSync(new URL(`../components/map/${f}`, import.meta.url), 'utf8')), f)
+}
+console.log('places: all passed')
