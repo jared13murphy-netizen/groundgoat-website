@@ -7,6 +7,7 @@ import { ArrowLeft, User, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import UserDetailInfo, { type UserDetails } from '@/components/admin/UserDetailInfo'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import PrivacyRequestControl from '@/components/admin/PrivacyRequestControl'
 import { stillBilledIndex } from '@/lib/freeAccount'
 import { safeStorage } from '@/lib/safeStorage'
 
@@ -420,6 +421,8 @@ export default function UserDetailPage() {
             />
           </div>
         )}
+
+        {userInfo && <PrivacyRequestControl key={userInfo.id} userId={userInfo.id} email={userInfo.email} />}
 
         <div className="card mb-6">
           <h2 className="text-lg font-semibold text-white mb-1">Signup Steps</h2>

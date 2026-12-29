@@ -14,11 +14,15 @@
  */
 
 import { GTM_ID, GOOGLE_TAGS_ENABLED } from '@/lib/googleTags'
-import { INTERNAL_CHECK_JS } from '@/lib/internalVisitor'
+import { AD_TAGS_OFF_JS } from '@/lib/internalVisitor'
+import { AD_GUARD_JS } from '@/lib/adGuard'
 
 // Google's official snippet, unchanged, run only when this browser is not
-// Ground Goat staff (owner 2026-11-20; rule in src/lib/internalVisitor.ts).
-const GTM_HEAD_SNIPPET = `(function(){${INTERNAL_CHECK_JS}if(gi)return;
+// Ground Goat staff (owner 2026-11-20) and the page has no secret in its
+// address (rules in src/lib/internalVisitor.ts); adPageReady() calls it again
+// on the next page. The guard goes first, before any ad tag.
+const GTM_HEAD_SNIPPET = `${AD_GUARD_JS}
+(window.ggLoadGtm=function(){if(window.ggGtm)return;${AD_TAGS_OFF_JS}if(gi)return;window.ggGtm=1;
 (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
