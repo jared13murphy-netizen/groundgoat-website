@@ -10,7 +10,7 @@
  *     sold the most acres there, darker the bigger its share of ALL tracked auction acres
  */
 import React, { useEffect, useRef, useState } from 'react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { TILE_URL, TILE_ATTRIBUTION, GLYPH_URL } from '@/components/map/mapConstants'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'

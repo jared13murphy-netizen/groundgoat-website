@@ -12,7 +12,7 @@
  * One module for every map on the site — Explore, the Configurable Mapping
  * editor, Saved Maps, the comparables map — so they all look the same.
  */
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 
 const TILES_BASE_URL =

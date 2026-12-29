@@ -44,7 +44,13 @@ assert.equal(msg(2, true), 'Team member removed. Your bill stays at the 2-user m
 // Page wiring: trial from the Team API, named remove buttons, solid Cancel
 const page = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(page.includes("setTrialing(data?.subscription_status === 'trialing')"))
-assert.ok(page.includes('removalNote(bill, billDate, { trialing })'))
+assert.ok(page.includes('removalNote(bill, billDate, { trialing, trialCancelled })'))
+for (const n of [2, 4]) {
+  // cancelled free trial: never a first bill, never a bill figure
+  for (const s of [removalNote(team(n), billDate, { trialing: true, trialCancelled: true })!, removedMessage('2027-01-16', billDate, { amount: 80, date: '2027-01-16' }, { trialing: true, trialCancelled: true, keptMinimum: n === 2 ? 2 : null })]) {
+    assert.ok(s.endsWith('Your plan is cancelled, so nothing will be charged.') && !/first bill|\$/i.test(s), s)
+  }
+}
 assert.ok(page.includes('aria-label={`Remove ${member.first_name} ${member.last_name}`}'))
 assert.ok(page.includes('aria-label={`Change the email address for ${member.first_name} ${member.last_name}`}'))
 const signup = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')

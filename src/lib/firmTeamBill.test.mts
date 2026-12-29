@@ -100,7 +100,7 @@ assert.deepEqual(billSummaryRows(readFirmBill(shell({ total: null, discount: { l
 const page = readFileSync(new URL('../app/account/team/page.tsx', import.meta.url), 'utf8')
 assert.ok(page.includes('readFirmBill(data.pricing)'))
 assert.ok(page.includes('billSummaryRows(billView)'), 'Subtotal / Discount / Total from the helper')
-assert.ok(page.includes('{billView ? ('), 'bill view only with a real total')
+assert.ok(page.includes(') : billView ? ('), 'bill view only with a real total')
 assert.ok(page.includes('if (!inviteAndPay && teamMembers.length + 1 >= maxSeats)'), 'legacy seats flow kept')
 assert.ok(page.includes('const legacyAddUsers = inviteAndPay ? null'), '+ Add users kept whenever the invite cannot buy')
 assert.ok(page.includes('removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing'))

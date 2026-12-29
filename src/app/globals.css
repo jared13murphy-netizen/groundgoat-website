@@ -562,3 +562,6 @@ select:-webkit-autofill {
 
 /* Top bar between open side panels (PortalNavBar, owner 12/23): icons only. */
 [data-nav-compact="true"] .gg-nav-label { display: none !important; }
+
+/* Signed in, plan answer not in yet: no trial / charge words (lib/trialCopy). */
+html[data-trial-wait] [data-trial-line] { visibility: hidden; }

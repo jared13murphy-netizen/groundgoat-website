@@ -11,7 +11,7 @@ import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } 
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
 import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
-import { readTrialEligible, signupTrialEligible, trialCopy } from '@/lib/trialCopy'
+import { PROMISE_BROKEN_TEXT, fetchTrialResume, hasPlanOn, promiseBroken, readTrialEligible, signupTrialEligible, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
 import NeighborStatesUpsell from '@/components/NeighborStatesUpsell'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
@@ -193,15 +193,33 @@ function SignUpContent() {
   const [verifyForTrial, setVerifyForTrial] = useState<unknown>(null)
   // True once the signed-in profile has answered (or there is none to ask).
   const [meChecked, setMeChecked] = useState(false)
+  const madeSession = useRef<string | null>(null)   // the auth token this page stored
+  // Signed in with the trial used: free days left (owner 12/27)?
+  const [trialResume, setTrialResume] = useState<TrialResume | null>(null)
   useEffect(() => {
     if (step < 2 || meForTrial) return
     const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) { setMeChecked(true); return }
     let live = true
+    let leaving = false
+    const slow = setTimeout(() => { if (live) setMeChecked(true) }, 8000)
     fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => (r.ok ? r.json() : null))
-      .then(me => {
+      .then(async me => {
         if (!live || !me) return
+        const resume = hasPlanOn(me) ? null : await fetchTrialResume(API_URL, token)
+        if (!live) return
+        // A plan is on (their own, a firm's, a firm seat, or a cancelled trial
+        // still running): the Subscription page, never a second plan (12/28).
+        // Not while signing up another email here. A free Basic account may
+        // still buy Premium on this step.
+        if ((resume?.how === 'resume' && me.free_account !== 'basic_state')
+            || (!formData.email.trim() && me.free_account !== 'basic_state' && me.free_account !== 'premium_state' && hasPlanOn(me, resume))) {
+          leaving = true
+          router.replace('/account/subscription')
+          return
+        }
+        setTrialResume(resume)
         // Free account (owner 12/17): Premium has nothing to buy; Basic may
         // only buy Premium (the server refuses anything else).
         if (me?.free_account === 'premium_state') { router.replace('/account'); return }
@@ -213,8 +231,8 @@ function SignUpContent() {
         if (hs) setProfileHomeState(hs)
       })
       .catch(() => {})
-      .finally(() => { if (live) setMeChecked(true) })
-    return () => { live = false }
+      .finally(() => { clearTimeout(slow); if (live && !leaving) setMeChecked(true) })
+    return () => { live = false; clearTimeout(slow) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
@@ -460,6 +478,9 @@ function SignUpContent() {
   // A signed-in person's home state arrives a moment after the page: until it
   // does, show the same screen with the button waiting, never a different one.
   const profilePending = !formData.homeState && !meChecked
+  // Signed in: no plan is offered until it is known whether one is already on.
+  const planPending = step === 2 && !meChecked && !formData.email.trim() && typeof window !== 'undefined'
+    && !!safeStorage.get('auth_token') && safeStorage.get('auth_token') !== madeSession.current
   const skipConfirmLook = skipConfirm || (nationwide && selectedPlan !== 'firm' && profilePending)
 
   // Signed in with no home state on the profile: save the one picked here
@@ -613,7 +634,10 @@ function SignUpContent() {
   // gives the trial (plan_pricing.trial_eligible(None)), so firm sign-up
   // keeps the trial wording; a firm's own trial_eligible is on the Team API.
   const trialEligible = signupTrialEligible({ me: meForTrial, verify: verifyForTrial, plan: selectedPlan, promo: promoValidation })
-  const tc = trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`)
+  // Per plan: a firm checkout never carries on an individual trial.
+  const tcFor = (plan: string) => trialCopy(trialEligible, `$${calculatePrice()}/${billingCycle === 'monthly' ? 'mo' : 'yr'}`, undefined,
+    plan === 'firm' ? null : trialResume)
+  const tc = tcFor(selectedPlan)
 
   const getStepLabel = (stepNum: number) => {
     if (selectedPlan === 'firm') {
@@ -1042,7 +1066,6 @@ function SignUpContent() {
 
   // The same on the plan step (12/28, a shared computer): nothing of the
   // person stays, on the page or in the browser.
-  const madeSession = useRef<string | null>(null)   // the auth token this page stored
   const startOver = () => {
     useDifferentEmail()
     // The account was already made here and its checkout did not open: that
@@ -1456,6 +1479,12 @@ function SignUpContent() {
         if (checkoutResponse.ok) {
           const checkoutData = await checkoutResponse.json()
           if (checkoutData.checkout_url) {
+            if (promiseBroken(trialResume, checkoutData)) {
+              setTrialResume(null)
+              setError(PROMISE_BROKEN_TEXT)
+              setStep(skipConfirm ? 2 : 3)
+              return
+            }
             funnelEvent(API_URL, 'stripe_redirect_started', { token: accessToken, detail: `${selectedPlan} ${billingCycle}` })
             window.location.href = checkoutData.checkout_url
             return
@@ -1870,9 +1899,9 @@ function SignUpContent() {
 
           {/* Step 2: Plan Selection */}
           {/* Plans could not be read: never guess the switch (owner 12/17). */}
-          {(step === 2 || step === 3) && gate !== 'ok' && (
+          {(step === 2 || step === 3) && (gate !== 'ok' || planPending) && (
             <div className="card text-center py-10" data-testid="plans-gate">
-              {gate === 'loading' ? (
+              {gate === 'loading' || planPending ? (
                 <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
               ) : (
                 <>
@@ -1890,7 +1919,7 @@ function SignUpContent() {
             </div>
           )}
 
-          {step === 2 && gate === 'ok' && (
+          {step === 2 && gate === 'ok' && !planPending && (
             <div className="space-y-6">
               {/* Monthly / Annual (owner 2026-11-06). This is a REAL choice:
                   the selected cycle is what checkout bills. (The 7/31 toggle
@@ -1931,7 +1960,7 @@ function SignUpContent() {
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h3 className="font-display text-xl font-semibold text-white">{p.name}</h3>
-                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tc.badge : p.trialLabel}</span>
+                          <span className="text-gg-pink text-xs font-semibold bg-gg-pink/10 px-2 py-0.5 rounded-full">{trialEligible === false ? tcFor(key).badge : p.trialLabel}</span>
                         </div>
                         <p className="text-gg-gray-400 text-sm">{p.description}</p>
                       </div>
@@ -1973,7 +2002,7 @@ function SignUpContent() {
                         )}
                       </div>
                     </div>
-                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tc.cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
+                    <p className="text-gg-pink text-sm mt-2">{trialEligible === false ? tcFor(key).cardNote : `Start with a ${p.trialDays}-day free trial`}</p>
                     <ul className="mt-3 space-y-2">
                       {planFeatures(key as keyof typeof PLANS, nationwide, firmPerUser).slice(0, 2).map((feature, i) => (
                         <li key={i} className="flex items-center gap-2 text-sm text-gg-gray-300">

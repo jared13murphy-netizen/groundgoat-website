@@ -286,11 +286,14 @@ export function removalKeepsMinimum(bill: FirmBill | null): bill is FirmBill & {
   return !!bill && bill.perUser && bill.minUsers != null && bill.users - 1 < bill.minUsers
 }
 
-export interface RemovalContext { trialing?: boolean }
+/** trialCancelled: the free trial is cancelled and still on, so no bill ever comes (12/28). */
+export interface RemovalContext { trialing?: boolean; trialCancelled?: boolean }
+const CANCELLED_TRIAL_NOTE = 'Your plan is cancelled, so nothing will be charged.'
 
 /** The note in the Remove pop-up; null = say nothing about the bill. */
 export function removalNote(bill: FirmBill | null, formatDate: DateFmt, ctx: RemovalContext = {}): string | null {
   if (!bill) return null
+  if (ctx.trialCancelled) return CANCELLED_TRIAL_NOTE
   const date = formatDate(bill.nextBillDate)
   const unit = bill.cycle === 'monthly' ? 'mo' : 'yr'
   // In the 30 days free nothing has been paid, so nothing can be refunded.
@@ -310,7 +313,8 @@ export function removalNote(bill: FirmBill | null, formatDate: DateFmt, ctx: Rem
 
 /** The message after a removal, from the server's DELETE answer. */
 export function removedMessage(billDropsOn: unknown, formatDate: DateFmt, nextBill?: unknown,
-  ctx: { trialing?: boolean; keptMinimum?: number | null } = {}): string {
+  ctx: RemovalContext & { keptMinimum?: number | null } = {}): string {
+  if (ctx.trialCancelled) return `Team member removed. ${CANCELLED_TRIAL_NOTE}`
   const d = typeof billDropsOn === 'string' ? formatDate(billDropsOn) : null
   // The removal response's next_bill {amount, date} (round two 12/16): the
   // server's own figure for the next bill after this removal.
