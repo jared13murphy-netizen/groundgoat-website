@@ -670,7 +670,7 @@ function EditableExtractMap({
         layout: {
           'text-field': ['get', 'label'],
           'text-size': 16, 'text-anchor': 'center',
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+          'text-font': ['Open Sans Bold'],
         },
         paint: { 'text-color': '#ffffff', 'text-halo-color': '#000000', 'text-halo-width': 2 },
       })
