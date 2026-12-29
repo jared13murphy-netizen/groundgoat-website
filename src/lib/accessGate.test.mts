@@ -82,7 +82,7 @@ const places: [string, Me | null | undefined, boolean][] = [
   ['signed out', null, false], ['no answer', undefined, false], ['empty answer', {}, false],
 ]
 for (const [name, me, yes] of places) assert.equal(canUseLayersAndPlaces(me), yes, `places: ${name}`)
-// Places for Basic opens nothing else: no website map, no Premium features.
+// Not a bug: Basic has Places, but sees it only in the app. By plan, Basic has no website map (owner 10/5).
 const basicNow = basic({ nationwide_plan: true, can_use_layers: true })
 assert.equal(isAllowedForExplore(basicNow), false)
 assert.equal(isAppOnlySubscriber(basicNow), true)
