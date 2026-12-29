@@ -33,7 +33,7 @@ const connectOrigins = [
   'https://tigerweb.geo.census.gov',
   'https://d2bkrll2m6lapl.cloudfront.net',
   'https://ipapi.co',
-  // Google Tag Manager / Ads / Analytics, Meta pixel, Stripe
+  // Google Tag Manager / Ads / Analytics, Meta and TikTok pixels, Stripe
   'https://*.google.com',
   'https://*.google-analytics.com',
   'https://*.analytics.google.com',
@@ -42,11 +42,12 @@ const connectOrigins = [
   'https://www.googleadservices.com',
   'https://*.facebook.com',
   'https://connect.facebook.net',
+  'https://analytics.tiktok.com',
   'https://api.stripe.com',
 ].filter(Boolean)
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googletagmanager.com https://*.google.com https://*.google-analytics.com https://*.doubleclick.net https://www.googleadservices.com https://connect.facebook.net https://js.stripe.com https://cdn.jsdelivr.net",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googletagmanager.com https://*.google.com https://*.google-analytics.com https://*.doubleclick.net https://www.googleadservices.com https://connect.facebook.net https://analytics.tiktok.com https://js.stripe.com https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   // listing photos come from every auction site (same as images.remotePatterns)

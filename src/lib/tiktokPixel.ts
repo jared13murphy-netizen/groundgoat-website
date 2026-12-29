@@ -1,0 +1,68 @@
+/**
+ * TikTok Pixel — ad campaigns (owner 2026-12-29).
+ *
+ * PageView only, on the same pages and under the same rules as the Meta
+ * Pixel (metaPixel.ts): off on the sandbox site, for Ground Goat staff, on
+ * /admin and for browsers sending Global Privacy Control.
+ *
+ * ensureTtq() is TikTok's standard base snippet, typed: it creates the ttq
+ * queue and loads events.js once, so a call made before the script finishes
+ * downloading is queued, not lost.
+ */
+
+// Ground Goat staff never count (owner 2026-11-20) — see internalVisitor.ts.
+import { isInternalVisitor } from '@/lib/internalVisitor'
+
+export const TIKTOK_PIXEL_ID = 'DCPFLAJC77U2DH3IAIJ0'
+
+const IS_SANDBOX = process.env.NEXT_PUBLIC_IS_SANDBOX === 'true'
+
+const METHODS = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group',
+  'enableCookie', 'disableCookie', 'holdConsent', 'revokeConsent', 'grantConsent']
+
+declare global {
+  interface Window {
+    TiktokAnalyticsObject?: string
+    ttq?: any
+  }
+}
+
+function ensureTtq(): any {
+  if (IS_SANDBOX || typeof window === 'undefined' || isInternalVisitor()) return null
+  if (!window.ttq) {
+    window.TiktokAnalyticsObject = 'ttq'
+    const ttq: any = (window.ttq = [])
+    ttq.methods = METHODS
+    ttq.setAndDefer = (target: any, m: string) => { target[m] = (...args: unknown[]) => { target.push([m, ...args]) } }
+    for (const m of METHODS) ttq.setAndDefer(ttq, m)
+    ttq.instance = (id: string) => {
+      const inst = ttq._i[id] || []
+      for (const m of METHODS) ttq.setAndDefer(inst, m)
+      return inst
+    }
+    ttq.load = (id: string, options?: Record<string, unknown>) => {
+      const url = 'https://analytics.tiktok.com/i18n/pixel/events.js'
+      ttq._i = ttq._i || {}
+      ttq._i[id] = []
+      ttq._i[id]._u = url
+      ttq._t = ttq._t || {}
+      ttq._t[id] = +new Date()
+      ttq._o = ttq._o || {}
+      ttq._o[id] = options || {}
+      const s = document.createElement('script')
+      s.async = true
+      s.src = `${url}?sdkid=${id}&lib=ttq`
+      document.head.appendChild(s)
+    }
+    ttq.load(TIKTOK_PIXEL_ID)
+  }
+  return window.ttq
+}
+
+export function trackTikTokPageView() {
+  try {
+    ensureTtq()?.page()
+  } catch {
+    // Tracking must never break the page.
+  }
+}

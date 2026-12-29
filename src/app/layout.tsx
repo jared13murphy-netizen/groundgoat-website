@@ -5,6 +5,7 @@ import ReportJobsIndicator from '@/components/ReportJobsIndicator'
 import SandboxBanner from '@/components/SandboxBanner'
 import SiteAnalytics from '@/components/SiteAnalytics'
 import MetaPixel from '@/components/MetaPixel'
+import TikTokPixel from '@/components/TikTokPixel'
 import { GoogleTagManagerHead, GoogleTagManagerNoScript } from '@/components/GoogleTagManager'
 import AdClickCapture from '@/components/AdClickCapture'
 import PresencePing from '@/components/PresencePing'
@@ -67,6 +68,8 @@ export default function RootLayout({
         <SiteAnalytics />
         {/* Meta Pixel for TEDDYco's Facebook/Instagram ads (owner 11/20). */}
         <MetaPixel />
+        {/* TikTok Pixel for the TikTok ads (owner 12/29): page views only. */}
+        <TikTokPixel />
         <AdClickCapture />
         <PresencePing />
       </body>
