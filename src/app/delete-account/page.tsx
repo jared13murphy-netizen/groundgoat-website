@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { LEGAL_LAST_UPDATED } from '@/lib/legalDate'
 
 export const metadata = {
   title: 'Delete Your Ground Goat Account',
@@ -11,7 +12,7 @@ export default function DeleteAccountPage() {
       <div className="max-w-4xl mx-auto px-6">
         <div className="mb-12">
           <h1 className="font-display text-4xl md:text-5xl font-bold text-white mb-4">Delete Your Ground Goat Account</h1>
-          <p className="text-gg-gray-400">Ground Goat, Inc. · Last Updated: September 9, 2026</p>
+          <p className="text-gg-gray-400">Ground Goat, Inc. · Last Updated: {LEGAL_LAST_UPDATED}</p>
         </div>
 
         <div className="space-y-8 text-gg-gray-300">
@@ -60,7 +61,7 @@ export default function DeleteAccountPage() {
               <li>Your name, email address, phone number, and password</li>
               <li>Your saved counties, saved listings, filters, and notification preferences</li>
               <li>Your push-notification device tokens</li>
-              <li>Your Goat Search history and app crash reports tied to your account</li>
+              <li>Your activity records and app crash reports tied to your account</li>
               <li>Comparable sales reports, map projects, and portfolios you created</li>
             </ul>
           </section>
@@ -69,6 +70,9 @@ export default function DeleteAccountPage() {
             <h2 className="font-display text-2xl font-bold text-white mb-4">What is kept, and for how long</h2>
             <ul className="list-disc list-inside space-y-1">
               <li>Subscription payment records required for tax and accounting purposes are retained by our payment processor for up to 7 years, as required by law. These records do not include your password or app activity.</li>
+              <li>Hourly counts of the features you used are removed after about 60 days.</li>
+              <li>Your Goat Search questions and answers are kept unless you ask us to delete them. To ask, email <a href="mailto:info@groundgoat.com" className="text-gg-green hover:underline">info@groundgoat.com</a>.</li>
+              <li>We also keep a scrambled, non-readable fingerprint of the email address of a deleted account so that a free trial cannot be claimed more than once; it cannot be turned back into your email address.</li>
               <li>Server logs that may contain your account ID are deleted automatically within 90 days.</li>
               <li>Public land-sale and auction data shown in Ground Goat is not personal data and is not affected by account deletion.</li>
             </ul>
