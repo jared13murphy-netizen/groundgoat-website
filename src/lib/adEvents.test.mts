@@ -13,7 +13,7 @@ registerHooks({
 })
 
 const SITE = 'https://www.groundgoat.com'
-type Opts = { store?: Record<string, string>; sandbox?: boolean; gpc?: boolean; scripts?: boolean; blocked?: boolean }
+type Opts = { store?: Record<string, string>; sandbox?: boolean; gpc?: boolean; scripts?: boolean; blocked?: boolean; noHead?: boolean }
 
 /** A full page load. `scripts: false` = the ad scripts never finish loading. */
 async function open(address: string, o: Opts = {}) {
@@ -25,23 +25,23 @@ async function open(address: string, o: Opts = {}) {
   }
   const loaded: any[] = []
   const reported: string[] = []
-  const add = (s: any) => { loaded.push(s) }
+  const add = (s: any) => { if (s.text) vm.runInNewContext(s.text, w); else loaded.push(s) }
   const document = { createElement: () => ({}), head: { appendChild: add }, getElementsByTagName: () => [{ parentNode: { insertBefore: add } }] }
   const w: any = { location: new URL(address, SITE), localStorage, document, URL, navigator: { globalPrivacyControl: o.gpc } }
   w.window = w
   for (const [k, value] of Object.entries({ window: w, localStorage, document, navigator: w.navigator })) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true })
   process.env.NEXT_PUBLIC_IS_SANDBOX = o.sandbox ? 'true' : 'false'
-  const { GTM_HEAD_SNIPPET } = await import(`./gtmSnippet.ts?${load}`)
+  const { GTM_HEAD_SNIPPET, GTM_ID } = await import(`./gtmSnippet.ts?${load}`)
   const google = await import(`./googleTags.ts?${load}`)
   const meta = await import(`./metaPixel.ts?${load}`)
   const tiktok = await import(`./tiktokPixel.ts?${load}`)
   const { adPageReady } = await import(`./adEvents.ts?${load}`)
-  if (google.GOOGLE_TAGS_ENABLED) vm.runInNewContext(GTM_HEAD_SNIPPET, w)
+  if (google.GOOGLE_TAGS_ENABLED && !o.noHead) vm.runInNewContext(GTM_HEAD_SNIPPET, w)
   let read = 0
   /** The scripts finish loading and work through what is queued. */
   const run = () => {
     if (w.ggGtm && !w.google_tag_manager) {
-      w.google_tag_manager = { [google.GTM_ID]: {} }
+      w.google_tag_manager = { [GTM_ID]: {} }
       loaded.find((s) => s.src.includes('gtm.js')).onload()
     }
     if (w.ggGtm) for (; read < w.dataLayer.length; read++) {
@@ -66,6 +66,7 @@ async function open(address: string, o: Opts = {}) {
   }
 }
 
+let t: any
 const ALL = [true, true, true], NONE = [false, false, false]
 const { PAGE_KINDS, AD_PAGES } = await import('./pageKinds.ts')
 const BACK = '/account?subscription=success&session_id=cs_1'
@@ -91,6 +92,13 @@ assert.deepEqual((await open(BACK)).has(), [true, true, false])
 for (const path of ['/account?subscription=success', '/account?session_id=cs_1', '/access?subscription=success&session_id=cs_1', '/account/areas?subscription=success&session_id=cs_1', '/signup?email=a', '/?token=a', '/go?lat=42.1&lng=-93.2', '/go?area=x']) {
   assert.deepEqual((await open(path)).has(), NONE, path)
 }
+// A page finished in the browser without our <head> (/expo-awards redirects):
+// all three load, behind the guard. Elsewhere still nothing.
+t = await open('/image-gallery', { noHead: true })
+assert.deepEqual([t.has(), t.w.ggAdGuard, t.w.ggGtm], [ALL, 1, 1])
+t = await open('/access', { noHead: true })
+assert.deepEqual([t.has(), t.w.ggAdGuard], [NONE, undefined])
+
 // Never staff, Global Privacy Control or the sandbox: nothing loads, nothing is kept.
 const staff = ['groundgoat_admin', 'groundgoat_sales', 'groundgoat_sales_manager'].map((t) => ({ store: { user: JSON.stringify({ account_type: t }) } }))
 for (const o of [...staff, { store: { user: '{"email":"x@groundgoat.com"}' } }, { store: { gg_internal: '1' } }, { gpc: true }, { sandbox: true }] as Opts[]) {
@@ -115,7 +123,7 @@ async function never(store: any) {
 
 // Sign-up on /signup: at once.
 let store: any = {}
-let t = await open('/signup', { store })
+t = await open('/signup', { store })
 signUp(t)
 assert.deepEqual([t.reported.sort(), waiting(store)], [SIGN_UP, 0], 'sent now, nothing kept')
 t.go('/premium'); t.go('/signup') // and the back button

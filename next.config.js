@@ -42,6 +42,9 @@ const connectOrigins = [
   'https://www.googleadservices.com',
   'https://*.facebook.com',
   'https://connect.facebook.net',
+  // the Conversions API gateway set on our Meta pixel (named in Meta's own
+  // signals/config/3595310273970927); exactly this host, never a wildcard
+  'https://7r-3c0d146726ae4cb698a4c85f7b2ff5f9.ecs.us-west-2.on.aws',
   'https://analytics.tiktok.com',
   'https://api.stripe.com',
 ].filter(Boolean)

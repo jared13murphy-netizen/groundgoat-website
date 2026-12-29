@@ -9,9 +9,23 @@
  * the browser refuses storage.
  */
 import { adTagsOff, isAdPage, isInternalVisitor } from '@/lib/internalVisitor'
+import { GTM_HEAD_SNIPPET } from '@/lib/gtmSnippet'
 import { safeStorage } from '@/lib/safeStorage'
 
 const KEY = 'gg_ad_events'
+
+/** May a tracker run here? Every tag asks this before it loads anything. No
+ *  tag ever runs without the guard: a page the server sent without our <head>
+ *  (a redirect or an error page, finished in the browser) gets it here. */
+export function mayTrack(): boolean {
+  if (process.env.NEXT_PUBLIC_IS_SANDBOX === 'true' || typeof window === 'undefined' || adTagsOff()) return false
+  if (!(window as any).ggAdGuard) {
+    const s = document.createElement('script')
+    s.text = GTM_HEAD_SNIPPET
+    document.head.appendChild(s)
+  }
+  return !!(window as any).ggAdGuard
+}
 
 type AdEvent = { to: 'google' | 'meta'; data: any[] }
 type Tracker = {
@@ -53,7 +67,7 @@ export function reportConversion(to: AdEvent['to'], data: any[]) {
 /** Send what waits to every tracker running on this page. */
 export function sendWaiting() {
   try {
-    if (typeof window === 'undefined' || adTagsOff()) return
+    if (!mayTrack()) return
     const list = kept()
     const now = list.filter((e) => trackers[e.to]?.ready())
     if (!now.length) return
@@ -70,7 +84,7 @@ export function adPageReady() {
   const w = window as any
   if ((w.ggGtm || w.fbq || w.ttq) && !isAdPage()) w.ggAdStop = 1
   w.ggAdLoaded = sendWaiting // Google's script calls it when it has loaded (gtmSnippet.ts)
-  if (adTagsOff()) return
+  if (!mayTrack()) return
   w.ggLoadGtm?.()
   sendWaiting()
 }

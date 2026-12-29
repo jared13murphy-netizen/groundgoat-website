@@ -17,7 +17,7 @@ async function visit(c: Case) {
   if (c.user) store.user = JSON.stringify(c.user)
   if (c.mark) store.gg_internal = c.mark
   const scripts: string[] = []
-  const win: any = { location: { pathname: c.path ?? '/', search: c.search ?? '' } }
+  const win: any = { ggAdGuard: 1, location: { pathname: c.path ?? '/', search: c.search ?? '' } }
   const set = (k: string, value: unknown) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true })
   set('window', win)
   set('navigator', { globalPrivacyControl: c.gpc })
@@ -62,6 +62,10 @@ const { scripts, ttq } = await visit({ path: '/premium' })
 assert.deepEqual(scripts.filter((s) => s.includes('tiktok')),
   ['https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=DCPFLAJC77U2DH3IAIJ0&lib=ttq'])
 assert.deepEqual([...ttq], [['page'], ['page']])
+
+// Meta's automatic collection is off before the pixel starts.
+await visit({ path: '/premium' })
+assert.deepEqual((globalThis as any).window.fbq.queue.slice(0, 2), [['set', 'autoConfig', false, '3595310273970927'], ['init', '3595310273970927']])
 
 // Drawn once for the whole site, beside Meta, with the same page rule.
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')

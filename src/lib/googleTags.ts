@@ -36,8 +36,8 @@
 
 import { hasGlobalPrivacyControl } from '@/lib/internalVisitor'
 import { reportConversion, setTracker } from '@/lib/adEvents'
+import { GTM_ID } from '@/lib/gtmSnippet'
 
-export const GTM_ID = 'GTM-M6FXC226'
 export const GOOGLE_ADS_PURCHASE_SEND_TO = 'AW-18571440294/6XddCOKw4bsdEKbhxpdF'
 
 export const GOOGLE_TAGS_ENABLED = process.env.NEXT_PUBLIC_IS_SANDBOX !== 'true'

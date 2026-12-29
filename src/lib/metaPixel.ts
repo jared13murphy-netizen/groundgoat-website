@@ -14,12 +14,9 @@
  * script finishes downloading is queued, not lost.
  */
 
-import { adTagsOff } from '@/lib/internalVisitor'
-import { reportConversion, sendWaiting, setTracker } from '@/lib/adEvents'
+import { mayTrack, reportConversion, sendWaiting, setTracker } from '@/lib/adEvents'
 
 export const META_PIXEL_ID = '3595310273970927'
-
-const IS_SANDBOX = process.env.NEXT_PUBLIC_IS_SANDBOX === 'true'
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void
@@ -39,7 +36,7 @@ declare global {
 let initialized = false
 
 function ensureFbq(): Fbq | null {
-  if (IS_SANDBOX || typeof window === 'undefined' || adTagsOff()) return null
+  if (!mayTrack()) return null
   if (!window.fbq) {
     const n = function (...args: unknown[]) {
       if (n.callMethod) n.callMethod(...args)
@@ -58,6 +55,10 @@ function ensureFbq(): Fbq | null {
     document.head.appendChild(s)
   }
   if (!initialized) {
+    // Meta's own switch, before init (developers.facebook.com, Meta Pixel >
+    // Advanced > Automatic Configuration): no button clicks (with the button's
+    // text), form or page data. Only the events this file sends.
+    window.fbq('set', 'autoConfig', false, META_PIXEL_ID)
     window.fbq('init', META_PIXEL_ID)
     initialized = true
   }

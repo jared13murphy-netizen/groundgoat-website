@@ -52,9 +52,9 @@ function browser(address: string, storage: Record<string, string> = {}, gpc = fa
     new w.HTMLScriptElement().src = `https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?url=${e(page)}&ref=${e(page)}&data=${e(e(page))}&tiba=x`
     w.navigator.sendBeacon('https://www.google-analytics.com/g/collect?v=2', `dl=${e(page)}&en=page_view`)
     w.fetch(`https://www.google.com/ccm/collect?en=page_view&dl=${e(page)}&auid=7`, { method: 'POST' })
-    const x = new w.XMLHttpRequest(); x.open('POST', 'https://www.facebook.com/tr/'); x.send(new URLSearchParams({ dl: page, ev: 'x' }))
-    const d = new FormData(); d.append('dl', page); w.navigator.sendBeacon('https://www.facebook.com/tr/', d)
-    const f = new w.HTMLFormElement(); f.action = 'https://www.facebook.com/tr/'; f.elements = [{ value: page }]; f.submit()
+    const x = new w.XMLHttpRequest(); x.open('POST', 'https://www.facebook.com/tr/'); x.send(new URLSearchParams({ dl: page, ev: 'PageView' }))
+    const d = new FormData(); d.append('dl', page); d.append('ev', 'PageView'); w.navigator.sendBeacon('https://www.facebook.com/tr/', d)
+    const f = new w.HTMLFormElement(); f.action = 'https://www.facebook.com/tr/'; f.elements = [{ name: 'dl', value: page }, { name: 'ev', value: 'PageView' }]; f.submit()
     const user = { anonymous_id: 'a1', auto_email: 'HASH', auto_phone_number: 'HASHP', auto_zip_code: 'ADDRESS', auto_city: 'ADDRESS' }
     for (const event of ['Pageview', 'EnrichAM', 'ClickButton', undefined]) {
       w.navigator.sendBeacon('https://analytics.tiktok.com/api/v2/pixel', JSON.stringify({ event, context: { user, page: { url: page, referrer: page } }, properties: { x: 1 } }))
@@ -81,6 +81,26 @@ assert.deepEqual(tiktok, ['Pageview', 'EnrichAM'].map((event) => ({ event, conte
 t.sent.length = 0
 t.w.navigator.sendBeacon('https://analytics.tiktok.com/api/v2/pixel', new Uint8Array(3))
 assert.equal(t.sent.length, 0, 'unreadable: not sent')
+
+// Meta: only the events we send, whichever way its script reports them.
+const { META_EVENTS } = await import('./adGuard.ts')
+const code = read('./metaPixel.ts').replace(/\/\*\*[\s\S]*?\*\//g, '')
+assert.deepEqual([...new Set([...code.matchAll(/'track', '(\w+)'|reportConversion\('meta', \['(\w+)'/g)].map((m) => m[1] ?? m[2]))].sort(), [...META_EVENTS].sort())
+const GATEWAY = 'https://7r-3c0d146726ae4cb698a4c85f7b2ff5f9.ecs.us-west-2.on.aws'
+for (const [ev, count] of [['PageView', 8], ['CompleteRegistration', 8], ['SubscribedButtonClick', 0], ['Microdata', 0]] as const) {
+  const m = browser('https://www.groundgoat.com/')
+  new m.w.HTMLImageElement().src = `https://www.facebook.com/tr/?ev=${ev}&cd[buttonText]=Hi`
+  m.w.navigator.sendBeacon('https://www.facebook.com/tr/', new URLSearchParams({ ev }))
+  m.w.navigator.sendBeacon('https://www.facebook.com/tr/', `id=1&ev=${ev}`)
+  m.w.fetch(`https://www.facebook.com/tr/?ev=${ev}`)
+  for (const host of [GATEWAY, 'https://x.cloud.run']) m.w.fetch(`${host}/events`, { method: 'POST', body: JSON.stringify({ event_name: ev }) })
+  const x = new m.w.XMLHttpRequest(); x.open('POST', 'https://www.facebook.com/tr/'); x.send(new URLSearchParams({ ev }))
+  const f = new m.w.HTMLFormElement(); f.action = 'https://www.facebook.com/tr/'; f.elements = [{ name: 'ev', value: ev }]; f.submit()
+  assert.equal(m.sent.length, count, ev)
+}
+// The gateway is in the page rules by its exact name.
+const csp = read('../../next.config.js')
+assert.ok(csp.includes(`  '${GATEWAY}',`) && !/\*[\w.-]*\.(on\.aws|cloud\.run)/.test(csp))
 
 // Moving on to a product page in the same tab: nobody gets anything there.
 t.sent.length = 0
@@ -130,6 +150,7 @@ for (const url of ['https://api.groundgoat.com/api/x?u=' + link, 'https://tiles.
 
 assert.ok(read('../components/AdClickCapture.tsx').includes('adPageReady()'))
 // Every tag asks the shared rule; the guard is the first thing in the Google snippet.
-for (const f of ['metaPixel.ts', 'tiktokPixel.ts', 'adEvents.ts']) assert.ok(/\b(?:adTagsOff|tikTokOff)\(\)/.test(read(`./${f}`)), f)
+for (const f of ['metaPixel.ts', 'tiktokPixel.ts']) assert.ok(read(`./${f}`).includes('if (!mayTrack()'), f)
+assert.ok(read('./adEvents.ts').includes('adTagsOff()) return false'))
 assert.ok(GTM_HEAD_SNIPPET.startsWith(AD_GUARD_JS) && read('../components/GoogleTagManager.tsx').includes('__html: GTM_HEAD_SNIPPET'))
 console.log('PASS ad privacy')

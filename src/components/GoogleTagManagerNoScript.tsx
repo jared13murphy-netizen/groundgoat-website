@@ -3,7 +3,8 @@
 /** Google's <noscript> install snippet, on the ad pages only (AD_PAGES). */
 
 import { usePathname } from 'next/navigation'
-import { GTM_ID, GOOGLE_TAGS_ENABLED } from '@/lib/googleTags'
+import { GOOGLE_TAGS_ENABLED } from '@/lib/googleTags'
+import { GTM_ID } from '@/lib/gtmSnippet'
 import { AD_PAGES } from '@/lib/pageKinds'
 
 export default function GoogleTagManagerNoScript() {
