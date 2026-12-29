@@ -18,7 +18,7 @@
  * ExploreMap only suspends its normal click handling while this is open.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import { Mail, Download, CheckCircle2, CreditCard } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { animateMapLayers } from '@/lib/mapAnimation'

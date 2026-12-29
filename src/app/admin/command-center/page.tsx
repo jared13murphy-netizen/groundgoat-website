@@ -40,7 +40,7 @@
 import { billDate } from '@/lib/billDate'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { animateMapLayers } from '@/lib/mapAnimation'

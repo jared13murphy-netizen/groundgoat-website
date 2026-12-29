@@ -31,7 +31,7 @@
  */
 import { useMapBudget } from '@/lib/mapBudget'
 import { useEffect, useRef, useState } from 'react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { Loader2, Maximize2, Minimize2, RefreshCw, Sprout } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'

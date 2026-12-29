@@ -3,7 +3,7 @@
 import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { sameOrigin } from '@/lib/apiRouteInstall'

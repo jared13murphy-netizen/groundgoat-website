@@ -10,7 +10,7 @@
  * data (owner rule 11/19): the backend never fills a price from state
  * declarations (MyDec / SDF / IA / NE).
  */
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import { parcelFigures, figDisplay, figShown } from '@/lib/parcelFigures'
 import { parcelLabelSegments } from '@/lib/parcelLabel'
