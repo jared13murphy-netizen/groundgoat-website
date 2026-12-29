@@ -5,18 +5,26 @@
 // @ts-ignore TS5097: the .ts extension lets a bare `node <file>.test.mts` load this (no allowImportingTsExtensions)
 import { fmt } from './numberFormat.ts'
 
-export type PrivacyAccount = { user_id: string; tracking_enabled: boolean; goat_searches: number }
+export type PrivacyAccount = { user_id: string; email: string | null; deleted: boolean; tracking_enabled: boolean; goat_searches: number }
 
 /** What each delete covers: the server's delete-goat-searches and delete-data
- *  (activity records AND Goat Search questions, in one step). */
+ *  (activity records, hourly feature counts AND Goat Search questions, in one step). */
 export type DeleteKind = 'searches' | 'all'
 
-/** The account on screen out of the lookup answer, or null when the answer is not usable. */
-export function privacyAccount(body: any, userId: string): PrivacyAccount | null {
-  const a = Array.isArray(body?.accounts) ? body.accounts.find((x: any) => x?.user_id === userId) : null
-  if (!a || typeof a.tracking_enabled !== 'boolean' || typeof a.goat_searches !== 'number') return null
-  return { user_id: a.user_id, tracking_enabled: a.tracking_enabled, goat_searches: a.goat_searches }
+/** The accounts out of a lookup answer (one email can have an open account and
+ *  deleted ones), or null when the answer is not usable. */
+export function privacyAccounts(body: any): PrivacyAccount[] | null {
+  if (!Array.isArray(body?.accounts) || !body.accounts.length) return null
+  const out: PrivacyAccount[] = []
+  for (const a of body.accounts) {
+    if (typeof a?.user_id !== 'string' || typeof a.tracking_enabled !== 'boolean' || typeof a.goat_searches !== 'number') return null
+    out.push({ user_id: a.user_id, email: a.email || null, deleted: a.deleted === true, tracking_enabled: a.tracking_enabled, goat_searches: a.goat_searches })
+  }
+  return out
 }
+
+/** What the file holds: exactly the parts of the server's export (_my_copy). */
+export const COPY_HOLDS = 'Account details, plans, saved land, a list of their notes (not what the notes say), activity, Goat Search questions and answers, and how often they used each feature per day.'
 
 const count = (n: number, one: string) => `${fmt(n, 'count')} ${one}${n === 1 ? '' : 's'}`
 
@@ -33,15 +41,15 @@ export function deleteDialog(kind: DeleteKind, acct: PrivacyAccount, email: stri
     return {
       title: 'Delete Goat Search questions?',
       what: `This permanently deletes ${questions} for ${email}. This cannot be undone.`,
-      notes: ['Their activity records stay.', 'Their account and plan do not change.'],
+      notes: acct.deleted ? ['Their account is already deleted.'] : ['Their activity records stay.', 'Their account and plan do not change.'],
       button: 'Delete questions',
     }
   }
   return {
     title: 'Delete all activity data?',
-    what: `This permanently deletes every activity record (what they opened, filtered, searched, saved and ran reports on)${acct.goat_searches > 0 ? ` and ${questions}` : ' and any saved Goat Search questions'} for ${email}. This cannot be undone.`,
-    notes: [
-      'Their account, plan, saved items and reports stay.',
+    what: `This permanently deletes every activity record (what they opened, filtered, searched, saved and ran reports on), the hourly counts of the features they used, and ${acct.goat_searches > 0 ? questions : 'any saved Goat Search questions'} for ${email}. This cannot be undone.`,
+    notes: acct.deleted ? ['Their account is already deleted.'] : [
+      'Their account, plan, saved land, notes and reports stay.',
       acct.tracking_enabled
         ? 'Activity tracking is on, so new activity is still recorded. Turn it off too if they asked for that.'
         : 'Activity tracking is off, so no new activity is recorded.',
@@ -53,7 +61,7 @@ export function deleteDialog(kind: DeleteKind, acct: PrivacyAccount, email: stri
 /** The server's counts after a delete. */
 export function deletedLine(kind: DeleteKind, body: any): string {
   if (kind === 'searches') return `Deleted ${count(Number(body?.deleted) || 0, 'Goat Search question')}.`
-  return `Deleted ${count(Number(body?.deleted_activity) || 0, 'activity record')} and ${count(Number(body?.deleted_goat_searches) || 0, 'Goat Search question')}.`
+  return `Deleted ${count(Number(body?.deleted_activity) || 0, 'activity record')}, ${count(Number(body?.deleted_hourly_counts) || 0, 'hourly feature count')} and ${count(Number(body?.deleted_goat_searches) || 0, 'Goat Search question')}.`
 }
 
 /** The website can be live before the server has these tools: a missing route
@@ -63,14 +71,17 @@ export function toolMissing(status: number | null, detail: unknown): boolean {
 }
 
 /** Why a request did not work, in plain words. status null = no answer came back. */
-export function privacyProblem(tool: 'lookup' | 'opt-out' | 'delete' | 'export', status: number | null, detail: unknown): string {
+export function privacyProblem(tool: 'lookup' | 'email' | 'opt-out' | 'delete' | 'export', status: number | null, detail: unknown): string {
   if (status === 401) return 'You were signed out. Sign in to continue.'
   if (status === 403) return 'Only Ground Goat admins can use this.'
   if (toolMissing(status, detail)) return 'This is not switched on yet. Nothing was changed.'
+  if (status === 404 && tool === 'email') return 'No open or deleted account uses this email.'
   if (status === 404) return typeof detail === 'string' && detail !== 'User not found' ? `${detail}.` : 'This account no longer exists.'
+  if (tool === 'delete' && status === 503 && typeof detail === 'string') return detail   // busy: the server says what was not deleted
   if (tool === 'delete') return 'The server did not confirm the delete, so it may or may not have finished. Deleting a second time is safe.'
   if (tool === 'opt-out') return 'The server did not confirm the change. Reload the page to see whether tracking is on or off.'
   if (tool === 'export') return 'The copy could not be made. The server did not answer.'
+  if (tool === 'email') return 'The server did not answer, so this email was not looked up.'
   return 'These settings did not load. Reload the page to see them.'
 }
 
