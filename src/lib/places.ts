@@ -19,25 +19,25 @@ export const PLACE_LABELS = {
 export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
-/** `zoom` = the first zoom each kind draws at. From there EVERY place of it in view is
- *  drawn, always (owner 12/29: a town must never look like it has none); below
- *  it none is, and the map says to zoom in. Set so the busiest phone screen in
- *  the country holds about 1,500 of a kind (food: 2,500). The tile build keeps the same
- *  numbers (gg-places-build scripts/tile_places.py FLOOR).
+/** `zoom` = the first zoom each kind draws at; below
+ *  it the map says to zoom in. From there every spot with places of the kind
+ *  shows at least the best-known one, and the others as they separate. Food and
+ *  Community are the crowded kinds, so they start later. The tile build keeps the
+ *  same numbers (gg-places-build scripts/tile_places.py FLOOR).
  *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
-  { key: 'fuel', label: 'Fuel', zoom: 10 },
-  { key: 'food', label: 'Food', zoom: 14 },
-  { key: 'groceries', label: 'Groceries', zoom: 11 },
-  { key: 'lodging', label: 'Lodging', zoom: 10 },
+  { key: 'fuel', label: 'Fuel', zoom: 9 },
+  { key: 'food', label: 'Food', zoom: 11 },
+  { key: 'groceries', label: 'Groceries', zoom: 9 },
+  { key: 'lodging', label: 'Lodging', zoom: 9 },
   { key: 'farm_supply', label: 'Farm Supply', zoom: 9 },
   { key: 'sale_barns', label: 'Sale Barns', zoom: 9 },
   { key: 'boat_ramps', label: 'Boat Ramps', zoom: 9, title: 'Boat Ramps and Water Access' },
   { key: 'hardware', label: 'Hardware', zoom: 9 },
-  { key: 'banks', label: 'Banks', zoom: 10 },
+  { key: 'banks', label: 'Banks', zoom: 9 },
   { key: 'vets', label: 'Vets', zoom: 9 },
   { key: 'medical', label: 'Medical', zoom: 9 },
-  { key: 'community', label: 'Community', zoom: 12, title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
+  { key: 'community', label: 'Community', zoom: 11, title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
 ] as const
 export type PlaceGroup = typeof PLACE_GROUPS[number]['key']
 
@@ -68,12 +68,12 @@ export const PLACE_CATS: PlaceCat[] = [
 /** Nothing is drawn or requested below this zoom. */
 export const PLACES_MINZOOM = 9
 const groupZoom = (group: PlaceGroup): number => PLACE_GROUPS.find((g) => g.key === group)!.zoom
-/** The zoom from which every place of a choice is drawn (the same rule as the
+/** The zoom from which every kind of a choice is drawn (the same rule as the
  *  app). Show All: each kind starts at its own zoom, so this is the last one. */
 export const placeChoiceMinZoom = (choice: PlacesChoice): number =>
   Math.max(PLACES_MINZOOM, ...placeCatsFor(choice).map((c) => groupZoom(c.group)))
 /** "Zoom in to see …" while part of the choice is not drawn yet. */
-export const placesHint = (choice: PlacesChoice): string => (choice === 'all' ? 'Every Place' : PLACE_LABELS.tool)
+export const placesHint = (choice: PlacesChoice): string => (choice === 'all' ? 'More Places' : PLACE_LABELS.tool)
 
 export const PLACES_ATTRIBUTION: Record<PlaceKind, string> = {
   overture: '© Overture Maps Foundation',
@@ -120,10 +120,14 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
   return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
-/** The chosen kinds, each from its own first zoom. Nothing else leaves a place out. */
+/** The chosen kinds, and of those the places with room for their icon at this
+ *  zoom: each place carries the first zoom it shows at with every kind on (`z`)
+ *  and with only its own kind on (`k`), worked out by the tile build
+ *  (gg-places-build scripts/tile_places.py). Only a better-known place ever
+ *  holds one back, so the layer draws all of these, whatever label is there. */
 export const placeCatFilter = (cats: PlaceCat[]) => ['all',
   ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
-  ['>=', ['zoom'], ['match', ['get', 'cat'], ...cats.flatMap((c) => [c.cat, groupZoom(c.group)]), PLACES_MINZOOM]],
+  ['<=', ['coalesce', ['get', new Set(cats.map((c) => c.group)).size > 1 ? 'z' : 'k'], 0], ['zoom']],
 ]
 
 /** The archives to load for a view: only states it touches, only kinds a

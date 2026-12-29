@@ -22,15 +22,15 @@ assert.equal(placeLabelCase('Coffee shop'), 'Coffee Shop'); assert.equal(placeLa
 assert.equal(placeLabelCase(undefined), '')
 // each kind's first zoom (= the app's test and the tile build's FLOOR)
 assert.deepEqual(Object.fromEntries(PLACE_GROUPS.map((g) => [g.key, g.zoom])),
-  { fuel: 10, food: 14, groceries: 11, lodging: 10, farm_supply: 9, sale_barns: 9, boat_ramps: 9, hardware: 9, banks: 10, vets: 9, medical: 9, community: 12 })
+  { fuel: 9, food: 11, groceries: 9, lodging: 9, farm_supply: 9, sale_barns: 9, boat_ramps: 9, hardware: 9, banks: 9, vets: 9, medical: 9, community: 11 })
 for (const g of PLACE_GROUPS) assert.equal(placeChoiceMinZoom(g.key), g.zoom)
-assert.equal(placeChoiceMinZoom('all'), 14); assert.equal(placeChoiceMinZoom('none'), 9)
-assert.deepEqual([placesHint('all'), placesHint('banks')], ['Every Place', 'Places'])
+assert.equal(placeChoiceMinZoom('all'), 11); assert.equal(placeChoiceMinZoom('none'), 9)
+assert.deepEqual([placesHint('all'), placesHint('banks')], ['More Places', 'Places'])
 
-// what a layer draws (the app's test holds the same): the kinds, each from its first zoom, and no place left out
+// what a layer draws (the app's test holds the same): the kinds, and only places with room at the zoom
 assert.deepEqual(placeCatFilter(only('banks')), ['all', ['in', ['get', 'cat'], ['literal', ['bank']]],
-  ['>=', ['zoom'], ['match', ['get', 'cat'], 'bank', 10, 9]]])
-assert.ok(!/'[zk]'/.test(JSON.stringify(placeCatFilter(only('all'))).replaceAll('"', "'")))
+  ['<=', ['coalesce', ['get', 'k'], 0], ['zoom']]])
+assert.deepEqual(placeCatFilter(only('all'))[2], ['<=', ['coalesce', ['get', 'z'], 0], ['zoom']]) // Show All: more air
 const layerSrc = readFileSync(new URL('../components/map/placesLayer.ts', import.meta.url), 'utf8')
 assert.ok(!layerSrc.includes("'symbol-sort-key':") && layerSrc.includes("'symbol-z-order': 'source'")) // one draw per tile, not one per rank
 assert.ok(layerSrc.includes("'icon-allow-overlap': true")) // a town's name never hides a place
