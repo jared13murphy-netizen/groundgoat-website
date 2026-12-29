@@ -156,7 +156,7 @@ import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
-import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
+import { CountyCountsLoader, type CountyRequest, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
@@ -4631,8 +4631,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   //   view_honoured: a settled pan (500 ms debounce, older request aborted)
   //   asks again only when circles show and the view left the answered area.
   //   "states"/"partial": re-asked after retry_after_ms (else 3 s), up to 5
-  //   times per view with back-off; a pan/filter change/unmount cancels it;
-  //   never two requests in flight.
+  //   times per view with back-off, "partial" then every 30 s; a failed
+  //   request the same way; a pan/filter change/unmount cancels it; not while
+  //   the tab is hidden or no circles show; never two requests in flight.
   // Answers MERGE into the circles on screen (a partial never lowers what
   // is shown); a filter change still clears first (never stale).
   useEffect(() => {
@@ -4653,29 +4654,34 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return { min_lat: b.getSouth(), max_lat: b.getNorth(), min_lng: b.getWest(), max_lng: b.getEast() }
       } catch { return null }
     }
+    const circlesNow = () => circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN)
     const clearReask = () => { if (reaskTimer) { clearTimeout(reaskTimer); reaskTimer = null } }
     const armReask = (ms: number | null) => {
       clearReask()
       if (ms == null || disposed) return
       reaskTimer = setTimeout(() => {
         reaskTimer = null
+        // zooming back out, or coming back to the tab, arms it again (settled)
+        if (document.hidden || !circlesNow()) return
         const req = loader.onReask(viewNow())
         if (req) send(req)
       }, ms)
     }
 
-    const send = (req: { id: number; bounds: ViewBounds | null }) => {
+    const send = (req: CountyRequest) => {
       // one request in flight: any older one is aborted
       controllers.forEach((c) => c.abort())
       controllers.clear()
       const ac = new AbortController()
       controllers.set(req.id, ac)
-      countCountsInflightRef.current += 1
-      setCountCountsLoading(true)
+      if (!req.quiet) {
+        countCountsInflightRef.current += 1
+        setCountCountsLoading(true)
+      }
       fetchWithAuth(countyCountsUrl(API_URL, {
         stateFilter: appliedFilters.stateFilter, filterParamString, bounds: req.bounds,
       }), { signal: ac.signal })
-        .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+        .then(r => r.ok ? r.json() : Promise.reject(Object.assign(new Error(`HTTP ${r.status}`), { status: r.status })))
         .then(d => {
           if (disposed || ac.signal.aborted) return
           const out = loader.onAnswer(req.id, d)
@@ -4683,9 +4689,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))
           armReask(out.reaskIn)
         })
-        .catch(() => { if (!disposed) loader.onFailed(req.id) })
+        .catch((e) => { if (!disposed && !ac.signal.aborted) armReask(loader.onFailed(req.id, e?.status)) })
         .finally(() => {
           controllers.delete(req.id)
+          if (req.quiet) return
           countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
           if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
         })
@@ -4695,15 +4702,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const onMoveEnd = () => {
       if (debounce) clearTimeout(debounce)
       debounce = setTimeout(() => {
-        const out = loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))
+        const out = loader.onPan(viewNow(), circlesNow())
         clearReask()
         if (out.request) send(out.request)
         else armReask(out.reaskIn)
       }, 500)
     }
+    const onVisible = () => { if (!document.hidden) onMoveEnd() }
     map.on('moveend', onMoveEnd)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       disposed = true
+      document.removeEventListener('visibilitychange', onVisible)
       controllers.forEach((c) => c.abort())
       if (debounce) clearTimeout(debounce)
       clearReask()

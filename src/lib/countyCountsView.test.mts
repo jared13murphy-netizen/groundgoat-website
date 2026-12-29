@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   countyCountsUrl, padBounds, boundsCovered, circlesShown, answerScope, planAnswer, reaskDelay,
-  CountyCountsLoader, mergeCountyCounts, countyCircleCount, REASK_MS, MAX_REASKS, type ViewBounds,
+  CountyCountsLoader, mergeCountyCounts, countyCircleCount, REASK_MS, MAX_REASKS, REASK_STEADY_MS, RETRY_MS, retryDelay, failureRetryable, type ViewBounds,
 } from './countyCountsView.ts'
 
 const API = 'https://api.example'
@@ -31,6 +31,7 @@ assert.equal(reaskDelay(1500, 0), 1500)
 assert.equal(reaskDelay(1500, 2), 6000, 'back-off')
 assert.equal(reaskDelay(40000, 3), 60000, 'capped')
 assert.equal(reaskDelay(null, MAX_REASKS), null)
+assert.equal(reaskDelay(1000, MAX_REASKS + 40, true), REASK_STEADY_MS, 'partial: never gives up')
 
 // Simulated map: counts requests made for a sequence of pans.
 function simulate(answers: unknown[], pans: number, opts: { shown?: boolean; step?: number } = {}) {
@@ -77,8 +78,10 @@ assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { shown: fals
     out = L.onAnswer(rr.id, { counties: [], scope: 'partial', retry_after_ms: 1000 })
     if (out.reaskIn != null) delays.push(out.reaskIn)
   }
-  assert.deepEqual(delays, [2000, 4000, 8000, 16000], 'each partial answer re-asked, backing off')
-  assert.equal(L.onReask(view), null, 'at most 5 re-asks per view')
+  assert.deepEqual(delays, [2000, 4000, 8000, 16000, ...Array(6).fill(REASK_STEADY_MS)], 'backing off, then every 30 s')
+  const late = L.onReask(view)!
+  assert.equal(late.quiet, true, 'a steady re-ask shows no loading badge')
+  assert.equal(L.onAnswer(late.id, { counties: [], scope: 'all' }).reaskIn, null, 'complete: stops')
   // a stale answer (superseded id) is ignored
   assert.equal(L.onAnswer(1, { scope: 'all' }).apply, false)
 }
@@ -109,6 +112,67 @@ assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { shown: fals
   L.onFailed(p2.request!.id)
 }
 
+{
+  // "states" stops after 5 re-asks, as before
+  const L = new CountyCountsLoader()
+  let r = L.start(view)
+  let n = 0
+  for (;;) {
+    assert.equal(r.quiet, false)
+    L.onAnswer(r.id, { counties: [], scope: 'states' })
+    const rr = L.onReask(view)
+    if (!rr) break
+    r = rr
+    n++
+  }
+  assert.equal(n, MAX_REASKS)
+}
+{
+  // the map moves before the first answer (the server may take 20 s): the new view is asked at once
+  const L = new CountyCountsLoader()
+  const r = L.start(view)
+  assert.equal(L.onPan(shift(view, 0.1), true).request, null, 'still inside the area asked')
+  assert.equal(L.onPan(shift(view, 5), false).request, null, 'no circles there: nothing')
+  const p = L.onPan(shift(view, 5), true)
+  assert.ok(p.request && p.request.bounds!.min_lng > view.min_lng)
+  assert.equal(L.onAnswer(r.id, { view_honoured: true }).apply, false, 'the old view is void')
+  assert.equal(L.onAnswer(p.request!.id, { view_honoured: true, scope: 'view' }).apply, true)
+  // asked without a view = the whole country: worth waiting for
+  const W = new CountyCountsLoader()
+  W.start(null)
+  assert.equal(W.onPan(view, true).request, null)
+}
+{
+  // a failed request asks again by itself, as in the app
+  const L = new CountyCountsLoader(() => 0.5)
+  let r = L.start(view)
+  const waits: (number | null)[] = []
+  for (;;) {
+    const ms = L.onFailed(r.id, 503)
+    waits.push(ms)
+    if (ms === null) break
+    r = L.onReask(view)!
+  }
+  assert.deepEqual(waits, [...RETRY_MS, null])
+  assert.ok(L.onPan(view, true).request, 'every try used up: the next look at the map asks')
+  // in the middle of a partial it never gives up; an answer starts the count anew
+  const P = new CountyCountsLoader(() => 0.5)
+  P.onAnswer(P.start(view).id, { scope: 'partial', view_honoured: true })
+  for (let i = 0; i < 9; i++) assert.equal(P.onFailed(P.onReask(view)!.id, null), RETRY_MS[i] ?? REASK_STEADY_MS)
+  assert.equal(P.onAnswer(P.onReask(view)!.id, { scope: 'all', view_honoured: true }).reaskIn, null)
+  assert.equal(P.onReask(view), null)
+  // refused: not asked again for this view; a new view still asks
+  const R = new CountyCountsLoader()
+  assert.equal(R.onFailed(R.start(view).id, 403), null)
+  assert.equal(R.onReask(view), null)
+  assert.ok(R.onPan(shift(view, 5), true).request)
+  // an aborted (superseded) one changes nothing
+  assert.equal(R.onFailed(1, 503), null)
+  for (const s of [408, 429, 500, 503, undefined, null]) assert.ok(failureRetryable(s), String(s))
+  for (const s of [400, 401, 403, 422]) assert.ok(!failureRetryable(s), String(s))
+  assert.deepEqual([retryDelay(0, () => 0), retryDelay(0, () => 1)], [1400, 2600])
+}
+
 // 2. Partial answers never degrade the screen.
 const prev = [
   { state: 'IL', county: 'Adams', count: 3, lat: 40.0, lng: -91.2, dot_count: 40 },
@@ -135,7 +199,10 @@ const map = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta
 assert.ok(map.includes('const loader = new CountyCountsLoader()'))
 assert.ok(map.includes('setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))'))
 assert.ok(map.includes('controllers.forEach((c) => c.abort())'), 'older request aborted; aborted on unmount')
-assert.ok(map.includes('}, 500)') && map.includes('loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))'))
+assert.ok(map.includes('}, 500)') && map.includes('loader.onPan(viewNow(), circlesNow())')
+  && map.includes('const circlesNow = () => circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN)'))
+assert.ok(map.includes('armReask(loader.onFailed(req.id, e?.status))'))
+assert.ok(map.includes('if (document.hidden || !circlesNow()) return') && map.includes("document.removeEventListener('visibilitychange', onVisible)"))
 assert.ok(map.includes('clearReask()') && map.includes('const req = loader.onReask(viewNow())'))
 assert.ok(map.includes('count: circleCount(c) as number,') && map.includes('countyCircleCount(addDots ? c : { ...c, dot_count: null })'))
 console.log('PASS county counts by view')

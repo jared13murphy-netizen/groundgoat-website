@@ -9,7 +9,9 @@
 //   - scope "all" without view_honoured: complete for every view.
 //   - scope "states" / "partial" (server warming; partial = listing counts,
 //     dot_count null): incomplete -> re-ask after `retry_after_ms` (else 3 s),
-//     at most MAX_REASKS times per view with back-off.
+//     MAX_REASKS times per view with back-off; "partial" then goes on every
+//     REASK_STEADY_MS while the map is open and shows circles.
+//   - a failed request is asked again by itself (RETRY_MS), as in the app.
 // The loader below holds every decision so node can test it; ExploreMap
 // only does the I/O. Import-free for node tests.
 
@@ -92,15 +94,35 @@ export function planAnswer(body: unknown): AnswerPlan {
 export const REASK_MS = 3000
 export const MAX_REASKS = 5
 const MAX_REASK_DELAY_MS = 60000
+/** A "partial" answer after MAX_REASKS re-asks: asked again this often. */
+export const REASK_STEADY_MS = 30000
+/** Waits before a FAILED request is asked again (server restart, lost signal). */
+export const RETRY_MS = [2000, 5000, 10000, 20000]
+
+/** Wait before retry number `failures` (0-based), +/-30% so browsers cut off
+ *  together do not all come back together; null = no more tries. */
+export function retryDelay(failures: number, random: () => number = Math.random): number | null {
+  const ms = RETRY_MS[failures]
+  return ms == null ? null : Math.round(ms * (0.7 + 0.6 * random()))
+}
+
+/** Not when the server refused the request itself (any 4xx but 408 / 429). */
+export function failureRetryable(status: number | null | undefined): boolean {
+  const s = Number(status)
+  return !(s >= 400 && s < 500) || s === 408 || s === 429
+}
 
 /** Wait before re-ask number `attempt` (0-based) for one view: the
  *  server's retry_after_ms (else 3 s), doubled each time, capped at 60 s;
- *  null once MAX_REASKS re-asks were made. */
-export function reaskDelay(retryAfterMs: number | null, attempt: number): number | null {
-  if (attempt >= MAX_REASKS) return null
+ *  once MAX_REASKS re-asks were made, REASK_STEADY_MS for a "partial"
+ *  answer and null for any other. */
+export function reaskDelay(retryAfterMs: number | null, attempt: number, partial = false): number | null {
+  if (attempt >= MAX_REASKS) return partial ? REASK_STEADY_MS : null
   const base = Math.min(Math.max(retryAfterMs ?? REASK_MS, 250), MAX_REASK_DELAY_MS)
   return Math.min(base * 2 ** attempt, MAX_REASK_DELAY_MS)
 }
+
+export interface CountyRequest { id: number; bounds: ViewBounds | null; /** a steady re-ask: no loading badge */ quiet: boolean }
 
 /**
  * Every request decision for one filter set (a filter change = a new
@@ -108,54 +130,70 @@ export function reaskDelay(retryAfterMs: number | null, attempt: number): number
  * `onPan(view, shown)` -> request or not (it also cancels a pending
  * re-ask: the caller clears its timer whenever `cancelReask` is true);
  * on an answer `onAnswer(id, body)` -> the merge mode and an optional
- * re-ask delay; a re-ask timer firing calls `onReask()`.
+ * re-ask delay; on a failure `onFailed(id, status)` -> the same delay; a
+ * re-ask timer firing calls `onReask()`.
  */
 export class CountyCountsLoader {
+  private random: () => number
   private answered: ViewBounds[] = []
   /** null = the first answer is not in yet. */
   private mode: 'whole' | 'view' | null = null
   private lastIncomplete = false
+  private lastPartial = false
+  /** Failed requests in a row; null = refused, not asked again for this view. */
+  private failures: number | null = 0
   private lastRetryAfter: number | null = null
   private reasks = 0
   private reqId = 0
   private inflight: { id: number; asked: ViewBounds | null; reask: boolean } | null = null
 
+  constructor(random: () => number = Math.random) { this.random = random }
+
   /** The request on a filter change (always one, as today). */
-  start(view: ViewBounds | null): { id: number; bounds: ViewBounds | null } {
+  start(view: ViewBounds | null): CountyRequest {
     return this.begin(view, false)
   }
 
   /** A settled pan/zoom. A pan always cancels a pending re-ask; it asks
    *  again only for a view-cut answer whose area the view has left, or to
    *  replace a pending re-ask (same budget). */
-  onPan(view: ViewBounds | null, shown: boolean): { cancelReask: true; request: { id: number; bounds: ViewBounds | null } | null; reaskIn: number | null } {
-    if (this.mode === null) {
-      // the first answer is on its way: nothing new until we know its kind
-      return { cancelReask: true, request: null, reaskIn: null }
-    }
+  onPan(view: ViewBounds | null, shown: boolean): { cancelReask: true; request: CountyRequest | null; reaskIn: number | null } {
     if (this.inflight) {
       // A view-cut request on its way: replace it (the caller aborts the
       // older one) only when the view has left both it and what is answered.
+      // The first answer of a filter set can take the server 20 s: asked for
+      // a view, it counts as view-cut until it says otherwise.
+      const cut = this.mode === 'view' || (this.mode === null && this.inflight.asked !== null)
       const covered = view && boundsCovered(view, this.inflight.asked ? [...this.answered, this.inflight.asked] : this.answered)
-      if (this.mode === 'view' && shown && view && !covered) {
+      if (cut && shown && view && !covered) {
         this.reasks = 0
+        this.failures = 0
         return { cancelReask: true, request: this.begin(view, false), reaskIn: null }
       }
       return { cancelReask: true, request: null, reaskIn: null }
     }
     if (this.mode === 'view' && shown && view && !boundsCovered(view, this.answered)) {
       this.reasks = 0   // a new view: its own re-ask budget
+      this.failures = 0
       return { cancelReask: true, request: this.begin(view, false), reaskIn: null }
     }
     // no request for this pan: re-arm the cancelled re-ask, if any is due
-    return { cancelReask: true, request: null, reaskIn: this.lastIncomplete ? reaskDelay(this.lastRetryAfter, this.reasks) : null }
+    return { cancelReask: true, request: null, reaskIn: shown ? this.due() : null }
+  }
+
+  /** The wait before asking the same view again; null = no need, or no more. */
+  private due(): number | null {
+    if (this.failures === null) return null
+    if (this.failures > 0) return retryDelay(this.failures - 1, this.random) ?? (this.lastPartial ? REASK_STEADY_MS : null)
+    return this.lastIncomplete ? reaskDelay(this.lastRetryAfter, this.reasks, this.lastPartial) : null
   }
 
   /** A re-ask timer fired: ask the same way again (never a second in flight). */
-  onReask(view: ViewBounds | null): { id: number; bounds: ViewBounds | null } | null {
-    if (this.inflight || !this.lastIncomplete || this.reasks >= MAX_REASKS) return null
-    this.reasks += 1
-    return this.begin(view, true)
+  onReask(view: ViewBounds | null): CountyRequest | null {
+    if (this.inflight || this.due() === null) return null
+    const quiet = this.reasks >= MAX_REASKS
+    if (!this.failures) this.reasks += 1
+    return this.begin(view, true, quiet)
   }
 
   /** An answer arrived. Stale ids (aborted/superseded) are ignored. */
@@ -167,24 +205,28 @@ export class CountyCountsLoader {
     this.mode = plan.viewHonoured ? 'view' : 'whole'
     if (plan.viewHonoured && asked) this.answered.push(asked)
     this.lastIncomplete = plan.incomplete
+    this.lastPartial = plan.partial
     this.lastRetryAfter = plan.retryAfterMs
-    const reaskIn = plan.incomplete ? reaskDelay(plan.retryAfterMs, this.reasks) : null
-    return { apply: true, partial: plan.partial, reaskIn }
+    this.failures = 0
+    return { apply: true, partial: plan.partial, reaskIn: this.due() }
   }
 
-  /** The request failed or was aborted: free the slot (no retry storm). */
-  onFailed(id: number): void {
-    if (this.inflight && this.inflight.id === id) {
-      this.inflight = null
-      if (this.mode === null) this.mode = 'whole'   // as today: no refetch after a failed load
-    }
+  /** The request failed: free the slot and say when to ask again. An aborted
+   *  or superseded one changes nothing. */
+  onFailed(id: number, status?: number | null): number | null {
+    if (!this.inflight || this.inflight.id !== id) return null
+    this.inflight = null
+    // nothing is known for this view: a new view asks for itself
+    if (this.mode === null) this.mode = 'view'
+    this.failures = failureRetryable(status) ? (this.failures ?? 0) + 1 : null
+    return this.due()
   }
 
-  private begin(view: ViewBounds | null, reask: boolean): { id: number; bounds: ViewBounds | null } {
+  private begin(view: ViewBounds | null, reask: boolean, quiet = false): CountyRequest {
     const asked = view ? padBounds(view) : null
     this.reqId += 1
     this.inflight = { id: this.reqId, asked, reask }
-    return { id: this.reqId, bounds: asked }
+    return { id: this.reqId, bounds: asked, quiet }
   }
 }
 
