@@ -3,7 +3,7 @@
 // RELEASE DAY: put that day's date here, for example 'January 5, 2027'.
 // It is the only line to change. Until it is a real date, `npm run build`
 // and `npm test` both fail, so the pages cannot go live without one.
-export const LEGAL_LAST_UPDATED: string = 'SET_ON_RELEASE_DAY'
+export const LEGAL_LAST_UPDATED: string = 'December 29, 2026'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
