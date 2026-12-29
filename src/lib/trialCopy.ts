@@ -98,12 +98,13 @@ export type PlanPageVisitor = 'checking' | 'plan on' | { resume: TrialResume | n
 
 /** Does this person have access through any plan now: their own, as a firm's
  *  admin, or on a firm's seat? From /api/auth/me, and trial-resume `has_plan`
- *  (a cancelled firm's paid time shows only there). */
+ *  (a cancelled firm's paid time shows only there). A free Basic account
+ *  (Ground Goat set it up) is not a plan on: it can still buy a paid one. */
 export function hasPlanOn(me: unknown, resume: TrialResume | null = null): boolean {
   if (resume?.has_plan) return true
   if (!me || typeof me !== 'object') return false
   const m = me as Record<string, unknown>
-  return m.nationwide_plan === true || m.firm_billing_status === 'active' || m.firm_billing_status === 'trialing'
+  return (m.nationwide_plan === true && m.free_account !== 'basic_state') || m.firm_billing_status === 'active' || m.firm_billing_status === 'trialing'
 }
 
 /** The words in place of "30 Days Free"; null = the page as it is. A visitor

@@ -86,6 +86,13 @@ assert.ok(hasPlanOn({ trial_eligible: false, nationwide_plan: true, firm_billing
 assert.ok(hasPlanOn({ ...seat, firm_billing_status: 'cancelled' }, { how: null, text: null, has_plan: true }), 'a cancelled firm, paid time left')
 for (const me of [null, {}, { ...seat, firm_billing_status: 'cancelled' }, { trial_eligible: false, nationwide_plan: false }])
   assert.ok(!hasPlanOn(me, { how: null, text: null }), JSON.stringify(me))
+// A free Basic account may still buy a paid plan: the true offer, on the plan pages as on the plan step.
+const freeBasic = { nationwide_plan: true, free_account: 'basic_state', firm_billing_status: null }
+assert.ok(!hasPlanOn(freeBasic, { how: null, text: null }))
+assert.ok(hasPlanOn(freeBasic, { how: null, text: null, has_plan: true }), 'it also holds a paid plan')
+assert.ok(hasPlanOn({ ...freeBasic, firm_billing_status: 'active' }), 'on a firm')
+assert.ok(hasPlanOn({ ...freeBasic, free_account: 'premium_state' }), 'free Premium: nothing to buy')
+assert.ok(signup.includes("(resume?.how === 'resume' && me.free_account !== 'basic_state')"), 'never sent away from the plan step')
 const hook = readFileSync(new URL('../hooks/usePlanPageVisitor.ts', import.meta.url), 'utf8')
 assert.ok(hook.includes("if (hasPlanOn(me)) return 'plan on'") && hook.includes("if (hasPlanOn(me, resume)) return 'plan on'"))
 // The sign-up plan step: to the Subscription page, and nothing is offered before that is known.

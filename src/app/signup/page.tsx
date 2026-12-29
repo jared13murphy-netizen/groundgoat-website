@@ -213,7 +213,7 @@ function SignUpContent() {
         // still running): the Subscription page, never a second plan (12/28).
         // Not while signing up another email here. A free Basic account may
         // still buy Premium on this step.
-        if (resume?.how === 'resume'
+        if ((resume?.how === 'resume' && me.free_account !== 'basic_state')
             || (!formData.email.trim() && me.free_account !== 'basic_state' && me.free_account !== 'premium_state' && hasPlanOn(me, resume))) {
           leaving = true
           router.replace('/account/subscription')
