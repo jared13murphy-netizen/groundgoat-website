@@ -1,7 +1,7 @@
 /**
  * Places on the Explore map (owner 12/28). Rules: lib/places.ts; pop-up: placePopup.ts.
- * One symbol layer per archive (icon + name), so places never pile on top of
- * each other. An archive is added only while places show, from zoom 9,
+ * One symbol layer per archive (icon + name). Every icon is drawn; only names
+ * give way to each other. An archive is added only while places show, from zoom 9,
  * for the states in view; everything is removed when they are hidden.
  */
 import type maplibregl from 'maplibre-gl'
@@ -66,6 +66,8 @@ export function syncPlaces(map: maplibregl.Map, files: string[], cats: PlaceCat[
         // Best-known first = the order of the files. No symbol-sort-key: with
         // one the map draws every rank of every tile on its own.
         'symbol-z-order': 'source',
+        // Without this a town's name, or another place, hides the icon (Carthage IL, owner 12/29).
+        'icon-allow-overlap': true,
         'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'name'], '']],
         'text-font': ['Open Sans Bold'], 'text-size': 11, 'text-max-width': 9,
         'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true,

@@ -80,7 +80,7 @@ import {
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
-import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, type PlacesChoice } from '@/lib/places'
+import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, placesHint, type PlacesChoice } from '@/lib/places'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
 import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
@@ -13464,7 +13464,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             whiteSpace: 'nowrap',
           }}
         >
-          {zoomTooFar || `Zoom in to see ${PLACE_LABELS.tool}`}
+          {zoomTooFar || `Zoom in to see ${placesHint(places)}`}
         </div>
       )}
 
