@@ -36,7 +36,7 @@ import {
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { GOAT_SEARCH_MAP_LOAD_TEXT } from '@/lib/goatSearchRetry'
-import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
+import { attachEsriImagery, currentImagery, esriTransformRequest, ownTileRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
 import { guardReport } from '@/lib/reportGate'
@@ -170,7 +170,6 @@ import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 import { shownValue, soilRatingShown } from '@/lib/missingValue'
-import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -6407,13 +6406,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // GPU runs out of memory and loses the WebGL context.
       maxTileCacheSize: 200,
       transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
+        // Our own tiles that need the sign-in go first: esriTransformRequest
+        // also answers for our tiles, without the sign-in.
+        if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) return ownTileRequest(url)
         // Paid Esri imagery tiles get the current session token here only.
         const esri = esriTransformRequest(url, resourceType)
         if (esri) return esri
-        if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) {
-          const token = safeStorage.get('auth_token')
-          return { url: sameOrigin(url), headers: token ? { Authorization: `Bearer ${token}` } : {} }
-        }
         return { url: sameOrigin(url) }
       },
     })
