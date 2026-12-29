@@ -7,6 +7,7 @@ import { ArrowLeft, User, Loader2 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import UserDetailInfo, { type UserDetails } from '@/components/admin/UserDetailInfo'
 import FreeAccountControl from '@/components/admin/FreeAccountControl'
+import PrivacyRequestControl from '@/components/admin/PrivacyRequestControl'
 import { stillBilledIndex } from '@/lib/freeAccount'
 import { safeStorage } from '@/lib/safeStorage'
 
@@ -418,6 +419,12 @@ export default function UserDetailPage() {
               current={userInfo}
               onChange={(next) => setUserInfo(prev => (prev ? { ...prev, ...next } : prev))}
             />
+          </div>
+        )}
+
+        {userInfo && (
+          <div className="card mb-6">
+            <PrivacyRequestControl userId={userInfo.id} email={userInfo.email} />
           </div>
         )}
 
