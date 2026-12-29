@@ -15,7 +15,7 @@ const PINK = '#F58CDE'
 export const PlacesIcon = createLucideIcon('two-buildings', [
   ['path', { d: 'M8.25 19.5v3M3.75 1.5h9a1.5 1.5 0 0 1 1.5 1.5v19.3125a.1875 .1875 0 0 1 -.1875 .1875H2.25V3a1.5 1.5 0 0 1 1.5 -1.5z', key: 'tall' }],
   ['path', { d: 'M15 9h5.25a1.5 1.5 0 0 1 1.5 1.5v12h-7.5V9.75a.75 .75 0 0 1 .75 -.75z', key: 'low' }],
-  ['path', { d: 'M4.5 4.5v.01M4.5 8.25v.01M4.5 12v.01M4.5 15.75v.01M4.5 19.5v.01M8.25 4.5v.01M8.25 8.25v.01M8.25 12v.01M8.25 15.75v.01M12 4.5v.01M12 8.25v.01M12 12v.01M12 15.75v.01M12 19.5v.01M15.75 12v.01M15.75 15.75v.01M15.75 19.5v.01M18.75 12v.01M18.75 15.75v.01M18.75 19.5v.01', strokeWidth: 1.3, key: 'windows' }],
+  ['path', { d: 'M4.5 4.5v.01M4.5 8.25v.01M4.5 12v.01M4.5 15.75v.01M4.5 19.5v.01M8.25 4.5v.01M8.25 8.25v.01M8.25 12v.01M8.25 15.75v.01M12 4.5v.01M12 8.25v.01M12 12v.01M12 15.75v.01M12 19.5v.01M15.75 12v.01M15.75 15.75v.01M15.75 19.5v.01M18.75 12v.01M18.75 15.75v.01M18.75 19.5v.01', strokeWidth: '1.3', key: 'windows' }],
 ])
 
 export default function PlacesPanel({ open, onOpenChange, choice, onChoose }: {
