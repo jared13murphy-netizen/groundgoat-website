@@ -31,7 +31,8 @@ assert.equal(reaskDelay(1500, 0), 1500)
 assert.equal(reaskDelay(1500, 2), 6000, 'back-off')
 assert.equal(reaskDelay(40000, 3), 60000, 'capped')
 assert.equal(reaskDelay(null, MAX_REASKS), null)
-assert.equal(reaskDelay(1000, MAX_REASKS + 40, true), REASK_STEADY_MS, 'partial: never gives up')
+assert.equal(reaskDelay(1000, MAX_REASKS + 40, true, () => 0.5), REASK_STEADY_MS, 'partial: never gives up')
+assert.deepEqual([0, 1].map((r) => reaskDelay(null, MAX_REASKS, true, () => r)), [21000, 39000], 'open maps spread out')
 
 // Simulated map: counts requests made for a sequence of pans.
 function simulate(answers: unknown[], pans: number, opts: { shown?: boolean; step?: number } = {}) {
@@ -66,7 +67,7 @@ assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { shown: fals
 
 // 3. Re-ask: per answer, retry_after_ms, max 5 per view with back-off, one in flight.
 {
-  const L = new CountyCountsLoader()
+  const L = new CountyCountsLoader(() => 0.5)
   const r = L.start(view)
   assert.equal(L.onReask(view), null, 'never a second request in flight')
   let out = L.onAnswer(r.id, { counties: [], scope: 'partial', retry_after_ms: 1000 })
@@ -141,6 +142,28 @@ assert.equal(simulate([{ counties: [], view_honoured: true }], 20, { shown: fals
   const W = new CountyCountsLoader()
   W.start(null)
   assert.equal(W.onPan(view, true).request, null)
+}
+for (const scope of ['partial', 'states']) {
+  // A is not ready, B is complete, back to A: A is asked again, not left blank
+  const L = new CountyCountsLoader()
+  const B = shift(view, 5)
+  L.onAnswer(L.start(view).id, { counties: [], scope, view_honoured: true })
+  L.onAnswer(L.onPan(B, true).request!.id, { counties: [], scope: 'view', view_honoured: true })
+  const back = L.onPan(view, true)
+  assert.ok(back.request, `${scope}: back to a view that was not ready`)
+  L.onAnswer(back.request!.id, { counties: [], scope: 'view', view_honoured: true })
+  assert.equal(L.onPan(B, true).request, null, 'complete areas stay answered')
+  assert.equal(L.onPan(view, true).request, null)
+  // the same while B is still on its way
+  const L2 = new CountyCountsLoader()
+  L2.onAnswer(L2.start(view).id, { counties: [], scope, view_honoured: true })
+  assert.ok(L2.onPan(B, true).request)
+  assert.ok(L2.onPan(view, true).request)
+  // left for a view with no circles and back: re-armed
+  const L3 = new CountyCountsLoader()
+  L3.onAnswer(L3.start(view).id, { counties: [], scope, view_honoured: true })
+  assert.equal(L3.onPan(B, false).request, null)
+  assert.equal(L3.onPan(view, true).reaskIn, REASK_MS)
 }
 {
   // a failed request asks again by itself, as in the app

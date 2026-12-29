@@ -94,7 +94,8 @@ export function planAnswer(body: unknown): AnswerPlan {
 export const REASK_MS = 3000
 export const MAX_REASKS = 5
 const MAX_REASK_DELAY_MS = 60000
-/** A "partial" answer after MAX_REASKS re-asks: asked again this often. */
+/** A "partial" answer after MAX_REASKS re-asks: asked again this often,
+ *  +/-30% so thousands of open maps do not ask in the same second. */
 export const REASK_STEADY_MS = 30000
 /** Waits before a FAILED request is asked again (server restart, lost signal). */
 export const RETRY_MS = [2000, 5000, 10000, 20000]
@@ -103,8 +104,10 @@ export const RETRY_MS = [2000, 5000, 10000, 20000]
  *  together do not all come back together; null = no more tries. */
 export function retryDelay(failures: number, random: () => number = Math.random): number | null {
   const ms = RETRY_MS[failures]
-  return ms == null ? null : Math.round(ms * (0.7 + 0.6 * random()))
+  return ms == null ? null : spread(ms, random)
 }
+
+const spread = (ms: number, random: () => number) => Math.round(ms * (0.7 + 0.6 * random()))
 
 /** Not when the server refused the request itself (any 4xx but 408 / 429). */
 export function failureRetryable(status: number | null | undefined): boolean {
@@ -116,8 +119,8 @@ export function failureRetryable(status: number | null | undefined): boolean {
  *  server's retry_after_ms (else 3 s), doubled each time, capped at 60 s;
  *  once MAX_REASKS re-asks were made, REASK_STEADY_MS for a "partial"
  *  answer and null for any other. */
-export function reaskDelay(retryAfterMs: number | null, attempt: number, partial = false): number | null {
-  if (attempt >= MAX_REASKS) return partial ? REASK_STEADY_MS : null
+export function reaskDelay(retryAfterMs: number | null, attempt: number, partial = false, random: () => number = Math.random): number | null {
+  if (attempt >= MAX_REASKS) return partial ? spread(REASK_STEADY_MS, random) : null
   const base = Math.min(Math.max(retryAfterMs ?? REASK_MS, 250), MAX_REASK_DELAY_MS)
   return Math.min(base * 2 ** attempt, MAX_REASK_DELAY_MS)
 }
@@ -136,6 +139,9 @@ export interface CountyRequest { id: number; bounds: ViewBounds | null; /** a st
 export class CountyCountsLoader {
   private random: () => number
   private answered: ViewBounds[] = []
+  /** The area of the last answer when it was incomplete: its re-ask is due, so
+   *  a pan inside it asks nothing new. Forgotten once another view is asked. */
+  private waiting: ViewBounds | null = null
   /** null = the first answer is not in yet. */
   private mode: 'whole' | 'view' | null = null
   private lastIncomplete = false
@@ -166,13 +172,15 @@ export class CountyCountsLoader {
       const cut = this.mode === 'view' || (this.mode === null && this.inflight.asked !== null)
       const covered = view && boundsCovered(view, this.inflight.asked ? [...this.answered, this.inflight.asked] : this.answered)
       if (cut && shown && view && !covered) {
+        this.waiting = null
         this.reasks = 0
         this.failures = 0
         return { cancelReask: true, request: this.begin(view, false), reaskIn: null }
       }
       return { cancelReask: true, request: null, reaskIn: null }
     }
-    if (this.mode === 'view' && shown && view && !boundsCovered(view, this.answered)) {
+    if (this.mode === 'view' && shown && view && !boundsCovered(view, this.waiting ? [...this.answered, this.waiting] : this.answered)) {
+      this.waiting = null
       this.reasks = 0   // a new view: its own re-ask budget
       this.failures = 0
       return { cancelReask: true, request: this.begin(view, false), reaskIn: null }
@@ -184,8 +192,8 @@ export class CountyCountsLoader {
   /** The wait before asking the same view again; null = no need, or no more. */
   private due(): number | null {
     if (this.failures === null) return null
-    if (this.failures > 0) return retryDelay(this.failures - 1, this.random) ?? (this.lastPartial ? REASK_STEADY_MS : null)
-    return this.lastIncomplete ? reaskDelay(this.lastRetryAfter, this.reasks, this.lastPartial) : null
+    if (this.failures > 0) return retryDelay(this.failures - 1, this.random) ?? (this.lastPartial ? spread(REASK_STEADY_MS, this.random) : null)
+    return this.lastIncomplete ? reaskDelay(this.lastRetryAfter, this.reasks, this.lastPartial, this.random) : null
   }
 
   /** A re-ask timer fired: ask the same way again (never a second in flight). */
@@ -203,7 +211,8 @@ export class CountyCountsLoader {
     this.inflight = null
     const plan = planAnswer(body)
     this.mode = plan.viewHonoured ? 'view' : 'whole'
-    if (plan.viewHonoured && asked) this.answered.push(asked)
+    this.waiting = plan.viewHonoured && plan.incomplete ? asked : null
+    if (plan.viewHonoured && asked && !plan.incomplete) this.answered.push(asked)
     this.lastIncomplete = plan.incomplete
     this.lastPartial = plan.partial
     this.lastRetryAfter = plan.retryAfterMs
