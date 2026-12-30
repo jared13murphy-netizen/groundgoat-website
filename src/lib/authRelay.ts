@@ -257,10 +257,17 @@ const PASS_RESPONSE_HEADERS = [
   'content-range', 'accept-ranges', 'x-total-count', 'www-authenticate',
 ]
 
-/** Headers to send on: the allowed ones, plus the visitor's forwarded-for
- *  exactly as our nginx gave it (never one the relay makes up). */
+/** Says "this is the website" to our server, which cannot tell by itself: the
+ *  browser's Origin is not passed on. Set here on every request, never copied
+ *  from the browser. The server files a new account as a website or an app
+ *  sign-up by it (ad_conversions.signup_platform). */
+export const CLIENT_HEADER = 'x-gg-client'
+
+/** Headers to send on: the allowed ones, who is asking (CLIENT_HEADER), plus
+ *  the visitor's forwarded-for exactly as our nginx gave it (never one the
+ *  relay makes up). */
 export function relayRequestHeaders(incoming: { get(name: string): string | null }): Record<string, string> {
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = { [CLIENT_HEADER]: 'web' }
   for (const h of PASS_REQUEST_HEADERS) {
     const v = incoming.get(h)
     if (v) out[h] = v

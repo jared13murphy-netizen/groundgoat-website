@@ -181,12 +181,14 @@ const H = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase(
     'x-gg-repeat': '1', cookie: 'session=secret', 'x-forwarded-for': '6.6.6.6, 44.1.2.3',
     'x-real-ip': '9.9.9.9', host: 'www.groundgoat.com', origin: 'https://evil.example',
     'x-cron-secret': 's', 'x-relay-signature': 'sig', 'x-timezone': 'America/Chicago', range: 'bytes=0-9',
-    'x-forwarded-host': 'evil.example', 'stripe-signature': 'sig',
+    'x-forwarded-host': 'evil.example', 'stripe-signature': 'sig', 'x-gg-client': 'app',
   }))
   assert.deepEqual(out, {
+    'x-gg-client': 'web',                                // always the relay's own word, never the browser's
     'content-type': 'application/json', authorization: 'Bearer t', 'user-agent': 'Mozilla/5.0',
     'x-gg-repeat': '1', 'x-timezone': 'America/Chicago', range: 'bytes=0-9', 'x-forwarded-for': '6.6.6.6, 44.1.2.3',
   })
+  assert.equal(relayRequestHeaders(H({}))['x-gg-client'], 'web')
   // no forwarded-for given: none made up
   assert.equal(relayRequestHeaders(H({ 'content-type': 'application/json' }))['x-forwarded-for'], undefined)
 }
