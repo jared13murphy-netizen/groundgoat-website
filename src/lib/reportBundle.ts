@@ -9,6 +9,7 @@
 import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { ensureReportAccess, openReportUpgrade } from '@/lib/reportGate'
 import type { ReportJobType } from '@/lib/reportJobs'
+import { sendReportRequest } from '@/lib/reportSend'
 import { REPORT_HANDED_TO_INDICATOR_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
 import { reportJobStarted } from '@/lib/reportJobStore'
 
@@ -31,20 +32,19 @@ async function detail(res: Response, fallback: string): Promise<string> {
   } catch { return fallback }
 }
 
-/** Build one land report (parcel / auction tract) on the report queue and
- *  resolve with its job id once it is BUILT (not yet downloaded). A "too
- *  many building" answer is thrown with status 429 so the batch holds it and
- *  asks again. */
-export async function buildLandReportJob(jobType: ReportJobType, params: Record<string, unknown>): Promise<string> {
+/** Ask for one land report (parcel / auction tract); resolves with its job id
+ *  once the server has it in its queue. */
+export async function queueLandReportJob(jobType: ReportJobType, params: Record<string, unknown>): Promise<string> {
   if (!(await ensureReportAccess())) throw new Error('Reports are part of Premium.')
-  const create = await fetchWithAuth(`${API_URL}/api/reports/jobs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job_type: jobType, delivery: 'download', params }),
-  })
+  const create = await sendReportRequest('/api/reports/jobs', { job_type: jobType, delivery: 'download', params })
   if (!create.ok) throw Object.assign(new Error(await detail(create, 'That report could not be started.')), { status: create.status })
   const jobId: string = (await create.json()).job_id
   claimed.add(jobId)
+  return jobId
+}
+
+/** Resolves once that job is BUILT (not yet downloaded). */
+export async function awaitLandReportBuilt(jobId: string): Promise<void> {
   // Never given up for being slow (owner 12/28): the SAME job is checked
   // until it is built or really ends — every 2.5 s, then every 15 s after
   // five minutes, for up to an hour (lib/reportWait). A dropped check is
@@ -69,7 +69,7 @@ export async function buildLandReportJob(jobType: ReportJobType, params: Record<
       continue
     }
     if (job.status === 'error') throw new Error(reportErrorText(job.error))
-    if (job.status === 'done') return jobId
+    if (job.status === 'done') return
   }
   // Past the hour the job is NOT dropped: the floating report indicator
   // (root layout) takes it over and downloads it when it finishes.
