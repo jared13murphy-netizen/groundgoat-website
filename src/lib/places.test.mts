@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, placesHint, streetViewUrl,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, placesHint,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -16,7 +16,7 @@ assert.deepEqual(only('boat_ramps').map((c) => c.cat), ['boat_ramp', 'access_poi
 
 // owner 12/28: every word of a label is capitalised
 for (const l of [...PLACE_GROUPS, ...PLACE_CATS].map((x) => x.label).concat(Object.values(PLACE_LABELS))) assert.ok(/^[A-Z][a-z]+( [A-Z][a-z]+)*$/.test(l), l)
-assert.deepEqual([PLACE_LABELS.all, PLACE_LABELS.none, PLACE_LABELS.streetView], ['Show All', 'Hide Places', 'Street View'])
+assert.deepEqual([PLACE_LABELS.all, PLACE_LABELS.none], ['Show All', 'Hide Places'])
 
 assert.equal(placeLabelCase('Coffee shop'), 'Coffee Shop'); assert.equal(placeLabelCase('Breakfast and brunch restaurant'), 'Breakfast and Brunch Restaurant')
 assert.equal(placeLabelCase(undefined), '')
@@ -58,7 +58,6 @@ assert.deepEqual(placeFilesInView(files, { west: 173, south: 52, east: 174, nort
 assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, north: 62 }, only('fuel')), ['AK_places.pmtiles'])
 
 assert.equal(directionsUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/dir/?api=1&destination=42.012629,-93.678246')
-assert.equal(streetViewUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.012629,-93.678246')
 
 // addresses: ALL CAPS shown in normal case, anything else as it came
 for (const [street, city, want] of [
