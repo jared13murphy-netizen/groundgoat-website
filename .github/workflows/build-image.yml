@@ -158,6 +158,9 @@ jobs:
           cd /opt/gg/sandbox
           sudo docker compose up -d --no-build sandbox-web
           sudo docker logout ghcr.io
+          # Old sandbox images are not kept: without this the disk fills and
+          # the next sign-in to the registry fails.
+          sudo docker image prune -a -f --filter until=24h >/dev/null
           "
 
       - name: Close SSH for this runner (always)
