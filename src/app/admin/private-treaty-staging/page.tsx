@@ -46,7 +46,7 @@ import {
   type PendingDeletes,
 } from '@/lib/stagingTracts'
 import {
-  listingEngineState, engineShapesBadge, engineShapesSummary, engineShapesChecklistItems, ENGINE_BADGE_CLASS,
+  engineShapesBadge, engineShapesSummary, engineShapesChecklistItems, ENGINE_BADGE_CLASS,
   withEngineShapesAfterBoundaryUpdate, withEngineShapesAfterWorkshopSave,
 } from '@/lib/engineShapes'
 import SaleStatusChips from '@/components/admin/SaleStatusChips'
@@ -1781,8 +1781,6 @@ export default function AdminPrivateTreatyStagingPage() {
             <div className="space-y-6">
               {filteredListings.map((listing) => {
                 const info = extractListingInfo(listing.scraped_data)
-                // The listing's state as the backend reads it for engine_shapes.
-                const engState = listingEngineState(listing.scraped_data)
                 return (
                   <div
                     key={listing.id}
@@ -1796,11 +1794,11 @@ export default function AdminPrivateTreatyStagingPage() {
 
                       {/* Content */}
                       <div className="flex-1 p-6">
-                        {/* Engine shapes are required in the nine mapped
-                            states (owner 2026-11-25): one line when any
+                        {/* Engine shapes are required in every mapped
+                            state (owner 2026-11-25): one line when any
                             tract there has no boundary or no engine run. */}
                         {(() => {
-                          const line = engineShapesSummary(info.tracts, engState)
+                          const line = engineShapesSummary(info.tracts)
                           if (!line) return null
                           return (
                             <div className="mb-3 flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-lg">
@@ -2105,11 +2103,11 @@ export default function AdminPrivateTreatyStagingPage() {
                                         )
                                       })()}
                                       {(() => {
-                                        // Engine shapes are required in the nine
-                                        // mapped states (owner 2026-11-25). The value
+                                        // Engine shapes are required in every
+                                        // mapped state (owner 2026-11-25). The value
                                         // is computed by the server on every read of
                                         // the row; nothing shows for an older backend.
-                                        const eb = engineShapesBadge(tract, engState)
+                                        const eb = engineShapesBadge(tract)
                                         if (!eb) return null
                                         return (
                                           <span
@@ -2323,7 +2321,7 @@ export default function AdminPrivateTreatyStagingPage() {
                                         if (l.id !== listing.id) return l
                                         const sd = { ...(l.scraped_data || {}) }
                                         const ts = [...((sd.tracts as any[]) || [])]
-                                        ts[idx] = { ...ts[idx], ...withEngineShapesAfterBoundaryUpdate(updatedTract) }
+                                        ts[idx] = { ...ts[idx], ...withEngineShapesAfterBoundaryUpdate(updatedTract, ts[idx]) }
                                         sd.tracts = ts
                                         return { ...l, scraped_data: sd }
                                       }))
@@ -2478,9 +2476,9 @@ export default function AdminPrivateTreatyStagingPage() {
                             amber advisory only when enforce=false (observe mode). */}
                         {(() => {
                           const vr = validateResults[listing.id]
-                          // Engine shapes (required in the nine mapped states)
+                          // Engine shapes (required in every mapped state)
                           // come from the row itself, not from /validate.
-                          const engineItems = engineShapesChecklistItems(info.tracts, engState)
+                          const engineItems = engineShapesChecklistItems(info.tracts)
                           if ((!vr || vr.items.length === 0) && engineItems.length === 0) return null
                           const listingItems = (vr?.items || []).filter((it: any) => it.scope === 'listing')
                           const tractItems   = [...(vr?.items || []).filter((it: any) => it.scope === 'tract'), ...engineItems]
