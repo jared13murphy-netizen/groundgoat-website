@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { MapPin, ArrowLeft, Loader2, ChevronDown, Lock } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
-import { sendOnce, isStopped, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
+import { sendCheckout, isStopped, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
@@ -264,13 +264,15 @@ function UpgradePageContent() {
     try {
       const subscriptionType = 'basic_state'
 
-      // Never sent twice: held until the device is online, then sent once.
-      const response = await sendOnce(() => fetch(`${API_URL}/api/subscriptions/checkout`, {
+      // Sent again by itself with one key per press: one checkout (keepTrying).
+      const response = await sendCheckout((once) => fetch(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...once,
         },
+        signal: AbortSignal.timeout?.(60000),
         body: JSON.stringify({
           subscription_type: subscriptionType,
           // selectedState is already an abbreviation (availableStates carries
@@ -283,7 +285,7 @@ function UpgradePageContent() {
           billing_cycle: billingCycle,
           app_origin: appOrigin(),  // a tab the app opened (12/20)
         })
-      }), { alive: () => onPage.current, onWaiting: () => setError(WAITING_FOR_CONNECTION) })
+      }), { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) })
       setError('')
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))

@@ -9,6 +9,9 @@
 //   sendOnce    a request that must never go twice (a charge, a checkout) is
 //               held until the device is online, then sent once. It is never
 //               repeated here.
+//   sendCheckout  opening a payment page: sent again by itself, every time
+//               with the same Idempotency-Key, so our server and Stripe make
+//               ONE checkout for one press (server: request_repeat.py).
 //   noAnswer    true when a sent request got no answer, so the page can look
 //               up what happened instead of guessing.
 //
@@ -136,4 +139,43 @@ export async function sendOnce<T>(run: () => Promise<T>, o: Omit<KeepOpts, 'maxT
   }
   if (o.alive && !o.alive()) throw new StoppedTrying()
   return run()
+}
+
+/** A random id nobody else can guess. */
+export function newRequestId(): string {
+  const c: any = (globalThis as any).crypto
+  if (c?.randomUUID) return c.randomUUID()
+  return Array.from(c.getRandomValues(new Uint8Array(16)) as Uint8Array, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+let pageId: string | null = null
+/** For a one-time link: the same id on every ask of this page load, repeats
+ *  marked, so a repeat gets the same success instead of "already used". */
+export function linkHeaders(tries: number): Record<string, string> {
+  pageId = pageId || newRequestId()
+  return { 'X-GG-Request': pageId, ...(tries > 0 ? { 'X-GG-Repeat': '1' } : {}) }
+}
+
+/** The payment page is still being made (425), or the load balancer answered
+ *  for our server. A 503 our server wrote itself says why: shown, not repeated. */
+async function checkoutStillOpening(res: Response): Promise<boolean> {
+  if (res.status === 425 || res.status === 502 || res.status === 504) return true
+  if (res.status !== 503) return false
+  const body = await res.clone().json().catch(() => null)
+  return typeof body?.detail !== 'string'
+}
+
+export const CHECKOUT_TRIES = 4
+
+/** Open a payment page. `run` must send the headers it is given: one press is
+ *  one key, on every repeat, so there is never a second checkout. A new press
+ *  is a new key. Bounded; the last answer or failure is the caller's. */
+export async function sendCheckout(run: (headers: Record<string, string>) => Promise<Response>,
+  o: Omit<KeepOpts, 'maxTries'> = {}): Promise<Response> {
+  const headers = { 'Idempotency-Key': newRequestId() }
+  return sendOnce(() => keepTrying(async (tries) => {
+    const res = await run(headers)
+    if (tries + 1 < CHECKOUT_TRIES && await checkoutStillOpening(res)) throw new AskAgain(`HTTP ${res.status}`)
+    return res
+  }, { ...o, maxTries: CHECKOUT_TRIES }), o)
 }

@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
-import { keepTrying, readOrAskAgain, isStopped, STILL_CONNECTING } from '@/lib/keepTrying'
+import { keepTrying, linkHeaders, readOrAskAgain, isStopped, STILL_CONNECTING } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -28,8 +28,8 @@ function VerifyContent() {
     const verifyEmail = async () => {
       try {
         const response = await keepTrying(
-          async () => readOrAskAgain(await fetch(`${API_URL}/api/auth/verify?token=${encodeURIComponent(token)}`,
-            { signal: AbortSignal.timeout?.(20000) })),
+          async (tries) => readOrAskAgain(await fetch(`${API_URL}/api/auth/verify?token=${encodeURIComponent(token)}`,
+            { headers: linkHeaders(tries), signal: AbortSignal.timeout?.(20000) })),
           { alive: () => live, onWaiting: () => setWaiting(true) },
         )
         if (response.ok) {

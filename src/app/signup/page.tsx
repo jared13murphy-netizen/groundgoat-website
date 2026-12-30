@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Check, ArrowLeft, ArrowRight, Eye, EyeOff, MapPin, ChevronDown, X, Loader2, Building2, Users, Plus, Mail } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { parseApiError } from '@/lib/parseApiError'
-import { keepTrying, sendOnce, askAgainIfBusy, askAgainIfGateway, isStopped, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
+import { keepTrying, sendCheckout, sendOnce, askAgainIfBusy, askAgainIfGateway, isStopped, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
@@ -28,6 +28,7 @@ import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
 import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
+const SIGNUP_ENDED_FRESH = 'That sign-up ended before it was finished. Your email is still here. Choose a password and a new code goes out.'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 
@@ -160,7 +161,7 @@ function SignUpContent() {
   // Still on this page: a wait for the connection never acts after leaving.
   const onPage = useRef(true)
   useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
-  const heldUntilOnline = { alive: () => onPage.current, onWaiting: () => setError(WAITING_FOR_CONNECTION) }
+  const heldUntilOnline = { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) }
   useEffect(() => {
     try { setHasSession(!!localStorage.getItem('auth_token')) } catch { setHasSession(false) }
   }, [step])
@@ -731,6 +732,7 @@ function SignUpContent() {
         body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
       }, { action: 'resend_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
       const data = await response.json().catch(() => ({}))
+      if (data?.code === 'signup_ended') { freshSignup(); return }
       if (!response.ok) throw new Error(parseApiError(data, 'The code was not sent.'))
       setError('')
       setResendCountdown(60)
@@ -1063,6 +1065,16 @@ function SignUpContent() {
     setError('')
   }
 
+  // The pending sign-up is gone from the server and this page (back from a
+  // reload) no longer has the password: the form again, everything typed
+  // still in it (12/30). With the password, resendCode starts one by itself.
+  const freshSignup = () => {
+    useDifferentEmail()
+    setVerificationToken(null)
+    setStep(1)
+    setError(SIGNUP_ENDED_FRESH)
+  }
+
   // The same on the plan step (12/28, a shared computer): nothing of the
   // person stays, on the page or in the browser.
   const startOver = () => {
@@ -1250,10 +1262,11 @@ function SignUpContent() {
     setError('')
     
     try {
-      // Never sent twice: held until the device is online, then sent once.
-      const response = await sendOnce(() => fetch(`${API_URL}/api/auth/firm-checkout`, {
+      // Sent again by itself with one key per press: one checkout (keepTrying).
+      const response = await sendCheckout((once) => fetch(`${API_URL}/api/auth/firm-checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...once },
+        signal: AbortSignal.timeout?.(60000),
         body: JSON.stringify({
           admin_email: formData.email,
           // A page back from a reload has no password: the verified
@@ -1465,13 +1478,15 @@ function SignUpContent() {
         ? (homeStateAbbr ? [homeStateAbbr] : [])
         : selectedAreas.map(area => getStateAbbreviation(area.state))
       if (checkoutStates.length > 0) {
-        // Never sent twice: held until the device is online, then sent once.
-        const checkoutResponse = await sendOnce(() => fetch(`${API_URL}/api/subscriptions/checkout`, {
+        // Sent again by itself with one key per press: one checkout (keepTrying).
+        const checkoutResponse = await sendCheckout((once) => fetch(`${API_URL}/api/subscriptions/checkout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${accessToken}`
+            'Authorization': `Bearer ${accessToken}`,
+            ...once,
           },
+          signal: AbortSignal.timeout?.(60000),
           body: JSON.stringify({
             subscription_type: selectedPlan,
             state: checkoutStates[0],
@@ -1841,7 +1856,7 @@ function SignUpContent() {
                   <p className="text-white mb-4">This sign-up is already finished or has ended.</p>
                   <Link href="/signin" className="btn-primary inline-flex items-center justify-center gap-2 w-full mb-3">Sign In</Link>
                   <button type="button" onClick={useDifferentEmail} className="text-gg-pink hover:underline text-sm">
-                    Start again
+                    New sign-up
                   </button>
                 </div>
               ) : (

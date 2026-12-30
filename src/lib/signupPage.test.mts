@@ -95,6 +95,20 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   again.close()
 }
 
+// ---- back from a reload, "Resend" on a sign-up the server no longer has: the form again, email kept (12/30) ----
+{
+  const b = newBrowser(); const { server } = makeServer()
+  const p = await signup(b, server); await fillForm(p, 'vera@ggtest.example'); p.close()
+  const r = await signup(b, (path, x) => path === '/api/auth/resend-code'
+    ? { status: 400, body: { detail: 'This sign-up ended before it was finished. No account was made.', code: 'signup_ended' } } : server(path, x))
+  assert.ok(atCodeStep(r), r.text())
+  await r.press('Resend code')
+  assert.ok(r.has('Send Verification Code') && r.text().includes('Your email is still here.'), r.text())
+  assert.ok(r.all().some(e => e.t === 'input' && e.p.value === 'vera@ggtest.example'))
+  assert.ok(!/start(ing)? again|try again/i.test(r.text()))
+  r.close()
+}
+
 // ---- a plan just clicked wins over the saved one; a change on the page survives a reload ----
 {
   const b = newBrowser(); const { server } = makeServer()

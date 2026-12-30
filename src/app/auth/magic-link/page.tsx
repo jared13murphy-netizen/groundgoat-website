@@ -10,7 +10,7 @@ import { clearResume, REFERRAL_KEY } from '@/lib/signupResume'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp } from '@/lib/googleTags'
 import { safeStorage } from '@/lib/safeStorage'
-import { keepTrying, readOrAskAgain, STILL_CONNECTING } from '@/lib/keepTrying'
+import { keepTrying, linkHeaders, readOrAskAgain, STILL_CONNECTING } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -56,12 +56,12 @@ function MagicLinkContent() {
     const exchangeToken = async () => {
       try {
         // No answer, or our server busy: asked again by itself until it
-        // answers. If the first ask did get through, the answer to the next
-        // one is "already used", and that leads to Sign In.
+        // answers. If the first ask did get through, this page's next one
+        // gets the same sign-in (linkHeaders; server: request_repeat.py).
         const response = await keepTrying(
-          async () => readOrAskAgain(await fetch(
+          async (tries) => readOrAskAgain(await fetch(
             `${API_URL}/api/auth/exchange-magic-link?token=${encodeURIComponent(token)}`,
-            { signal: AbortSignal.timeout?.(20000) },
+            { headers: linkHeaders(tries), signal: AbortSignal.timeout?.(20000) },
           )),
           { onWaiting: () => setWaiting(true) },
         )

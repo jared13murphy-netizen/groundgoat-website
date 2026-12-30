@@ -71,12 +71,48 @@ for (const f of FLOW) {
 }
 assert.ok(!/again/i.test(parseApiError({})))
 
-// Requests that charge or open a checkout go through sendOnce, never keepTrying.
-const ONCE = ['subscriptions/checkout', 'auth/firm-checkout', 'subscriptions/add-state', 'subscriptions/remove-state',
+// Opening a payment page: repeated by itself, one key per press, bounded.
+{
+  const keys: string[] = []
+  const go = (answers: (() => Response | Error)[]) => {
+    let n = 0
+    return K.sendCheckout(async (h) => {
+      keys.push(h['Idempotency-Key'])
+      const a = answers[Math.min(n++, answers.length - 1)]()
+      if (a instanceof Error) throw a
+      return a
+    }, { deps })
+  }
+  const ok = await go([dropped, () => new Response('<html>', { status: 503 }), () => res(425, { detail: 'x' }), () => res(200, { checkout_url: 'u' })])
+  assert.equal(ok.status, 200)
+  assert.equal(keys.length, 4); assert.equal(new Set(keys).size, 1); assert.ok(keys[0].length >= 32)
+  keys.length = 0
+  // our server's own answer, good or bad, is never sent again
+  for (const s of [400, 409, 500, 503]) assert.equal((await go([() => res(s, { detail: 'why' })])).status, s)
+  assert.equal(keys.length, 4); assert.equal(new Set(keys).size, 4, 'a new press is a new key')
+  keys.length = 0
+  await assert.rejects(go([dropped]), /Failed to fetch/)
+  assert.equal((await go([() => res(502)])).status, 502)
+  assert.equal(keys.length, 2 * K.CHECKOUT_TRIES)
+}
+// A one-time link: one id for the page load, repeats marked.
+assert.deepEqual(Object.keys(K.linkHeaders(0)), ['X-GG-Request'])
+assert.deepEqual(K.linkHeaders(1), { ...K.linkHeaders(0), 'X-GG-Repeat': '1' })
+for (const f of ['app/verify/page.tsx', 'app/auth/magic-link/page.tsx']) assert.ok(read(f).includes('headers: linkHeaders(tries)'), f)
+
+// Payment pages go through sendCheckout with its key; other charges, which
+// have no key, through sendOnce, never keepTrying.
+const KEYED = ['subscriptions/checkout`', 'auth/firm-checkout`']
+const ONCE = ['subscriptions/add-state', 'subscriptions/remove-state',
   'subscriptions/upgrade-plan', 'subscriptions/reactivate', 'firms/renew-checkout', 'firms/invite`', 'firms/upgrade-seats']
 for (const f of ['app/signup/page.tsx', 'app/upgrade/page.tsx', 'app/account/subscription/page.tsx', 'app/account/team/page.tsx']) {
   for (const l of read(f).split('\n')) {
+    if (/etch(WithAuth)?\(`/.test(l) && KEYED.some((p) => l.includes(`/api/${p}`))) assert.ok(l.includes('sendCheckout((once) =>'), `${f}: ${l.trim()}`)
     if (/etch(WithAuth)?\(`/.test(l) && ONCE.some((p) => l.includes(`/api/${p}`))) assert.ok(l.includes('sendOnce(() =>'), `${f}: ${l.trim()}`)
   }
+}
+for (const f of ['app/signup/page.tsx', 'app/upgrade/page.tsx', 'app/account/subscription/page.tsx']) {
+  const s = read(f)
+  assert.equal(s.split('sendCheckout((once)').length, s.split('...once').length, `${f}: every payment page sends its key`)
 }
 console.log('keepTrying ok')

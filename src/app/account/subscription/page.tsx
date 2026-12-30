@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from 'react'
 import { cancelWarning, needsTrialWarning, trialCancelNotice } from '@/lib/trialCancel'
 import { PROMISE_BROKEN_TEXT, continuesText, fetchTrialResume, promiseBroken, readTrialEligible, runsUntilText, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { askAgainIfBusy, askAgainIfGateway, isStopped, keepTrying, noAnswer, sendOnce, LOST_ANSWER_PLAN, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
+import { askAgainIfBusy, askAgainIfGateway, isStopped, keepTrying, noAnswer, sendCheckout, sendOnce, LOST_ANSWER_PLAN, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -243,7 +243,7 @@ export default function SubscriptionPage() {
   // Still on this page: a wait for the connection never acts after leaving.
   const onPage = useRef(true)
   useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
-  const heldUntilOnline = { alive: () => onPage.current, onWaiting: () => setError(WAITING_FOR_CONNECTION) }
+  const heldUntilOnline = { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) }
 
   /** A charge or plan change is never sent twice. When its answer is lost,
    *  read the plan again: say it worked if it did, else what happened. */
@@ -498,9 +498,9 @@ export default function SubscriptionPage() {
     setStartingCheckout(true)
     setError('')
     try {
-      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+      const response = await sendCheckout((once) => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...once },
         body: JSON.stringify({
           subscription_type: 'premium_state',
           state: states[0],
@@ -540,9 +540,9 @@ export default function SubscriptionPage() {
     setAddingState(true)
     setError('')
     try {
-      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+      const response = await sendCheckout((once) => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...once },
         body: JSON.stringify({
           subscription_type: newPlanTier(areas),
           state: states[0],
