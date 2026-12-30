@@ -27,6 +27,7 @@ import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRo
 import { useKeepReaching } from '@/lib/useKeepReaching'
 import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
+import { emailSuggestion } from '@/lib/emailTypo'
 
 const TOO_MANY_TRIES = 'Too many tries. This opens again within a minute.'
 const SIGNUP_ENDED_FRESH = 'That sign-up ended before it was finished. Your email is still here. Choose a password and a new code goes out.'
@@ -286,6 +287,11 @@ function SignUpContent() {
   // email's link was tapped. `codeResumed` = this page load came back to it.
   const [resumeToken, setResumeToken] = useState<string | null>(null)
   const [codeResumed, setCodeResumed] = useState(false)
+  // Correcting the address on the code screen (null = the field is closed),
+  // and whether the mail service could not deliver to it.
+  const [newEmail, setNewEmail] = useState<string | null>(null)
+  const [undeliverable, setUndeliverable] = useState(false)
+  const changingEmail = useRef(false)
   // A county to put back once its state's county list has loaded (the
   // state change below empties the county).
   const pendingHomeCounty = useRef<string | null>(null)
@@ -752,6 +758,41 @@ function SignUpContent() {
     }
   }
 
+  // A mistyped address, corrected without filling the form in again: the
+  // server moves this sign-up to the new address and emails it a code.
+  const changeEmail = async (to: string) => {
+    const next = to.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) { setError('That email address is not complete.'); return }
+    if (next === formData.email.trim().toLowerCase()) { setNewEmail(null); await resendCode(); return }
+    let over = false
+    setLoading(true)
+    setError('')
+    changingEmail.current = true // the old address no longer holds the sign-up
+    try {
+      const response = await send('/api/auth/resend-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken, new_email: next }),
+      }, { action: 'resend_code', email: next })
+      const data = await response.json().catch(() => ({}))
+      if (data?.code === 'signup_ended') { freshSignup(); return }
+      if (!response.ok) throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The address was not changed.'))
+      if (data.email !== next) throw new Error('The address was not changed.')
+      setFormData(prev => ({ ...prev, email: next }))
+      saveResume({ email: next, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
+      setNewEmail(null)
+      setUndeliverable(false)
+      setResendCountdown(60)
+      setVerificationCode('')
+    } catch (err: any) {
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'The address was not changed.')
+    } finally {
+      changingEmail.current = false
+      if (!over) setLoading(false)
+    }
+  }
+
   // Back from a reload, and the server no longer holds the verification:
   // the code box again, email filled in, with a fresh code on its way.
   const backToCodeStep = async () => {
@@ -1010,7 +1051,7 @@ function SignUpContent() {
     if (!onCodeScreen || !resumeToken) return
     let live = true
     const check = async () => {
-      if (!live || checkingStatus.current || document.visibilityState === 'hidden') return
+      if (!live || checkingStatus.current || changingEmail.current || document.visibilityState === 'hidden') return
       checkingStatus.current = true
       try {
         const r = await fetch(`${API_URL}/api/auth/signup-status`, {
@@ -1020,6 +1061,8 @@ function SignUpContent() {
         })
         if (!r.ok || !live) return
         const d = await r.json()
+        if (!live || changingEmail.current) return
+        if (d.status === 'waiting') setUndeliverable(!!d.undeliverable)
         if (d.status === 'verified' && d.access_token) {
           forgetReferral()
           await continueSignedIn(d.access_token, d.refresh_token)
@@ -1049,7 +1092,7 @@ function SignUpContent() {
       window.removeEventListener('pageshow', onBack)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onCodeScreen, resumeToken])
+  }, [onCodeScreen, resumeToken, formData.email])
 
   // The code box scrolls to the top of what is visible when focused, so on
   // a small phone with the keyboard open "Verify" and "Resend code" stay in
@@ -1070,6 +1113,8 @@ function SignUpContent() {
     setCodeResumed(false)
     setCodeSent(false)
     setVerificationCode('')
+    setNewEmail(null)
+    setUndeliverable(false)
     setError('')
     stopWaiting()
   }
@@ -1663,6 +1708,12 @@ function SignUpContent() {
                     className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white placeholder-gg-gray-500 focus:border-gg-pink focus:outline-none"
                     placeholder="john@example.com"
                   />
+                  {emailSuggestion(formData.email) && (
+                    <button type="button" onClick={() => { setFormData(prev => ({ ...prev, email: emailSuggestion(prev.email) || prev.email })); stopWaiting() }}
+                      className="text-gg-pink hover:underline text-sm mt-2 break-all" data-testid="email-suggestion">
+                      Did you mean {emailSuggestion(formData.email)}?
+                    </button>
+                  )}
                 </div>
 
                 <div>
@@ -1858,10 +1909,23 @@ function SignUpContent() {
             <div className="card" data-testid="code-screen">
               <div className="text-center mb-5">
                 <h2 className="font-display text-2xl font-bold text-white mb-2">Check Your Email</h2>
-                <p className="text-gg-gray-400" data-testid="code-sent-to">
-                  Sent to <span className="text-white break-all">{formData.email}</span>. It can take a minute.
-                  Check your spam or junk folder.
-                </p>
+                {undeliverable ? (
+                  <p className="text-red-400" role="alert" data-testid="code-undeliverable">
+                    <span className="text-white break-all">{formData.email}</span> could not receive our email.
+                    Check the address and correct it below.
+                  </p>
+                ) : (
+                  <p className="text-gg-gray-400" data-testid="code-sent-to">
+                    Sent to <span className="text-white break-all">{formData.email}</span>. It can take a minute.
+                    Check your spam or junk folder.
+                  </p>
+                )}
+                {emailSuggestion(formData.email) && resumeToken && (
+                  <button type="button" onClick={() => changeEmail(emailSuggestion(formData.email)!)} disabled={loading}
+                    className="text-gg-pink hover:underline text-sm mt-2 break-all" data-testid="code-suggestion">
+                    Did you mean {emailSuggestion(formData.email)}?
+                  </button>
+                )}
               </div>
 
               <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
@@ -1920,13 +1984,38 @@ function SignUpContent() {
                 )}
                 <button
                   type="button"
-                  onClick={useDifferentEmail}
+                  onClick={() => { if (!resumeToken) useDifferentEmail(); else { setError(''); setNewEmail(formData.email) } }}
                   className="text-gg-gray-400 hover:text-white"
                   data-testid="different-email"
                 >
                   Use a different email
                 </button>
               </div>
+
+              {(newEmail !== null || (undeliverable && resumeToken)) && (
+                <div className="mt-4" data-testid="change-email">
+                  <label htmlFor="signup-new-email" className="block text-sm font-medium text-gg-gray-300 mb-2">Email</label>
+                  <input
+                    id="signup-new-email"
+                    type="email"
+                    name="new-email"
+                    value={newEmail ?? formData.email}
+                    onChange={(e) => { setNewEmail(e.target.value); setError(''); stopWaiting() }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !loading) changeEmail(newEmail ?? formData.email) }}
+                    className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white focus:border-gg-pink focus:outline-none mb-3"
+                  />
+                  {newEmail !== null && emailSuggestion(newEmail) && (
+                    <button type="button" onClick={() => setNewEmail(emailSuggestion(newEmail))}
+                      className="text-gg-pink hover:underline text-sm mb-3 block break-all">
+                      Did you mean {emailSuggestion(newEmail)}?
+                    </button>
+                  )}
+                  <button type="button" onClick={() => changeEmail(newEmail ?? formData.email)} disabled={loading}
+                    className="btn-secondary w-full" data-testid="send-to-new-email">
+                    Send code to this address
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
