@@ -25,7 +25,7 @@ import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRoute'
 import { useKeepReaching } from '@/lib/useKeepReaching'
-import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
+import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS, sentAtFrom, resendWaitSeconds } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 import { emailSuggestion } from '@/lib/emailTypo'
 
@@ -279,7 +279,15 @@ function SignUpContent() {
   // Verification code state
   const [verificationCode, setVerificationCode] = useState('')
   const [codeSent, setCodeSent] = useState(false)
+  // Resend opens 60 s after the last send (kept with the sign-up, so a reload
+  // counts on, from the same time). Each tick also follows the clock, for a
+  // tab whose timers the phone slowed down.
   const [resendCountdown, setResendCountdown] = useState(0)
+  const lastSent = useRef<number | null>(null)
+  const startWait = (sentAt: number | null) => {
+    lastSent.current = sentAt
+    setResendCountdown(resendWaitSeconds(sentAt))
+  }
   const codeInputRef = useRef<HTMLInputElement | null>(null)
   // 12/21: the code step survives a reload. send-code's resume token (kept
   // with the email in this browser, lib/signupResume) lets the page come back
@@ -358,7 +366,7 @@ function SignUpContent() {
   // Resend countdown timer
   useEffect(() => {
     if (resendCountdown > 0) {
-      const timer = setTimeout(() => setResendCountdown(resendCountdown - 1), 1000)
+      const timer = setTimeout(() => setResendCountdown(Math.min(resendCountdown - 1, resendWaitSeconds(lastSent.current))), 1000)
       return () => clearTimeout(timer)
     }
   }, [resendCountdown])
@@ -709,10 +717,11 @@ function SignUpContent() {
         const data = await response.json().catch(() => ({}))
         const rt = typeof data.resume_token === 'string' ? data.resume_token : null
         setResumeToken(rt)
-        if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
+        const sent = sentAtFrom(data.resend_in)
+        if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle, sentAt: sent })
         setCodeResumed(false)
         setCodeSent(true)
-        setResendCountdown(60)
+        startWait(sent)
         setVerificationCode('')
       } else {
         const data = await response.json().catch(() => ({}))
@@ -748,7 +757,9 @@ function SignUpContent() {
       if (data?.code === 'signup_ended') { freshSignup(); return }
       if (!response.ok) throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The code was not sent.'))
       setError('')
-      setResendCountdown(60)
+      const sent = sentAtFrom(data.resend_in)
+      startWait(sent)
+      saveResume({ email: formData.email, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle, sentAt: sent })
       setVerificationCode('')
     } catch (err: any) {
       if (isStopped(err)) { over = true; return } // changed or left while waiting
@@ -779,10 +790,11 @@ function SignUpContent() {
       if (!response.ok) throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The address was not changed.'))
       if (data.email !== next) throw new Error('The address was not changed.')
       setFormData(prev => ({ ...prev, email: next }))
-      saveResume({ email: next, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
+      const sent = sentAtFrom(data.resend_in)
+      saveResume({ email: next, resumeToken: resumeToken || '', firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle, sentAt: sent })
       setNewEmail(null)
       setUndeliverable(false)
-      setResendCountdown(60)
+      startWait(sent)
       setVerificationCode('')
     } catch (err: any) {
       if (isStopped(err)) { over = true; return } // changed or left while waiting
@@ -968,6 +980,7 @@ function SignUpContent() {
       setStep(2)
       return
     }
+    startWait(r.sentAt ?? null)
     setCodeResumed(true)
     setCodeSent(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps

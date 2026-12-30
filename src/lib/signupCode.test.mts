@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { openPage, newBrowser, type Server } from './pageHarness.mts'
 import { emailSuggestion } from './emailTypo.ts'
-import { saveResume } from './signupResume.ts'
+import { saveResume, loadResume, sentAtFrom, resendWaitSeconds } from './signupResume.ts'
 
 assert.equal(emailSuggestion('Vera@Gmial.com '), 'vera@gmail.com')
 assert.equal(emailSuggestion('a@hotmail.con'), 'a@hotmail.com')
@@ -55,6 +55,27 @@ const moved: Server = (path, x) => path === '/api/auth/resend-code' ? { body: { 
   assert.ok(p.text().includes('The address was not changed.') && p.text().includes('Sent to vera@gmial.com'))
   p.close()
 }
+// ---- Resend opens 60 s after the last send, also after a reload ----
+assert.deepEqual([0, 1000, 59001, 60000].map(ms => resendWaitSeconds(1e12, 1e12 + ms)), [60, 59, 1, 0])
+assert.equal(resendWaitSeconds(null), 0)
+assert.equal(sentAtFrom(undefined, 1e12), 1e12)          // an older server says nothing
+assert.equal(sentAtFrom(20, 1e12), 1e12 - 40000)
+{
+  const b = newBrowser()
+  saveResume({ email: 'vera@example.com', resumeToken: 'rt-1', firstName: 'Vera', plan: null, sentAt: Date.now() - 20000 }, Date.now(), b.local, b.tab)
+  const server: Server = (path) => path === '/api/auth/resend-code' ? { body: { resume_token: 'rt-1', resend_in: 30 } } : { body: { status: 'waiting' } }
+  const p = await openPage('app/signup/page.tsx', `${SITE}/signup`, b, server, stubs)
+  assert.match(p.text(), /Resend code in (40|39)s/)
+  assert.ok(!p.all().some(e => e.p['data-testid'] === 'resend-code'))
+  p.close()
+  b.now = 45000                                             // reloaded after the wait
+  const q = await openPage('app/signup/page.tsx', `${SITE}/signup`, b, server, stubs)
+  await q.press('Resend code')
+  assert.match(q.text(), /Resend code in (30|29)s/, 'the server\'s count wins')
+  assert.ok(Math.abs(resendWaitSeconds(loadResume(Date.now(), b.local, b.tab)!.sentAt) - 30) <= 1)
+  q.close()
+}
+
 const page = readFileSync(new URL('../app/signup/page.tsx', import.meta.url), 'utf8')
 assert.ok(!/try (it )?again/i.test(page))
 console.log('signupCode ok')
