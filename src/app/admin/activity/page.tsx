@@ -36,7 +36,7 @@ import {
   Link2,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { auditActionLabel, auditSummary, privacyAskedFor, privacySentence } from '@/lib/auditAction'
+import { auditActionLabel, auditActionLink, auditLine, auditSummary, privacyAskedFor, privacySentence } from '@/lib/auditAction'
 import { safeStorage } from '@/lib/safeStorage'
 import { mayLeavePage } from '@/lib/signedOut'
 
@@ -706,7 +706,7 @@ function DetailDrawer({
       <div>
         <div className="text-xs text-gg-gray-400">Operation</div>
         <div className="flex items-center gap-2">
-          <OpIcon r={r} /> {privacySentence(r) || auditActionLabel(r.operation)} {privacySentence(r) ? '·' : 'on'}{' '}
+          <OpIcon r={r} /> {privacySentence(r) || auditActionLabel(r.operation)} {privacySentence(r) ? '·' : auditActionLink(r.operation)}{' '}
           <button
             onClick={() => onPivotRecord(r.table_name, r.record_id)}
             className="underline decoration-dotted hover:text-gg-pink font-mono"
@@ -833,7 +833,7 @@ function DetailDrawer({
             {d.siblings.map(s => (
               <li key={s.id} className="text-gg-gray-300 flex items-center gap-2">
                 <OpIcon r={s} />
-                <span className="truncate">{privacySentence(s) || auditSummary(s)}</span>
+                <span className="truncate">{privacySentence(s) || auditLine(s)}</span>
               </li>
             ))}
           </ul>

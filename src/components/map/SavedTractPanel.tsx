@@ -138,6 +138,7 @@ export default function SavedTractPanel({
   return (
     <div
       data-gg-saved-tract-panel
+      data-gg-right-panel
       role="dialog"
       aria-label="Saved tract"
       style={{

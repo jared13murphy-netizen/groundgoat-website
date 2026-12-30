@@ -8,13 +8,26 @@ import { fmt } from './numberFormat.ts'
 
 type Row = { operation: string; table_name: string; changed_columns?: string[] | null; source?: string | null; note?: string | null }
 
-const LABELS: Record<string, string> = { I: 'Created', U: 'Updated', D: 'Deleted', V: 'Viewed' }
+// The verb, and the word that ties it to its table. The verb is written here
+// only: a line is always verb + auditSummary, so it can never be said twice.
+const ACTIONS: Record<string, { verb: string; link: string }> = {
+  I: { verb: 'Created', link: 'in' },
+  U: { verb: 'Updated', link: '' },
+  D: { verb: 'Deleted', link: 'from' },
+  V: { verb: 'Viewed', link: '' },
+}
+const OTHER = { verb: 'Other', link: 'in' }
 
 /** The backend's `source` on every row user_interest.py writes. */
 const PRIVACY_SOURCE = 'admin privacy request'
 
 export function auditActionLabel(op: string): string {
-  return LABELS[op] || 'Other'
+  return (ACTIONS[op] || OTHER).verb
+}
+
+/** "from" after Deleted, "in" after Created, nothing after Updated / Viewed. */
+export function auditActionLink(op: string): string {
+  return (ACTIONS[op] || OTHER).link
 }
 
 const count = (n: string, one: string, many: string) => `${fmt(Number(n), 'count')} ${Number(n) === 1 ? one : many}`
@@ -55,14 +68,17 @@ export function privacyAskedFor(r: Row): string | null {
   } catch { return null }
 }
 
-/** One line saying what happened, shown after the action word. */
+/** What the action was done to, shown after the action word; holds no verb. */
 export function auditSummary(r: Row): string {
-  if (r.operation === 'V') return r.table_name
-  if (r.operation === 'I') return `created in ${r.table_name}`
-  if (r.operation === 'D') return `deleted from ${r.table_name}`
-  const cols = r.changed_columns || []
-  if (!cols.length) return `updated ${r.table_name}`
+  const link = auditActionLink(r.operation)
+  const cols = r.operation === 'U' ? r.changed_columns || [] : []
+  if (!cols.length) return link ? `${link} ${r.table_name}` : r.table_name
   if (cols.length === 1) return `${r.table_name}.${cols[0]}`
   if (cols.length <= 3) return `${r.table_name} · ${cols.join(', ')}`
   return `${r.table_name} · ${cols.slice(0, 3).join(', ')} +${cols.length - 3} more`
+}
+
+/** The whole line: "Deleted from users", "Updated tracts.acres". */
+export function auditLine(r: Row): string {
+  return `${auditActionLabel(r.operation)} ${auditSummary(r)}`
 }

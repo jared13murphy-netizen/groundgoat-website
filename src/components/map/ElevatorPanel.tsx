@@ -148,6 +148,7 @@ export default function ElevatorPanel({ elevatorId, onClose, onSelect }: Props) 
   return (
     <div
       data-gg-elevator-panel
+      data-gg-right-panel
       role="dialog"
       aria-label="Grain elevator"
       style={{
