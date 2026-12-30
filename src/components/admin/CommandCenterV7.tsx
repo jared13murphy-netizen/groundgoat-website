@@ -448,7 +448,7 @@ function CancelRatioCard({ cr, why }: { cr: any; why: string }) {
 
 const reason = (x: any, text: string) => (x == null ? <span className="v-mut">{text}</span> : null)
 
-function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?: any; why: string; free?: any }) {
+function NorthStar({ ns, onNow, live, why, free, mailWhy, onMailings }: { ns: any; onNow: any; live?: any; why: string; free?: any; mailWhy: string; onMailings: () => void }) {
   const p = ns?.paying, o = ns?.on_now, nu = ns?.new_users
   const ac = ns?.active, cn = ns?.cancels, tp = ns?.trial_pay
   const nsub = ns?.new_subs, cr = ns?.cancel_ratio
@@ -524,10 +524,12 @@ function NorthStar({ ns, onNow, live, why, free }: { ns: any; onNow: any; live?:
         <div className="v-sp"><Axed vals={series(cn?.series_30d)} max={3} from={firstDay(cn?.series_30d)} to="today" what="cancels per day"><Spark vals={series(cn?.series_30d)} color={ORANGE} bars max={3} /></Axed></div>
       </div>
 
+      <MailingsCard m={ns?.mailings} why={mailWhy} onOpen={onMailings} />
+
       <CancelRatioCard cr={cr} why={why} />
 
       <div className="v-card v-k">
-        <div className="v-lab"><span>Trials that pay</span><span>all finished trials</span><Info k="trials" /></div>
+        <div className="v-lab"><span>Trials that pay</span><span>all finished</span><Info k="trials" /></div>
         <div className="v-num">{isNum(tp?.pct_30d) ? `${n0(tp.pct_30d, 1)}%` : DASH}</div>
         <div className="v-cmp">
           <Delta v={tp?.vs_prior_pts} text={`${n0(Math.abs(Number(tp?.vs_prior_pts)), 1)} pts`} />
@@ -1618,7 +1620,8 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
         </div>
       </header>
 
-      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} free={people} />
+      <NorthStar ns={ns} onNow={liveD?.on_now} live={liveD} why={why} free={people}
+        mailWhy={ov ? 'not available yet' : why} onMailings={() => setOpenMailings(true)} />
 
       <section className="v-main">
         <div className="v-card v-mapcard" ref={mapCard}>
@@ -1869,7 +1872,6 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
 
         <div className="v-col v-campcol">
           <CampaignsCard />
-          <MailingsCard m={ns?.mailings} why={ov ? 'not available yet' : why} onOpen={() => setOpenMailings(true)} />
         </div>
 
         <div className="v-card">
@@ -1990,20 +1992,24 @@ function SentCell({ c, owner, onSaved }: { c: any; owner: boolean; onSaved: (sen
 }
 
 /* Mailings (owner 12/28): lists customers created and the average size.
-   Click for who made them. */
+   Click for who made them. In the top row since 12/30: as a strip under
+   Campaigns the owner never saw it. */
 function MailingsCard({ m, why, onOpen }: { m: any; why: string; onOpen: () => void }) {
+  const top: any[] = (m?.users || []).filter((u: any) => u.lists > 0).slice(0, 3)
   return (
-    <div className={`v-card ${m ? 'm-card' : ''}`} data-testid="v7-mailings" role={m ? 'button' : undefined} tabIndex={m ? 0 : undefined}
+    <div className={`v-card v-k ${m ? 'm-card' : ''}`} data-testid="v7-mailings" role={m ? 'button' : undefined} tabIndex={m ? 0 : undefined}
       title={m ? 'Click to see who made them' : undefined} onClick={m ? onOpen : undefined}
       onKeyDown={m ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } } : undefined}>
-      <div className="v-ct m-ct"><h3>Mailings</h3>
-        <div className="m-nums">
-          {!m ? <span className="v-mut">{DASH} {why}</span> : <>
-            <span><b>{n0(m.lists)}</b> {m.lists === 1 ? 'list' : 'lists'}</span>
-            <span><b>{n0(m.avg_addresses)}</b> addresses avg</span>
-          </>}
-        </div>
-        <Info k="mailings" /></div>
+      <div className="v-lab"><span>Mailings</span><span>all time</span><Info k="mailings" /></div>
+      <div className="v-num">{n0(m?.lists)}{m ? <small>{m.lists === 1 ? 'list' : 'lists'}</small> : null}</div>
+      <div className="v-cmp">
+        {m ? <span className="v-d v-fl">{n0(m.avg_addresses)} addresses avg</span> : <span className="v-mut">{why}</span>}
+      </div>
+      <div className="m-top">
+        {top.map((u, i) => (
+          <div key={i}><span>{u.name || u.email || 'Someone'}</span><b>{n0(u.lists)}</b></div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -2060,9 +2066,10 @@ const V7_CSS = `
   --pink:#F58CDE;--blue:#3987e5;--aqua:#199e70;--orange:#d95926;
   --good:#2fbf71;--goodbg:#0f2c1e;--warn:#f2b233;--warnbg:#30250b;--bad:#ef5350;--badbg:#38151a;
   --f:clamp(11px, calc(0.5vw + 0.3vh), 28px);
-  height:100%;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1.9fr) minmax(0,1fr);
+  height:100%;min-height:0;display:grid;/* A short window scrolls; it never cuts a card (12/30). */
+  grid-template-rows:max-content max-content minmax(36.5em,1.9fr) minmax(19em,1fr);
   gap:.6em;padding:.75em .95em;background:var(--bg);color:var(--ink);
-  font-family:Inter,system-ui,sans-serif;font-size:var(--f);line-height:1.3;overflow:hidden;
+  font-family:Inter,system-ui,sans-serif;font-size:var(--f);line-height:1.3;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent;
 }
 .v7 *{box-sizing:border-box}
 .v7 .v-mut{color:var(--ink3);font-size:.78em;font-weight:400}
@@ -2093,24 +2100,23 @@ const V7_CSS = `
 .v7 .v-clock b{font-size:1.25em;font-weight:600;font-variant-numeric:tabular-nums}
 .v7 .v-clock div{font-size:.74em;color:var(--ink3)}
 
-.v7 .v-ns{display:grid;grid-template-columns:1.1fr repeat(5,minmax(0,1fr)) minmax(0,1.75fr) minmax(0,1fr);gap:.6em}
+.v7 .v-ns{display:grid;grid-template-columns:1.1fr repeat(6,minmax(0,1fr)) minmax(0,1.9fr) minmax(0,1fr);gap:.6em}
 .v7 .v-cr6c.none{background:rgba(255,255,255,.05)}.v7 .v-cr6c.none b{color:var(--ink3)}
 .v7 .v-cr6{display:flex;flex-direction:column}
-.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
+.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
 .v7 .v-cr6p{display:flex;gap:.25em;margin-top:.25em}
 .v7 .v-cr6p button{font:inherit;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:999px;border:0;cursor:pointer;background:#E4E4E7;color:#111}
 .v7 .v-cr6p button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v7 .v-cr6p button.on{background:var(--pink);color:#111;font-weight:600}
-.v7 .v-cr6c{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:baseline;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
-.v7 .v-cr6c .l{grid-column:1 / span 2;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v7 .v-cr6c b{grid-row:2;grid-column:2;text-align:right;font-size:1.35em;font-variant-numeric:tabular-nums}
-.v7 .v-cr6c .f{grid-row:2;grid-column:1}
-.v7 .v-cr6c .f{color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v7 .v-cr6c{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
+.v7 .v-cr6c .l{flex:0 0 100%;color:var(--ink2)}
+.v7 .v-cr6c b{order:2;margin-left:auto;font-size:1.35em;font-variant-numeric:tabular-nums}
+.v7 .v-cr6c .f{order:1;flex:0 0 100%;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v7 .v-cr6c.ok{background:rgba(47,191,113,.12)}.v7 .v-cr6c.ok b{color:#80e3ad}
 .v7 .v-cr6c.bad{background:rgba(239,83,80,.15)}.v7 .v-cr6c.bad b{color:#ffb0ae}
 .v7 .v-k .v-lab{font-size:.8em;color:var(--ink2);display:flex;justify-content:space-between;white-space:nowrap;gap:.5em}
 .v7 .v-k .v-num{font-size:2em;font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:.12em}
-.v7 .v-k .v-cmp{display:flex;gap:.5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}
+.v7 .v-k .v-cmp{display:flex;flex-wrap:wrap;gap:.1em .5em;font-size:.74em;margin-top:.22em;white-space:nowrap;min-height:1.5em;align-items:center;overflow:hidden}
 .v7 .v-sub{color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
 .v7 .v-k .v-free{font-size:.74em;color:var(--ink2);margin-top:.15em;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .v7 .v-d{font-weight:600;padding:.05em .4em;border-radius:.35em;white-space:nowrap}
@@ -2267,17 +2273,17 @@ const V7_CSS = `
 .v7 .v-qr.q-click{cursor:pointer;border-radius:.3em;margin:0 -.3em;padding:0 .3em}.v7 .v-qr.q-click:hover{background:var(--card2)}
 .v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
 .v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
-.v7 .v-campcol{grid-template-rows:minmax(0,1fr) auto}
+.v7 .v-campcol{grid-template-rows:minmax(0,1fr)}
 .v7 .v-campcol .v-ads{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-campcol .v-ar.v-cph{flex:1 0 auto;padding:0;gap:.2em;grid-template-columns:minmax(0,1.7fr) .85fr .95fr .85fr 1.45fr}
 .v7 .v-campcol .v-ar.v-cph>span{padding:0 .15em;line-height:1.15}
 .v7 .m-card{cursor:pointer}.v7 .m-card:hover{background:var(--card2)}
 .v7 .m-card:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
-.v7 .m-ct{margin-bottom:0;gap:.55em}
-.v7 .m-ct .v-info{align-self:flex-start}
-.v7 .m-nums{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.1em .55em}
-.v7 .m-nums>span{font-size:.76em;color:var(--ink2);white-space:nowrap}
-.v7 .m-ct b{color:var(--ink);font-size:1.35em;font-variant-numeric:tabular-nums}
+.v7 .m-card .v-num small{font-size:.42em;font-weight:500;letter-spacing:0;color:var(--ink2);margin-left:.4em}
+.v7 .m-top{min-height:3.3em;margin-top:.3em;display:flex;flex-direction:column}
+.v7 .m-top>div{display:flex;justify-content:space-between;gap:.5em;font-size:.74em;line-height:1.45;color:var(--ink2)}
+.v7 .m-top span{min-width:0;overflow-wrap:anywhere}
+.v7 .m-top b{color:var(--ink);font-variant-numeric:tabular-nums}
 .v7 .m-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-cp.m-cp{flex:none;display:block}
 .v7 .m-h{font-size:.84em;font-weight:600;color:var(--ink2);margin:.7em 0 .4em}.v7 .m-h:first-child{margin-top:0}
@@ -2341,8 +2347,20 @@ const V7_CSS = `
 .v7 .v-info{flex:none;margin-left:auto;align-self:center;width:1.35em;height:1.35em;border-radius:50%;border:0;padding:0;
   background:var(--blue);color:#fff;font:700 .82em/1.35em Georgia,serif;font-style:italic;text-align:center;cursor:pointer}
 .v7 .v-info:hover{filter:brightness(1.15)}.v7 .v-info:focus-visible{outline:2px solid #fff;outline-offset:1px}
-.v7 .v-k .v-lab{justify-content:flex-start;align-items:center}.v7 .v-k .v-lab>span:first-child{flex:1 0 auto}.v7 .v-k .v-lab>span:nth-child(2){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.v7 .v-k .v-lab .v-info{margin-left:.15em}
+/* Top row (12/30): one rule for every width. Title, then its caption on its
+   own line; the "i" keeps its corner; a chart keeps its height, with its dates
+   and then its caption under it. Long text goes to the next line, never "…". */
+.v7 .v-k>*{flex:none}
+.v7 .v-k .v-lab{position:relative;padding-right:1.6em;justify-content:flex-start;align-items:center;flex-wrap:wrap;white-space:normal;gap:0 .5em}
+.v7 .v-k .v-lab>span:first-child{flex:1 0 auto;max-width:100%}.v7 .v-k .v-lab>span:nth-child(2){flex:1 0 100%;color:var(--ink3)}
+.v7 .v-k .v-lab .v-info{position:absolute;right:0;top:0;margin:0}
+.v7 .v-k .v-sub,.v7 .v-k .v-d{white-space:normal;overflow:visible;text-overflow:clip}
+.v7 .v-k .v-cmp{overflow:visible}
+.v7 .v-k .v-sp{height:auto}
+.v7 .v-k .v-ax{height:auto;grid-template-rows:2.6em auto}
+.v7 .v-k .v-axx{flex-wrap:wrap;gap:0 .4em;overflow:visible;line-height:1.35}
+.v7 .v-k .v-axx .c{order:3;flex:0 0 100%;text-align:center;white-space:normal;overflow:visible;text-overflow:clip}
+.v7 .v-k .v-cr6g{flex:1 0 auto}
 .v7 .v-ct small{flex:0 1 auto;min-width:0}
 .v7 .v-mapinfo{position:absolute;right:.7em;top:.7em;z-index:3;display:flex;align-items:center;gap:.4em}
 .v7 .v-mapinfo .v-info{font-size:1em}

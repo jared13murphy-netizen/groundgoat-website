@@ -3,7 +3,7 @@
  *   node src/lib/firstTouch.test.ts
  */
 import assert from 'node:assert/strict'
-import { deriveFirstTouch, captureFirstTouch, firstTouchForSignup, cleanTag } from './firstTouch.ts'
+import { deriveFirstTouch, captureFirstTouch, firstTouchForSignup, cleanTag, clickIdTouch } from './firstTouch.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) {
@@ -29,6 +29,12 @@ test('click ids map to their platform', () => {
   assert.equal(deriveFirstTouch('?li_fat_id=abc', '')?.source, 'linkedin')
   assert.equal(deriveFirstTouch('?gclid=abc', '')?.source, 'google')
   assert.equal(deriveFirstTouch('?gclid=abc', '')?.medium, 'cpc')
+})
+
+test('a visit with only a click id names the same source as the sign-up will', () => {
+  assert.deepEqual(clickIdTouch(new URLSearchParams('?ttclid=abc')), { source: 'tiktok', medium: 'paid_social' })
+  assert.deepEqual(clickIdTouch(new URLSearchParams('?gclid=abc')), { source: 'google', medium: 'cpc' })
+  assert.equal(clickIdTouch(new URLSearchParams('?plan=basic_state')), null)
 })
 
 test('referrer host maps to a platform; our own site and strangers do not', () => {

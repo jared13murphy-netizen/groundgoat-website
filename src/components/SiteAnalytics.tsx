@@ -18,6 +18,7 @@ import { sameOrigin } from '@/lib/apiRouteInstall'
 import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { isShortLink } from '@/lib/campaignLinks'
+import { clickIdTouch } from '@/lib/firstTouch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -78,6 +79,14 @@ export default function SiteAnalytics() {
       if (q.get('utm_source')) body.us = q.get('utm_source')
       if (q.get('utm_medium')) body.um = q.get('utm_medium')
       if (q.get('utm_campaign')) body.uc = q.get('utm_campaign')
+      // An ad link with no utm tags still carries the network's click id
+      // (ttclid, fbclid, gclid): name the source the way the sign-up will, so
+      // visitors and sign-ups land on the same row. Only the name is sent.
+      const click = body.us ? null : clickIdTouch(q)
+      if (click) {
+        body.us = click.source
+        body.um = click.medium
+      }
     }
     landed.current = true
 
