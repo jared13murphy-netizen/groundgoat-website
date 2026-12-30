@@ -9,6 +9,8 @@ import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
 import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
 import { openReportUpgrade } from '@/lib/reportGate'
+import { sendReportRequest } from '@/lib/reportSend'
+import { AskAgain, keepTrying } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -105,6 +107,10 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
       throw isAbortOrNetwork(e2) ? new Error(SLOW_MSG) : e2
     }
   }
+  return answerOf<T>(res)
+}
+
+async function answerOf<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`
     try {
@@ -524,11 +530,21 @@ export function combineGeometry(geometries: any[]) {
  *  whole parcels added / taken away. Parcels that touch merge into one
  *  piece with the shared line gone (no slivers); one that does not touch
  *  stays its own piece of the same tract. */
-export function mergeParcels(base: any | null, add: any[], remove: any[]) {
-  return j<{ geometry: any; acres: number; pieces: number }>('/api/mapping/geometry/merge-parcels', {
+export async function mergeParcels(base: any | null, add: any[], remove: any[]) {
+  const init: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ base, add, remove }),
+  }
+  // Only computes, saves nothing: asked again by itself when the failure is
+  // ours (5xx, no answer) — about a minute in all. A 400 is a real answer.
+  return keepTrying(async (tries) => {
+    try {
+      return await j<{ geometry: any; acres: number; pieces: number }>('/api/mapping/geometry/merge-parcels', init)
+    } catch (e: any) {
+      if (tries < 6 && (e?.message === SLOW_MSG || e?.status >= 500)) throw new AskAgain()
+      throw e
+    }
   })
 }
 
@@ -691,7 +707,10 @@ export interface ReportTarget {
   lng?: number
 }
 
-export function queueReport(
+/** Ask for one report; resolves once the server has it in its queue. From
+ *  then on it is built whatever happens to this page. Sent again by itself
+ *  when no answer came back, never made twice (lib/reportSend). */
+export async function queueReport(
   target: ReportTarget,
   kind: ReportKind,
   params: Record<string, any> = {},
@@ -702,11 +721,7 @@ export function queueReport(
   if (target.tractId) body.tract_id = target.tractId
   if (target.llUuid) body.ll_uuid = target.llUuid
   if (target.lat != null && target.lng != null) { body.lat = target.lat; body.lng = target.lng }
-  return j<{ id: string; kind: string; status: string }>('/api/mapping/reports', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+  return answerOf<{ id: string; kind: string; status: string }>(await sendReportRequest('/api/mapping/reports', body))
 }
 
 export function listReports(opts: { parcelId?: string; projectId?: string } = {}) {
@@ -981,12 +996,9 @@ export function updateCma(id: string, patch: { name?: string; archived?: boolean
   })
 }
 
-export function queueCmaReport(cmaId: string) {
-  return j<{ id: string; kind: string; status: string }>('/api/mapping/reports', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'cma', cma_id: cmaId }),
-  })
+export async function queueCmaReport(cmaId: string) {
+  return answerOf<{ id: string; kind: string; status: string }>(
+    await sendReportRequest('/api/mapping/reports', { kind: 'cma', cma_id: cmaId }))
 }
 
 // ── Saved tract detail (slide-out panel on the Explore map) ────────
@@ -1043,37 +1055,6 @@ const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const reportListFor = (target: ReportTarget) => listReports(
   target.parcelId ? { parcelId: target.parcelId } : target.projectId ? { projectId: target.projectId } : {})
 
-/** Queue a report so a dropped connection can never lose it or build it
- *  twice (owner 12/7: "it needs to always work" — a user got "4 of 5 done"
- *  although the server had built all five). If the answer to the request is
- *  lost, look for the row the server may have made anyway before asking
- *  again. Real answers from the server (a plan limit, "already 4 building")
- *  pass straight through. */
-export async function queueReportSafely(
-  target: ReportTarget, kind: ReportKind, params: Record<string, any> = {},
-): Promise<{ id: string; kind: string; status: string }> {
-  let known: Set<string> | null = null
-  try { known = new Set(((await reportListFor(target)).reports || []).map((r) => r.id)) } catch { /* decided below */ }
-  let last: any = null
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await pause(2000 * attempt)
-    try {
-      return await queueReport(target, kind, params)
-    } catch (e: any) {
-      if (e?.message !== SLOW_MSG) throw e
-      last = e
-      // Without the "before" list a retry could build it twice — stop here.
-      if (!known) throw e
-      try {
-        const made = ((await reportListFor(target)).reports || [])
-          .find((r) => r.kind === kind && !known!.has(r.id) && r.status !== 'failed')
-        if (made) return { id: made.id, kind: made.kind, status: made.status }
-      } catch { /* still offline — the next attempt waits longer */ }
-    }
-  }
-  throw last
-}
-
 /** Queue one report, wait for the worker, then download it. Lives outside
  *  any component so a download the user asked for still lands if they
  *  close the panel while it builds (~5 min cap, polled every 3 s). A check
@@ -1093,7 +1074,7 @@ async function queueAndFinishReport<T>(
   params: Record<string, any>,
   finish: (id: string) => Promise<T>,
 ): Promise<T> {
-  const id = await queueAndAwaitBuilt(target, kind, params)
+  const id = await awaitReportBuilt(target, (await queueReport(target, kind, params)).id)
   for (let attempt = 0; ; attempt++) {
     try {
       return await finish(id)
@@ -1104,15 +1085,9 @@ async function queueAndFinishReport<T>(
   }
 }
 
-/** Queue one report and resolve with its id once it is BUILT and ready —
- *  nothing is downloaded. The Reports panel's batch frees the report's slot
- *  here and fetches the PDF on its own (owner 12/26). */
-export async function queueAndAwaitBuilt(
-  target: ReportTarget,
-  kind: ReportKind,
-  params: Record<string, any> = {},
-): Promise<string> {
-  const q = await queueReportSafely(target, kind, params)
+/** Resolves with a queued report's id once it is BUILT and ready — nothing
+ *  is downloaded. */
+export async function awaitReportBuilt(target: ReportTarget, id: string): Promise<string> {
   // Never given up for being slow (owner 12/28): the SAME report is checked
   // until it is built or really ends — every 3 s, then every 15 s after five
   // minutes, for up to an hour (lib/reportWait). A dropped check is simply
@@ -1135,7 +1110,7 @@ export async function queueAndAwaitBuilt(
       }
       continue
     }
-    const row = reports.find((r) => r.id === q.id)
+    const row = reports.find((r) => r.id === id)
     if (!row) throw new Error(REPORT_ENDED_TEXT)
     if (row.status === 'failed') throw new Error(reportErrorText(row.error))
     if (row.status === 'done' && row.ready) return row.id
