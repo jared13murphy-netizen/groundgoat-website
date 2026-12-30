@@ -1,0 +1,105 @@
+// Places: where the map goes for a choice, and the search box. node src/lib/placeSearch.test.mts
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { keepTrying } from './keepTrying.ts'
+import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, foundPlace, placeSearchPath, searchRow, townView, whereAmI } from './placeSearch.ts'
+
+// ── the map for a choice (= the app's test)
+const far = { zoom: 8, center: [-93, 42] as [number, number] }
+assert.deepEqual(townView('all', far, [-91, 40]), { center: [-91, 40], zoom: 12.5 })
+assert.deepEqual(townView('food', far, null), { center: [-93, 42], zoom: 12.5 }) // no location: closer, where the map is
+assert.equal(townView('none', far, [-91, 40]), null) // Hide Places never moves the map
+for (const zoom of [TOWN_ZOOM, 16]) assert.equal(townView('all', { ...far, zoom }, [-91, 40]), null) // already looking at something
+
+// ── where the person is
+const browser = (state: string | null, answer: [number, number] | null = [-91, 40]) => {
+  const kept: Record<string, string> = {}; let asks = 0, options: any
+  const nav: any = {
+    ...(state ? { permissions: { query: async () => ({ state }) } } : {}),
+    geolocation: { getCurrentPosition: (ok: any, no: any, o: any) => { asks++; options = o; if (answer) ok({ coords: { longitude: answer[0], latitude: answer[1] } }); else no({}) } },
+  }
+  return { nav, store: { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v } }, get asks() { return asks }, get options() { return options } }
+}
+let w = browser('granted')
+assert.deepEqual(await whereAmI(w.nav, w.store, false), [-91, 40]); assert.deepEqual(w.options, { maximumAge: 120000, timeout: 4000 })
+w = browser('prompt')
+assert.equal(await whereAmI(w.nav, w.store, false), null); assert.equal(w.asks, 0) // the search box and the pop-up never ask
+assert.deepEqual(await whereAmI(w.nav, w.store, true), [-91, 40])
+w = browser('prompt', null) // closed without an answer
+assert.equal(await whereAmI(w.nav, w.store, true), null); assert.equal(await whereAmI(w.nav, w.store, true), null); assert.equal(w.asks, 1) // asked once, ever
+w = browser('denied'); assert.equal(await whereAmI(w.nav, w.store, true), null); assert.equal(w.asks, 0)
+w = browser(null) // a browser that cannot say: remembered
+assert.equal(await whereAmI(w.nav, w.store, false), null); await whereAmI(w.nav, w.store, true); assert.deepEqual(await whereAmI(w.nav, w.store, false), [-91, 40])
+assert.equal(await whereAmI({}, null, true), null)
+assert.equal(placeSearchPath({ q: 'casey & co', lat: 40, lng: -91, limit: 10 }), '/api/places/search?q=casey+%26+co&limit=10&lat=40.00000&lng=-91.00000')
+assert.equal(placeSearchPath({ q: 'ab', lat: null, lng: null, limit: 10 }), '/api/places/search?q=ab&limit=10')
+
+// `any`: the server's answer is checked at run time
+const row_ = (r: any): any => searchRow(r);
+// ── rows
+const school = { type: 'place', label: 'Carthage Middle School', kind: 'school', address: '600 MILLER ST, CARTHAGE', lat: 40.41, lng: -91.13, distance_miles: 2.31 };
+const row = row_(school);
+assert.deepEqual([row.does, row.cat, row.title, row.where, row.distance, row.at, row.zoom], ['pin', 'school', 'Carthage Middle School', '600 Miller St, Carthage', '2.3 mi', [-91.13, 40.41], 15]);
+assert.equal(row_({ ...school, distance_miles: null }).distance, null); assert.equal(row_({ ...school, distance_miles: 0 }).distance, '0.1 mi');
+assert.equal(row_({ ...school, label: '', address: null }).title, 'School'); assert.equal(row_({ ...school, address: null }).where, 'School');
+assert.equal(row_({ ...school, kind: 'moon' }).cat, 'address'); // a kind we have no icon for: the neutral pin
+for (const bad of [null, {}, { ...school, lat: null }, { ...school, lng: 'x' }, { ...school, lat: 95 }, { ...school, type: 'moon' }]) assert.equal(row_(bad), null);
+// an address: its own words are the title, never an owner's name
+const home = { type: 'address', label: '123 Main St, Carthage, IL 62321', address: '123 Main St', lat: 40.41, lng: -91.13 };
+assert.deepEqual([row_(home).title, row_(home).where, row_(home).cat, row_(home).zoom], ['123 Main St, Carthage, IL 62321', 'Address', 'address', 16]);
+assert.equal(row_({ ...home, label: 'SMITH JOHN' }).title, '123 Main St');
+assert.ok(!JSON.stringify(foundPlace(row_({ ...home, label: 'SMITH JOHN', owner: 'SMITH JOHN' }))).includes('SMITH'));
+assert.equal(row_({ type: 'coordinate', label: '40.41, -91.13', lat: 40.41, lng: -91.13 }).where, 'Map Point');
+// a town, county or ZIP: its box, else its middle; no pin
+const town = { type: 'town', label: 'Carthage, IL', lat: 40.41, lng: -91.13, bbox: [-91.17, 40.39, -91.09, 40.43] };
+assert.deepEqual([row_(town).does, row_(town).box, row_(town).cat, row_(town).where], ['area', town.bbox, 'area', 'Town']);
+for (const bbox of [null, [1, 2], [-91, 41, -92, 40], [-91, null, -90, 41]]) { const r = row_({ ...town, bbox }); assert.equal(r.box, null); assert.deepEqual(r.at, [-91.13, 40.41]); }
+assert.equal(row_({ ...town, bbox: null, lat: null }), null); assert.equal(row_({ ...town, type: 'zip' }).where, 'ZIP Code');
+// a category: the kind to turn on, by a kind of the files or by the grid's own key
+const gas = { type: 'category', label: 'Gas stations near you', kind: 'fuel' };
+assert.deepEqual([row_(gas).does, row_(gas).choice, row_(gas).cat, row_(gas).title], ['kind', 'fuel', 'fuel', 'Gas stations near you']);
+for (const [kind, choice, cat] of [['school', 'community', 'school'], ['banks', 'banks', 'bank'], ['all', 'all', 'area']]) assert.deepEqual([row_({ ...gas, kind }).choice, row_({ ...gas, kind }).cat], [choice, cat]);
+assert.equal(row_({ ...gas, kind: 'moon' }), null);
+
+// ── the box (the endpoint is a stand-in with its shape)
+const rest = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+const box = (answer: (q: any) => Promise<any>, at: [number, number] | null = [-91, 40]) => {
+  const asked: any[] = [], best: string[] = []; let state: any = SEARCH_IDLE;
+  const s = createPlaceSearch({ ask: (q, signal) => { asked.push({ ...q, signal }); return answer(q); }, origin: () => at, onChange: (n) => { state = n; }, onBest: (r) => best.push(r.title), waitMs: 10 });
+  return { s, asked, best, get state() { return state; } };
+};
+let b = box(async () => [school]);
+b.s.type('c'); await rest(20); assert.equal(b.asked.length, 0); assert.equal(b.state.rows, null); // one letter: nothing asked
+b.s.type('ca'); b.s.type('car'); b.s.type('cart'); assert.ok(b.state.busy); await rest(30);
+assert.deepEqual(b.asked.map(({ signal, ...q }) => q), [{ q: 'cart', lat: 40, lng: -91, limit: 10 }]); // once, when the typing rests
+assert.equal(b.state.rows.length, 1); assert.ok(!b.state.busy);
+assert.deepEqual(b.best, []); b.s.submit(' cart '); assert.deepEqual(b.best, ['Carthage Middle School']); assert.equal(b.asked.length, 1); // Return or the button: the best row, already here
+b.s.type(''); assert.equal(b.state.rows, null); // cleared: the kinds are back
+b = box(async () => [], null);
+b.s.submit('zzz'); await rest(5); assert.deepEqual(b.state.rows, []); assert.equal(b.asked[0].lat, null);
+// Return while the typing still rests: one question, not two
+b = box(async () => [school]); b.s.type('cart'); b.s.submit('cart'); await rest(30); assert.equal(b.asked.length, 1); assert.equal(b.best.length, 1);
+// Return while the answer is on its way: taken when it comes; other words typed after that: not taken
+b = box(async () => { await rest(10); return [town, school]; }); b.s.type('cart'); await rest(15); b.s.submit('cart'); await rest(20); assert.deepEqual([b.asked.length, b.best], [1, ['Carthage, IL']]); // the server's order
+b = box(async () => { await rest(10); return [school]; }); b.s.submit('cart'); b.s.type('carth'); await rest(40); assert.deepEqual(b.best, []); assert.equal(b.state.rows.length, 1);
+// a slow old answer never replaces a newer one
+const wait: Record<string, (v: any) => void> = {}; b = box(({ q }) => new Promise((r) => { wait[q] = r; }));
+b.s.submit('old'); b.s.submit('new'); assert.ok(b.asked[0].signal.aborted);
+wait.new([school]); await rest(2); wait.old([]); await rest(2); assert.equal(b.state.rows.length, 1);
+b.s.submit('more'); b.s.stop(); wait.more([]); await rest(2); assert.ok(b.asked[2].signal.aborted); assert.equal(b.state.rows.length, 1); // closed: nothing changes any more
+// refused: quietly no rows; offline: waits and then answers by itself
+b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await rest(5); assert.deepEqual(b.state, { rows: [], busy: false, waiting: false });
+{
+  let away = true, back = () => {}, state: any
+  const s = createPlaceSearch({ ask: async () => { if (away) throw new TypeError('Failed to fetch'); return [school] }, origin: () => null, onChange: (n) => { state = n },
+    retry: (run, o) => keepTrying(run, { ...o, deps: { wait: () => new Promise<void>((r) => { back = r }) } }) })
+  s.submit('cart'); await rest(5); assert.ok(state.waiting && state.busy)
+  away = false; back(); await rest(5); assert.equal(state.rows.length, 1); assert.ok(!state.waiting)
+}
+// ── on the screens
+const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+const boxSrc = read('../components/map/PlacesSearch.tsx')
+assert.ok(boxSrc.includes('placeholder="Search places or addresses"') && boxSrc.includes('${GOAT_SEND_BUTTON} ${GOAT_SEND_IDLE}') && read('../components/portal/MapChatPanel.tsx').includes('GOAT_SEND_IDLE'))
+assert.ok(boxSrc.includes('gg-bare-input') && !/try again/i.test(boxSrc))
+for (const c of ['address', 'area']) assert.ok(readFileSync(new URL(`../../public/map-icons/gg-poi-${c}.png`, import.meta.url)).length > 200, c)
+console.log('placeSearch: all passed')

@@ -131,13 +131,13 @@ assert.ok(src.split('<PlacesPanel').length === 2 && src.split('<PlacesIcon').len
 assert.ok(!readFileSync(new URL('../components/map/PlacesPanel.tsx', import.meta.url), 'utf8').includes('places-button'))
 // the pop-up never makes the browser ask for the person's location
 const popupSrc = readFileSync(new URL('../components/map/placePopup.ts', import.meta.url), 'utf8')
-assert.ok(popupSrc.indexOf("state !== 'granted'") > 0 && popupSrc.indexOf("state !== 'granted'") < popupSrc.indexOf('getCurrentPosition'))
+assert.ok(popupSrc.includes('whereAmI(navigator, localStorage, false,') && !popupSrc.includes('getCurrentPosition')) // false = never ask (placeSearch.test.mts)
 const dsm = milesBetween({ lat: 41.5868, lng: -93.625 }, { lat: 42.0308, lng: -93.6319 })
 assert.ok(dsm > 30.5 && dsm < 30.9, String(dsm))
 for (const f of ['nationalLayers.ts', 'LayersPanel.tsx']) {
   assert.ok(!/Points of interest|'poi'/.test(readFileSync(new URL(`../components/map/${f}`, import.meta.url), 'utf8')), f)
 }
 // one tap at a time: a newer tap, or places turned off, stops an earlier one still waiting
-assert.ok(src.includes('const tap = ++taps') && src.includes('if (fields && alive()) popup = openPlacePopup(map, f, fields)'))
+assert.ok(src.includes('const tap = ++taps') && src.includes('if (fields && alive()) popup = openPlacePopup(map, f, fields, fields.found ? clearFoundPlace : undefined)'))
 assert.ok(src.includes('return () => {\n      taps++\n      popup?.remove()'))
 console.log('places: all passed')

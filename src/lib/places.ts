@@ -9,6 +9,12 @@
  */
 export type PlaceKind = 'overture' | 'osm'
 
+/** Not in the files, only in the search box: an address (and a point typed as numbers) and a
+ *  town, county or ZIP. Same icons as the kinds, in a neutral colour. */
+export const SEARCH_CATS = [
+  { cat: 'address', label: 'Address', color: '#111827' },
+  { cat: 'area', label: 'Area', color: '#334155' },
+]
 /** Every other Places label. Owner 12/28: both words of a two-word label are capitalised. */
 export const PLACE_LABELS = {
   tool: 'Places', all: 'Show All', none: 'Hide Places',

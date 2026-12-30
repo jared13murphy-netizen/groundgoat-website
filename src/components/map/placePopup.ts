@@ -5,24 +5,19 @@
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from '@/lib/maplibre'
-import { PLACE_CATS, PLACE_LABELS, PLACE_PIN_TOP, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines } from '@/lib/places'
+import { PLACE_CATS, SEARCH_CATS, PLACE_LABELS, PLACE_PIN_TOP, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
 import { placePhoto } from './placePhoto'
+import { whereAmI } from '@/lib/placeSearch'
 
 const WIDTH = 300
 
 /** Where the person is, only if they already allowed it: never asks. */
 async function knownPosition(): Promise<{ lat: number; lng: number } | null> {
-  try {
-    const p = await navigator.permissions.query({ name: 'geolocation' })
-    if (p.state !== 'granted') return null
-    return await new Promise((resolve) => navigator.geolocation.getCurrentPosition(
-      (r) => resolve({ lat: r.coords.latitude, lng: r.coords.longitude }), () => resolve(null),
-      { maximumAge: 600_000, timeout: 8_000 },
-    ))
-  } catch { return null }
+  const me = await whereAmI(navigator, localStorage, false, 8_000)
+  return me && { lng: me[0], lat: me[1] }
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -32,12 +27,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return e
 }
 
-/** `fields` = the place's own (placesLayer.ts placeFields); `f` = its pin on the map. */
-export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeature, fields: Record<string, any> = f.properties || {}): maplibregl.Popup {
+/** `fields` = the place's own (placesLayer.ts placeFields); `f` = its pin on the map.
+ *  `onClear` (a place from the search box): the X also takes its pin away. */
+export function openPlacePopup(map: maplibregl.Map, f: Pick<maplibregl.MapGeoJSONFeature, 'geometry' | 'properties'>, fields: Record<string, any> = f.properties || {}, onClear?: () => void): maplibregl.Popup {
   const p = fields
   const [x, y] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
   const at = { lng: Number(p.lng) || x, lat: Number(p.lat) || y }
-  const cat = PLACE_CATS.find((c) => c.cat === p.cat)
+  const cat = [...PLACE_CATS, ...SEARCH_CATS].find((c) => c.cat === p.cat)
   const kind: string = placeLabelCase(p.type) || cat?.label || 'Place'
   const { name, sub: subText } = placeTitleLines(p.name, kind, placeAddressLine(p))
 
@@ -82,7 +78,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   const popup = new maplibregl.Popup({
     anchor: 'bottom', offset: PLACE_PIN_TOP + 2, closeButton: false, closeOnClick: true, maxWidth: `${WIDTH}px`, className: 'gg-place-popup',
   }).setLngLat([x, y]).setDOMContent(box).addTo(map)
-  close.addEventListener('click', () => popup.remove())
+  close.addEventListener('click', () => { popup.remove(); onClear?.() })
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { popup.remove(); map.getCanvas().focus() } })
 
   // The pointer always sits at the bottom, so bring the card into view when

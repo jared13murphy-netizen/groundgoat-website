@@ -6,7 +6,7 @@
  */
 import type maplibregl from 'maplibre-gl'
 import {
-  PLACE_CATS, PLACE_PIN_SIZE, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeCatFilter, placeFileKind, placeFilesInView, type PlaceCat,
+  PLACE_CATS, SEARCH_CATS, PLACE_PIN_SIZE, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeCatFilter, placeFileKind, placeFilesInView, type PlaceCat,
 } from '@/lib/places'
 import { PIN_H, PIN_W, drawPlacePin } from '@/lib/mapPin'
 import { askAgainIfGateway, keepTrying } from '@/lib/keepTrying'
@@ -25,7 +25,7 @@ export function placeLayerIds(map: maplibregl.Map): string[] {
 
 /** One pin image per category (lib/mapPin.ts). */
 export async function loadPlaceIcons(map: maplibregl.Map): Promise<void> {
-  await Promise.all(PLACE_CATS.map(async ({ cat, color }) => {
+  await Promise.all([...PLACE_CATS, ...SEARCH_CATS].map(async ({ cat, color }) => {
     if (map.hasImage(iconId(cat))) return
     const glyph = await map.loadImage(`/map-icons/gg-poi-${cat}.png`).then((r) => r.data).catch(() => null)
     const c = document.createElement('canvas')
@@ -35,6 +35,25 @@ export async function loadPlaceIcons(map: maplibregl.Map): Promise<void> {
     drawPlacePin(g, 2, color, glyph as CanvasImageSource | null)
     if (!map.hasImage(iconId(cat))) map.addImage(iconId(cat), g.getImageData(0, 0, c.width, c.height), { pixelRatio: 2 })
   }))
+}
+
+/** A pin with its name under it: the look of every place on the map. */
+const PIN_LOOK: Pick<maplibregl.SymbolLayerSpecification, 'layout' | 'paint'> = {
+  layout: {
+    'icon-image': ['concat', 'gg-place-icon-', ['get', 'cat']],
+    // The tip is the place; the same size at every zoom.
+    'icon-anchor': 'bottom', 'icon-size': PLACE_PIN_SIZE,
+    // Best-known first = the order of the files. No symbol-sort-key: with
+    // one the map draws every rank of every tile on its own.
+    'symbol-z-order': 'source',
+    // Nothing hides a pin: not another place, not a town's name (owner 12/29,
+    // 12/30), and text-optional: not its own name either.
+    'icon-allow-overlap': true, 'icon-ignore-placement': true,
+    'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'name'], '']],
+    'text-font': ['Open Sans Bold'], 'text-size': 11, 'text-max-width': 9,
+    'text-anchor': 'top', 'text-offset': [0, 0.2], 'text-optional': true,
+  },
+  paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 },
 }
 
 /** Make the map hold what the view and the chosen categories need. Runs when a
@@ -60,21 +79,7 @@ export function syncPlaces(map: maplibregl.Map, files: string[], cats: PlaceCat[
     })
     map.addLayer({
       id, type: 'symbol', source: id, 'source-layer': 'poi', minzoom: PLACES_MINZOOM, filter,
-      layout: {
-        'icon-image': ['concat', 'gg-place-icon-', ['get', 'cat']],
-        // The tip is the place; the same size at every zoom.
-        'icon-anchor': 'bottom', 'icon-size': PLACE_PIN_SIZE,
-        // Best-known first = the order of the files. No symbol-sort-key: with
-        // one the map draws every rank of every tile on its own.
-        'symbol-z-order': 'source',
-        // Nothing hides a pin: not another place, not a town's name (owner 12/29,
-        // 12/30), and text-optional: not its own name either.
-        'icon-allow-overlap': true, 'icon-ignore-placement': true,
-        'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'name'], '']],
-        'text-font': ['Open Sans Bold'], 'text-size': 11, 'text-max-width': 9,
-        'text-anchor': 'top', 'text-offset': [0, 0.2], 'text-optional': true,
-      },
-      paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 },
+      ...PIN_LOOK,
     }, before)
   }
 }
@@ -83,9 +88,20 @@ export function removePlaces(map: maplibregl.Map): void {
   for (const id of placeLayerIds(map)) { map.removeLayer(id); map.removeSource(id) }
 }
 
+/** The one place chosen in the search box: a pin of its own over everything,
+ *  whatever kinds are on and however crowded it is. null = take it away. */
+export const FOUND_LAYER = 'gg-place-found'
+export function showFoundPlace(map: maplibregl.Map, place: GeoJSON.Feature<GeoJSON.Point> | null): void {
+  if (map.getLayer(FOUND_LAYER)) map.removeLayer(FOUND_LAYER)
+  if (map.getSource(FOUND_LAYER)) map.removeSource(FOUND_LAYER)
+  if (!place) return
+  map.addSource(FOUND_LAYER, { type: 'geojson', data: place })
+  map.addLayer({ id: FOUND_LAYER, type: 'symbol', source: FOUND_LAYER, ...PIN_LOOK })
+}
+
 /** The place under a tap, the top one where pins overlap (a few pixels of slack, for fingers), or null. */
 export function placeAt(map: maplibregl.Map, p: { x: number; y: number }, pad = 6): maplibregl.MapGeoJSONFeature | null {
-  const layers = placeLayerIds(map)
+  const layers = [...placeLayerIds(map), ...(map.getLayer(FOUND_LAYER) ? [FOUND_LAYER] : [])]
   if (!layers.length) return null
   try {
     return map.queryRenderedFeatures(p as maplibregl.Point, { layers })[0]

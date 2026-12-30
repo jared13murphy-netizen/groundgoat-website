@@ -15,6 +15,7 @@ import { runGoatSearchWithRetry, createSendAborts, GOAT_SEARCH_NO_ANSWER_TEXT, G
 import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
 import { STATE_NAMES } from '@/components/map/mapConstants'
+import { GOAT_SEND_BUTTON, GOAT_SEND_IDLE } from './goatSendButton'
 import { useRightPanelInset } from '@/lib/useRightPanelInset'
 import { beginGoatSearch, chatFilterBody, createSearchLock } from '@/lib/goatSearchLock'
 import { hideCountPart, hiddenCells } from '@/lib/zeroCounts'
@@ -881,10 +882,10 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
           disabled={loading ? false : !input.trim()}
           aria-label={loading ? 'Stop search' : 'Submit'}
           title={loading ? 'Stop search' : undefined}
-          className={`relative rounded-full w-9 h-9 flex items-center justify-center transition-colors flex-shrink-0 ${
+          className={`${GOAT_SEND_BUTTON} ${
             loading
               ? 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-              : 'bg-[#F58CDE] hover:bg-[#C563AD] disabled:opacity-40 disabled:hover:bg-[#F58CDE] text-gg-black'
+              : GOAT_SEND_IDLE
           }`}
         >
           {/* While a search is in flight this becomes a STOP button (owner
