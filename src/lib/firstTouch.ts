@@ -37,6 +37,12 @@ const REFERRERS: [RegExp, string, string][] = [
   [/(^|\.)google\.[a-z.]+$/, 'google', 'organic'],
 ]
 
+/** The ad network named by a click id in the address, or null. */
+export function clickIdTouch(q: URLSearchParams): { source: string; medium: string } | null {
+  for (const [param, source, medium] of CLICK_IDS) if (q.get(param)) return { source, medium }
+  return null
+}
+
 /** Where this page view came from, or null when there is no signal at all. */
 export function deriveFirstTouch(
   search: string, referrer: string, ownHost = '',
@@ -45,9 +51,8 @@ export function deriveFirstTouch(
   const campaign = cleanTag(q.get('utm_campaign'))
   const utmSource = cleanTag(q.get('utm_source'))
   if (utmSource) return { source: utmSource, medium: cleanTag(q.get('utm_medium')), campaign }
-  for (const [param, source, medium] of CLICK_IDS) {
-    if (q.get(param)) return { source, medium, campaign }
-  }
+  const click = clickIdTouch(q)
+  if (click) return { ...click, campaign }
   let host = ''
   try { host = new URL(referrer).hostname.toLowerCase() } catch { /* no referrer */ }
   if (host && host !== ownHost && !host.endsWith('groundgoat.com')) {
