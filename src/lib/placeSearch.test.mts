@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { keepTrying } from './keepTrying.ts'
-import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
+import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, SEARCH_HINT, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
 
 // ── the map for a choice (= the app's test)
 const far = { zoom: 8, center: [-93, 42] as [number, number] }
@@ -95,7 +95,7 @@ b.s.submit('old'); b.s.submit('new'); assert.ok(b.asked[0].signal.aborted);
 wait.new([school]); await rest(2); wait.old([]); await rest(2); assert.equal(b.state.rows.length, 1);
 b.s.submit('more'); b.s.stop(); wait.more([]); await rest(2); assert.ok(b.asked[2].signal.aborted); assert.equal(b.state.rows.length, 1); // closed: nothing changes any more
 // refused: quietly no rows; offline: waits and then answers by itself
-b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await until(() => !b.state.busy); assert.deepEqual(b.state, { rows: null, busy: false, waiting: false });
+b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await until(() => !b.state.busy); assert.deepEqual(b.state, { rows: null, busy: false, waiting: false, unfound: true });
 {
   let away = true, back = () => {}, state: any
   const s = createPlaceSearch({ ask: async () => { if (away) throw new TypeError('Failed to fetch'); return [school] }, origin: () => null, onChange: (n) => { state = n },
@@ -111,6 +111,12 @@ b.s.type('carthag'); await until(() => !b.state.busy); assert.equal(b.state.rows
 b.s.submit('carthage'); await until(() => !b.state.busy); assert.equal(b.state.rows.length, 1); assert.deepEqual(b.best, [])
 b.s.type('zzz'); await until(() => !b.state.busy); assert.equal(b.state.rows, null)
 b.s.type('zzzz'); await until(() => !b.state.busy); assert.equal(b.state.rows, null)
+// Return that finds nothing says one line about the search; typing never does, and the next letters take it away
+b = box(async () => []);
+b.s.type('zzz'); await until(() => !b.state.busy); assert.equal(b.state.unfound, false);
+b.s.submit('zzz'); await until(() => !b.state.busy); assert.equal(b.state.unfound, true); assert.equal(b.state.rows, null);
+b.s.type('zzzz'); assert.equal(b.state.unfound, false); b.s.stop();
+assert.equal(SEARCH_HINT, 'Check the spelling, or add a town or state.');
 // ── on the screens
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
 const boxSrc = read('../components/map/PlacesSearch.tsx')

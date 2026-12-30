@@ -56,6 +56,8 @@ export async function whereAmI(nav: Locator, store: Pick<Storage, 'getItem' | 's
 export const placesSearchOn = (config: unknown): boolean => (config as { places_search?: unknown } | null | undefined)?.places_search === true
 export const SEARCH_MIN = 2
 export const SEARCH_WAIT_MS = 250
+/** Under the box when Return or the button gave nothing (`unfound`): about the search, not our data. */
+export const SEARCH_HINT = 'Check the spelling, or add a town or state.'
 /** How close the map goes: to a place, to an address, and to a town without a box. */
 export const SEARCH_ZOOM = { place: 15, address: 16, area: 12 }
 
@@ -75,8 +77,8 @@ export interface AreaRow extends RowBase { does: 'area'; at: LngLat | null; box:
 export interface KindRow extends RowBase { does: 'kind'; choice: PlacesChoice }
 export type SearchRow = PinRow | AreaRow | KindRow
 /** What the box shows: `rows` null = nothing to show (the grid of kinds stays). */
-export interface SearchState { rows: SearchRow[] | null; busy: boolean; waiting: boolean }
-export const SEARCH_IDLE: SearchState = { rows: null, busy: false, waiting: false }
+export interface SearchState { rows: SearchRow[] | null; busy: boolean; waiting: boolean; unfound: boolean }
+export const SEARCH_IDLE: SearchState = { rows: null, busy: false, waiting: false, unfound: false }
 
 /** The address asked for. */
 export function placeSearchPath({ q, lat, lng, limit, submit }: PlaceQuery): string {
@@ -172,7 +174,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     turn = mine
     asked = q
     best = take
-    set({ busy: true, waiting: false })
+    set({ busy: true, waiting: false, unfound: false })
     let rows: SearchRow[] = []
     try {
       const at = origin()
@@ -188,7 +190,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     // was shown stays. Otherwise the kinds come back. Never a word about finding nothing.
     const more = !!state.rows && q.toLowerCase().startsWith(shownFor)
     if (rows.length) shownFor = q.toLowerCase()
-    set({ rows: rows.length ? rows : more ? state.rows : null, busy: false, waiting: false })
+    set({ rows: rows.length ? rows : more ? state.rows : null, busy: false, waiting: false, unfound: take && !rows.length })
     if (go) onBest?.(go)
   }
   const words = (text: string) => text.trim()
@@ -198,7 +200,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
       if (q === asked) return // a space more: the same question
       stop()
       if (q.length < SEARCH_MIN) { set(SEARCH_IDLE); return; }
-      set({ busy: true, waiting: false })
+      set({ busy: true, waiting: false, unfound: false })
       timer = setTimeout(() => run(q, false), waitMs)
     },
     submit(text: string) {
