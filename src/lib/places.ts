@@ -2,8 +2,8 @@
  * Places (owner 12/28): fuel, food, groceries, sale barns, boat ramps
  * and the rest, drawn on the Explore map from two archives per state on the
  * tile server (built by gg-places-build):
- *   <ST>_places.pmtiles      Overture Maps   (kind 'overture')
- *   <ST>_places_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
+ *   <ST>_places2.pmtiles      Overture Maps   (kind 'overture')
+ *   <ST>_places2_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
  * This file holds the rules; components/map/placesLayer.ts draws.
  * Import-free (node runs the tests directly).
  */
@@ -20,9 +20,8 @@ export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
 /** `zoom` = the first zoom each kind draws at; below
- *  it the map says to zoom in. Food and Community are the crowded kinds, so they
- *  start later. The tile build keeps the
- *  same numbers (gg-places-build scripts/tile_places.py FLOOR).
+ *  it the map says to zoom in, and from there every place of the kind shows.
+ *  The tile build keeps the same numbers (gg-places-build scripts/tile_places.py FLOOR).
  *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
   { key: 'fuel', label: 'Fuel', zoom: 9 },
@@ -102,7 +101,8 @@ const STATE_BOXES: Record<string, [number, number, number, number]> = {
   VA: [-83.68, 36.54, -75.24, 39.47], VT: [-73.44, 42.72, -71.46, 45.02], WA: [-124.77, 45.54, -116.91, 49.01],
   WI: [-92.89, 42.49, -86.8, 47.09], WV: [-82.65, 37.2, -77.71, 40.64], WY: [-111.06, 40.99, -104.05, 45.01],
 }
-const FILE_RE = /^([A-Z]{2})_places(_osm)?\.pmtiles$/
+// places2 = the 12/30 files with every place in them; versions before that read <ST>_places.pmtiles.
+const FILE_RE = /^([A-Z]{2})_places2(_osm)?\.pmtiles$/
 
 export function placeFileKind(file: string): PlaceKind {
   return /_osm\.pmtiles$/.test(file) ? 'osm' : 'overture'

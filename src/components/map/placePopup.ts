@@ -32,8 +32,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return e
 }
 
-export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeature): maplibregl.Popup {
-  const p = f.properties || {}
+/** `fields` = the place's own (placesLayer.ts placeFields); `f` = its pin on the map. */
+export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeature, fields: Record<string, any> = f.properties || {}): maplibregl.Popup {
+  const p = fields
   const [x, y] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
   const at = { lng: Number(p.lng) || x, lat: Number(p.lat) || y }
   const cat = PLACE_CATS.find((c) => c.cat === p.cat)

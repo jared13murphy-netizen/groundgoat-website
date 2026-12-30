@@ -84,7 +84,7 @@ import {
 } from './nationalLayers'
 import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, placesHint, type PlacesChoice } from '@/lib/places'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
-import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
+import { loadPlaceIcons, placeAt, placeFields, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
 import PlacesPanel, { PlacesIcon } from './PlacesPanel'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
@@ -11373,7 +11373,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const map = mapRef.current
     if (!map || !mapLoaded || !placesOn) return
     let popup: maplibregl.Popup | null = null
+    let taps = 0 // a newer tap anywhere stops one still waiting for its place's details
     const onClick = (e: maplibregl.MapMouseEvent) => {
+      const tap = ++taps
       if (mapInteractionSuspendedRef.current) return
       const f = placeAt(map, e.point)
       if (!f || clickClaimedByLayers(map, e.point, [
@@ -11381,7 +11383,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       ])) return
       setLandDetail(null)
       popup?.remove()
-      popup = openPlacePopup(map, f)
+      const alive = () => tap === taps && !mapInteractionSuspendedRef.current
+      placeFields(f, alive).then((fields) => { if (fields && alive()) popup = openPlacePopup(map, f, fields) })
     }
     // Hand cursor over a place. Not mouseenter/mouseleave: those look the
     // places up on every mouse move of a drag too.
@@ -11396,6 +11399,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     map.on('click', onClick)
     map.on('mousemove', onMove)
     return () => {
+      taps++
       popup?.remove()
       map.off('click', onClick)
       map.off('mousemove', onMove)

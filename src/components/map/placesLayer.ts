@@ -9,6 +9,8 @@ import {
   PLACE_CATS, PLACE_PIN_SIZE, PLACES_ATTRIBUTION, PLACES_MINZOOM, placeCatFilter, placeFileKind, placeFilesInView, type PlaceCat,
 } from '@/lib/places'
 import { PIN_H, PIN_W, drawPlacePin } from '@/lib/mapPin'
+import { askAgainIfGateway, keepTrying } from '@/lib/keepTrying'
+import { detailTile, placeInTile, placeNeedsDetails } from '@/lib/placeDetails'
 import { TILES_BASE_URL } from './nationalLayers'
 
 const PREFIX = 'gg-places-'
@@ -89,4 +91,22 @@ export function placeAt(map: maplibregl.Map, p: { x: number; y: number }, pad = 
     return map.queryRenderedFeatures(p as maplibregl.Point, { layers })[0]
       ?? (pad ? map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers })[0] : null) ?? null
   } catch { return null /* layer torn down mid-click */ }
+}
+
+/** The fields of the tapped place. Zoomed out they come from its zoom 13 tile
+ *  (lib/placeDetails.ts): one request, asked again by itself while the connection
+ *  is away. Not there, or refused: what the map has, whose kind and directions
+ *  still work. null = no longer wanted (`alive`). */
+export async function placeFields(f: maplibregl.MapGeoJSONFeature, alive: () => boolean): Promise<Record<string, any> | null> {
+  const properties = f.properties || {}
+  if (!placeNeedsDetails(properties)) return properties
+  const at = (f.geometry as GeoJSON.Point).coordinates as [number, number]
+  const t = detailTile(at)
+  try {
+    const bytes = await keepTrying(async () => {
+      const r = askAgainIfGateway(await fetch(`${TILES_BASE_URL}/tiles/${f.source.slice(PREFIX.length)}.pmtiles/${t.z}/${t.x}/${t.y}.pbf`))
+      return r.ok && r.status !== 204 ? r.arrayBuffer() : new ArrayBuffer(0)
+    }, { alive })
+    return placeInTile(bytes, t, { id: f.id, properties, at }) ?? properties
+  } catch { return alive() ? properties : null }
 }
