@@ -257,14 +257,19 @@ export function firmPaidUsers(teamMembers: number, extraSeats: number): number {
 /** Sign-up waits on the switch (owner 12/17): never acts on the OFF guess.
  *  'ok'      the switch is known (server, cached earlier answer, or server page)
  *  'loading' still reading, or retrying (`retriesLeft` > 0)
- *  'failed'  every retry failed: "We couldn't load the plans. Try again."
+ *  'waiting' the quick retries got no answer: "We're still connecting", and
+ *  the page keeps asking by itself
  *  — no state picker and no checkout in either switch position. */
-export type PlansGate = 'ok' | 'loading' | 'failed'
+export type PlansGate = 'ok' | 'loading' | 'waiting'
 export function plansGate(ready: boolean, known: boolean, retriesLeft: number): PlansGate {
   if (known) return 'ok'
   if (!ready || retriesLeft > 0) return 'loading'
-  return 'failed'
+  return 'waiting'
 }
 
 /** Waits between sign-up's automatic retries of the price list (ms). */
 export const PLANS_RETRY_DELAYS_MS = [700, 1500, 3000]
+/** After those, for as long as the page is open. */
+export function plansRetryWaitMs(asks: number): number {
+  return PLANS_RETRY_DELAYS_MS[asks] ?? Math.min(15000, 4000 * Math.pow(2, Math.min(asks - PLANS_RETRY_DELAYS_MS.length, 5)))
+}

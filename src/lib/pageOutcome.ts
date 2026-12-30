@@ -39,7 +39,7 @@ export const PAGE_OUTCOMES = {
     'to_plan_step',       // signed in, no plan: sent to choose a plan
     'to_other_page',      // signed in, sent to the page asked for (?redirect=)
     'signin_failed',      // a message is shown (wrong password, no answer, ...)
-    'account_not_loaded', // signed in, account not read: "Try again" is shown
+    'account_not_loaded', // signed in, our server refused the account read
     'still_waiting',
   ],
   access: [

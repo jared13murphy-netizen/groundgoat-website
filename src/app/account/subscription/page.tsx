@@ -6,11 +6,13 @@ import { useState, useEffect, useRef } from 'react'
 import { cancelWarning, needsTrialWarning, trialCancelNotice } from '@/lib/trialCancel'
 import { PROMISE_BROKEN_TEXT, continuesText, fetchTrialResume, promiseBroken, readTrialEligible, runsUntilText, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { askAgainIfBusy, askAgainIfGateway, isStopped, keepTrying, noAnswer, sendOnce, LOST_ANSWER_PLAN, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { isNationwideRow } from '@/lib/userPlanNote'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, CreditCard, Calendar, AlertTriangle, CheckCircle, Crown, MapPin, Plus, ExternalLink, Building2, ChevronDown, ArrowUpCircle, Minus, Tag } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
+import { NO_ANSWER_ERROR_MESSAGE } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, type BillingCycle } from '@/config/pricing'
 import {
   addStateMode, newPlanTier, newPlanStates, isCardBilled, showsManageBilling, isGrantedOnly, addStateRefusal,
@@ -238,14 +240,27 @@ export default function SubscriptionPage() {
   // staff — never offered Add a State or Upgrade (the API refuses both too).
   const canBuyMore = () => canManageSubscription() && !subscriptionData?.manual_access
 
-  const fetchSubscriptions = async (token: string) => {
+  // Still on this page: a wait for the connection never acts after leaving.
+  const onPage = useRef(true)
+  useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
+  const heldUntilOnline = { alive: () => onPage.current, onWaiting: () => setError(WAITING_FOR_CONNECTION) }
+
+  /** A charge or plan change is never sent twice. When its answer is lost,
+   *  read the plan again: say it worked if it did, else what happened. */
+  const afterLostAnswer = async (token: string, landed: (d: SubscriptionData) => boolean, done: () => void) => {
+    const now = await fetchSubscriptions(token)
+    if (now && landed(now)) { setError(''); done(); setTimeout(() => setSuccessMessage(''), 5000) }
+    else setError(LOST_ANSWER_PLAN)
+  }
+
+  const fetchSubscriptions = async (token: string): Promise<SubscriptionData | null> => {
     try {
       const response = await fetch(`${API_URL}/api/subscriptions/areas`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       if (!response.ok) {
-        if (response.status === 401) { router.push('/signin'); return }
-        throw new Error('Failed to fetch subscriptions')
+        if (response.status === 401) { router.push('/signin'); return null }
+        throw new Error('Your plan did not open. Email info@groundgoat.com and we will help.')
       }
       const data = await response.json()
       setSubscriptionData(data)
@@ -266,8 +281,10 @@ export default function SubscriptionPage() {
       } catch {
         setUpgradeRoute(null)
       }
+      return data
     } catch (err: any) {
-      setError(err.message || 'Failed to load subscriptions')
+      setError(err.message || 'Your plan did not open.')
+      return null
     } finally {
       setLoading(false)
     }
@@ -301,18 +318,20 @@ export default function SubscriptionPage() {
     setPromoValidation(null)
     try {
       const subType = activeSubscriptions[0]?.subscription_type || 'basic_state'
-      const response = await fetch(`${API_URL}/api/promo-codes/validate`, {
+      // Only looks the code up, so asking again is harmless.
+      const response = await keepTrying(async () => askAgainIfBusy(await fetch(`${API_URL}/api/promo-codes/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: promoCode.trim().toUpperCase(),
           subscription_type: subType,
         })
-      })
+      })), { alive: () => onPage.current })
       const data = await response.json()
       setPromoValidation(data)
-    } catch {
-      setPromoValidation({ valid: false, code: promoCode, error: 'Failed to validate promo code' })
+    } catch (err) {
+      if (isStopped(err)) return
+      setPromoValidation({ valid: false, code: promoCode, error: 'This code was not checked, so it is not applied.' })
     } finally {
       setValidatingPromo(false)
     }
@@ -336,14 +355,15 @@ export default function SubscriptionPage() {
 
     try {
       const stateAbbr = STATE_TO_ABBR[selectedState] || selectedState
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/add-state`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/add-state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           state: stateAbbr,
           promo_code: promoValidation?.valid ? promoCode.trim().toUpperCase() : null,
         })
-      }, PAYMENT_TIMEOUT_MS)
+      }, PAYMENT_TIMEOUT_MS), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
@@ -376,7 +396,20 @@ export default function SubscriptionPage() {
       await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
-      setError(err.message || 'Failed to add state')
+      if (isStopped(err)) return
+      if (noAnswer(err)) {
+        const abbr = STATE_TO_ABBR[selectedState] || selectedState
+        await afterLostAnswer(token, (d) => (d.areas || []).some((a: any) => a.state === abbr && (a.status === 'active' || a.status === 'trialing')), () => {
+          setSuccessMessage(`Added ${selectedState} to your subscription.`)
+          setShowAddModal(false)
+          setSelectedState('')
+          setPromoCode('')
+          setPromoValidation(null)
+          setAddStateStep('select')
+        })
+        return
+      }
+      setError(err.message || 'The state was not added.')
     } finally {
       setAddingState(false)
     }
@@ -403,15 +436,16 @@ export default function SubscriptionPage() {
     setError('')
 
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/remove-state`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/remove-state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subscription_id: subscriptionId })
-      })
+      }), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(parseApiError(data, 'Failed to remove state'))
+        throw new Error(parseApiError(data, 'The state was not removed.'))
       }
 
       const data = await response.json()
@@ -420,7 +454,15 @@ export default function SubscriptionPage() {
       await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
-      setError(err.message || 'Failed to remove state')
+      if (isStopped(err)) return
+      if (noAnswer(err)) {
+        await afterLostAnswer(token, (d) => !(d.areas || []).some((a: any) => a.id === subscriptionId && (a.status === 'active' || a.status === 'trialing')), () => {
+          setSuccessMessage('State removed from your subscription.')
+          setShowRemoveConfirm(null)
+        })
+        return
+      }
+      setError(err.message || 'The state was not removed.')
     } finally {
       setRemovingId(null)
     }
@@ -456,7 +498,7 @@ export default function SubscriptionPage() {
     setStartingCheckout(true)
     setError('')
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -467,7 +509,8 @@ export default function SubscriptionPage() {
           is_upgrade: true,
           app_origin: appOrigin(),  // a tab the app opened: Stripe returns to the way back (12/20)
         }),
-      }, PAYMENT_TIMEOUT_MS)
+      }, PAYMENT_TIMEOUT_MS), heldUntilOnline)
+      setError('')
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Checkout did not open.'))
@@ -479,7 +522,8 @@ export default function SubscriptionPage() {
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
-      setError(err.message || 'Checkout did not open.')
+      if (isStopped(err)) return
+      setError(noAnswer(err) ? NO_ANSWER_ERROR_MESSAGE : err.message || 'Checkout did not open.')
       setStartingCheckout(false)
     }
   }
@@ -496,7 +540,7 @@ export default function SubscriptionPage() {
     setAddingState(true)
     setError('')
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -507,7 +551,8 @@ export default function SubscriptionPage() {
           is_upgrade: true,
           app_origin: appOrigin(),  // a tab the app opened: Stripe returns to the way back (12/20)
         }),
-      }, PAYMENT_TIMEOUT_MS)
+      }, PAYMENT_TIMEOUT_MS), heldUntilOnline)
+      setError('')
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data?.checkout_url) {
         throw new Error(parseApiError(data, 'Checkout did not open.'))
@@ -515,7 +560,8 @@ export default function SubscriptionPage() {
       funnelEvent(API_URL, 'stripe_redirect_started', { detail: 'subscription page' })
       window.location.assign(data.checkout_url)
     } catch (err: any) {
-      setError(err.message || 'Checkout did not open.')
+      if (isStopped(err)) return
+      setError(noAnswer(err) ? NO_ANSWER_ERROR_MESSAGE : err.message || 'Checkout did not open.')
       setAddingState(false)
     }
   }
@@ -557,13 +603,14 @@ export default function SubscriptionPage() {
     setUpgradeNotice('')
 
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-plan`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/upgrade-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // quote_ts: charged for the preview's second, so the charge equals
         // the figure shown (backend sixth review 12/16).
         body: JSON.stringify({ target_type: 'premium_state', ...quoteTsField(upgradePreview) })
-      }, PAYMENT_TIMEOUT_MS)
+      }, PAYMENT_TIMEOUT_MS), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
@@ -574,7 +621,7 @@ export default function SubscriptionPage() {
           setUpgradeNotice(changed.detail)
           return
         }
-        throw new Error(parseApiError(data, 'Failed to upgrade plan'))
+        throw new Error(parseApiError(data, 'Your plan was not upgraded.'))
       }
 
       const data = await response.json()
@@ -583,7 +630,15 @@ export default function SubscriptionPage() {
       await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
-      setError(err.message || 'Failed to upgrade plan')
+      if (isStopped(err)) return
+      if (noAnswer(err)) {
+        await afterLostAnswer(token, (d) => (d.areas || []).some((a: any) => a.subscription_type === 'premium_state' && (a.status === 'active' || a.status === 'trialing')), () => {
+          setSuccessMessage('You are on Premium.')
+          setShowUpgradeConfirm(false)
+        })
+        return
+      }
+      setError(err.message || 'Your plan was not upgraded.')
     } finally {
       setUpgrading(false)
     }
@@ -595,10 +650,12 @@ export default function SubscriptionPage() {
     const token = safeStorage.get('auth_token')
     if (!token) { router.push('/signin'); return }
     try {
-      const response = await fetch(`${API_URL}/api/subscriptions/billing-portal`, {
+      // Only makes a link to the billing page, so asking again is harmless.
+      const response = await keepTrying(async () => askAgainIfGateway(await fetch(`${API_URL}/api/subscriptions/billing-portal`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
-      })
+      })), { ...heldUntilOnline, maxTries: 5, onWaiting: (_n, offline) => { if (offline) setError(WAITING_FOR_CONNECTION) } })
+      setError('')
       if (response.ok) {
         const data = await response.json()
         // Owner 11/29: on a free trial, say what cancelling does BEFORE the
@@ -611,10 +668,11 @@ export default function SubscriptionPage() {
           window.location.href = data.url
         }
       } else {
-        setError('Unable to open billing portal')
+        setError('The billing page did not open. Email info@groundgoat.com and we will help.')
       }
-    } catch {
-      setError('Unable to open billing portal')
+    } catch (err) {
+      if (isStopped(err)) return
+      setError('The billing page did not open. Email info@groundgoat.com and we will help.')
     }
   }
 
@@ -627,20 +685,22 @@ export default function SubscriptionPage() {
     setRenewingFirm(true)
     setError('')
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/firms/renew-checkout`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/firms/renew-checkout`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
-      })
+      }), heldUntilOnline)
+      setError('')
       const data = await response.json()
-      if (!response.ok) throw new Error(parseApiError(data, 'Could not open checkout'))
+      if (!response.ok) throw new Error(parseApiError(data, 'Checkout did not open.'))
       // The firm's last bill is still open: paying it brings the plan back
       // (a second plan is never started next to an unpaid one).
       const next = data.checkout_url || data.pay_invoice_url
       if (!next) throw new Error(data.detail || 'Please contact info@groundgoat.com to renew.')
       window.location.href = next
     } catch (err: any) {
-      setError(err.message || 'Could not open checkout')
+      if (isStopped(err)) return
+      setError(noAnswer(err) ? NO_ANSWER_ERROR_MESSAGE : err.message || 'Checkout did not open.')
       setRenewingFirm(false)
     }
   }
@@ -651,13 +711,14 @@ export default function SubscriptionPage() {
     setReactivating(true)
     setError('')
     try {
-      const response = await fetchWithAuth(`${API_URL}/api/subscriptions/reactivate`, {
+      const response = await sendOnce(() => fetchWithAuth(`${API_URL}/api/subscriptions/reactivate`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
-      })
+      }), heldUntilOnline)
+      setError('')
       const data = await response.json()
       if (!response.ok) {
-        throw new Error(parseApiError(data, 'Failed to resume subscription'))
+        throw new Error(parseApiError(data, 'Your subscription was not resumed.'))
       }
       setSuccessMessage(data.message || 'Your subscription has been resumed.')
       // The answer carries the plan as it is now (12/28); an older server: read it.
@@ -665,7 +726,9 @@ export default function SubscriptionPage() {
       else await fetchSubscriptions(token)
       setTimeout(() => setSuccessMessage(''), 5000)
     } catch (err: any) {
-      setError(err.message || 'Failed to resume subscription')
+      if (isStopped(err)) return
+      if (noAnswer(err)) { await fetchSubscriptions(token); setError(LOST_ANSWER_PLAN); return }
+      setError(err.message || 'Your subscription was not resumed.')
     } finally {
       setReactivating(false)
     }

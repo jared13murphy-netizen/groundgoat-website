@@ -23,6 +23,7 @@ import {
   type AlertStatesData, type AlertStateOption,
 } from '@/lib/alertStates'
 import { safeStorage } from '@/lib/safeStorage'
+import { AskAgain, keepTrying, askAgainIfBusy, readOrAskAgain, isStopped, STILL_CONNECTING, STILL_SAVING } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -151,6 +152,21 @@ function PrefRow({
   )
 }
 
+/** A save in a pop-up that goes on until it is done. While it waits for the
+ *  connection the pop-up can still be closed: the save stops there and the
+ *  page reads again what was really kept. */
+function useSaveUntilDone(saving: boolean, onClose: () => void, onStopped: () => void) {
+  const [waiting, setWaiting] = useState(false)
+  const open = useRef(true)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  const close = useCallback(() => {
+    open.current = false
+    onClose()
+    if (saving) onStopped()
+  }, [saving, onClose, onStopped])
+  return { waiting, setWaiting, open, close }
+}
+
 // ─── County picker (modal) ────────────────────────────────────────────────────
 //
 // Checked = alerts ON = NOT muted. Nothing is written until Save; Save sends
@@ -162,19 +178,21 @@ function CountyPicker({
   mutedSet,
   onClose,
   onSaved,
-  onReload,
+  onStopped,
 }: {
   state: GeoState
   counties: County[] | null | undefined
   mutedSet: Set<string>
   onClose: () => void
   onSaved: (abbrev: string, nextMuted: Set<string>) => void
-  onReload: () => void
+  /** Closed while a save was still going: read again what was kept. */
+  onStopped: () => void
 }) {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const { waiting, setWaiting, open, close } = useSaveUntilDone(saving, onClose, onStopped)
   const mutedRef = useRef(mutedSet)
   mutedRef.current = mutedSet
 
@@ -188,10 +206,10 @@ function CountyPicker({
 
   // Escape closes, like the app's back button.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && (!saving || waiting)) close() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, saving])
+  }, [close, saving, waiting])
 
   const toggle = useCallback((name: string) => {
     setChecked((prev) => {
@@ -221,20 +239,24 @@ function CountyPicker({
     // muted, everything checked is unmuted (was one PUT per changed county).
     const nextMuted = new Set(counties.filter((c) => !checked.has(c.name)).map((c) => c.name))
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/notification-geo/state`, {
+      // The whole list goes every time, so sending it again is harmless.
+      const res = await keepTrying(async () => askAgainIfBusy(await fetchWithAuth(`${API_URL}/api/me/notification-geo/state`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: state.abbrev, muted_counties: Array.from(nextMuted) }),
-      })
+      })), { alive: () => open.current, onWaiting: () => setWaiting(true) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       onSaved(state.abbrev, nextMuted)
       setSaving(false)
+      setWaiting(false)
       onClose()
-    } catch {
+    } catch (err) {
+      if (isStopped(err)) return
       setSaving(false)
-      setSaveError("Your counties didn't save.")
+      setWaiting(false)
+      setSaveError('Your counties were not saved.')
     }
-  }, [state.abbrev, counties, changes, checked, saving, onSaved, onClose])
+  }, [state.abbrev, counties, changes, checked, saving, onSaved, onClose, open, setWaiting])
 
   const total = counties ? counties.length : 0
   const onCount = counties ? counties.filter((c) => checked.has(c.name)).length : 0
@@ -286,16 +308,10 @@ function CountyPicker({
 
         {/* List */}
         <div className="flex-1 overflow-y-auto px-5">
-          {counties === undefined ? (
-            <div className="flex items-center justify-center py-10">
+          {!counties ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-10">
               <Loader2 size={20} className="animate-spin text-gg-pink" />
-            </div>
-          ) : counties === null ? (
-            <div className="flex items-center justify-between py-6">
-              <p className="text-sm text-red-400">Couldn&apos;t load counties.</p>
-              <button type="button" onClick={onReload} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">
-                Try again
-              </button>
+              {counties === null && <p className="text-sm text-gg-gray-400">{STILL_CONNECTING}</p>}
             </div>
           ) : visible.length === 0 ? (
             <p className="text-sm text-gg-gray-400 py-6">No counties match.</p>
@@ -324,6 +340,7 @@ function CountyPicker({
         {/* Footer */}
         <div className="px-5 py-4 border-t border-gg-gray-700 space-y-2">
           {saveError && <p className="text-xs text-red-400">{saveError}</p>}
+          {waiting && <p className="text-xs text-gg-gray-400" data-testid="still-saving">{STILL_SAVING}</p>}
           <div className="flex gap-2">
             <button
               type="button"
@@ -335,7 +352,7 @@ function CountyPicker({
               {changes.length > 0 ? `Save ${changes.length} ${changes.length === 1 ? 'change' : 'changes'}` : 'Save'}
             </button>
           </div>
-          <PopupCancel tone="dark" onClick={onClose} disabled={saving} style={{ marginTop: 4 }} />
+          <PopupCancel tone="dark" onClick={close} disabled={saving && !waiting} style={{ marginTop: 4 }} />
         </div>
       </div>
     </div>
@@ -346,22 +363,24 @@ function CountyPicker({
 // Checked = alerts on. Nothing saves until Save; PUT /api/me/alert-states
 // with the whole list (at least one state; alerts off = the push switch).
 
-function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
+function AlertStatesPicker({ allStates, selected, onClose, onSaved, onStopped }: {
   allStates: AlertStateOption[]
   selected: string[]
   onClose: () => void
   onSaved: (states: string[]) => void
+  onStopped: () => void
 }) {
   const [checked, setChecked] = useState<Set<string>>(() => new Set(normalizeAlertStates(selected)))
   const [search, setSearch] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const { waiting, setWaiting, open, close } = useSaveUntilDone(saving, onClose, onStopped)
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && (!saving || waiting)) close() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, saving])
+  }, [close, saving, waiting])
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -383,22 +402,25 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
     setSaving(true)
     setSaveError(null)
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/alert-states`, {
+      const res = await keepTrying(async () => askAgainIfBusy(await fetchWithAuth(`${API_URL}/api/me/alert-states`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ states: draft }),
-      })
+      })), { alive: () => open.current, onWaiting: () => setWaiting(true) })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         const detail = body && typeof body.detail === 'string' ? body.detail : null
-        throw new Error(detail || "Your states didn't save.")
+        throw new Error(detail || 'Your states were not saved.')
       }
       onSaved(normalizeAlertStates(body && Array.isArray(body.states) ? body.states : draft))
       setSaving(false)
+      setWaiting(false)
       onClose()
     } catch (err) {
+      if (isStopped(err)) return
       setSaving(false)
-      setSaveError(err instanceof Error && err.message ? err.message : "Your states didn't save.")
+      setWaiting(false)
+      setSaveError(err instanceof Error && err.message ? err.message : 'Your states were not saved.')
     }
   }
 
@@ -462,6 +484,7 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
         </div>
         <div className="px-5 py-4 border-t border-gg-gray-700 space-y-2">
           {saveError && <p className="text-xs text-red-400">{saveError}</p>}
+          {waiting && <p className="text-xs text-gg-gray-400" data-testid="still-saving">{STILL_SAVING}</p>}
           <button
             type="button"
             data-testid="alert-states-save"
@@ -472,7 +495,7 @@ function AlertStatesPicker({ allStates, selected, onClose, onSaved }: {
             {saving && <Loader2 size={14} className="animate-spin" />}
             Save
           </button>
-          <PopupCancel tone="dark" onClick={onClose} disabled={saving} style={{ marginTop: 4 }} />
+          <PopupCancel tone="dark" onClick={close} disabled={saving && !waiting} style={{ marginTop: 4 }} />
         </div>
       </div>
     </div>
@@ -485,7 +508,8 @@ export default function NotificationsPage() {
   const router = useRouter()
 
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(false)
+  const [stillConnecting, setStillConnecting] = useState(false)
+  const [refused, setRefused] = useState(false)
   const [catalog, setCatalog] = useState<CatalogEntry[]>([])
   const [preferences, setPreferences] = useState<Preference[]>([])
   const prefsRef = useRef<Preference[]>([])
@@ -495,9 +519,14 @@ export default function NotificationsPage() {
   const [showMore, setShowMore] = useState(false)
 
   const [geoError, setGeoError] = useState<string | null>(null)
+  const [savingNote, setSavingNote] = useState(false)
+  // On the page (saves), and the newest load (a newer one replaces it).
+  const here = useRef(true)
+  const loadNo = useRef(0)
+  useEffect(() => { here.current = true; return () => { here.current = false; loadNo.current += 1 } }, [])
   const [geoStates, setGeoStates] = useState<GeoState[]>([])
   const [mutedByState, setMutedByState] = useState<Record<string, Set<string>>>({})
-  // stateId -> counties | null (failed) | undefined (loading)
+  // stateId -> counties | null (still connecting) | undefined (loading)
   const [countiesByState, setCountiesByState] = useState<Record<number, County[] | null | undefined>>({})
   const [pickerState, setPickerState] = useState<GeoState | null>(null)
   // Alert states: only when the server says nationwide plans are ON and the
@@ -511,9 +540,9 @@ export default function NotificationsPage() {
     let cancelled = false
     ;(async () => {
       try {
-        const res = await fetchWithAuth(`${API_URL}/api/me/alert-states`)
+        const res = await keepTrying(async () => readOrAskAgain(await fetchWithAuth(`${API_URL}/api/me/alert-states`)), { alive: () => !cancelled })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const raw = await res.json()
+        const raw = res.body
         if (!cancelled) setAlertStates(parseAlertStates(raw, STATE_NAMES))
       } catch {
         if (!cancelled) setAlertStates(null)
@@ -529,42 +558,51 @@ export default function NotificationsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const loadCounties = useCallback(async (state: GeoState) => {
-    setCountiesByState((prev) => ({ ...prev, [state.stateId]: undefined }))
+  const loadCounties = useCallback(async (state: GeoState, wanted: () => boolean) => {
+    const show = (v: County[] | null | undefined) => setCountiesByState((prev) => ({ ...prev, [state.stateId]: v }))
+    show(undefined)
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/states/${state.stateId}/counties`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
-      setCountiesByState((prev) => ({ ...prev, [state.stateId]: Array.isArray(data) ? data : [] }))
-    } catch {
-      setCountiesByState((prev) => ({ ...prev, [state.stateId]: null }))
-    }
+      const data = await keepTrying(async () => {
+        const res = await fetchWithAuth(`${API_URL}/api/states/${state.stateId}/counties`)
+        if (!res.ok) throw new AskAgain(`HTTP ${res.status}`)
+        return res.json()
+      }, { alive: wanted, onWaiting: () => show(null) })
+      show(Array.isArray(data) ? data : [])
+    } catch { /* the page moved on */ }
   }, [])
 
   const load = useCallback(async () => {
+    const no = ++loadNo.current
+    const wanted = () => loadNo.current === no
     setLoading(true)
-    setLoadError(false)
+    setStillConnecting(false)
+    setRefused(false)
     setGeoError(null)
     const token = typeof window !== 'undefined' ? safeStorage.get('auth_token') : null
     if (!token) { router.push('/signin'); return }
     let prefsData: PrefsResponse
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/notification-preferences`)
+      const res = await keepTrying(async () => readOrAskAgain(await fetchWithAuth(`${API_URL}/api/me/notification-preferences`)),
+        { alive: wanted, onWaiting: () => setStillConnecting(true) })
       if (res.status === 401) { router.push('/signin'); return }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      prefsData = await res.json()
-    } catch {
-      setLoadError(true)
+      prefsData = res.body
+    } catch (err) {
+      if (isStopped(err)) return
+      setRefused(true)
       setLoading(false)
       return
     }
+    setStillConnecting(false)
     setCatalog(prefsData.catalog ?? [])
     setPreferences(prefsData.preferences ?? [])
-    // Geo is optional — the counties section simply hides if it fails.
+    setLoading(false)
+    // The counties fill in below; the switches do not wait for them.
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/notification-geo`)
+      const res = await keepTrying(async () => readOrAskAgain(await fetchWithAuth(`${API_URL}/api/me/notification-geo`)),
+        { alive: wanted, onWaiting: () => setGeoError(STILL_CONNECTING) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const geo: GeoResponse = await res.json()
+      const geo: GeoResponse = res.body
       const byState: Record<string, Set<string>> = {}
       for (const m of geo.muted ?? []) {
         if (!byState[m.state]) byState[m.state] = new Set()
@@ -573,12 +611,13 @@ export default function NotificationsPage() {
       const states = geo.states ?? []
       setGeoStates(states)
       setMutedByState(byState)
-      states.forEach((s) => { loadCounties(s) })
-    } catch {
-      setGeoError("Couldn't load your counties.")
+      setGeoError(null)
+      states.forEach((s) => { void loadCounties(s, wanted) })
+    } catch (err) {
+      if (isStopped(err)) return
+      setGeoError(null)
       setGeoStates([])
     }
-    setLoading(false)
   }, [router, loadCounties])
 
   useEffect(() => { load() }, [load])
@@ -596,18 +635,21 @@ export default function NotificationsPage() {
     setPreferences((prev) => prev.map((p) => (keySet.has(prefKey(p)) ? { ...p, enabled: newValue[prefKey(p)] } : p)))
     setPrefBusy((prev) => { const next = new Set(prev); keys.forEach((k) => next.add(k)); return next })
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/notification-preferences`, {
+      // Each change says on or off (never "flip"), so a repeat is harmless.
+      const res = await keepTrying(async () => askAgainIfBusy(await fetchWithAuth(`${API_URL}/api/me/notification-preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ preferences: changes }),
-      })
+      })), { alive: () => here.current, onWaiting: () => setSavingNote(true) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data: PrefsResponse = await res.json()
       if (Array.isArray(data.preferences)) setPreferences(data.preferences)
-    } catch {
+    } catch (err) {
+      if (isStopped(err)) return
       setPreferences((prev) => prev.map((p) => (keySet.has(prefKey(p)) ? { ...p, enabled: oldValue[prefKey(p)] } : p)))
-      setPrefError("That didn't save.")
+      setPrefError('That change was not saved, so the switch is back where it was.')
     } finally {
+      setSavingNote(false)
       setPrefBusy((prev) => { const next = new Set(prev); keys.forEach((k) => next.delete(k)); return next })
     }
   }, [])
@@ -651,16 +693,12 @@ export default function NotificationsPage() {
   const sortedGeoStates = [...geoStates].sort((a, b) => a.name.localeCompare(b.name))
   const countyCountText = (state: GeoState) => {
     const counties = countiesByState[state.stateId]
-    if (counties === undefined) return 'Loading…'
-    if (counties === null) return 'Tap to load counties'
+    if (!counties) return 'Loading…'
     const muted = mutedByState[state.abbrev] || new Set<string>()
     const on = counties.filter((c) => !muted.has(c.name)).length
     return `${on} of ${counties.length} counties`
   }
-  const openPicker = (state: GeoState) => {
-    if (countiesByState[state.stateId] === null) loadCounties(state)
-    setPickerState(state)
-  }
+  const openPicker = (state: GeoState) => setPickerState(state)
   const handleCountiesSaved = useCallback((abbrev: string, nextMuted: Set<string>) => {
     setMutedByState((prev) => ({ ...prev, [abbrev]: nextMuted }))
   }, [])
@@ -675,24 +713,27 @@ export default function NotificationsPage() {
     setBulkBusy(true)
     setGeoError(null)
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/me/notification-geo/bulk`, {
+      const until = { alive: () => here.current, onWaiting: () => setSavingNote(true) }
+      const res = await keepTrying(async () => askAgainIfBusy(await fetchWithAuth(`${API_URL}/api/me/notification-geo/bulk`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope: 'all', muted }),
-      })
+      })), until)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const geoRes = await fetchWithAuth(`${API_URL}/api/me/notification-geo`)
+      const geoRes = await keepTrying(async () => readOrAskAgain(await fetchWithAuth(`${API_URL}/api/me/notification-geo`)), until)
       if (!geoRes.ok) throw new Error(`HTTP ${geoRes.status}`)
-      const geo: GeoResponse = await geoRes.json()
+      const geo: GeoResponse = geoRes.body
       const byState: Record<string, Set<string>> = {}
       for (const m of geo.muted ?? []) {
         if (!byState[m.state]) byState[m.state] = new Set()
         byState[m.state].add(m.county)
       }
       setMutedByState(byState)
-    } catch {
-      setGeoError("Your counties didn't update.")
+    } catch (err) {
+      if (isStopped(err)) return
+      setGeoError('Your counties were not changed.')
     } finally {
+      setSavingNote(false)
       setBulkBusy(false)
     }
   }
@@ -711,8 +752,9 @@ export default function NotificationsPage() {
   // ── Render ────────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="min-h-screen bg-gg-black flex items-center justify-center">
+      <div className="min-h-screen bg-gg-black flex flex-col items-center justify-center gap-4 px-6">
         <Loader2 size={32} className="animate-spin text-gg-pink" />
+        {stillConnecting && <p className="text-sm text-gg-gray-400 text-center" data-testid="still-connecting">{STILL_CONNECTING}</p>}
       </div>
     )
   }
@@ -740,17 +782,18 @@ export default function NotificationsPage() {
           </div>
         </div>
 
-        {loadError ? (
+        {refused ? (
           <div className={`${sectionCard} py-6 text-center`}>
-            <p className="text-sm text-white mb-3">Couldn&apos;t load notification settings.</p>
-            <button type="button" onClick={load} className="px-4 py-2 rounded-lg bg-gg-pink text-gg-black text-sm font-semibold">
-              Try again
-            </button>
+            <p className="text-sm text-white">Notification settings did not open for this account. Email info@groundgoat.com and we will help.</p>
           </div>
         ) : (
           <>
             {prefError && (
               <div className="mb-4 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 text-sm text-red-400">{prefError}</div>
+            )}
+
+            {savingNote && (
+              <div className="mb-4 bg-gg-gray-800 border border-gg-gray-700 rounded-xl px-4 py-3 text-sm text-gg-gray-300" data-testid="still-saving">{STILL_SAVING}</div>
             )}
 
             {/* 1. Master push switch */}
@@ -786,9 +829,8 @@ export default function NotificationsPage() {
 
             {/* 2. My counties */}
             {geoError && (
-              <div className="mb-4 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex items-center justify-between">
-                <p className="text-sm text-red-400">{geoError}</p>
-                <button type="button" onClick={load} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">Try again</button>
+              <div className="mb-4 bg-gg-gray-800 border border-gg-gray-700 rounded-xl px-4 py-3">
+                <p className="text-sm text-gg-gray-300">{geoError}</p>
               </div>
             )}
             {sortedGeoStates.length > 0 && (
@@ -924,6 +966,7 @@ export default function NotificationsPage() {
           selected={alertStates.states}
           onClose={() => setAlertPickerOpen(false)}
           onSaved={handleAlertStatesSaved}
+          onStopped={() => void load()}
         />
       )}
 
@@ -934,7 +977,7 @@ export default function NotificationsPage() {
           mutedSet={mutedByState[pickerState.abbrev] || new Set<string>()}
           onClose={() => setPickerState(null)}
           onSaved={handleCountiesSaved}
-          onReload={() => loadCounties(pickerState)}
+          onStopped={() => void load()}
         />
       )}
     </div>

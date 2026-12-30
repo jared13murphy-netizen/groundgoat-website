@@ -27,8 +27,9 @@ export function forgotPasswordErrorText(status: number): string {
   return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
 }
 
-/** Signed in, but the profile or plan check could not be read. */
-export const SIGNIN_PROFILE_RETRY = "You're signed in, but your account did not load."
+/** Signed in, and the profile or plan check has not answered yet: the page
+ *  keeps asking by itself. */
+export const SIGNIN_STILL_LOADING = "You're signed in. Your account is still loading and will open on its own."
 
 const STAFF_OR_FIRM = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
 
@@ -96,7 +97,7 @@ export function whoAmIOutcome(status: number | null): 'ok' | 'signed_out' | 'ask
   return 'ask_again'
 }
 
-/** Waits between asks: quick at first, then every 15 s. */
+/** Waits between asks: quick at first, then every 15 s (= keepTrying's). */
 export function whoAmIWaitMs(attempt: number): number {
   return Math.min(15000, 2000 * Math.pow(2, Math.max(0, attempt)))
 }

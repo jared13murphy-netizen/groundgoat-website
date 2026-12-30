@@ -132,3 +132,26 @@ assert.ok(account.includes('{subscriptionData.plan_end_text}') && teamPage.inclu
 for (const hidden of ['{!planEnded && <FirmPayMethod />}', '{!planEnded && <FirmBackupPayMethod />}', '{planEnded ? ('])
   assert.ok(teamPage.includes(hidden), hidden)
 console.log('PASS trial copy')
+
+// Every place that says "30 Days Free" is one of these, and each follows the
+// server's trial_eligible or is a plan that is in its free days now. A new
+// place fails here until it uses planPageCopy / trialCopy too.
+{
+  const { readdirSync } = await import('node:fs')
+  const files = (readdirSync(new URL('../', import.meta.url), { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.tsx') && !/(^|\/)admin\//.test(f))
+  const says = files.filter((f) => /FREE_LABEL\}|30 [Dd]ays [Ff]ree|trialLabel\}/.test(at(`../${f}`).replace(/\/\/.*$/gm, ''))).sort()
+  const RULE: Record<string, RegExp> = {
+    'app/account/subscription/page.tsx': /case 'trialing':[\s\S]{0,220}30 Days Free/,
+    'app/account/profile/page.tsx': /trialInfo[\s\S]*30 Days Free — \{trialInfo\.daysRemaining\}/,
+    'app/signup/page.tsx': /trialEligible === false \? tcFor\(key\)\.badge : p\.trialLabel/,
+    'app/upgrade/page.tsx': /activeSub\?\.status === 'trialing'[\s\S]{0,900}30 days free/,
+    'components/HomePage.tsx': /planPageCopy\(visitor/,
+    'components/PlanLanding.tsx': /planPageCopy\(/,
+  }
+  for (const f of says) {
+    assert.ok(RULE[f], `${f} promises free days without the shared rule`)
+    assert.ok(RULE[f].test(at(`../${f}`)), `${f} lost the shared rule`)
+  }
+}
+console.log('trialCopy: every promise follows the rule')

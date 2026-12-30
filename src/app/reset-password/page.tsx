@@ -163,7 +163,7 @@ function ResetPasswordForm() {
         // The server asked for a home state and county we were not showing
         // (the check above did not get through): show the two boxes now.
         if (/home state and county/i.test(detail)) setNeedsHome(true)
-        setError(detail || 'Failed to reset password. The link may have expired.')
+        setError(detail || 'This link did not work. It may have expired.')
         pageReport.report('reset_failed', `new password: ${response.status}, a message is shown`)
       }
     } catch (err) {
