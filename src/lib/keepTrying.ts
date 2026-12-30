@@ -156,6 +156,16 @@ export function linkHeaders(tries: number): Record<string, string> {
   return { 'X-GG-Request': pageId, ...(tries > 0 ? { 'X-GG-Repeat': '1' } : {}) }
 }
 
+let presses = 0
+/** For one press of a sign-in step: "<page id>.<press number>", made once and
+ *  sent with the first send and every repeat, so our server sees one press
+ *  whichever copy arrives first, and an older press never undoes a newer one. */
+export function newPressKey(): string {
+  pageId = pageId || newRequestId()
+  presses += 1
+  return `${pageId}.${presses}`
+}
+
 /** The payment page is still being made (425), or the load balancer answered
  *  for our server. A 503 our server wrote itself says why: shown, not repeated. */
 async function checkoutStillOpening(res: Response): Promise<boolean> {
