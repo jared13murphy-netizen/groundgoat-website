@@ -12,7 +12,7 @@
  * 11/10) it becomes a yellow price tag: the bin, then corn over beans with
  * the elevator's nearest-delivery cash price for each.
  */
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import { declutterTags, pinsInView, TAG_ZOOM, TAG_W, TAG_BODY, TAG_POINTER } from '@/lib/elevatorTags'
 

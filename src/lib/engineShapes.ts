@@ -2,8 +2,9 @@
  * Engine-shapes badge for the admin staging pages (auction staging +
  * private-treaty staging).
  *
- * Owner rule 2026-11-25: "If a tract is within one of our 9 mapped states,
- * it has to have the engine polygons. Those are required."
+ * Owner rule 2026-11-25: a tract in a mapped state has to have the engine
+ * polygons. Which states are mapped is the server's answer, per tract (its
+ * live check): never keep a list here, a state joins the moment it goes live.
  *
  * The backend adds a computed, response-only `engine_shapes` to every staged
  * tract returned by `GET /api/admin/staging` and `GET /api/admin/staging/{id}`:
@@ -12,9 +13,8 @@
  *   missing           the engine has not run, or failed, for this boundary
  *   empty             the engine ran and found nothing to draw
  *   no_data           the engine has no data at this place
- *   not_engine_state  outside the nine states
- *   no_boundary       the tract has no boundary (the backend checks this
- *                     BEFORE the state, so it is sent for every state)
+ *   not_engine_state  the state is not mapped yet (with or without a boundary)
+ *   no_boundary       the state is mapped and the tract has no boundary
  *
  * Older backends do not send the field: undefined (or any other value) is
  * "unknown" and shows nothing.
@@ -27,61 +27,7 @@ export type EngineShapesStatus = 'ok' | 'missing' | 'empty' | 'no_data' | 'not_e
 
 const STATUSES: readonly string[] = ['ok', 'missing', 'empty', 'no_data', 'not_engine_state', 'no_boundary']
 
-/** The nine mapped states (backend configurable_mapping.ENGINE_STATES). */
-export const ENGINE_STATES: readonly string[] = ['IL', 'IA', 'IN', 'MO', 'NE', 'KS', 'KY', 'WI', 'MN']
-
-const STATE_NAMES: Record<string, string> = {
-  alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO',
-  connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID',
-  illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA',
-  maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN',
-  mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV',
-  'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY',
-  'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR',
-  pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD',
-  tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA',
-  'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY',
-}
-const STATE_CODES = new Set(Object.values(STATE_NAMES))
-
 type Tract = Record<string, any>
-
-/** 2-letter code for a state name or code, '' when it is not a state. */
-export function stateAbbr(v: unknown): string {
-  if (typeof v !== 'string') return ''
-  const s = v.trim()
-  if (!s) return ''
-  const up = s.toUpperCase()
-  if (STATE_CODES.has(up)) return up
-  return STATE_NAMES[s.toLowerCase()] || ''
-}
-
-/**
- * A staged tract's state, in the backend's order (_engine_state_abbr): its
- * county dict, its own state_abbr / state_full / state, then the listing's.
- */
-export function tractStateAbbr(tract: unknown, listingState?: unknown): string {
-  const t = (tract || {}) as Tract
-  const c = t.county && typeof t.county === 'object' ? t.county : {}
-  for (const v of [c.state_abbr, c.state_full, t.state_abbr, t.state_full, t.state, listingState]) {
-    const ab = stateAbbr(v)
-    if (ab) return ab
-  }
-  return ''
-}
-
-/** The listing-level state the backend falls back to (staging list GET):
- *  scraped_data.listing.state_full, else .state. */
-export function listingEngineState(scraped: unknown): string | null {
-  const l = (scraped as Tract | null | undefined)?.listing
-  if (!l || typeof l !== 'object') return null
-  const v = l.state_full || l.state
-  return typeof v === 'string' ? v : null
-}
-
-export function isEngineStateTract(tract: unknown, listingState?: unknown): boolean {
-  return ENGINE_STATES.includes(tractStateAbbr(tract, listingState))
-}
 
 /** The tract's `engine_shapes`, or null when the backend did not send one. */
 export function engineShapesStatus(tract: unknown): EngineShapesStatus | null {
@@ -89,13 +35,11 @@ export function engineShapesStatus(tract: unknown): EngineShapesStatus | null {
   return typeof v === 'string' && STATUSES.includes(v) ? (v as EngineShapesStatus) : null
 }
 
-/** What the rule calls a problem: 'missing', or 'no_boundary' in one of the
- *  nine states. null for everything else. */
-export function engineShapesProblem(tract: unknown, listingState?: unknown): 'missing' | 'no_boundary' | null {
+/** What the rule calls a problem: 'missing' or 'no_boundary'. null for
+ *  everything else. */
+export function engineShapesProblem(tract: unknown): 'missing' | 'no_boundary' | null {
   const s = engineShapesStatus(tract)
-  if (s === 'missing') return 'missing'
-  if (s === 'no_boundary' && isEngineStateTract(tract, listingState)) return 'no_boundary'
-  return null
+  return s === 'missing' || s === 'no_boundary' ? s : null
 }
 
 export interface EngineShapesBadge {
@@ -105,9 +49,9 @@ export interface EngineShapesBadge {
   title: string
 }
 
-/** The per-tract badge, or null for no badge (unknown, outside the nine
- *  states, or no boundary outside the nine states). */
-export function engineShapesBadge(tract: unknown, listingState?: unknown): EngineShapesBadge | null {
+/** The per-tract badge, or null for no badge (unknown, or a state that is
+ *  not mapped). */
+export function engineShapesBadge(tract: unknown): EngineShapesBadge | null {
   const status = engineShapesStatus(tract)
   switch (status) {
     case 'ok':
@@ -115,7 +59,6 @@ export function engineShapesBadge(tract: unknown, listingState?: unknown): Engin
     case 'missing':
       return { status, label: 'Engine shapes missing', tone: 'red', title: 'The engine has not run, or failed, for this boundary. Engine shapes are required in our mapped states.' }
     case 'no_boundary':
-      if (!isEngineStateTract(tract, listingState)) return null
       return { status, label: "No boundary — engine can't run", tone: 'amber', title: 'Draw the tract boundary: engine shapes are required in our mapped states.' }
     case 'empty':
       return { status, label: 'Engine: nothing to draw', tone: 'gray', title: 'The engine ran and found nothing to draw inside this boundary.' }
@@ -140,12 +83,12 @@ function tractLabel(tract: unknown, index: number): string {
 }
 
 /**
- * One line for the top of a staged auction card, or null when no tract in
- * the nine states is `missing` / `no_boundary`:
+ * One line for the top of a staged auction card, or null when no tract
+ * is `missing` / `no_boundary`:
  *   "2 of 6 tracts in our mapped states have no engine shapes (1 no boundary, 1 engine missing)"
- * The "of N" counts the tracts known to be in the nine states.
+ * The "of N" counts the tracts in mapped states.
  */
-export function engineShapesSummary(tracts: unknown, listingState?: unknown): string | null {
+export function engineShapesSummary(tracts: unknown): string | null {
   const list: unknown[] = Array.isArray(tracts) ? tracts : []
   let inStates = 0
   let noBoundary = 0
@@ -153,7 +96,6 @@ export function engineShapesSummary(tracts: unknown, listingState?: unknown): st
   for (const t of list) {
     const s = engineShapesStatus(t)
     if (s == null || s === 'not_engine_state') continue
-    if (s === 'no_boundary' && !isEngineStateTract(t, listingState)) continue
     inStates++
     if (s === 'no_boundary') noBoundary++
     else if (s === 'missing') missing++
@@ -174,11 +116,11 @@ export interface EngineChecklistItem {
 }
 
 /** Checklist lines for the "Incomplete fields" block, one per problem tract. */
-export function engineShapesChecklistItems(tracts: unknown, listingState?: unknown): EngineChecklistItem[] {
+export function engineShapesChecklistItems(tracts: unknown): EngineChecklistItem[] {
   const list: unknown[] = Array.isArray(tracts) ? tracts : []
   const out: EngineChecklistItem[] = []
   list.forEach((t, i) => {
-    const problem = engineShapesProblem(t, listingState)
+    const problem = engineShapesProblem(t)
     if (!problem) return
     const label = tractLabel(t, i)
     const n = (t as Tract | null | undefined)?.tract_number ?? i + 1
@@ -201,15 +143,18 @@ function hasRing(coords: unknown): boolean {
  * `engine_shapes`, and the old value described the OLD boundary. Returns the
  * update with the value the page may show until the row is next read:
  *  - the update's own `engine_shapes` when the server sent one;
- *  - 'no_boundary' when the boundary was cleared (exactly the backend rule);
+ *  - 'no_boundary' when the boundary was cleared, for a tract the server last
+ *    said is in a mapped state ('not_engine_state' stays as it is);
  *  - otherwise unknown (no badge) — whether the engine has run for the new
  *    boundary is only known to the server.
  * An update that does not touch the boundary is returned unchanged.
  */
-export function withEngineShapesAfterBoundaryUpdate<T extends Record<string, any>>(update: T): T {
+export function withEngineShapesAfterBoundaryUpdate<T extends Record<string, any>>(update: T, pageTract: unknown): T {
   if (!update || !Object.prototype.hasOwnProperty.call(update, 'polygon_coordinates')) return update
   if (engineShapesStatus(update)) return update
-  return { ...update, engine_shapes: hasRing(update.polygon_coordinates) ? undefined : 'no_boundary' }
+  const old = engineShapesStatus(pageTract)
+  if (old === 'not_engine_state') return { ...update, engine_shapes: old }
+  return { ...update, engine_shapes: old && !hasRing(update.polygon_coordinates) ? 'no_boundary' : undefined }
 }
 
 /**

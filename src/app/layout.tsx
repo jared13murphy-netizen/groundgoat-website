@@ -5,9 +5,12 @@ import ReportJobsIndicator from '@/components/ReportJobsIndicator'
 import SandboxBanner from '@/components/SandboxBanner'
 import SiteAnalytics from '@/components/SiteAnalytics'
 import MetaPixel from '@/components/MetaPixel'
-import { GoogleTagManagerHead, GoogleTagManagerNoScript } from '@/components/GoogleTagManager'
+import TikTokPixel from '@/components/TikTokPixel'
+import { GoogleTagManagerHead } from '@/components/GoogleTagManager'
+import GoogleTagManagerNoScript from '@/components/GoogleTagManagerNoScript'
 import AdClickCapture from '@/components/AdClickCapture'
 import PresencePing from '@/components/PresencePing'
+import { TRIAL_WAIT_SCRIPT } from '@/lib/trialCopy'
 
 export const metadata: Metadata = {
   // Google Search Console 11/15: "Duplicate without user-selected canonical".
@@ -44,8 +47,10 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    // The script below may add an attribute to <html> before React starts.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: TRIAL_WAIT_SCRIPT }} />
         {/* Google Tag Manager — as high in <head> as possible (Google's install guide). */}
         <GoogleTagManagerHead />
       </head>
@@ -64,6 +69,8 @@ export default function RootLayout({
         <SiteAnalytics />
         {/* Meta Pixel for TEDDYco's Facebook/Instagram ads (owner 11/20). */}
         <MetaPixel />
+        {/* TikTok Pixel for the TikTok ads (owner 12/29): page views only. */}
+        <TikTokPixel />
         <AdClickCapture />
         <PresencePing />
       </body>

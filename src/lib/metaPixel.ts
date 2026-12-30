@@ -3,9 +3,10 @@
  *
  * Pixel ID from the "Bailey Mrozinski sent you instructions on setting up
  * Meta Pixel" email. Two things are tracked:
- *   - PageView on every page (retargeting audiences)       → <MetaPixel />
+ *   - PageView on the public pages (pageKinds.ts)          → <MetaPixel />
  *   - CompleteRegistration ONLY after /api/auth/register   → trackCompleteRegistration()
- *     returns OK — never on visiting /signup or starting it.
+ *     returns OK — never on visiting /signup or starting it. Sent from the
+ *     next ad page when the account was made on another one (adEvents.ts).
  *
  * Off on the sandbox site so test sign-ups never count as conversions.
  * ensureFbq() is Meta's standard base snippet: it creates the fbq queue
@@ -13,12 +14,9 @@
  * script finishes downloading is queued, not lost.
  */
 
-// Ground Goat staff never count (owner 2026-11-20) — see internalVisitor.ts.
-import { isInternalVisitor } from '@/lib/internalVisitor'
+import { mayTrack, reportConversion, sendWaiting, setTracker } from '@/lib/adEvents'
 
 export const META_PIXEL_ID = '3595310273970927'
-
-const IS_SANDBOX = process.env.NEXT_PUBLIC_IS_SANDBOX === 'true'
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void
@@ -38,7 +36,7 @@ declare global {
 let initialized = false
 
 function ensureFbq(): Fbq | null {
-  if (IS_SANDBOX || typeof window === 'undefined' || isInternalVisitor()) return null
+  if (!mayTrack()) return null
   if (!window.fbq) {
     const n = function (...args: unknown[]) {
       if (n.callMethod) n.callMethod(...args)
@@ -53,9 +51,14 @@ function ensureFbq(): Fbq | null {
     const s = document.createElement('script')
     s.async = true
     s.src = 'https://connect.facebook.net/en_US/fbevents.js'
+    s.onload = () => sendWaiting()
     document.head.appendChild(s)
   }
   if (!initialized) {
+    // Meta's own switch, before init (developers.facebook.com, Meta Pixel >
+    // Advanced > Automatic Configuration): no button clicks (with the button's
+    // text), form or page data. Only the events this file sends.
+    window.fbq('set', 'autoConfig', false, META_PIXEL_ID)
     window.fbq('init', META_PIXEL_ID)
     initialized = true
   }
@@ -72,9 +75,11 @@ export function trackMetaPageView() {
 
 /** Call only after the account was actually created. */
 export function trackCompleteRegistration() {
-  try {
-    ensureFbq()?.('track', 'CompleteRegistration')
-  } catch {
-    // Tracking must never break sign-up.
-  }
+  reportConversion('meta', ['CompleteRegistration'])
 }
+
+// Running, not only asked for: a queued call would be lost with the page.
+setTracker('meta', {
+  ready: () => !!ensureFbq()?.callMethod,
+  send: ([event]) => window.fbq!('track', event),
+})

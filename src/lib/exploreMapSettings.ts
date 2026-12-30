@@ -24,6 +24,8 @@
  *                        of BASE_OVERLAYS                                default 'none'
  *   overlay_<k>    bool  each stacking Layers overlay, k in
  *                        NATIONAL_OVERLAYS (flood, wetlands, …)          default false
+ *   places         str   the Places icons: 'none', 'all' or one of
+ *                        PLACE_GROUP_KEYS                                default 'none'
  */
 
 export const MAP_SETTINGS_PLATFORM = 'web'
@@ -36,10 +38,18 @@ export type BaseOverlay = typeof BASE_OVERLAYS[number]
 
 /** = components/map/nationalLayers NATIONAL_OVERLAY_KEYS (a test holds them equal). */
 export const NATIONAL_OVERLAYS = [
-  'flood', 'wetlands', 'public', 'protected', 'tribal', 'plss', 'grazing', 'airports', 'poi', 'light',
+  'flood', 'wetlands', 'public', 'protected', 'tribal', 'plss', 'grazing', 'airports', 'light',
   'transmission', 'railroads',
 ] as const
 export type NationalOverlay = typeof NATIONAL_OVERLAYS[number]
+
+/** = lib/places PLACE_GROUPS (a test holds them equal). */
+export const PLACE_GROUP_KEYS = [
+  'fuel', 'food', 'groceries', 'lodging', 'farm_supply', 'sale_barns', 'boat_ramps',
+  'hardware', 'banks', 'vets', 'medical', 'community',
+] as const
+export type PlaceGroupKey = typeof PLACE_GROUP_KEYS[number]
+export type PlacesSetting = 'none' | 'all' | PlaceGroupKey
 
 export interface ExploreMapSettings {
   showParcels: boolean
@@ -50,6 +60,7 @@ export interface ExploreMapSettings {
   showElevators: boolean
   baseOverlay: BaseOverlay | null
   overlays: Record<NationalOverlay, boolean>
+  places: PlacesSetting
 }
 
 export function defaultMapSettings(): ExploreMapSettings {
@@ -62,6 +73,7 @@ export function defaultMapSettings(): ExploreMapSettings {
     showElevators: true,
     baseOverlay: null,
     overlays: Object.fromEntries(NATIONAL_OVERLAYS.map((k) => [k, false])) as Record<NationalOverlay, boolean>,
+    places: 'none',
   }
 }
 
@@ -73,6 +85,7 @@ export function toStored(s: ExploreMapSettings): Record<string, boolean | string
   for (const k of BOOL_KEYS) out[k] = !!s[k]
   out.baseOverlay = s.baseOverlay ?? 'none'
   for (const k of NATIONAL_OVERLAYS) out[`overlay_${k}`] = !!s.overlays[k]
+  out.places = s.places
   return out
 }
 
@@ -89,6 +102,9 @@ export function fromStored(raw: unknown, base: ExploreMapSettings = defaultMapSe
   for (const k of NATIONAL_OVERLAYS) {
     const v = r[`overlay_${k}`]
     if (typeof v === 'boolean') out.overlays[k] = v
+  }
+  if (typeof r.places === 'string') {
+    out.places = r.places === 'all' || (PLACE_GROUP_KEYS as readonly string[]).includes(r.places) ? r.places as PlacesSetting : 'none'
   }
   return out
 }

@@ -3,7 +3,7 @@
 import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { sameOrigin } from '@/lib/apiRouteInstall'
@@ -36,7 +36,7 @@ import {
 } from './mapConstants'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { GOAT_SEARCH_MAP_LOAD_TEXT } from '@/lib/goatSearchRetry'
-import { attachEsriImagery, currentImagery, esriTransformRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
+import { attachEsriImagery, currentImagery, esriTransformRequest, ownTileRequest, imageryRasterSource, setSourceAttribution } from '@/lib/esriImageryClient'
 import { ESRI_ATTRIBUTION_HTML } from '@/lib/esriImagery'
 import reportJobFetch from '@/lib/reportJobs'
 import { guardReport } from '@/lib/reportGate'
@@ -45,7 +45,7 @@ import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import useDragToReport from '@/components/map/useDragToReport'
 import { buildParcelReportRow } from '@/lib/parcelReportRow'
 import type { ServerDisplay } from '@/lib/parcelFigures'
-import { parcelLabelTextField } from '@/lib/parcelLabel'
+import { parcelLabelSortKey, parcelLabelTextField } from '@/lib/parcelLabel'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
@@ -75,11 +75,16 @@ import SavedTractPanel from './SavedTractPanel'
 import ElevatorPanel from './ElevatorPanel'
 import LayersPanel, { TRACT_STATUS_ROWS, applyOverlayOpacity, loadOverlayOpacity, saveOverlayOpacity, OVERLAY_DEFAULT_OPACITY, SEARCH_RESULT_COLOR, type OpacityLayerKey } from './LayersPanel'
 import {
-  NATIONAL_LAYERS, NATIONAL_OVERLAY_KEYS, EMPTY_AVAILABILITY, fetchNationalAvailability, isLayerAvailable,
+  NATIONAL_LAYERS, NATIONAL_OVERLAY_KEYS, EMPTY_AVAILABILITY, fetchTileFiles, parseAvailability, isLayerAvailable,
   addNationalLayer, setNationalLayerVisible, nationalLayerIds, nationalClickLayerIds, describeNationalFeature,
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
+import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, placesHint, type PlacesChoice } from '@/lib/places'
+import { canUseLayersAndPlaces } from '@/lib/stateAccess'
+import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
+import { openPlacePopup } from './placePopup'
+import PlacesPanel, { PlacesIcon } from './PlacesPanel'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
 import { bboxOf, LYR_VERTS } from '@/lib/cmShapes'
 import { deriveParcelDetail, ParcelDetailSections, LandTypeBadges, PARCEL_DISCLAIMER_TEXT, titleCase } from './parcelDetailFields'
@@ -91,6 +96,7 @@ import { formatStateList } from '@/lib/stateAccess'
 // the Regrid parcel layers are unfiltered by design as of 2026-07-30 (see
 // the setFilter effect below). Only the layer-id list is still needed.
 import { REGRID_PARCEL_LAYER_IDS } from '@/lib/regridParcelFilter'
+import { animateMapLayers } from '@/lib/mapAnimation'
 import {
   parcelSourceSpecs, parcelLayerId, parcelLayers, expandParcelLayerIds, isParcelSourceId,
   setParcelFeatureState, removeParcelFeatureState, parcelSourceLayer, parcelConfigRefreshDelayMs, refreshParcelSourceTiles,
@@ -156,7 +162,7 @@ import { localIsoDate } from '@/lib/localDate'
 import { apiTractPrice, rowPrice, totalLabelFor } from '@/lib/tractPrice'
 import { shouldFly } from '@/lib/focusTarget'
 import { terrainCameraMove } from '@/lib/terrainCamera'
-import { CountyCountsLoader, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
+import { CountyCountsLoader, type CountyRequest, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numberFormat'
 import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
@@ -164,7 +170,6 @@ import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 import { shownValue, soilRatingShown } from '@/lib/missingValue'
-import { safeStorage } from '@/lib/safeStorage'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -2457,6 +2462,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Comps) always shows both: its "+" dots and parcels ARE the report.
   const [showParcels, setShowParcels] = useState(initialMapSettings.showParcels)
   const [showSales, setShowSales] = useState(initialMapSettings.showSales)
+  // Places (owner 12/28): hidden by default; the last choice is remembered.
+  const [places, setPlaces] = useState<PlacesChoice>(initialMapSettings.places)
   // Modes that need parcels to work show them whatever the switch says
   // (the saved switch is untouched; leaving the mode hides them again):
   // Find Comps, Map It / the tract editor, Choose Parcel. A live Goat
@@ -2912,6 +2919,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     setNationalOnState(cur => ({ ...cur, ...changes }))
   }, [])
   const [nationalAvailability, setNationalAvailability] = useState<NationalAvailability>(EMPTY_AVAILABILITY)
+  // The places archives in that same listing (none = no Places tile).
+  const [placeFiles, setPlaceFiles] = useState<string[]>([])
   const nationalAvailRef = useRef<NationalAvailability>(EMPTY_AVAILABILITY)
   useEffect(() => { nationalAvailRef.current = nationalAvailability }, [nationalAvailability])
   const nationalOnRef = useRef(nationalOn)
@@ -2989,7 +2998,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // Utilities control (map-outline icon + wrench badge). Replaces the old
   // separate bottom-left Layers button/panel and Aerial-year button/popup.
   const [utilitiesOpen, setUtilitiesOpen] = useState(false)
-  const [utilitiesView, setUtilitiesView] = useState<'menu' | 'layers' | 'year' | 'pin' | 'drawArea'>('menu')
+  const [utilitiesView, setUtilitiesView] = useState<'menu' | 'layers' | 'places' | 'year' | 'pin' | 'drawArea'>('menu')
   // Map Year picker opened from the Layers panel's "Aerial year" basemap
   // tile returns to Layers after a pick; from the menu tile, to the menu.
   const [yearReturnView, setYearReturnView] = useState<'menu' | 'layers'>('menu')
@@ -4631,8 +4640,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   //   view_honoured: a settled pan (500 ms debounce, older request aborted)
   //   asks again only when circles show and the view left the answered area.
   //   "states"/"partial": re-asked after retry_after_ms (else 3 s), up to 5
-  //   times per view with back-off; a pan/filter change/unmount cancels it;
-  //   never two requests in flight.
+  //   times per view with back-off, "partial" then every 30 s; a failed
+  //   request the same way; a pan/filter change/unmount cancels it; not while
+  //   the tab is hidden or no circles show; never two requests in flight.
   // Answers MERGE into the circles on screen (a partial never lowers what
   // is shown); a filter change still clears first (never stale).
   useEffect(() => {
@@ -4653,29 +4663,34 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         return { min_lat: b.getSouth(), max_lat: b.getNorth(), min_lng: b.getWest(), max_lng: b.getEast() }
       } catch { return null }
     }
+    const circlesNow = () => circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN)
     const clearReask = () => { if (reaskTimer) { clearTimeout(reaskTimer); reaskTimer = null } }
     const armReask = (ms: number | null) => {
       clearReask()
       if (ms == null || disposed) return
       reaskTimer = setTimeout(() => {
         reaskTimer = null
+        // zooming back out, or coming back to the tab, arms it again (settled)
+        if (document.hidden || !circlesNow()) return
         const req = loader.onReask(viewNow())
         if (req) send(req)
       }, ms)
     }
 
-    const send = (req: { id: number; bounds: ViewBounds | null }) => {
+    const send = (req: CountyRequest) => {
       // one request in flight: any older one is aborted
       controllers.forEach((c) => c.abort())
       controllers.clear()
       const ac = new AbortController()
       controllers.set(req.id, ac)
-      countCountsInflightRef.current += 1
-      setCountCountsLoading(true)
+      if (!req.quiet) {
+        countCountsInflightRef.current += 1
+        setCountCountsLoading(true)
+      }
       fetchWithAuth(countyCountsUrl(API_URL, {
         stateFilter: appliedFilters.stateFilter, filterParamString, bounds: req.bounds,
       }), { signal: ac.signal })
-        .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+        .then(r => r.ok ? r.json() : Promise.reject(Object.assign(new Error(`HTTP ${r.status}`), { status: r.status })))
         .then(d => {
           if (disposed || ac.signal.aborted) return
           const out = loader.onAnswer(req.id, d)
@@ -4683,9 +4698,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           setCountyCounts(prev => mergeCountyCounts(prev, d?.counties, out.partial))
           armReask(out.reaskIn)
         })
-        .catch(() => { if (!disposed) loader.onFailed(req.id) })
+        .catch((e) => { if (!disposed && !ac.signal.aborted) armReask(loader.onFailed(req.id, e?.status)) })
         .finally(() => {
           controllers.delete(req.id)
+          if (req.quiet) return
           countCountsInflightRef.current = Math.max(0, countCountsInflightRef.current - 1)
           if (countCountsInflightRef.current === 0) setCountCountsLoading(false)
         })
@@ -4695,15 +4711,18 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const onMoveEnd = () => {
       if (debounce) clearTimeout(debounce)
       debounce = setTimeout(() => {
-        const out = loader.onPan(viewNow(), circlesShown(map.getZoom(), hasActiveFiltersRef.current, TRACT_TIER_MIN))
+        const out = loader.onPan(viewNow(), circlesNow())
         clearReask()
         if (out.request) send(out.request)
         else armReask(out.reaskIn)
       }, 500)
     }
+    const onVisible = () => { if (!document.hidden) onMoveEnd() }
     map.on('moveend', onMoveEnd)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       disposed = true
+      document.removeEventListener('visibilitychange', onVisible)
       controllers.forEach((c) => c.abort())
       if (debounce) clearTimeout(debounce)
       clearReask()
@@ -4755,14 +4774,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // while this list is empty.
   const ENGINE_PMTILES_STATES: string[] = []
   const [isAdmin, setIsAdmin] = useState(false)
-  // Layers-panel entitlement, from /api/auth/me's can_use_layers —
-  // firm_admin / firm_user / premium_state / staff, NOT basic_state
-  // (owner 2026-07-30). Backed by get_layers_entitlement() server-side,
-  // the same rule that decides Goat Search and the mobile Layers button,
-  // so the three can't drift. The admin OR is a deploy-order fallback:
-  // this frontend can ship before the backend starts sending the field.
-  const [canUseLayers, setCanUseLayers] = useState(false)
-  const layersEnabled = canUseLayers || isAdmin
+  // Layers panel and Places: every paying subscriber, Basic included (owner
+  // 12/17, 12/28). One rule, canUseLayersAndPlaces (lib/accessGate).
+  const [layersEnabled, setLayersEnabled] = useState(false)
 
   // ── Grain elevators (owner 11/9): a yellow grain-bin pin on every elevator;
   // a click opens ElevatorPanel (its bids + the 15 closest within 75 mi).
@@ -4844,11 +4858,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   }, [elevatorOpen])
   // Download/Email Parcel report-button entitlement (owner 2026-08-17:
   // "allow for premium_state and hide for basic_state" — see
-  // main._require_report_access). NOT the same rule as canUseLayers
+  // main._require_report_access). NOT the same rule as layersEnabled
   // above (no firm-level 'firm' subscription bypass, no
   // groundgoat_sales_manager, no @groundgoat.com email bypass) — this is
   // deliberately narrower, so it gets its own state and its own
-  // ALLOWED_ROLES-style fallback rather than reusing canUseLayers.
+  // ALLOWED_ROLES-style fallback rather than reusing layersEnabled.
   //
   // Three-value default (null = "not yet resolved") so the buttons never
   // flash visible then disappear: LandDetailPanel only shows them once
@@ -4912,12 +4926,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // "Show My Saved Maps" is the person's choice (savedMapsPrefRef), never
   // the forced-off state of an account that cannot use saved maps.
   const currentMapSettings = useMemo<ExploreMapSettings>(() => ({
-    showParcels, showSales, showLabels: labelsOn,
+    showParcels, showSales, places, showLabels: labelsOn,
     // myTractsOn is a dependency only to re-read the choice when it changes.
     showSavedMaps: savedMapsPrefRef.current,
     showMyPins: myPinsOn, showElevators: elevatorsOn,
     baseOverlay, overlays: { ...nationalOn },
-  }), [showParcels, showSales, labelsOn, myTractsOn, myPinsOn, elevatorsOn, baseOverlay, nationalOn]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [showParcels, showSales, places, labelsOn, myTractsOn, myPinsOn, elevatorsOn, baseOverlay, nationalOn]) // eslint-disable-line react-hooks/exhaustive-deps
   // The settings the map was last opened / set with; a difference from it
   // is the person changing a switch (or an action of theirs that turns one
   // on, e.g. saving a map), and only that is saved.
@@ -4928,6 +4942,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     knownMapSettingsRef.current = s
     setShowParcels(s.showParcels)
     setShowSales(s.showSales)
+    setPlaces(s.places)
     setLabelsOn(s.showLabels)
     savedMapsPrefRef.current = s.showSavedMaps
     setMyTractsOnState(canUseProjectMapsRef.current ? s.showSavedMaps : false)
@@ -5013,7 +5028,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (!res.ok) {
           // Don't strand an entitled user behind a transient /me failure —
           // fail open on the report-button gate specifically (isAdmin/
-          // canUseLayers intentionally stay at their false defaults here;
+          // layersEnabled intentionally stay at their false defaults here;
           // canUseReports has the stricter "never hide permanently on a
           // failed lookup" requirement, see its declaration above).
           if (!cancelled) setCanUseReports(true)
@@ -5023,7 +5038,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (cancelled) return
         const admin = me?.account_type === 'groundgoat_admin'
         setIsAdmin(admin)
-        setCanUseLayers(Boolean(me?.can_use_layers))
+        setLayersEnabled(canUseLayersAndPlaces(me))
         setCanUseReports(
           REPORT_ALLOWED_ROLES.includes(me?.account_type) || Boolean(me?.can_use_reports)
         )
@@ -6401,13 +6416,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // GPU runs out of memory and loses the WebGL context.
       maxTileCacheSize: 200,
       transformRequest: (url: string, resourceType?: maplibregl.ResourceType) => {
+        // Our own tiles that need the sign-in go first: esriTransformRequest
+        // also answers for our tiles, without the sign-in.
+        if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) return ownTileRequest(url)
         // Paid Esri imagery tiles get the current session token here only.
         const esri = esriTransformRequest(url, resourceType)
         if (esri) return esri
-        if (url.includes(`${API_URL}/api/tiles/soils/`) || url.includes(`${API_URL}/api/tiles/soils-full/`) || url.includes(`${API_URL}/api/tiles/csb-fields/`) || url.includes(`${API_URL}/api/tiles/nccpi/`) || url.includes(`${API_URL}/api/regrid/tile/`)) {
-          const token = safeStorage.get('auth_token')
-          return { url: sameOrigin(url), headers: token ? { Authorization: `Bearer ${token}` } : {} }
-        }
         return { url: sameOrigin(url) }
       },
     })
@@ -6778,11 +6792,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           visibility: 'none',
           'text-field': ['case', ['>', ['get', 'projectCount'], 1],
             ['format',
-              ['get', 'projectName'], { 'text-font': ['literal', ['Open Sans Bold', 'Arial Unicode MS Bold']] },
+              ['get', 'projectName'], { 'text-font': ['literal', ['Open Sans Bold']] },
               '\n', {},
-              ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular', 'Arial Unicode MS Regular']] }],
-            ['format', ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular', 'Arial Unicode MS Regular']] }]],
-          'text-font': ['Open Sans Semibold', 'Arial Unicode MS Bold'],
+              ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular']] }],
+            ['format', ['get', 'name'], { 'text-font': ['literal', ['Open Sans Regular']] }]],
+          'text-font': ['Open Sans Semibold'],
           'text-size': 12,
           'text-max-width': 12,
           'text-justify': 'center',
@@ -7936,6 +7950,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // gg_label_* strings, printed as sent (src/lib/parcelLabel.ts).
         // Show Sales off (owner 12/26): owner + acres only, no last sale.
         'text-field': parcelLabelTextField('Sold: ', salesShownRef.current),
+        // Tiny lots only get the room bigger parcels leave (12/29).
+        'symbol-sort-key': parcelLabelSortKey(),
         'text-font': ['Open Sans Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
@@ -8124,7 +8140,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // Sale dots outrank the parcel fill (see SALE_DOT_LAYERS): all three
       // sale-dot layers must be here, not just parcel-sale-pin-plus.
       const topPinLayers = [ELEVATOR_LAYER, ...SALE_DOT_LAYERS, 'tract-pin-circles', 'tract-polygon-fill']
-      if (clickClaimedByLayers(map, e.point, topPinLayers)) return
+      if (clickClaimedByLayers(map, e.point, topPinLayers) || placeAt(map, e.point)) return
       const parcelProps: any = f.properties || {}
       // State-gate click guard (spec §6): this fill layer no longer hard-
       // filters out-of-state parcels (see the paint-opacity dimming
@@ -10800,7 +10816,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) return
+      ]) || placeAt(map, e.point)) return
 
       // One click, one panel: clear any open tract modal / comp popup,
       // AND (portalMode) tell the parent to close its Tract Detail slide-out.
@@ -10934,7 +10950,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) return
+      ]) || placeAt(map, e.point)) return
 
       // One click, one panel: clear any open tract modal / comp popup,
       // AND (portalMode) tell the parent to close its Tract Detail slide-out.
@@ -11221,8 +11237,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!layersEnabled) return
     let cancelled = false
     const load = () => {
-      fetchNationalAvailability()
-        .then(av => { if (!cancelled) setNationalAvailability(av) })
+      fetchTileFiles()
+        .then(files => {
+          if (cancelled) return
+          setNationalAvailability(parseAvailability(files))
+          const next = placeFilesIn(files)
+          setPlaceFiles(cur => (cur.join() === next.join() ? cur : next))
+        })
         .catch(() => { /* enrichment only — silent, like the overlay config */ })
     }
     load()
@@ -11283,10 +11304,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       if (clickClaimedByLayers(map, e.point, [
         ELEVATOR_LAYER, 'tract-pin-circles', 'tract-polygon-fill', 'today-pin-core',
         'parcel-sale-pin-plus', DURABLE_DOT_LAYER, DURABLE_DOT_PLUS_LAYER, 'owner-parcels-dots',
-      ])) { setNationalHere(null); return }
+      ]) || placeAt(map, e.point)) { setNationalHere(null); return }
       let feats: maplibregl.MapGeoJSONFeature[] = []
       try {
-        // Areas: exactly the clicked point. Points (airports, POIs): a
+        // Areas: exactly the clicked point. Points (airports): a
         // small box so a dot is easy to hit.
         const pad = 6
         const pts = ids.filter(id => id.endsWith('-circle'))
@@ -11325,6 +11346,75 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     map.on('click', onClick)
     return () => { map.off('click', onClick); popup.remove() }
   }, [mapLoaded])
+
+  // ── Places (owner 12/28, placesLayer.ts) ──────────────────────
+  // Same gate and file listing as the other map layers. Archives are added
+  // for the states in view as the map moves; hiding places removes them all.
+  const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    if (!placesOn) { removePlaces(map); return }
+    const w = window as any
+    if (!w.__ggPmtilesRegistered) {
+      maplibregl.addProtocol('pmtiles', new PMTilesProtocol().tile as any)
+      w.__ggPmtilesRegistered = true
+    }
+    let live = true
+    const cats = placeCatsFor(places)
+    const sync = () => { if (live) syncPlaces(map, placeFiles, cats) }
+    loadPlaceIcons(map).then(() => {
+      if (!live) return
+      sync()
+      map.on('moveend', sync)
+    }).catch(() => { /* map torn down */ })
+    return () => { live = false; map.off('moveend', sync) }
+  }, [mapLoaded, placesOn, placeFiles, places])
+  // The choice (new or remembered) draws nothing this far out: say so.
+  const [placesTooFar, setPlacesTooFar] = useState(false)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded || !placesOn) return
+    const check = () => setPlacesTooFar(map.getZoom() < placeChoiceMinZoom(places))
+    check()
+    map.on('zoomend', check)
+    return () => { map.off('zoomend', check); setPlacesTooFar(false) }
+  }, [mapLoaded, placesOn, places])
+  // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
+  // the tap; the ground under the place (parcel, soil, saved map) yields.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded || !placesOn) return
+    let popup: maplibregl.Popup | null = null
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (mapInteractionSuspendedRef.current) return
+      const f = placeAt(map, e.point)
+      if (!f || clickClaimedByLayers(map, e.point, [
+        ELEVATOR_LAYER, ...SALE_DOT_LAYERS, 'tract-pin-circles', 'tract-polygon-fill', 'today-pin-core', 'county-count-circles',
+      ])) return
+      setLandDetail(null)
+      popup?.remove()
+      popup = openPlacePopup(map, f)
+    }
+    // Hand cursor over a place. Not mouseenter/mouseleave: those look the
+    // places up on every mouse move of a drag too.
+    let over = false
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (map.isMoving() || mapInteractionSuspendedRef.current) return
+      const now = !!placeAt(map, e.point, 0)
+      if (now === over) return
+      over = now
+      map.getCanvas().style.cursor = now ? 'pointer' : ''
+    }
+    map.on('click', onClick)
+    map.on('mousemove', onMove)
+    return () => {
+      popup?.remove()
+      map.off('click', onClick)
+      map.off('mousemove', onMove)
+      if (over && !mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = ''
+    }
+  }, [mapLoaded, placesOn])
 
   // ── 3D Terrain — all-zoom implementation ────────────────────────────
   //
@@ -11550,8 +11640,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // White hover outline over every boundary line (owner 12/21).
         ...parcelLayers(map, 'hover'),
         ...parcelLayers(map, 'label'),
-        // Point layers (airports, POIs) above the parcel labels, below pins.
-        ...nl(['poi', 'airports']),
+        // Point layers (airports, places) above the parcel labels, below pins.
+        ...nl(['airports']),
+        ...placeLayerIds(map),
       ]
       const tractAnchor = map.getLayer('tract-polygon-fill') ? 'tract-polygon-fill' : undefined
       for (const id of desiredBottomToTop) {
@@ -11938,7 +12029,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // than trusting whichever feature happened to be hit.
     const onMyTractClick = (e: any) => {
       if (mapInteractionSuspendedRef.current) return
-      if (clickClaimedByLayers(map, e.point, [ELEVATOR_LAYER])) return
+      if (clickClaimedByLayers(map, e.point, [ELEVATOR_LAYER]) || placeAt(map, e.point)) return
       const f = e.features?.[0]
       if (!f) return
       const hitId = f.properties?.tractId
@@ -12001,30 +12092,20 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (src) src.setData(todayPinGeoJSON)
   }, [mapLoaded, todayPinGeoJSON])
 
-  // Pulse the today-pin halo (radius + fade) via rAF — restores the "live"
-  // pulse the old DOM markers had, now on the GL layer (whose dot position is
-  // shader-exact at every zoom). Only runs while there are today dots, so the
-  // map isn't perpetually repainting for nothing.
+  // Pulse the today-pin halo (radius + fade) — restores the "live" pulse the
+  // old DOM markers had, now on the GL layer (whose dot position is
+  // shader-exact at every zoom). Runs only while there are today dots AND the
+  // layer is shown (3D; in 2D the dots are DOM markers) — see mapAnimation.ts.
   const hasTodayDots = todayTracts.length > 0
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded || !hasTodayDots) return
-    let raf = 0
     const PERIOD = 1600 // ms per pulse
-    const step = (ts: number) => {
+    return animateMapLayers(map, ['today-pin-pulse'], (ts) => {
       const phase = (ts % PERIOD) / PERIOD // 0..1
-      const radius = 6 + phase * 16        // 6 → 22 px
-      const opacity = 0.45 * (1 - phase)   // 0.45 → 0
-      if (map.getLayer('today-pin-pulse')) {
-        try {
-          map.setPaintProperty('today-pin-pulse', 'circle-radius', radius)
-          map.setPaintProperty('today-pin-pulse', 'circle-opacity', opacity)
-        } catch {/* mid-teardown */}
-      }
-      raf = requestAnimationFrame(step)
-    }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+      map.setPaintProperty('today-pin-pulse', 'circle-radius', 6 + phase * 16)          // 6 → 22 px
+      map.setPaintProperty('today-pin-pulse', 'circle-opacity', 0.45 * (1 - phase))     // 0.45 → 0
+    })
   }, [mapLoaded, hasTodayDots])
 
   // Shared today-pin click dispatch. A green dot represents the WHOLE
@@ -13372,7 +13453,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       {/* Persistent toast: visible while an overlay is active and the map
           is zoomed out too far to render it. Clears automatically on zoom-in
           or overlay toggle. White bg / black text per spec. */}
-      {zoomTooFar && (
+      {(zoomTooFar || placesTooFar) && (
         <div
           role="status"
           aria-live="polite"
@@ -13393,7 +13474,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             whiteSpace: 'nowrap',
           }}
         >
-          {zoomTooFar}
+          {zoomTooFar || `Zoom in to see ${placesHint(places)}`}
         </div>
       )}
 
@@ -13890,7 +13971,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               </button>
             )}
             <span style={{ color: '#fff', fontSize: 16, fontWeight: 700 }}>
-              {utilitiesView === 'layers' ? 'Layers' : utilitiesView === 'year' ? 'Map Year' : utilitiesView === 'pin' ? (pin?.savedId ? 'Saved Pin' : 'Pin') : utilitiesView === 'drawArea' ? 'Quick Draw' : 'My Maps'}
+              {utilitiesView === 'layers' ? 'Layers' : utilitiesView === 'places' ? PLACE_LABELS.tool : utilitiesView === 'year' ? 'Map Year' : utilitiesView === 'pin' ? (pin?.savedId ? 'Saved Pin' : 'Pin') : utilitiesView === 'drawArea' ? 'Quick Draw' : 'My Maps'}
             </span>
           </div>
           <button
@@ -13962,6 +14043,15 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                     // Owner 11/11: lit whenever ANY layer in the panel is on.
                     active={baseOverlay !== null || Object.values(nationalOn).some(Boolean) || (canUseProjectMaps && myTractsOn) || elevatorsOn}
                     onClick={() => setUtilitiesView('layers')}
+                  />
+                )}
+                {/* Same gate as Layers (owner 12/28). */}
+                {layersEnabled && placeFiles.length > 0 && (
+                  <UtilityTile
+                    icon={<PlacesIcon size={20} />}
+                    label={PLACE_LABELS.tool}
+                    active={placesOn}
+                    onClick={() => setUtilitiesView('places')}
                   />
                 )}
                 <UtilityTile
@@ -14269,6 +14359,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               nationalOn={nationalOn}
               setNationalOn={setNationalOn}
             />
+          )}
+
+          {/* Choosing closes My Maps, so the places show on the map. */}
+          {utilitiesView === 'places' && layersEnabled && placeFiles.length > 0 && (
+            <PlacesPanel choice={places} onChoose={(c) => { setPlaces(c); setUtilitiesOpen(false) }} />
           )}
 
           {utilitiesView === 'year' && (

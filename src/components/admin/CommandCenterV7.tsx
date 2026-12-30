@@ -27,7 +27,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import maplibregl from 'maplibre-gl'
+import maplibregl from '@/lib/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
   ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -41,6 +41,7 @@ import { CARD_INFO, type CardInfo, type CardInfoKey } from './ccCardInfo'
 import CcQualityDrawer, { type QualityPick } from './CcQualityDrawer'
 import CcAskPanel from './CcAskPanel'
 import CcNotifications from './CcNotifications'
+import CcMailingsDrawer from './CcMailingsDrawer'
 import CcEmailDrawer, { type EmailRow } from './CcEmailDrawer'
 import { attachEsriImagery, esriTransformRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
 import PopupCancel from '@/components/PopupCancel'
@@ -1094,7 +1095,7 @@ function CountyDrawer({ pick, onClose, mode, per }: {
 const EV_NAME: Record<string, string> = {
   report: 'Report', search: 'Goat Search', search_empty: 'Goat Search', tract: 'Tract', parcel: 'Parcel',
   subscribe: 'Subscription', signup: 'New sign-up', save: 'Saved', crash: 'App crash',
-  checkout_failed: 'Checkout failed', cancel: 'Cancellation',
+  checkout_failed: 'Checkout failed', cancel: 'Cancellation', mailing: 'Mailing list',
   upgrade: 'Upgrade', downgrade: 'Downgrade', change: 'Plan change',
 }
 const dayTime = (iso?: string | null) => {
@@ -1301,7 +1302,7 @@ const EV: Record<string, [string, string]> = {
   report: ['RPT', 'i-rep'], search: ['GS', 'i-gs'], search_empty: ['GS', 'i-gs'],
   tract: ['MAP', 'i-map'], parcel: ['MAP', 'i-map'], subscribe: ['$', 'i-sub'],
   signup: ['NEW', 'i-sign'], save: ['PIN', 'i-map'], crash: ['ERR', 'i-err'],
-  checkout_failed: ['ERR', 'i-err'], cancel: ['END', 'i-can'],
+  checkout_failed: ['ERR', 'i-err'], cancel: ['END', 'i-can'], mailing: ['ML', 'i-sub'],
   // owner 12/4: a plan change (Apple ends the old rows, writes new ones) is not a cancel
   upgrade: ['UP', 'i-sub'], downgrade: ['DN', 'i-can'], change: ['CHG', 'i-sub'],
 }
@@ -1325,7 +1326,7 @@ const feedMatch = (f: FeedFilter, e: any): boolean => {
     case 'users': return e.type === 'signup'
     case 'subs': return ['subscribe', 'cancel', 'checkout_failed', 'upgrade', 'downgrade', 'change'].includes(e.type)
     case 'gs': return isGoatSearch(e)
-    case 'reports': return e.type === 'report'
+    case 'reports': return e.type === 'report' || e.type === 'mailing'
     case 'land': return ['tract', 'parcel', 'save'].includes(e.type) || (e.type === 'search' && !isGoatSearch(e))
     case 'errors': return e.type === 'crash' || e.type === 'checkout_failed' || e.level === 'red'
     default: return true
@@ -1370,6 +1371,8 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
   }, [])
   const [openFeature, setOpenFeature] = useState<any>(null)
   const [openCounty, setOpenCounty] = useState<{ state: string; county: string } | null>(null)
+  const [openMailings, setOpenMailings] = useState(false)
+  const closeMailings = useCallback(() => setOpenMailings(false), [])
   const [openQuality, setOpenQuality] = useState<QualityPick>(null)
   const closeQuality = useCallback(() => setOpenQuality(null), [])
   // Emails sent (owner 12/2): every automatic email to a user, when and why.
@@ -1864,7 +1867,10 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
           )}
         </div>
 
-        <CampaignsCard />
+        <div className="v-col v-campcol">
+          <CampaignsCard />
+          <MailingsCard m={ns?.mailings} why={ov ? 'not available yet' : why} onOpen={() => setOpenMailings(true)} />
+        </div>
 
         <div className="v-card">
           <div className="v-ct"><h3>Quality</h3><small>today</small><Info k="quality" /></div>
@@ -1936,6 +1942,7 @@ export default function CommandCenterV7({ ov, people, why, clock, connected, rai
       <Drawer f={openFeature} fs={fs} onClose={() => setOpenFeature(null)} />
       <CountyDrawer pick={openCounty} onClose={closeCounty} mode={mode} per={per} />
       <CcQualityDrawer pick={openQuality} onClose={closeQuality} />
+      <CcMailingsDrawer data={ns?.mailings || null} open={openMailings} onClose={closeMailings} />
       <CcEmailDrawer row={openEmail} onClose={closeEmail} />
       <EventDrawer ev={openEvent} onPick={setOpenEvent} onClose={closeEvent} />
       <InfoPanel k={infoKey} onClose={closeInfo} />
@@ -1979,6 +1986,25 @@ function SentCell({ c, owner, onSaved }: { c: any; owner: boolean; onSaved: (sen
       placeholder={DASH} aria-label={`Sent for ${c.name}`} title={err ? 'Not saved. Try again.' : 'Type the number sent, then press Enter'}
       onChange={e => setVal(e.target.value)} onBlur={save}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+  )
+}
+
+/* Mailings (owner 12/28): lists customers created and the average size.
+   Click for who made them. */
+function MailingsCard({ m, why, onOpen }: { m: any; why: string; onOpen: () => void }) {
+  return (
+    <div className={`v-card ${m ? 'm-card' : ''}`} data-testid="v7-mailings" role={m ? 'button' : undefined} tabIndex={m ? 0 : undefined}
+      title={m ? 'Click to see who made them' : undefined} onClick={m ? onOpen : undefined}
+      onKeyDown={m ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } } : undefined}>
+      <div className="v-ct m-ct"><h3>Mailings</h3>
+        <div className="m-nums">
+          {!m ? <span className="v-mut">{DASH} {why}</span> : <>
+            <span><b>{n0(m.lists)}</b> {m.lists === 1 ? 'list' : 'lists'}</span>
+            <span><b>{n0(m.avg_addresses)}</b> addresses avg</span>
+          </>}
+        </div>
+        <Info k="mailings" /></div>
+    </div>
   )
 }
 
@@ -2241,6 +2267,25 @@ const V7_CSS = `
 .v7 .v-qr.q-click{cursor:pointer;border-radius:.3em;margin:0 -.3em;padding:0 .3em}.v7 .v-qr.q-click:hover{background:var(--card2)}
 .v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
 .v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+.v7 .v-campcol{grid-template-rows:minmax(0,1fr) auto}
+.v7 .v-campcol .v-ads{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-campcol .v-ar.v-cph{flex:1 0 auto;padding:0;gap:.2em;grid-template-columns:minmax(0,1.7fr) .85fr .95fr .85fr 1.45fr}
+.v7 .v-campcol .v-ar.v-cph>span{padding:0 .15em;line-height:1.15}
+.v7 .m-card{cursor:pointer}.v7 .m-card:hover{background:var(--card2)}
+.v7 .m-card:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+.v7 .m-ct{margin-bottom:0;gap:.55em}
+.v7 .m-ct .v-info{align-self:flex-start}
+.v7 .m-nums{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.1em .55em}
+.v7 .m-nums>span{font-size:.76em;color:var(--ink2);white-space:nowrap}
+.v7 .m-ct b{color:var(--ink);font-size:1.35em;font-variant-numeric:tabular-nums}
+.v7 .m-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-cp.m-cp{flex:none;display:block}
+.v7 .m-h{font-size:.84em;font-weight:600;color:var(--ink2);margin:.7em 0 .4em}.v7 .m-h:first-child{margin-top:0}
+.v7 .v-cph.mcol5,.v7 .v-cpr.mcol5{grid-template-columns:minmax(0,2.4fr) .6fr .95fr .9fr 1.15fr}
+.v7 .v-cph.mcol3,.v7 .v-cpr.mcol3{grid-template-columns:minmax(0,2.4fr) .9fr 1.15fr}
+.v7 .v-cph.mcol5 span:nth-child(2),.v7 .v-cpr.mcol5>span:nth-child(2),.v7 .v-cph.mcol3 span:nth-child(2),.v7 .v-cpr.mcol3>span:nth-child(2){text-align:right;font-variant-numeric:tabular-nums}
+.v7 .m-who{min-width:0;overflow-wrap:anywhere}.v7 .m-who b{display:block}.v7 .m-who i{font-style:normal;color:var(--ink3);font-size:.86em}
+.v7 .m-note{margin-top:.6em}
 .v7 .q-why{font-size:.84em;color:var(--ink2);margin-top:-.3em}
 .v7 .v-cph.e-3,.v7 .v-cpr.e-3{grid-template-columns:minmax(0,1.2fr) minmax(0,1.5fr) minmax(0,1.3fr)}
 .v7 .v-m em.e-bad{color:#ffb0ae}

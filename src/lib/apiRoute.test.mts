@@ -270,8 +270,9 @@ const files: string[] = []
   assert.match(read('../components/map/ExploreMap.tsx'), /return \{ url: sameOrigin\(url\) \}/)
   // 12/28: a map that attaches the sign-in to our own tiles must do it BEFORE
   // esriTransformRequest (which also answers for our tiles, without the
-  // sign-in: the staff tract editor drew no parcel lines).
-  for (const f of ['../components/admin/TractMapEditor.tsx']) {
+  // sign-in: the staff tract editor drew no parcel lines, and Crops by Year
+  // on the Explore map got 403).
+  for (const f of ['../components/admin/TractMapEditor.tsx', '../components/map/ExploreMap.tsx']) {
     const src = read(f)
     const start = src.indexOf('transformRequest: (url: string')
     assert.ok(start > 0, f)
@@ -279,6 +280,11 @@ const files: string[] = []
     const own = body.indexOf('ownTileRequest(url)'), esri = body.indexOf('esriTransformRequest(url')
     assert.ok(own > 0 && esri > own, `${f}: signed-in tiles before esriTransformRequest`)
     assert.ok(!/Authorization/.test(body), `${f}: the sign-in is attached by ownTileRequest only`)
+  }
+  {
+    const src = read('../components/map/ExploreMap.tsx')
+    const signedIn = src.split('\n').find((l) => l.includes('return ownTileRequest(url)')) || ''
+    for (const p of ['/api/tiles/csb-fields/', '/api/regrid/tile/']) assert.ok(signedIn.includes(p), `ExploreMap signs in ${p}`)
   }
   assert.match(read('./esriImageryClient.ts'), /url: sameOrigin\(url\), headers: token \? \{ Authorization: `Bearer \$\{token\}` \} : \{\}/)
   assert.match(read('../components/SiteAnalytics.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/analytics\/visit`, 'POST'\)/)

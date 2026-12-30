@@ -562,3 +562,31 @@ select:-webkit-autofill {
 
 /* Top bar between open side panels (PortalNavBar, owner 12/23): icons only. */
 [data-nav-compact="true"] .gg-nav-label { display: none !important; }
+
+/* A place's pop-up on the Explore map (components/map/placePopup.ts, owner 12/28). */
+.gg-place-popup { filter: drop-shadow(0 6px 16px rgba(0,0,0,0.32)); }
+.gg-place-popup .maplibregl-popup-content { padding: 0; border-radius: 16px; box-shadow: none; background: linear-gradient(180deg, #ffffff 0%, #f1f2f4 100%); }
+.gg-place-popup .maplibregl-popup-tip { border-top-color: #f1f2f4; }
+.gg-pp { position: relative; width: 300px; padding: 14px; font-family: var(--font-body); color: #111; }
+.gg-pp-head { display: flex; align-items: center; gap: 12px; padding-right: 26px; }
+.gg-pp-text { min-width: 0; overflow-wrap: anywhere; }
+.gg-pp-name { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.gg-pp-sub { margin-top: 2px; font-size: 13px; line-height: 1.35; color: #5b6270; }
+.gg-pp-icon { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+.gg-pp-icon img { width: 24px; height: 24px; }
+.gg-pp-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #e4e6ea; color: #3f4550; font-size: 18px; line-height: 1; cursor: pointer; }
+.gg-pp-away { display: none; }
+.gg-pp-buttons { display: flex; gap: 6px; margin-top: 14px; }
+.gg-pp-buttons a { flex: 1 1 auto; min-height: 40px; padding: 0 8px; white-space: nowrap; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #e4e6ea; color: #111; font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.gg-pp-buttons a.gg-pp-main { background: #000; color: #fff; }
+.gg-pp button:focus-visible, .gg-pp a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+/* With a photo: a band across the top, the icon over its bottom-left. */
+.gg-pp-photo { display: block; width: 300px; max-width: none; height: 112px; margin: -14px -14px 0; object-fit: cover; border-radius: 16px 16px 0 0; }
+.gg-pp-with-photo .gg-pp-head { display: block; padding-right: 0; }
+.gg-pp-with-photo .gg-pp-icon { position: relative; margin: -24px 0 6px; }
+.gg-pp-with-photo .gg-pp-close { right: auto; left: 8px; background: rgba(0,0,0,0.6); color: #fff; }
+.gg-pp-with-photo .gg-pp-away { display: block; position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.6); color: #fff; font-size: 12px; font-weight: 600; }
+.gg-pp-with-photo .gg-pp-away-text { display: none; }
+
+/* Signed in, plan answer not in yet: no trial / charge words (lib/trialCopy). */
+html[data-trial-wait] [data-trial-line] { visibility: hidden; }

@@ -72,3 +72,19 @@ export function parcelLabelTextField(dateLead: string, showSales = true): Expr {
     ...parcelLabelSegments(dateLead, showSales),
   ]
 }
+
+/** Below this many px across, a lot's label only gets a spot nothing bigger wants. */
+export const LABEL_SMALL_LOT_PX = 10
+
+/** `symbol-sort-key` of the parcel label (12/29): where labels compete for room
+ *  below zoom 15, parcels at least LABEL_SMALL_LOT_PX across win over smaller
+ *  lots. Two ranks only: farms keep the order they always had, and every extra
+ *  rank is an extra draw call per tile. Tile acres are used ONLY for this size
+ *  test, never printed; missing acres rank as large. */
+export function parcelLabelSortKey(): Expr {
+  const metersPerPx = (z: number) => (78271.517 * Math.cos((40 * Math.PI) / 180)) / 2 ** z // latitude 40
+  const rank = (z: number) => ['step',
+    ['to-number', ['coalesce', ['get', 'll_gisacre'], ['get', 'gisacre'], 1e9], 1e9],
+    1, (LABEL_SMALL_LOT_PX * metersPerPx(z)) ** 2 / 4046.86, 0]
+  return ['step', ['zoom'], rank(12), 13, rank(13), 14, rank(14), 15, 0]
+}

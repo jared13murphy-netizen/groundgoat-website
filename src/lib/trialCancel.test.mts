@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { TRIAL_CANCEL_NOTICE, UNPAID_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from './trialCancel.ts'
+import { trialCancelNotice, UNPAID_CANCEL_NOTICE, cancelWarning, needsTrialWarning } from './trialCancel.ts'
 
-// trial: says access ends now, and that nothing is charged
-assert.match(TRIAL_CANCEL_NOTICE, /30-day free trial/)
-assert.match(TRIAL_CANCEL_NOTICE, /ends right away, not at the end of the 30 days/)
-assert.match(TRIAL_CANCEL_NOTICE, /not been charged/)
-assert.equal(cancelWarning('trialing', 'Dec 29, 2026'), TRIAL_CANCEL_NOTICE)
+// trial (owner 12/27): access to the trial's end, never charged
+assert.equal(cancelWarning('trialing', 'December 29, 2026'),
+  "Your free trial runs until December 29, 2026. If you cancel, you keep access until then and you won't be charged.")
+assert.match(trialCancelNotice(null), /keep access until the trial ends and you won't be charged/)
+assert.doesNotMatch(cancelWarning('trialing', null), /right away|null/)
 
 // paid: keeps access to the paid-through date
 const paid = cancelWarning('active', 'Dec 29, 2026')

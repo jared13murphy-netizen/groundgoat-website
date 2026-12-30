@@ -7,22 +7,25 @@
 // If the API cannot be reached the last good answer is used, else today's
 // copy (switch OFF).
 import { LEGACY_FIRM } from '@/config/pricing'
-import { parsePricing, resolveSwitch, type PlanSwitch, type ParsedPricing } from '@/lib/planSwitch'
+import { parsePricing, readPlanPrices, resolveSwitch, type PlanPriceMap, type PlanSwitch, type ParsedPricing } from '@/lib/planSwitch'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 export const PLAN_SWITCH_MAX_AGE_MS = 60_000
 const TIMEOUT_MS = 4000
 
-let memo: { at: number; value: ParsedPricing } | null = null
-let inflight: Promise<ParsedPricing | null> | null = null
+type Answer = ParsedPricing & { planPrices: PlanPriceMap }
+let memo: { at: number; value: Answer } | null = null
+let inflight: Promise<Answer | null> | null = null
 
-async function fetchPricing(): Promise<ParsedPricing | null> {
+async function fetchPricing(): Promise<Answer | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
     const res = await fetch(`${API_URL}/api/pricing`, { cache: 'no-store', signal: ctrl.signal })
     if (!res.ok) return null
-    return parsePricing(await res.json())
+    const body = await res.json()
+    const parsed = parsePricing(body)
+    return parsed && { ...parsed, planPrices: readPlanPrices(body.plans) }
   } catch {
     return null
   } finally {
@@ -30,13 +33,15 @@ async function fetchPricing(): Promise<ParsedPricing | null> {
   }
 }
 
+const resolve = (a: Answer | null): PlanSwitch => ({ ...resolveSwitch(a, LEGACY_FIRM), planPrices: a?.planPrices || {} })
+
 export async function getPlanSwitch(): Promise<PlanSwitch> {
-  if (memo && Date.now() - memo.at < PLAN_SWITCH_MAX_AGE_MS) return resolveSwitch(memo.value, LEGACY_FIRM)
+  if (memo && Date.now() - memo.at < PLAN_SWITCH_MAX_AGE_MS) return resolve(memo.value)
   if (!inflight) inflight = fetchPricing().finally(() => { inflight = null })
   const fresh = await inflight
   if (fresh) {
     memo = { at: Date.now(), value: fresh }
-    return resolveSwitch(fresh, LEGACY_FIRM)
+    return resolve(fresh)
   }
-  return resolveSwitch(memo ? memo.value : null, LEGACY_FIRM)
+  return resolve(memo ? memo.value : null)
 }

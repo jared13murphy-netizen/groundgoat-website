@@ -26,6 +26,7 @@ import {
   Filter as FilterIcon,
   Plus,
   Pencil,
+  Eye,
   Trash2,
   User as UserIcon,
   Cpu,
@@ -35,6 +36,9 @@ import {
   Link2,
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { auditActionLabel, auditSummary, privacyAskedFor, privacySentence } from '@/lib/auditAction'
+import { safeStorage } from '@/lib/safeStorage'
+import { mayLeavePage } from '@/lib/signedOut'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -43,7 +47,7 @@ interface AuditRow {
   id: number
   table_name: string
   record_id: string
-  operation: 'I' | 'U' | 'D'
+  operation: 'I' | 'U' | 'D' | 'V'
   changed_columns: string[]
   actor_type: string
   actor_id: string | null
@@ -98,12 +102,12 @@ const EMPTY_FILTERS: Filters = {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────
-function opLabel(o: string) {
-  return o === 'I' ? 'Created' : o === 'U' ? 'Updated' : o === 'D' ? 'Deleted' : o
-}
-function OpIcon({ o }: { o: string }) {
+function OpIcon({ r }: { r: AuditRow }) {
+  // Tracking on / off is a setting changed, not a thing created or deleted.
+  const o = r.table_name === 'user_interest_opt_outs' ? 'U' : r.operation
   if (o === 'I') return <Plus size={14} className="text-emerald-400" />
   if (o === 'D') return <Trash2 size={14} className="text-red-400" />
+  if (o === 'V') return <Eye size={14} className="text-sky-400" />
   return <Pencil size={14} className="text-amber-400" />
 }
 function ActorIcon({ t }: { t: string }) {
@@ -136,17 +140,6 @@ function shortRecord(id: string) {
   return id
 }
 
-// Compute a one-line summary of what changed, for the row.
-function summarizeChange(r: AuditRow): string {
-  if (r.operation === 'I') return `created in ${r.table_name}`
-  if (r.operation === 'D') return `deleted from ${r.table_name}`
-  const cols = r.changed_columns || []
-  if (!cols.length) return `updated ${r.table_name}`
-  if (cols.length === 1) return `${r.table_name}.${cols[0]}`
-  if (cols.length <= 3) return `${r.table_name} · ${cols.join(', ')}`
-  return `${r.table_name} · ${cols.slice(0, 3).join(', ')} +${cols.length - 3} more`
-}
-
 // Diff two JSON values for the drawer.
 function valueRepr(v: any): string {
   if (v === null || v === undefined) return 'NULL'
@@ -165,16 +158,33 @@ function valueRepr(v: any): string {
 // at build time (or the page bails out of static prerendering). Wrap the
 // real component in <Suspense> here in the default export, do everything
 // else in AdminActivityPageInner below.
+const LOADING = (
+  <div className="min-h-screen bg-gg-gray-900 text-white flex items-center justify-center">
+    <Loader2 className="animate-spin" size={20} />
+  </div>
+)
+
+// Staff only, like the other admin pages: everyone else goes to their account.
 export default function AdminActivityPage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gg-gray-900 text-white flex items-center justify-center">
-        <Loader2 className="animate-spin" size={20} />
-      </div>
-    }>
-      <AdminActivityPageInner />
-    </Suspense>
-  )
+  const router = useRouter()
+  const [allowed, setAllowed] = useState(false)
+
+  useEffect(() => {
+    if (!safeStorage.get('auth_token')) { router.push('/signin'); return }
+    ;(async () => {
+      try {
+        const res = await fetchWithAuth(`${API_URL}/api/auth/me`)
+        if (!res.ok) throw new Error('Not authenticated')
+        const me = await res.json()
+        if (me.account_type !== 'groundgoat_admin') { router.push('/account'); return }
+        setAllowed(true)
+      } catch (err) {
+        if (mayLeavePage(err)) router.push('/signin')
+      }
+    })()
+  }, [router])
+
+  return <Suspense fallback={LOADING}>{allowed ? <AdminActivityPageInner /> : LOADING}</Suspense>
 }
 
 function AdminActivityPageInner() {
@@ -408,6 +418,7 @@ function AdminActivityPageInner() {
                 <option value="I">Created</option>
                 <option value="U">Updated</option>
                 <option value="D">Deleted</option>
+                <option value="V">Viewed</option>
               </select>
             </div>
 
@@ -597,13 +608,17 @@ function AdminActivityPageInner() {
                       onClick={() => setSelectedId(r.id)}
                       className={`px-4 py-3 hover:bg-gg-gray-800/60 cursor-pointer text-sm flex items-center gap-3 ${selectedId === r.id ? 'bg-gg-gray-800/80' : ''}`}
                     >
-                      <OpIcon o={r.operation} />
+                      <OpIcon r={r} />
                       <ActorIcon t={r.actor_type} />
                       <div className="flex-1 min-w-0">
-                        <div className="truncate">
+                        <div className="break-words sm:truncate">
                           <span className="font-medium">{actorLabel(r)}</span>
-                          <span className="text-gg-gray-400"> · {opLabel(r.operation)} </span>
-                          <span>{summarizeChange(r)}</span>
+                          {privacySentence(r) ? <span> · {privacySentence(r)}</span> : (
+                            <>
+                              <span className="text-gg-gray-400"> · {auditActionLabel(r.operation)} </span>
+                              <span>{auditSummary(r)}</span>
+                            </>
+                          )}
                           <span className="text-gg-gray-500"> · {shortRecord(r.record_id)}</span>
                         </div>
                         <div className="text-xs text-gg-gray-500 truncate">
@@ -691,7 +706,7 @@ function DetailDrawer({
       <div>
         <div className="text-xs text-gg-gray-400">Operation</div>
         <div className="flex items-center gap-2">
-          <OpIcon o={r.operation} /> {opLabel(r.operation)} on{' '}
+          <OpIcon r={r} /> {privacySentence(r) || auditActionLabel(r.operation)} {privacySentence(r) ? '·' : 'on'}{' '}
           <button
             onClick={() => onPivotRecord(r.table_name, r.record_id)}
             className="underline decoration-dotted hover:text-gg-pink font-mono"
@@ -750,6 +765,19 @@ function DetailDrawer({
         </div>
       </div>
 
+      {privacyAskedFor(r) && (
+        <div>
+          <div className="text-xs text-gg-gray-400">Asked for</div>
+          <div className="text-xs break-words">{privacyAskedFor(r)}</div>
+        </div>
+      )}
+      {r.note && !privacySentence(r) && (
+        <div>
+          <div className="text-xs text-gg-gray-400">Note</div>
+          <div className="text-xs break-words">{r.note}</div>
+        </div>
+      )}
+
       {/* Diff */}
       {r.operation === 'U' && cols.length > 0 && (
         <div>
@@ -804,8 +832,8 @@ function DetailDrawer({
           <ul className="text-xs space-y-1">
             {d.siblings.map(s => (
               <li key={s.id} className="text-gg-gray-300 flex items-center gap-2">
-                <OpIcon o={s.operation} />
-                <span className="truncate">{summarizeChange(s)}</span>
+                <OpIcon r={s} />
+                <span className="truncate">{privacySentence(s) || auditSummary(s)}</span>
               </li>
             ))}
           </ul>

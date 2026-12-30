@@ -13,9 +13,18 @@
  *
  * The same rule runs as plain JS in the <head> before Google Tag Manager
  * loads (INTERNAL_CHECK_JS, used by GoogleTagManager.tsx) — keep both in step.
+ *
+ * Pages whose address carries a secret (a sign-in, password or unsubscribe
+ * link) load no ad tag either (owner 2026-12-29): SECRET_PAGES, and any
+ * address with ?token= / code= / email=. And the tags run only on AD_PAGES
+ * (both lists: pageKinds.ts).
+ * adTagsOff() is the whole rule; every ad tag asks it, and adGuard.ts asks it
+ * again at each request they make.
  * The backend applies the same exclusion to server-side conversions
  * (ad_conversions.py).
  */
+
+import { AD_PAGES, SECRET_PAGES } from '@/lib/pageKinds'
 
 export const STAFF_ACCOUNT_TYPES = ['groundgoat_admin', 'groundgoat_sales', 'groundgoat_sales_manager']
 const MARK = 'gg_internal'
@@ -54,3 +63,50 @@ export const INTERNAL_CHECK_JS =
   `else{var gu=JSON.parse(localStorage.getItem('user')||'null');` +
   `if(gu&&(${JSON.stringify(STAFF_ACCOUNT_TYPES)}.indexOf(gu.account_type)>=0||/@groundgoat\\.com$/i.test(gu.email||''))){` +
   `localStorage.setItem('${MARK}','1');gi=true;}}}catch(e){}`
+
+// ── Pages with a secret in the address ──────────────────────────────────────
+// next.config.js gives the same pages a stricter Referrer-Policy;
+// adPrivacy.test.mts keeps the two lists equal and complete.
+const SECRET_QUERY = '[?&](token|code|email)='
+
+export function isSecretPage(): boolean {
+  if (typeof window === 'undefined') return false
+  return SECRET_PAGES.includes(window.location.pathname.replace(/\/$/, '')) || new RegExp(SECRET_QUERY).test(window.location.search)
+}
+
+// ── The only pages with ad tags ─────────────────────────────────────────────
+// Every 'public' page of pageKinds.ts, for all three. Not when the address is a
+// shared spot on the map (/go?lat=...): the page's own links then carry it.
+const PLACE_QUERY = '[?&](lat|lng|ll|pin|area)='
+// One more for Google and Meta: the page Stripe sends a buyer back to, where a
+// trial or purchase is counted. It shows the buyer's own account and nothing
+// about land. TikTok counts no trial or purchase, so it stays off there.
+const CHECKOUT_RETURN = '[?&]subscription=success(&|$)'
+const CHECKOUT_ID = '[?&]session_id=cs_'
+
+const onListedPage = () => AD_PAGES.includes(window.location.pathname.replace(/\/$/, '') || '/')
+
+export function isAdPage(): boolean {
+  const { pathname, search } = window.location
+  if (new RegExp(PLACE_QUERY).test(search)) return false
+  return onListedPage() ||
+    (pathname.replace(/\/$/, '') === '/account' && new RegExp(CHECKOUT_RETURN).test(search) && new RegExp(CHECKOUT_ID).test(search))
+}
+
+/** No ad tag may load or report now: staff, GPC, a page without ad tags, a
+ *  secret in the address, or a tab where the scripts were already running when
+ *  it moved on to another page (ggAdStop, set by adPageReady in adEvents.ts):
+ *  they may have read that page, so they stay off until a full page load. */
+export function adTagsOff(): boolean {
+  return isInternalVisitor() || isSecretPage() || !isAdPage() || (window as any).ggAdStop === 1
+}
+
+export function tikTokOff(): boolean {
+  return adTagsOff() || !onListedPage()
+}
+
+/** adTagsOff() as plain JS for the <head> scripts; sets `gi`. */
+export const AD_TAGS_OFF_JS =
+  `${INTERNAL_CHECK_JS}var gp=location.pathname.replace(/\\/$/,'')||'/',gq=location.search;` +
+  `if(window.ggAdStop===1||/${SECRET_QUERY}/.test(gq)||/${PLACE_QUERY}/.test(gq)||(${JSON.stringify(AD_PAGES)}.indexOf(gp)<0&&` +
+  `!(gp==='/account'&&/${CHECKOUT_RETURN}/.test(gq)&&/${CHECKOUT_ID}/.test(gq))))gi=true;`
