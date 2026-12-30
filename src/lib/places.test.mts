@@ -1,8 +1,9 @@
 // Places (owner 12/28). node src/lib/places.test.mts
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { PIN_H } from './mapPin.ts'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, placesHint,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, PLACE_PIN_SIZE, PLACE_PIN_TOP, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, placesHint,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -27,13 +28,17 @@ for (const g of PLACE_GROUPS) assert.equal(placeChoiceMinZoom(g.key), g.zoom)
 assert.equal(placeChoiceMinZoom('all'), 11); assert.equal(placeChoiceMinZoom('none'), 9)
 assert.deepEqual([placesHint('all'), placesHint('banks')], ['More Places', 'Places'])
 
-// what a layer draws (the app's test holds the same): the kinds, and only places with room at the zoom
-assert.deepEqual(placeCatFilter(only('banks')), ['all', ['in', ['get', 'cat'], ['literal', ['bank']]],
-  ['<=', ['coalesce', ['get', 'k'], 0], ['zoom']]])
-assert.deepEqual(placeCatFilter(only('all'))[2], ['<=', ['coalesce', ['get', 'z'], 0], ['zoom']]) // Show All: more air
+// what a layer draws (the app's test holds the same): every place of the kinds at every zoom, nothing held back (owner 12/30)
+assert.deepEqual(placeCatFilter(only('banks')), ['in', ['get', 'cat'], ['literal', ['bank']]])
+assert.ok(!JSON.stringify(placeCatFilter(only('all'))).includes('zoom'))
+// one pin size at every zoom, never smaller than a grain elevator pin (grainBids.ts); one way to draw a pin
+assert.equal(PLACE_PIN_SIZE, 0.85); assert.equal(PLACE_PIN_TOP, PIN_H * PLACE_PIN_SIZE)
+const grainSrc = readFileSync(new URL('./grainBids.ts', import.meta.url), 'utf8')
+assert.ok(grainSrc.includes("['zoom'], 7, 0.55, 9, 0.8, TAG_ZOOM - 0.01, 0.85, TAG_ZOOM, 1]") && grainSrc.includes('drawPinBody('))
 const layerSrc = readFileSync(new URL('../components/map/placesLayer.ts', import.meta.url), 'utf8')
 assert.ok(!layerSrc.includes("'symbol-sort-key':") && layerSrc.includes("'symbol-z-order': 'source'")) // one draw per tile, not one per rank
-assert.ok(layerSrc.includes("'icon-allow-overlap': true")) // a town's name never hides a place
+assert.ok(layerSrc.includes("'icon-allow-overlap': true, 'icon-ignore-placement': true") && layerSrc.includes("'text-optional': true")) // nothing hides a pin
+assert.ok(layerSrc.includes("'icon-anchor': 'bottom', 'icon-size': PLACE_PIN_SIZE") && layerSrc.includes('drawPlacePin('))
 assert.ok(layerSrc.includes("'text-field': ['step', ['zoom'], '', 13,"))
 
 // only the new archives, never the retired <ST>_poi ones

@@ -20,9 +20,8 @@ export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
 /** `zoom` = the first zoom each kind draws at; below
- *  it the map says to zoom in. From there every spot with places of the kind
- *  shows at least the best-known one, and the others as they separate. Food and
- *  Community are the crowded kinds, so they start later. The tile build keeps the
+ *  it the map says to zoom in. Food and Community are the crowded kinds, so they
+ *  start later. The tile build keeps the
  *  same numbers (gg-places-build scripts/tile_places.py FLOOR).
  *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
@@ -120,15 +119,15 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
   return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
-/** The chosen kinds, and of those the places with room for their icon at this
- *  zoom: each place carries the first zoom it shows at with every kind on (`z`)
- *  and with only its own kind on (`k`), worked out by the tile build
- *  (gg-places-build scripts/tile_places.py). Only a better-known place ever
- *  holds one back, so the layer draws all of these, whatever label is there. */
-export const placeCatFilter = (cats: PlaceCat[]) => ['all',
-  ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
-  ['<=', ['coalesce', ['get', new Set(cats.map((c) => c.group)).size > 1 ? 'z' : 'k'], 0], ['zoom']],
-]
+/** Every place of the chosen kinds, whatever stands next to it (owner 12/30: both
+ *  schools show, let them overlap). The files' own `z` / `k` numbers (first zoom
+ *  with room) are not used. */
+export const placeCatFilter = (cats: PlaceCat[]) => ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]]
+
+/** Places are pins (lib/mapPin.ts) with the tip on the place: one size at every
+ *  zoom, the largest a grain elevator pin gets. PIN_TOP = tip to top, px. */
+export const PLACE_PIN_SIZE = 0.85
+export const PLACE_PIN_TOP = 34
 
 /** The archives to load for a view: only states it touches, only kinds a
  *  chosen category is in. OpenStreetMap first, so it is drawn underneath. */

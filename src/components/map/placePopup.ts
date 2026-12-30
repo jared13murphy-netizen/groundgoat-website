@@ -5,7 +5,7 @@
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from '@/lib/maplibre'
-import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines } from '@/lib/places'
+import { PLACE_CATS, PLACE_LABELS, PLACE_PIN_TOP, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -79,7 +79,7 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   box.append(close, head, buttons)
 
   const popup = new maplibregl.Popup({
-    anchor: 'bottom', offset: 14, closeButton: false, closeOnClick: true, maxWidth: `${WIDTH}px`, className: 'gg-place-popup',
+    anchor: 'bottom', offset: PLACE_PIN_TOP + 2, closeButton: false, closeOnClick: true, maxWidth: `${WIDTH}px`, className: 'gg-place-popup',
   }).setLngLat([x, y]).setDOMContent(box).addTo(map)
   close.addEventListener('click', () => popup.remove())
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { popup.remove(); map.getCanvas().focus() } })
