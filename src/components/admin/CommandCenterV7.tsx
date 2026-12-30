@@ -618,7 +618,8 @@ function SubscribersCard({ sub, why }: { sub: any; why: string }) {
           <b data-testid="v7-subscribers-total">{n0(sub.total)}</b>
           {isNum(sub.own_paying)
             ? <span data-testid="v7-subscribers-own">{n0(sub.own_paying)} paying · {n0(sub.own_trialing)} on trial (= top card)<br />
-                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff</span>
+                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff
+                {isNum(sub.cancelled_still_active) && <><br /><em data-testid="v7-subscribers-cancelled">{n0(sub.cancelled_still_active)} cancelled, still active</em></>}</span>
             : <span>{n0(sub.customers)} customers + {n0(sub.staff)} staff<br />{n0(sub.paying)} on a paid plan · {n0(sub.trialing)} on trial</span>}
         </div>
         <div className="v-sb">
@@ -706,6 +707,23 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
     map.current = m
     m.touchZoomRotate.disableRotation()
 
+    /* The mouse wheel scrolls the page past the map instead of zooming it.
+       It zooms once the map is clicked (until the pointer leaves), with
+       Ctrl/Cmd or a trackpad pinch, and whenever the page has next to nothing
+       to scroll, as on a big screen or with the map full screen. */
+    let clicked = false
+    const onDown = () => { clicked = true }
+    const onLeave = () => { clicked = false }
+    const onWheel = (e: WheelEvent) => {
+      const page = container.closest('.v7')
+      const pageScrolls = !!page && page.scrollHeight > page.clientHeight + 24
+      const full = !!document.fullscreenElement?.classList.contains('v-mapcard')
+      if (pageScrolls && !full && !clicked && !e.ctrlKey && !e.metaKey) e.stopPropagation()
+    }
+    container.addEventListener('pointerdown', onDown)
+    container.addEventListener('pointerleave', onLeave)
+    container.addEventListener('wheel', onWheel, { capture: true, passive: true })
+
     const fit = () => {
       const w = container.clientWidth, h = container.clientHeight
       if (!w || !h) return
@@ -757,6 +775,9 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
 
     return () => {
       alive = false
+      container.removeEventListener('pointerdown', onDown)
+      container.removeEventListener('pointerleave', onLeave)
+      container.removeEventListener('wheel', onWheel, { capture: true })
       ro.disconnect()
       m.remove()
       map.current = null
@@ -2096,7 +2117,7 @@ const V7_CSS = `
   --good:#2fbf71;--goodbg:#0f2c1e;--warn:#f2b233;--warnbg:#30250b;--bad:#ef5350;--badbg:#38151a;
   --f:clamp(11px, calc(0.5vw + 0.3vh), 28px);
   height:100%;min-height:0;display:grid;/* A short window scrolls; it never cuts a card (12/30). */
-  grid-template-rows:max-content max-content minmax(40.5em,1.9fr) minmax(max-content,1fr);
+  grid-template-rows:max-content max-content minmax(39em,1.9fr) minmax(max-content,1fr);
   gap:.6em;padding:.75em .95em;background:var(--bg);color:var(--ink);
   font-family:Inter,system-ui,sans-serif;font-size:var(--f);line-height:1.3;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent;
 }
@@ -2241,7 +2262,7 @@ const V7_CSS = `
 .v7 .v-tp{border-radius:.35em;padding:.08em .45em;font-size:.88em;font-weight:600;white-space:nowrap;justify-self:end}
 /* Three cards share the middle column. On a short screen each keeps a
    readable height and the column scrolls. */
-.v7 .v-col3{grid-template-rows:minmax(12.5em,1.1fr) minmax(11.5em,.8fr) minmax(15em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-col3{grid-template-rows:minmax(12.5em,1.1fr) minmax(11.5em,.8fr) minmax(13.5em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-tp.g{background:var(--goodbg);color:var(--good)}
 .v7 .v-tp.b{background:var(--badbg);color:var(--bad)}
 .v7 .v-tp.w{background:var(--warnbg);color:var(--warn)}
@@ -2299,6 +2320,7 @@ const V7_CSS = `
 .v7 .v-sbt{display:flex;align-items:center;gap:.6em;margin-bottom:.2em}
 .v7 .v-sbt b{font-size:1.9em;font-weight:700;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
 .v7 .v-sbt span{font-size:.72em;color:var(--ink3);line-height:1.35}
+.v7 .v-sbt em{font-style:normal;color:var(--warn)}
 .v7 .v-sb{display:flex;flex-direction:column}
 .v7 .v-sbr{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 3.6em 3.6em;gap:.4em;font-size:.74em;padding:.05em 0;align-items:center;line-height:1.3}
 .v7 .v-sbr>span:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
