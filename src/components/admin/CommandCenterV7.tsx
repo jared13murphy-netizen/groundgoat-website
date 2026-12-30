@@ -706,6 +706,23 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
     map.current = m
     m.touchZoomRotate.disableRotation()
 
+    /* The mouse wheel scrolls the page past the map instead of zooming it.
+       It zooms once the map is clicked (until the pointer leaves), with
+       Ctrl/Cmd or a trackpad pinch, and whenever the page has next to nothing
+       to scroll, as on a big screen or with the map full screen. */
+    let clicked = false
+    const onDown = () => { clicked = true }
+    const onLeave = () => { clicked = false }
+    const onWheel = (e: WheelEvent) => {
+      const page = container.closest('.v7')
+      const pageScrolls = !!page && page.scrollHeight > page.clientHeight + 24
+      const full = !!document.fullscreenElement?.classList.contains('v-mapcard')
+      if (pageScrolls && !full && !clicked && !e.ctrlKey && !e.metaKey) e.stopPropagation()
+    }
+    container.addEventListener('pointerdown', onDown)
+    container.addEventListener('pointerleave', onLeave)
+    container.addEventListener('wheel', onWheel, { capture: true, passive: true })
+
     const fit = () => {
       const w = container.clientWidth, h = container.clientHeight
       if (!w || !h) return
@@ -757,6 +774,9 @@ function CountyMap({ features, nowCounties, nowVisitors, cfg, onPick, sat }: {
 
     return () => {
       alive = false
+      container.removeEventListener('pointerdown', onDown)
+      container.removeEventListener('pointerleave', onLeave)
+      container.removeEventListener('wheel', onWheel, { capture: true })
       ro.disconnect()
       m.remove()
       map.current = null
@@ -2096,7 +2116,7 @@ const V7_CSS = `
   --good:#2fbf71;--goodbg:#0f2c1e;--warn:#f2b233;--warnbg:#30250b;--bad:#ef5350;--badbg:#38151a;
   --f:clamp(11px, calc(0.5vw + 0.3vh), 28px);
   height:100%;min-height:0;display:grid;/* A short window scrolls; it never cuts a card (12/30). */
-  grid-template-rows:max-content max-content minmax(40.5em,1.9fr) minmax(max-content,1fr);
+  grid-template-rows:max-content max-content minmax(39em,1.9fr) minmax(max-content,1fr);
   gap:.6em;padding:.75em .95em;background:var(--bg);color:var(--ink);
   font-family:Inter,system-ui,sans-serif;font-size:var(--f);line-height:1.3;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent;
 }
@@ -2241,7 +2261,7 @@ const V7_CSS = `
 .v7 .v-tp{border-radius:.35em;padding:.08em .45em;font-size:.88em;font-weight:600;white-space:nowrap;justify-self:end}
 /* Three cards share the middle column. On a short screen each keeps a
    readable height and the column scrolls. */
-.v7 .v-col3{grid-template-rows:minmax(12.5em,1.1fr) minmax(11.5em,.8fr) minmax(15em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-col3{grid-template-rows:minmax(12.5em,1.1fr) minmax(11.5em,.8fr) minmax(13.5em,1.2fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-tp.g{background:var(--goodbg);color:var(--good)}
 .v7 .v-tp.b{background:var(--badbg);color:var(--bad)}
 .v7 .v-tp.w{background:var(--warnbg);color:var(--warn)}

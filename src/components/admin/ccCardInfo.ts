@@ -123,6 +123,7 @@ export const CARD_INFO = {
       'People with no home county are counted as "not on the map".',
       'Click a county: in All customers its boxes are the people behind the map\'s number for that county (Now or the period picked), Ground Goat staff included, so they add up to it.',
       '"New users per week": sign-ups for each of the last 12 weeks (Monday to Sunday). Plan and period buttons do not change it.',
+      'Zoom: click the map first, then use the mouse wheel. Until you click it, the wheel scrolls the page.',
       'Updates every minute.',
     ],
     note: COMMON,
