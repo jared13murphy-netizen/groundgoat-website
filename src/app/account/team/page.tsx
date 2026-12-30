@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { askAgainIfBusy, isStopped, keepTrying, noAnswer, sendOnce, LOST_ANSWER_TEAM, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -88,11 +89,18 @@ export default function TeamPage() {
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteError, setQuoteError] = useState('')
   const [quoteNotice, setQuoteNotice] = useState('')
+  // The add-user window is open: the price is asked again by itself until it
+  // answers, and stops when the window closes.
+  const quoteOpen = useRef(false)
+  const onPage = useRef(true)
+  useEffect(() => { onPage.current = true; return () => { onPage.current = false; quoteOpen.current = false } }, [])
+  const heldUntilOnline = { alive: () => onPage.current, onWaiting: () => setError(WAITING_FOR_CONNECTION) }
   const loadQuote = useCallback(async (): Promise<AddUserQuote | null> => {
     setQuoteLoading(true)
     setQuoteError('')
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/firms/add-user-quote`)
+      const res = await keepTrying(async () => askAgainIfBusy(await fetchWithAuth(`${API_URL}/api/firms/add-user-quote`)),
+        { alive: () => quoteOpen.current })
       const body = await res.json().catch(() => null)
       if (!res.ok) throw new Error(body && typeof body.detail === 'string' ? body.detail : 'The price could not be read just now.')
       const q = readAddUserQuote(body)
@@ -101,6 +109,7 @@ export default function TeamPage() {
       return q
     } catch (err: any) {
       setQuote(null)
+      if (isStopped(err)) return null
       setQuoteError(err?.message || 'The price could not be read just now.')
       return null
     } finally {
@@ -112,6 +121,7 @@ export default function TeamPage() {
   // Also in the price-change window: the dialog says what one more user costs now and after.
   const quoteWanted = showInviteModal && (usesInviteAndPay(bill) || !!bill?.addUserOffer)
   useEffect(() => {
+    quoteOpen.current = showInviteModal
     if (quoteWanted) { void loadQuote() }
     if (!showInviteModal) { setQuote(null); setQuoteError(''); setQuoteNotice('') }
   }, [quoteWanted, showInviteModal, loadQuote])
@@ -219,7 +229,7 @@ export default function TeamPage() {
     setQuoteNotice('')
     try {
       // Create the user account as firm_user
-      const response = await fetch(`${API_URL}/api/firms/invite`, {
+      const response = await sendOnce(() => fetch(`${API_URL}/api/firms/invite`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -232,7 +242,8 @@ export default function TeamPage() {
           phone: inviteForm.phone.trim(),
           ...(inviteAndPay ? quoteInviteField(q) : {}),
         })
-      })
+      }), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
@@ -251,7 +262,7 @@ export default function TeamPage() {
             ? data.detail
             : 'Your card was declined, so no one was added and nothing was charged. Update your card under Subscription.')
         }
-        throw new Error(data.detail || 'Failed to invite team member')
+        throw new Error(data.detail || 'No one was added.')
       }
 
       const added = await response.json().catch(() => ({}))
@@ -262,7 +273,9 @@ export default function TeamPage() {
       // Refresh team list
       fetchTeamMembers(token)
     } catch (err: any) {
-      setError(err.message || 'Failed to invite team member')
+      if (isStopped(err)) return
+      if (noAnswer(err)) { fetchTeamMembers(token); setError(LOST_ANSWER_TEAM); return }
+      setError(err.message || 'No one was added.')
     } finally {
       setInviting(false)
     }
@@ -368,21 +381,24 @@ export default function TeamPage() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/firms/team/${memberId}`, {
+      const response = await sendOnce(() => fetch(`${API_URL}/api/firms/team/${memberId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      }), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.detail || 'Failed to remove team member')
+        throw new Error(data.detail || 'This person was not removed.')
       }
 
       const removed = await response.json().catch(() => ({}))
       setSuccess(removedMessage(removed?.bill_drops_on, billDate, removed?.next_bill, { trialing, trialCancelled, keptMinimum: removalKeepsMinimum(bill) ? bill.minUsers : null }))
       fetchTeamMembers(token)
     } catch (err: any) {
-      setError(err.message || 'Failed to remove team member')
+      if (isStopped(err)) return
+      if (noAnswer(err)) { fetchTeamMembers(token); setError(LOST_ANSWER_TEAM); return }
+      setError(err.message || 'This person was not removed.')
     } finally {
       setRemovingId(null)
       setMemberPendingRemoval(null)
@@ -398,15 +414,16 @@ export default function TeamPage() {
     setSuccess('')
 
     try {
-      const response = await fetch(`${API_URL}/api/firms/upgrade-seats`, {
+      const response = await sendOnce(() => fetch(`${API_URL}/api/firms/upgrade-seats`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ additional_seats: seats })
-      })
+      }), heldUntilOnline)
+      setError('')
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.detail || 'Could not add users')
+        throw new Error(data.detail || 'No users were added.')
       }
 
       const data = await response.json()
@@ -417,7 +434,9 @@ export default function TeamPage() {
       // They came here to invite someone — go straight to the invite form.
       setShowInviteModal(true)
     } catch (err: any) {
-      setError(err.message || 'Could not add users')
+      if (isStopped(err)) return
+      if (noAnswer(err)) { fetchTeamMembers(token); setError(LOST_ANSWER_TEAM); return }
+      setError(err.message || 'No users were added.')
     } finally {
       setUpgradingSeats(false)
     }
@@ -977,9 +996,8 @@ export default function TeamPage() {
                 </div>
               )}
               {inviteAndPay && !quoteLoading && quoteError && (
-                <div className="mb-6 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm flex items-center justify-between gap-3">
+                <div className="mb-6 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-sm">
                   <p className="text-red-300">{quoteError}</p>
-                  <button type="button" onClick={() => void loadQuote()} className="px-3 py-1.5 rounded-lg bg-gg-pink text-gg-black text-xs font-semibold">Try again</button>
                 </div>
               )}
               {dialogCapText && !quoteLoading && (

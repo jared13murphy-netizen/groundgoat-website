@@ -95,7 +95,6 @@ assert.equal(cleanCode(''), '')
   const exp = magicLinkProblem('This magic link has expired', false, true)
   assert.equal(exp.toSignup, true)
   assert.equal(magicLinkProblem('Invalid magic link', false, true).toSignup, true)
-  assert.equal(magicLinkProblem('network', false, true).retry, true)
   // ordinary links unchanged
   assert.equal(magicLinkProblem('This magic link has expired', false).toSignup, undefined)
 }

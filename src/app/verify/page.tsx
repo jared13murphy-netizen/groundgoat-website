@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
+import { keepTrying, linkHeaders, readOrAskAgain, isStopped, STILL_CONNECTING } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -12,8 +13,9 @@ function VerifyContent() {
   const router = useRouter()
   const token = searchParams.get('token')
   
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
+  const [status, setStatus] = useState<'loading' | 'success' | 'used' | 'error'>('loading')
   const [message, setMessage] = useState('')
+  const [waiting, setWaiting] = useState(false)
 
   useEffect(() => {
     if (!token) {
@@ -22,25 +24,33 @@ function VerifyContent() {
       return
     }
 
+    let live = true
     const verifyEmail = async () => {
       try {
-        const response = await fetch(`${API_URL}/api/auth/verify?token=${token}`)
-        const data = await response.json()
-        
+        const response = await keepTrying(
+          async (tries) => readOrAskAgain(await fetch(`${API_URL}/api/auth/verify?token=${encodeURIComponent(token)}`,
+            { headers: linkHeaders(tries), signal: AbortSignal.timeout?.(20000) })),
+          { alive: () => live, onWaiting: () => setWaiting(true) },
+        )
         if (response.ok) {
           setStatus('success')
           setMessage('Your email has been verified!')
+        } else if (response.body?.code === 'already_used') {
+          setStatus('used')
+          setMessage(response.body.detail)
         } else {
           setStatus('error')
-          setMessage(data.detail || 'Verification failed. The link may be expired.')
+          setMessage(response.body?.detail || 'This link was already used or has expired.')
         }
       } catch (err) {
+        if (isStopped(err)) return
         setStatus('error')
-        setMessage('We could not confirm your email just now.')
+        setMessage('This link was already used or has expired.')
       }
     }
 
     verifyEmail()
+    return () => { live = false }
   }, [token])
 
   return (
@@ -54,7 +64,7 @@ function VerifyContent() {
                 Verifying Your Email
               </h1>
               <p className="text-gg-gray-400">
-                Please wait...
+                {waiting ? STILL_CONNECTING : 'Please wait...'}
               </p>
             </>
           )}
@@ -74,11 +84,26 @@ function VerifyContent() {
             </>
           )}
 
+          {status === 'used' && (
+            <>
+              <CheckCircle className="text-green-500 mx-auto mb-4" size={64} />
+              <h1 className="font-display text-2xl font-bold text-white mb-4">
+                Link Already Used
+              </h1>
+              <p className="text-gg-gray-400 mb-8">
+                {message}
+              </p>
+              <Link href="/signin" className="btn-primary inline-block">
+                Sign In
+              </Link>
+            </>
+          )}
+
           {status === 'error' && (
             <>
               <XCircle className="text-red-500 mx-auto mb-4" size={64} />
               <h1 className="font-display text-2xl font-bold text-white mb-4">
-                Verification Failed
+                Link Not Valid
               </h1>
               <p className="text-gg-gray-400 mb-8">
                 {message}

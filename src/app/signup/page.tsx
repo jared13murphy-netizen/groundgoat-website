@@ -6,10 +6,11 @@ import Link from 'next/link'
 import { Check, ArrowLeft, ArrowRight, Eye, EyeOff, MapPin, ChevronDown, X, Loader2, Building2, Users, Plus, Mail } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation, getStateFullName } from '@/data/counties'
 import { parseApiError } from '@/lib/parseApiError'
+import { keepTrying, sendCheckout, sendOnce, askAgainIfBusy, askAgainIfGateway, isStopped, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, planTotal, cycleUnit, planFeatures } from '@/config/pricing'
 import { usePlanSwitch } from '@/hooks/usePlanSwitch'
-import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
+import { firmLines, firmTotal, firmPaidUsers, money, statePlanPriceNote, plansGate, plansRetryWaitMs, PLANS_RETRY_DELAYS_MS } from '@/lib/planSwitch'
 import { isUsPhone } from '@/lib/usPhone'
 import { PROMISE_BROKEN_TEXT, fetchTrialResume, hasPlanOn, promiseBroken, readTrialEligible, signupTrialEligible, trialCopy, type TrialResume } from '@/lib/trialCopy'
 import { WhatIsGroundGoatButton } from '@/components/PromoVideo'
@@ -23,10 +24,12 @@ import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRoute'
-import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
+import { useKeepReaching } from '@/lib/useKeepReaching'
 import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
+const TOO_MANY_TRIES = 'Too many tries. This opens again within a minute.'
+const SIGNUP_ENDED_FRESH = 'That sign-up ended before it was finished. Your email is still here. Choose a password and a new code goes out.'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 
@@ -135,26 +138,20 @@ function SignUpContent() {
   const planSwitch = usePlanSwitch()
   const nationwide = planSwitch.nationwide
   // The price list carries the switch. If it cannot be read (and this browser
-  // has no earlier answer), sign-up never guesses "switch off": a few quick
-  // retries, then "We couldn't load the plans" — no state picker, no checkout.
-  const [plansRetriesLeft, setPlansRetriesLeft] = useState(PLANS_RETRY_DELAYS_MS.length)
-  const [plansRetrying, setPlansRetrying] = useState(false)
-  const gate = plansGate(planSwitch.ready, planSwitch.known, plansRetrying ? 1 : plansRetriesLeft)
+  // has no earlier answer), sign-up never guesses "switch off": it keeps
+  // asking by itself, and says so after a few quick tries — no state picker,
+  // no checkout meanwhile.
+  const [plansAsks, setPlansAsks] = useState(0)
+  const gate = plansGate(planSwitch.ready, planSwitch.known, Math.max(0, PLANS_RETRY_DELAYS_MS.length - plansAsks))
   const reloadPlans = planSwitch.reload
   useEffect(() => {
-    if (!planSwitch.ready || planSwitch.known || plansRetriesLeft <= 0) return
+    if (!planSwitch.ready || planSwitch.known) return
     let cancelled = false
-    const wait = PLANS_RETRY_DELAYS_MS[Math.max(0, PLANS_RETRY_DELAYS_MS.length - plansRetriesLeft)]
-    setPlansRetrying(true)
     const t = window.setTimeout(() => {
-      reloadPlans().finally(() => {
-        if (cancelled) return
-        setPlansRetrying(false)
-        setPlansRetriesLeft((n) => n - 1)
-      })
-    }, wait)
+      reloadPlans().finally(() => { if (!cancelled) setPlansAsks((n) => n + 1) })
+    }, plansRetryWaitMs(plansAsks))
     return () => { cancelled = true; window.clearTimeout(t) }
-  }, [planSwitch.ready, planSwitch.known, plansRetriesLeft, reloadPlans])
+  }, [planSwitch.ready, planSwitch.known, plansAsks, reloadPlans])
   const firmPricing = planSwitch.firm
   const firmPerUser = firmPricing.perUser
   // Signed in already with no account details on this form (sent here from
@@ -162,6 +159,13 @@ function SignUpContent() {
   // return to the account form, which then fails with "already registered"
   // (12/20). Read after mount (localStorage), never during the first render.
   const [hasSession, setHasSession] = useState(false)
+  // Still on this page: a wait for the connection never acts after leaving.
+  const onPage = useRef(true)
+  useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
+  // The code requests wait and finish on their own; typing something else ends the wait.
+  const { send, stop, note: sendNote } = useKeepReaching(API_URL)
+  const stopWaiting = () => { const was = stop(); if (was) setLoading(false); return was }
+  const heldUntilOnline = { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) }
   useEffect(() => {
     try { setHasSession(!!localStorage.getItem('auth_token')) } catch { setHasSession(false) }
   }, [step])
@@ -282,7 +286,6 @@ function SignUpContent() {
   // email's link was tapped. `codeResumed` = this page load came back to it.
   const [resumeToken, setResumeToken] = useState<string | null>(null)
   const [codeResumed, setCodeResumed] = useState(false)
-  const [signupEnded, setSignupEnded] = useState(false)
   // A county to put back once its state's county list has loaded (the
   // state change below empties the county).
   const pendingHomeCounty = useRef<string | null>(null)
@@ -389,6 +392,7 @@ function SignUpContent() {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
     setError('')
+    stopWaiting()
   }
 
   const [firmLogoError, setFirmLogoError] = useState('')
@@ -429,6 +433,7 @@ function SignUpContent() {
   const handleCodeChange = (value: string) => {
     setVerificationCode(cleanCode(value))
     setError('')
+    return stopWaiting()
   }
 
   const validateStep1 = () => {
@@ -659,6 +664,7 @@ function SignUpContent() {
   }
 
   const sendVerificationCode = async () => {
+    let over = false
     setLoading(true)
     setError('')
 
@@ -667,7 +673,7 @@ function SignUpContent() {
 
       // Sent again by itself (and by the second route) when no answer comes
       // back; a repeat gets the same code (lib/apiReach, 12/23).
-      const response = await reach(API_URL, '/api/auth/send-code', {
+      const response = await send('/api/auth/send-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -690,7 +696,7 @@ function SignUpContent() {
           ...adClickForSignup(),
           ...firstTouchForSignup(),
         }),
-      }, { action: 'send_code', email: trimmedEmail, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'send_code', email: trimmedEmail })
 
       if (response.ok) {
         setError('')
@@ -699,18 +705,18 @@ function SignUpContent() {
         setResumeToken(rt)
         if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
         setCodeResumed(false)
-        setSignupEnded(false)
         setCodeSent(true)
         setResendCountdown(60)
         setVerificationCode('')
       } else {
         const data = await response.json().catch(() => ({}))
-        throw new Error(parseApiError(data, 'Failed to send verification code'))
+        throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The code was not sent.'))
       }
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Failed to send verification code'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'The code was not sent.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -723,23 +729,26 @@ function SignUpContent() {
   }
 
   const emailFreshCode = async () => {
+    let over = false
     setLoading(true)
     setError('')
     try {
-      const response = await reach(API_URL, '/api/auth/resend-code', {
+      const response = await send('/api/auth/resend-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
-      }, { action: 'resend_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'resend_code', email: formData.email })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(parseApiError(data, 'Failed to send verification code'))
+      if (data?.code === 'signup_ended') { freshSignup(); return }
+      if (!response.ok) throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The code was not sent.'))
       setError('')
       setResendCountdown(60)
       setVerificationCode('')
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Failed to send verification code'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'The code was not sent.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -771,18 +780,19 @@ function SignUpContent() {
       return
     }
 
+    let over = false
     setLoading(true)
     setError('')
 
     try {
-      const response = await reach(API_URL, '/api/auth/verify-code', {
+      const response = await send('/api/auth/verify-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email.trim().toLowerCase(),
           code: code,
         }),
-      }, { action: 'verify_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'verify_code', email: formData.email })
 
       if (response.ok) {
         setError('')
@@ -826,7 +836,7 @@ function SignUpContent() {
 
           if (!registerResponse.ok) {
             const regData = await registerResponse.json().catch(() => ({}))
-            throw new Error(regData.detail || 'Registration failed')
+            throw new Error(regData.detail || 'Your account was not created.')
           }
 
           const authData = await registerResponse.json()
@@ -854,12 +864,13 @@ function SignUpContent() {
       } else {
         const data = await response.json().catch(() => ({}))
         if (response.status === 400) funnelEvent(API_URL, 'code_entered_wrong', codeFunnelOpts())
-        throw new Error(parseApiError(data, 'Invalid verification code'))
+        throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'Invalid verification code'))
       }
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Verification failed'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'Your code was not checked.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -1016,8 +1027,7 @@ function SignUpContent() {
           // An older session: no sign-up was made here, so the referral stays.
           const tok = safeStorage.get('auth_token')
           if (tok) { await continueSignedIn(tok, safeStorage.get('refresh_token')); return }
-          clearResume()
-          setSignupEnded(true)
+          freshSignup() // by itself, everything typed still there (12/30)
         }
       } catch {
         // offline for a moment: the next check tries again
@@ -1058,10 +1068,20 @@ function SignUpContent() {
     clearResume()
     setResumeToken(null)
     setCodeResumed(false)
-    setSignupEnded(false)
     setCodeSent(false)
     setVerificationCode('')
     setError('')
+    stopWaiting()
+  }
+
+  // The pending sign-up is gone from the server and this page (back from a
+  // reload) no longer has the password: the form again, everything typed
+  // still in it (12/30). With the password, resendCode starts one by itself.
+  const freshSignup = () => {
+    useDifferentEmail()
+    setVerificationToken(null)
+    setStep(1)
+    setError(SIGNUP_ENDED_FRESH)
   }
 
   // The same on the plan step (12/28, a shared computer): nothing of the
@@ -1119,7 +1139,7 @@ function SignUpContent() {
       planStepLogged.current = true
       funnelEvent(API_URL, 'plan_screen_viewed', funnelOpts('signup plan step'))
     }
-    if ((step === 2 || step === 3) && gate === 'failed' && !plansFailLogged.current) {
+    if ((step === 2 || step === 3) && gate === 'waiting' && !plansFailLogged.current) {
       plansFailLogged.current = true
       funnelEvent(API_URL, 'plans_load_failed', funnelOpts())
     }
@@ -1189,17 +1209,19 @@ function SignUpContent() {
     setValidatingPromo(true)
     setPromoValidation(null)
     try {
-      const res = await fetch(`${API_URL}/api/promo-codes/validate`, {
+      // Only looks the code up, so asking again is harmless.
+      const res = await keepTrying(async () => askAgainIfBusy(await fetch(`${API_URL}/api/promo-codes/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // The plan actually being bought — not always 'firm' (audit 11/12: a
         // firm-only code was shown as valid on a Basic sign-up).
         body: JSON.stringify({ code: promoCode.trim(), subscription_type: selectedPlan }),
-      })
+      })), { alive: () => onPage.current })
       const data = await res.json()
       setPromoValidation(data)
-    } catch {
-      setPromoValidation({ valid: false, error: 'Failed to validate promo code' })
+    } catch (err) {
+      if (isStopped(err)) return
+      setPromoValidation({ valid: false, error: 'This code was not checked, so it is not applied.' })
     } finally {
       setValidatingPromo(false)
     }
@@ -1249,9 +1271,11 @@ function SignUpContent() {
     setError('')
     
     try {
-      const response = await fetch(`${API_URL}/api/auth/firm-checkout`, {
+      // Sent again by itself with one key per press: one checkout (keepTrying).
+      const response = await sendCheckout((once) => fetch(`${API_URL}/api/auth/firm-checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...once },
+        signal: AbortSignal.timeout?.(60000),
         body: JSON.stringify({
           admin_email: formData.email,
           // A page back from a reload has no password: the verified
@@ -1288,7 +1312,8 @@ function SignUpContent() {
           logo_base64: firmData.firmLogo || null,
           ...firstTouchForSignup(),
         }),
-      })
+      }), heldUntilOnline)
+      setError('')
 
       if (response.ok) {
         const data = await response.json()
@@ -1309,6 +1334,7 @@ function SignUpContent() {
         throw new Error(`firm checkout HTTP ${response.status}`)
       }
     } catch (err: any) {
+      if (isStopped(err)) return
       console.error('Firm registration error:', err)
       setError(paymentErrorText(err))
       setStep(4)
@@ -1356,7 +1382,11 @@ function SignUpContent() {
       } else {
         // Attempt registration; if the account already exists, fall back to login
         let authData
-        const registerResponse = await fetch(`${API_URL}/api/auth/register`, {
+        // One account per email on the server: if a lost answer was really a
+        // yes, the repeat says "already registered" and the log-in below goes
+        // on. Without the password here it cannot, so then it is sent once.
+        const registerResponse = await keepTrying(() => sendOnce(async () => {
+          const r = await fetch(`${API_URL}/api/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1378,7 +1408,10 @@ function SignUpContent() {
             ...adClickForSignup(),
             ...firstTouchForSignup(),
           }),
-        })
+          })
+          return formData.password ? askAgainIfGateway(r) : r
+        }, heldUntilOnline), { ...heldUntilOnline, maxTries: formData.password ? 4 : 1, onWaiting: () => setError(STILL_CONNECTING) })
+        setError('')
 
         if (!registerResponse.ok) {
           const data = await registerResponse.json().catch(() => ({}))
@@ -1388,14 +1421,14 @@ function SignUpContent() {
             // Nothing to come back to: no resume token, nothing is saved again.
             if (!formData.password) { clearResume(); setResumeToken(null); throw new CustomerMessage(EMAIL_HAS_ACCOUNT) }
             // Account already exists — log in and continue to checkout
-            const loginResponse = await fetch(`${API_URL}/api/auth/login`, {
+            const loginResponse = await keepTrying(async () => askAgainIfGateway(await fetch(`${API_URL}/api/auth/login`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 email: trimmedEmail,
                 password: formData.password,
               }),
-            })
+            })), { alive: () => onPage.current, maxTries: 4 })
             if (!loginResponse.ok) {
               // Say the true thing for each answer (12/28): a wrong password,
               // too many tries, or our own fault (the payment-error line).
@@ -1454,12 +1487,15 @@ function SignUpContent() {
         ? (homeStateAbbr ? [homeStateAbbr] : [])
         : selectedAreas.map(area => getStateAbbreviation(area.state))
       if (checkoutStates.length > 0) {
-        const checkoutResponse = await fetch(`${API_URL}/api/subscriptions/checkout`, {
+        // Sent again by itself with one key per press: one checkout (keepTrying).
+        const checkoutResponse = await sendCheckout((once) => fetch(`${API_URL}/api/subscriptions/checkout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${accessToken}`
+            'Authorization': `Bearer ${accessToken}`,
+            ...once,
           },
+          signal: AbortSignal.timeout?.(60000),
           body: JSON.stringify({
             subscription_type: selectedPlan,
             state: checkoutStates[0],
@@ -1474,7 +1510,8 @@ function SignUpContent() {
             // with a button back to the app.
             app_origin: appOrigin(),
           }),
-        })
+        }), heldUntilOnline)
+        setError('')
 
         if (checkoutResponse.ok) {
           const checkoutData = await checkoutResponse.json()
@@ -1501,6 +1538,7 @@ function SignUpContent() {
       router.push('/account?welcome=true')
       
     } catch (err: any) {
+      if (isStopped(err)) return
       console.error('Registration error:', err)
       reportPaymentError(API_URL, typeof window !== 'undefined' ? safeStorage.get('auth_token') : null, err)
       setError(paymentErrorText(err))
@@ -1794,6 +1832,10 @@ function SignUpContent() {
                   <p className="text-red-400 text-sm">{error}</p>
                 )}
 
+                {sendNote && (
+                  <p className="text-gg-gray-300 text-sm" role="status">{sendNote}</p>
+                )}
+
                 <button
                   onClick={handleContinue}
                   disabled={loading || !agreedToTerms || !agreedToPrivacy}
@@ -1822,78 +1864,69 @@ function SignUpContent() {
                 </p>
               </div>
 
-              {signupEnded ? (
-                <div className="text-center" data-testid="signup-ended">
-                  <p className="text-white mb-4">This sign-up is already finished or has ended.</p>
-                  <Link href="/signin" className="btn-primary inline-flex items-center justify-center gap-2 w-full mb-3">Sign In</Link>
-                  <button type="button" onClick={useDifferentEmail} className="text-gg-pink hover:underline text-sm">
-                    Start again
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
-                    6-digit code
-                  </label>
-                  <input
-                    id="signup-code"
-                    ref={codeInputRef}
-                    name="one-time-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]*"
-                    maxLength={6}
-                    value={verificationCode}
-                    onChange={(e) => {
-                      const v = cleanCode(e.target.value)
-                      handleCodeChange(v)
-                      // Filled from the phone's suggestion or pasted whole: go on.
-                      if (v.length === 6 && !loading) verifyCode(v)
-                    }}
-                    onFocus={scrollCodeIntoView}
-                    onKeyDown={(e) => { if (e.key === 'Enter') verifyCode() }}
-                    className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
-                    data-testid="code-input"
-                  />
+              <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
+                6-digit code
+              </label>
+              <input
+                id="signup-code"
+                ref={codeInputRef}
+                name="one-time-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={verificationCode}
+                onChange={(e) => {
+                  const v = cleanCode(e.target.value)
+                  const wasWaiting = handleCodeChange(v)
+                  // Filled from the phone's suggestion or pasted whole: go on.
+                  if (v.length === 6 && (!loading || wasWaiting)) verifyCode(v)
+                }}
+                onFocus={scrollCodeIntoView}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !loading) verifyCode() }}
+                className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
+                data-testid="code-input"
+              />
 
-                  {error && (
-                    <p className="text-red-400 text-sm text-center mb-3">{error}</p>
-                  )}
-
-                  <button
-                    onClick={() => verifyCode()}
-                    disabled={loading}
-                    className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
-                  >
-                    {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
-                  </button>
-
-                  <div className="flex items-center justify-between gap-3 text-sm" data-testid="code-actions">
-                    {resendCountdown > 0 ? (
-                      <span className="text-gg-gray-400">Resend code in {resendCountdown}s</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={resendCode}
-                        disabled={loading}
-                        className="text-gg-pink hover:underline"
-                        data-testid="resend-code"
-                      >
-                        Resend code
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={useDifferentEmail}
-                      className="text-gg-gray-400 hover:text-white"
-                      data-testid="different-email"
-                    >
-                      Use a different email
-                    </button>
-                  </div>
-                </>
+              {error && (
+                <p className="text-red-400 text-sm text-center mb-3">{error}</p>
               )}
+              {sendNote && (
+                <p className="text-gg-gray-300 text-sm text-center mb-3" role="status">{sendNote}</p>
+              )}
+
+              <button
+                onClick={() => verifyCode()}
+                disabled={loading}
+                className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
+              >
+                {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
+              </button>
+
+              <div className="flex items-center justify-between gap-3 text-sm" data-testid="code-actions">
+                {resendCountdown > 0 ? (
+                  <span className="text-gg-gray-400">Resend code in {resendCountdown}s</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={resendCode}
+                    disabled={loading}
+                    className="text-gg-pink hover:underline"
+                    data-testid="resend-code"
+                  >
+                    Resend code
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={useDifferentEmail}
+                  className="text-gg-gray-400 hover:text-white"
+                  data-testid="different-email"
+                >
+                  Use a different email
+                </button>
+              </div>
             </div>
           )}
 
@@ -1905,15 +1938,8 @@ function SignUpContent() {
                 <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto" aria-label="Loading the plans" />
               ) : (
                 <>
-                  <p className="text-white mb-5">We couldn&apos;t load the plans.</p>
-                  <button
-                    type="button"
-                    onClick={() => setPlansRetriesLeft(PLANS_RETRY_DELAYS_MS.length)}
-                    className="btn-primary inline-flex items-center justify-center gap-2"
-                    data-testid="plans-retry"
-                  >
-                    Try again
-                  </button>
+                  <Loader2 size={28} className="animate-spin text-gg-gray-400 mx-auto mb-5" />
+                  <p className="text-white" data-testid="plans-waiting">{STILL_CONNECTING}</p>
                 </>
               )}
             </div>
@@ -2778,7 +2804,7 @@ function SignUpContent() {
                     onClick={() => setStep(selectedPlan === 'firm' ? 4 : skipConfirm ? 2 : 3)}
                     className="btn-secondary"
                   >
-                    Try Again
+                    Back
                   </button>
                 </div>
               )}

@@ -3,13 +3,15 @@
 // hasNoPlan (active / trialing / past_due count as a plan; cancelled and
 // expired do not) and lib/freeAccount.
 
-/** What the sign-in button's failure says. `status` = the HTTP answer,
- *  null = the request never got an answer (no network, blocked, timed out). */
-export function signinErrorText(status: number | null): string {
-  if (status === null) return "We couldn't reach Ground Goat from this device."
+/** The same words as the app (utils/signInError.js). Only after our server
+ *  itself answered with an error several times (lib/keepReaching). */
+export const SIGN_IN_DOWN = 'Sign-in did not go through. For help, email info@groundgoat.com.'
+
+/** What the sign-in button's failure says. `status` = the HTTP answer. */
+export function signinErrorText(status: number): string {
   if (status === 429) return 'Too many tries. Sign-in opens again in a minute.'
   if (status === 403) return 'This account is turned off. Email info@groundgoat.com and we will help.'
-  if (status >= 500) return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
+  if (status >= 500) return SIGN_IN_DOWN
   return 'Incorrect email or password'
 }
 
@@ -24,11 +26,12 @@ export function forgotPasswordErrorText(status: number): string {
   // Backend /api/auth/forgot-password: limiter 5/minute per address.
   if (status === 429) return 'Too many tries. Password reset opens again in a minute.'
   if (status === 422 || status === 400) return 'Please enter a valid email address.'
-  return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
+  return 'The reset email did not send. For help, email info@groundgoat.com.'
 }
 
-/** Signed in, but the profile or plan check could not be read. */
-export const SIGNIN_PROFILE_RETRY = "You're signed in, but your account did not load."
+/** Signed in, and the profile or plan check has not answered yet: the page
+ *  keeps asking by itself. */
+export const SIGNIN_STILL_LOADING = "You're signed in. Your account is still loading and will open on its own."
 
 const STAFF_OR_FIRM = ['groundgoat_admin', 'groundgoat_sales', 'firm_admin', 'firm_user']
 
@@ -96,7 +99,7 @@ export function whoAmIOutcome(status: number | null): 'ok' | 'signed_out' | 'ask
   return 'ask_again'
 }
 
-/** Waits between asks: quick at first, then every 15 s. */
+/** Waits between asks: quick at first, then every 15 s (= keepTrying's). */
 export function whoAmIWaitMs(attempt: number): number {
   return Math.min(15000, 2000 * Math.pow(2, Math.max(0, attempt)))
 }

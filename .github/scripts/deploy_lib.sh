@@ -142,7 +142,7 @@ $*"
 
 # Registry login on a server (prefix for remote scripts).
 remote_ghcr_login() {
-  printf "printf '%%s' '%s' | sudo docker login ghcr.io -u '%s' --password-stdin >/dev/null 2>&1\n" "$GHCR_TOKEN" "$GHCR_USER"
+  printf "printf '%%s' '%s' | sudo docker login ghcr.io -u '%s' --password-stdin >/dev/null 2>/tmp/ghcr_login.err || { echo registry sign-in failed on \$(hostname): \$(tail -n 1 /tmp/ghcr_login.err) -- disk: \$(df -h / | tail -n 1); exit 1; }\n" "$GHCR_TOKEN" "$GHCR_USER"
 }
 
 # --- run several labelled jobs at once ------------------------------------

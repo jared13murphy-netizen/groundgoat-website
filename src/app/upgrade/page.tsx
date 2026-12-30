@@ -3,11 +3,12 @@
 import { upgradeRoute } from '@/lib/upgradeLanding'
 import { appOrigin, rememberAppOrigin } from '@/lib/appOrigin'
 import { funnelEvent } from '@/lib/funnelEvent'
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { MapPin, ArrowLeft, Loader2, ChevronDown, Lock } from 'lucide-react'
 import { parseApiError } from '@/lib/parseApiError'
+import { sendCheckout, isStopped, STILL_CONNECTING, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { CustomerMessage, paymentErrorText, reportPaymentError } from '@/lib/paymentError'
 import { PRICING, MAX_STATES, formatPrice, cycleUnit, type BillingCycle } from '@/config/pricing'
 import { STATE_ABBREVIATIONS, getStateAbbreviation, getStateFullName } from '@/data/counties'
@@ -98,6 +99,8 @@ function UpgradePageContent() {
   const [selectedState, setSelectedState] = useState('')
   const [selectedCounty, setSelectedCounty] = useState('')
   const [addingArea, setAddingArea] = useState(false)
+  const onPage = useRef(true)
+  useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
   const [loadingStates, setLoadingStates] = useState(false)
   const [loadingCounties, setLoadingCounties] = useState(false)
   const [showStateDropdown, setShowStateDropdown] = useState(false)
@@ -170,7 +173,7 @@ function UpgradePageContent() {
           setIsLoggedIn(false)
           return
         }
-        throw new Error('Failed to fetch areas')
+        throw new Error('Your plan did not open. Email info@groundgoat.com and we will help.')
       }
       const data = await response.json()
       // Free account (owner 12/17): every state is already included.
@@ -180,7 +183,7 @@ function UpgradePageContent() {
       }
       setAreasData(data)
     } catch (err: any) {
-      setError(err.message || 'Failed to load areas')
+      setError(err.message || 'Your plan did not open.')
     } finally {
       setLoading(false)
     }
@@ -261,12 +264,15 @@ function UpgradePageContent() {
     try {
       const subscriptionType = 'basic_state'
 
-      const response = await fetch(`${API_URL}/api/subscriptions/checkout`, {
+      // Sent again by itself with one key per press: one checkout (keepTrying).
+      const response = await sendCheckout((once) => fetch(`${API_URL}/api/subscriptions/checkout`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...once,
         },
+        signal: AbortSignal.timeout?.(60000),
         body: JSON.stringify({
           subscription_type: subscriptionType,
           // selectedState is already an abbreviation (availableStates carries
@@ -279,7 +285,8 @@ function UpgradePageContent() {
           billing_cycle: billingCycle,
           app_origin: appOrigin(),  // a tab the app opened (12/20)
         })
-      })
+      }), { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) })
+      setError('')
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
         if (response.status < 500) throw new CustomerMessage(parseApiError(data, ''))
@@ -293,6 +300,7 @@ function UpgradePageContent() {
         router.push('/account/areas')
       }
     } catch (err: any) {
+      if (isStopped(err)) return
       reportPaymentError(API_URL, token, err)
       setError(paymentErrorText(err))
     } finally {
