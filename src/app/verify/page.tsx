@@ -13,7 +13,7 @@ function VerifyContent() {
   const router = useRouter()
   const token = searchParams.get('token')
   
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
+  const [status, setStatus] = useState<'loading' | 'success' | 'used' | 'error'>('loading')
   const [message, setMessage] = useState('')
   const [waiting, setWaiting] = useState(false)
 
@@ -35,6 +35,9 @@ function VerifyContent() {
         if (response.ok) {
           setStatus('success')
           setMessage('Your email has been verified!')
+        } else if (response.body?.code === 'already_used') {
+          setStatus('used')
+          setMessage(response.body.detail)
         } else {
           setStatus('error')
           setMessage(response.body?.detail || 'This link was already used or has expired.')
@@ -77,6 +80,21 @@ function VerifyContent() {
               </p>
               <Link href="/account" className="btn-primary inline-block">
                 Go to Account
+              </Link>
+            </>
+          )}
+
+          {status === 'used' && (
+            <>
+              <CheckCircle className="text-green-500 mx-auto mb-4" size={64} />
+              <h1 className="font-display text-2xl font-bold text-white mb-4">
+                Link Already Used
+              </h1>
+              <p className="text-gg-gray-400 mb-8">
+                {message}
+              </p>
+              <Link href="/signin" className="btn-primary inline-block">
+                Sign In
               </Link>
             </>
           )}

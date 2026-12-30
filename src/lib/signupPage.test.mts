@@ -48,14 +48,14 @@ async function toPlanStep(b: Browser, server: Server, query = '', email?: string
   const p = await signup(b, server, query)
   return fillToPlanStep(p, email)
 }
-async function fillForm(p: Page, email: string) {
+async function fillForm(p: Page, email: string, sent = true) {
   for (const [k, v] of Object.entries({ firstName: 'Vera', lastName: 'Test', phone: '(515) 555-0142', email,
     password: 'secret-pw-1', confirmPassword: 'secret-pw-1' })) await p.type(k, v)
   await p.tick()
   await p.press('Select...'); await p.press('Iowa')
   await p.press('Select...'); await p.press('Polk')
   await p.press('Send Verification Code')
-  assert.ok(p.text().includes('Check Your Email') && p.text().includes(email), p.text())
+  if (sent) assert.ok(p.text().includes('Check Your Email') && p.text().includes(email), p.text())
 }
 async function fillToPlanStep(p: Page, email = 'vera@ggtest.example') {
   await fillForm(p, email)
@@ -107,6 +107,89 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
   assert.ok(r.all().some(e => e.t === 'input' && e.p.value === 'vera@ggtest.example'))
   assert.ok(!/start(ing)? again|try again/i.test(r.text()))
   r.close()
+}
+
+// ---- the page itself hears that the sign-up ended: the form at once, nothing to press, everything typed kept (12/30) ----
+for (const reload of [false, true]) {
+  const b = newBrowser(); const { server } = makeServer(); let ended = false
+  const srv: Server = (path, x) => path === '/api/auth/signup-status' && ended ? { body: { status: 'ended' } } : server(path, x)
+  let p = await signup(b, srv); await fillForm(p, 'vera@ggtest.example')
+  ended = true
+  if (reload) { p.close(); p = await signup(b, srv) } else await p.tell('focus', {})
+  assert.ok(p.has('Send Verification Code') && p.text().includes('Your email is still here.'), p.text())
+  assert.ok(!p.has('New sign-up'))
+  const typed = p.all().filter(e => e.t === 'input').map(e => e.p.value)
+  assert.ok(typed.includes('vera@ggtest.example') && (reload || typed.includes('secret-pw-1')))
+  assert.equal(p.calls.filter(c => c.path === '/api/auth/send-code').length, reload ? 0 : 1, 'no code is sent by itself: two open tabs would never stop')
+  p.close()
+}
+
+// ---- too fast: said so, not "Invalid verification code", also from a server without the words ----
+for (const body of [{ detail: 'Too many tries. This opens again within a minute.' }, { error: 'Rate limit exceeded: 10 per 1 minute' }]) {
+  const b = newBrowser(); const { server } = makeServer()
+  const p = await signup(b, (path, x) => path === '/api/auth/verify-code' ? { status: 429, body } : server(path, x))
+  await fillForm(p, 'vera@ggtest.example'); await p.type('signup-code', '123456')
+  assert.ok(p.text().includes('Too many tries. This opens again within a minute.') && !p.text().includes('Invalid'), p.text())
+  p.close()
+}
+
+// ---- the email's verify link, opened again after it worked ----
+for (const [body, title, to] of [
+  [{ detail: 'This link was already used. Your email is verified and you can sign in.', code: 'already_used' }, 'Link Already Used', true],
+  [{ detail: 'Invalid or expired verification link' }, 'Link Not Valid', false]] as const) {
+  const p = await openPage('app/verify/page.tsx', `${SITE}/verify?token=t`, newBrowser(), () => ({ status: 400, body }), stubs)
+  assert.ok(p.text().includes(title) && p.text().includes(body.detail), p.text())
+  assert.equal(p.has('Sign In'), to)
+  if (to) assert.equal(p.link('Sign In'), '/signin')
+  p.close()
+}
+
+// ---- our server gone for 20 s and more (no answer, or 503): sign-in, Continue, the code and the
+// reset email wait with the calm line, then finish by themselves; nobody presses twice (12/30) ----
+{
+  const real = globalThis.setTimeout
+  // Every wait ends at once, so the outage is counted in requests: 24 lost ones = 6 rounds of 4 (about a minute).
+  ;(globalThis as any).setTimeout = (f: any, ms: number, ...a: any[]) => real(f, ms >= 1000 && ms < 12000 || ms === 15000 ? 1 : ms, ...a)
+  try {
+    for (const how of ['lost', 503] as const) {
+      const outage = (path: string, server: Server) => {
+        const o = { down: false, sends: 0 }
+        const srv: Server = (p, x) => {
+          if (p !== path) return server(p, x)
+          o.sends++
+          if (o.down) { if (how === 'lost') throw new TypeError('Failed to fetch'); return { status: how } }
+          return server(p, x)
+        }
+        return { o, srv }
+      }
+      const until = async (p: Page, done: () => boolean) => {
+        for (let i = 0; i < 200 && !done(); i++) {
+          assert.ok(!/couldn't reach|went wrong|did not go through|was not|did not send/i.test(p.text()), p.text())
+          await p.tell('nothing', {})
+        }
+        assert.ok(done(), p.text())
+      }
+      for (const [path, open, press, done] of [
+        ['/api/auth/login', '/signin', async (p: Page) => { await p.type('email', 'vera@ggtest.example'); await p.type('password', 'secret-pw-1'); await p.submit() }, (p: Page) => p.pushed.length === 1],
+        ['/api/auth/forgot-password', '/signin', async (p: Page) => { await p.press('Forgot password?'); await p.type('email', 'vera@ggtest.example'); await p.submit() }, (p: Page) => p.text().includes('Check Your Email')],
+        ['/api/auth/send-code', '/signup', async (p: Page) => { await fillForm(p, 'vera@ggtest.example', false) }, atCodeStep],
+        ['/api/auth/verify-code', '/signup', async (p: Page) => { await fillForm(p, 'vera@ggtest.example'); await p.type('signup-code', '123456') }, atPlanStep],
+      ] as const) {
+        const { server } = makeServer(); const { o, srv } = outage(path, server)
+        const p = await openPage(`app${open}/page.tsx`, SITE + open, newBrowser(), srv, stubs)
+        o.down = true
+        await press(p)
+        await until(p, () => o.sends >= 24)
+        assert.ok(p.text().includes('This will finish on its own.'), p.text())
+        o.down = false
+        await until(p, () => done(p))
+        const n = o.sends
+        await p.tell('nothing', {})
+        assert.equal(o.sends, n, `${path}: asked until it answered, then never again`)
+        p.close()
+      }
+    }
+  } finally { globalThis.setTimeout = real }
 }
 
 // ---- a plan just clicked wins over the saved one; a change on the page survives a reload ----

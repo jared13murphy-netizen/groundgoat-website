@@ -28,6 +28,7 @@ import { useKeepReaching } from '@/lib/useKeepReaching'
 import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
+const TOO_MANY_TRIES = 'Too many tries. This opens again within a minute.'
 const SIGNUP_ENDED_FRESH = 'That sign-up ended before it was finished. Your email is still here. Choose a password and a new code goes out.'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -285,7 +286,6 @@ function SignUpContent() {
   // email's link was tapped. `codeResumed` = this page load came back to it.
   const [resumeToken, setResumeToken] = useState<string | null>(null)
   const [codeResumed, setCodeResumed] = useState(false)
-  const [signupEnded, setSignupEnded] = useState(false)
   // A county to put back once its state's county list has loaded (the
   // state change below empties the county).
   const pendingHomeCounty = useRef<string | null>(null)
@@ -705,13 +705,12 @@ function SignUpContent() {
         setResumeToken(rt)
         if (rt) saveResume({ email: trimmedEmail, resumeToken: rt, firstName: formData.firstName, plan: selectedPlan, cycle: billingCycle })
         setCodeResumed(false)
-        setSignupEnded(false)
         setCodeSent(true)
         setResendCountdown(60)
         setVerificationCode('')
       } else {
         const data = await response.json().catch(() => ({}))
-        throw new Error(parseApiError(data, 'The code was not sent.'))
+        throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The code was not sent.'))
       }
     } catch (err: any) {
       if (isStopped(err)) { over = true; return } // changed or left while waiting
@@ -741,7 +740,7 @@ function SignUpContent() {
       }, { action: 'resend_code', email: formData.email })
       const data = await response.json().catch(() => ({}))
       if (data?.code === 'signup_ended') { freshSignup(); return }
-      if (!response.ok) throw new Error(parseApiError(data, 'The code was not sent.'))
+      if (!response.ok) throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'The code was not sent.'))
       setError('')
       setResendCountdown(60)
       setVerificationCode('')
@@ -865,7 +864,7 @@ function SignUpContent() {
       } else {
         const data = await response.json().catch(() => ({}))
         if (response.status === 400) funnelEvent(API_URL, 'code_entered_wrong', codeFunnelOpts())
-        throw new Error(parseApiError(data, 'Invalid verification code'))
+        throw new Error(parseApiError(data, response.status === 429 ? TOO_MANY_TRIES : 'Invalid verification code'))
       }
     } catch (err: any) {
       if (isStopped(err)) { over = true; return } // changed or left while waiting
@@ -1028,8 +1027,7 @@ function SignUpContent() {
           // An older session: no sign-up was made here, so the referral stays.
           const tok = safeStorage.get('auth_token')
           if (tok) { await continueSignedIn(tok, safeStorage.get('refresh_token')); return }
-          clearResume()
-          setSignupEnded(true)
+          freshSignup() // by itself, everything typed still there (12/30)
         }
       } catch {
         // offline for a moment: the next check tries again
@@ -1070,7 +1068,6 @@ function SignUpContent() {
     clearResume()
     setResumeToken(null)
     setCodeResumed(false)
-    setSignupEnded(false)
     setCodeSent(false)
     setVerificationCode('')
     setError('')
@@ -1867,81 +1864,69 @@ function SignUpContent() {
                 </p>
               </div>
 
-              {signupEnded ? (
-                <div className="text-center" data-testid="signup-ended">
-                  <p className="text-white mb-4">This sign-up is already finished or has ended.</p>
-                  <Link href="/signin" className="btn-primary inline-flex items-center justify-center gap-2 w-full mb-3">Sign In</Link>
-                  <button type="button" onClick={useDifferentEmail} className="text-gg-pink hover:underline text-sm">
-                    New sign-up
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
-                    6-digit code
-                  </label>
-                  <input
-                    id="signup-code"
-                    ref={codeInputRef}
-                    name="one-time-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]*"
-                    maxLength={6}
-                    value={verificationCode}
-                    onChange={(e) => {
-                      const v = cleanCode(e.target.value)
-                      const wasWaiting = handleCodeChange(v)
-                      // Filled from the phone's suggestion or pasted whole: go on.
-                      if (v.length === 6 && (!loading || wasWaiting)) verifyCode(v)
-                    }}
-                    onFocus={scrollCodeIntoView}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !loading) verifyCode() }}
-                    className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
-                    data-testid="code-input"
-                  />
+              <label htmlFor="signup-code" className="block text-sm font-medium text-gg-gray-300 mb-2 text-center">
+                6-digit code
+              </label>
+              <input
+                id="signup-code"
+                ref={codeInputRef}
+                name="one-time-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={verificationCode}
+                onChange={(e) => {
+                  const v = cleanCode(e.target.value)
+                  const wasWaiting = handleCodeChange(v)
+                  // Filled from the phone's suggestion or pasted whole: go on.
+                  if (v.length === 6 && (!loading || wasWaiting)) verifyCode(v)
+                }}
+                onFocus={scrollCodeIntoView}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !loading) verifyCode() }}
+                className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
+                data-testid="code-input"
+              />
 
-                  {error && (
-                    <p className="text-red-400 text-sm text-center mb-3">{error}</p>
-                  )}
-                  {sendNote && (
-                    <p className="text-gg-gray-300 text-sm text-center mb-3" role="status">{sendNote}</p>
-                  )}
-
-                  <button
-                    onClick={() => verifyCode()}
-                    disabled={loading}
-                    className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
-                  >
-                    {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
-                  </button>
-
-                  <div className="flex items-center justify-between gap-3 text-sm" data-testid="code-actions">
-                    {resendCountdown > 0 ? (
-                      <span className="text-gg-gray-400">Resend code in {resendCountdown}s</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={resendCode}
-                        disabled={loading}
-                        className="text-gg-pink hover:underline"
-                        data-testid="resend-code"
-                      >
-                        Resend code
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={useDifferentEmail}
-                      className="text-gg-gray-400 hover:text-white"
-                      data-testid="different-email"
-                    >
-                      Use a different email
-                    </button>
-                  </div>
-                </>
+              {error && (
+                <p className="text-red-400 text-sm text-center mb-3">{error}</p>
               )}
+              {sendNote && (
+                <p className="text-gg-gray-300 text-sm text-center mb-3" role="status">{sendNote}</p>
+              )}
+
+              <button
+                onClick={() => verifyCode()}
+                disabled={loading}
+                className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
+              >
+                {loading ? <Loader2 size={20} className="animate-spin" /> : <>Verify Code <ArrowRight size={20} /></>}
+              </button>
+
+              <div className="flex items-center justify-between gap-3 text-sm" data-testid="code-actions">
+                {resendCountdown > 0 ? (
+                  <span className="text-gg-gray-400">Resend code in {resendCountdown}s</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={resendCode}
+                    disabled={loading}
+                    className="text-gg-pink hover:underline"
+                    data-testid="resend-code"
+                  >
+                    Resend code
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={useDifferentEmail}
+                  className="text-gg-gray-400 hover:text-white"
+                  data-testid="different-email"
+                >
+                  Use a different email
+                </button>
+              </div>
             </div>
           )}
 
