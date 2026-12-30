@@ -267,8 +267,12 @@ const unfinished = (r: Row) => r.status === 'queued' || r.status === 'running'
 const changed = () => { changedAt = Date.now(); failures = 0 }
 
 /** Something still to find out. Another tab's report too: if that tab goes
- *  away before saving it, it is ours to offer. */
-const needed = () => waiters.size > 0 || Array.from(rows.values()).some((r) => unfinished(r) || (r.taken && !held.has(r.key)))
+ *  away before saving it, it is ours to offer. And one waiting for its
+ *  Download button may be collected in another browser meanwhile: looked at
+ *  for this long, then again when the page is looked at or the button pressed. */
+const READY_WATCH_MS = 30 * 60_000
+const needed = () => waiters.size > 0 || Array.from(rows.values()).some((r) => unfinished(r)
+  || (r.taken ? !held.has(r.key) : r.status === 'done' && Date.now() - changedAt < READY_WATCH_MS))
 
 function wake() {
   if (timer) { clearTimeout(timer); timer = null }
@@ -283,9 +287,23 @@ function next() {
   timer = setTimeout(() => { timer = null; void poll() }, ms * (0.85 + Math.random() * 0.3))
 }
 
-async function poll(): Promise<void> {
-  if (polling || !sameUser()) return
+/** The server's word as of now, then these still to be handed over: one already
+ *  collected in another browser is not saved a second time. No answer = all. */
+export async function stillToSave(list: readonly TrackedReport[]): Promise<TrackedReport[]> {
+  if (polling) await going
+  if (timer) { clearTimeout(timer); timer = null }
+  await (polling ? going : poll())
+  return list.filter((r) => rows.has(r.key))
+}
+
+let going: Promise<void> = Promise.resolve()
+function poll(): Promise<void> {
+  if (polling || !sameUser()) return Promise.resolve()
   polling = true; again = false
+  going = look()
+  return going
+}
+async function look(): Promise<void> {
   try {
     const from = seq
     const who = user
@@ -417,7 +435,7 @@ export function startReportTracker(): void {
     started = true
     document.addEventListener('visibilitychange', () => {
       if (hidden() || !sameUser()) return
-      if (needed() || Date.now() - lookedAt > LOOK_AGAIN_MS) wake()
+      if (needed() || rows.size || Date.now() - lookedAt > LOOK_AGAIN_MS) wake()
     })
     // Another tab asked for a report, or finished one.
     window.addEventListener('storage', (e) => {

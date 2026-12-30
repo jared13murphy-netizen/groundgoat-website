@@ -34,7 +34,7 @@ mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 })
 Math.random = () => 0.5
 
 const store = new Map<string, string>()
-const doc = new EventTarget() as any; doc.visibilityState = 'visible'
+let doc = new EventTarget() as any; doc.visibilityState = 'visible'
 const win = new EventTarget() as any
 win.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }
 g.window = win; g.document = doc
@@ -94,9 +94,14 @@ const load = async () => {   // a page load: nothing in memory survives
 const { toSaveNow, reportCards } = await import('./reportCards.ts')
 const none = new Set<string>()
 const cards = (l: readonly any[]) => reportCards(l, none, none, () => 'This report did not finish.')
-const reset = () => { store.clear(); locks.clear(); signIn('u1'); g.__files = []; g.__noMerge = false; Object.assign(S, { rows: [], calls: [], older: false, down: false, fileStatus: [], who: 'u1' }) }
+// The last test's pages are closed first: signed out, they stop asking, and
+// their listeners stay behind on the old document.
+const reset = async () => {
+  signIn('nobody'); S.who = 'nobody'; await pass(61_000, 5000)
+  doc = new EventTarget() as any; doc.visibilityState = 'visible'; g.document = doc
+  store.clear(); locks.clear(); signIn('u1'); g.__files = []; g.__noMerge = false; Object.assign(S, { rows: [], calls: [], older: false, down: false, fileStatus: [], who: 'u1' }) }
 let passed = 0
-async function test(name: string, fn: () => Promise<void> | void) { reset(); await fn(); passed++; console.log('PASS ', name) }
+async function test(name: string, fn: () => Promise<void> | void) { await reset(); await fn(); passed++; console.log('PASS ', name) }
 const add = (id: string, o: Partial<R> = {}) => { const r: R = { id, q: 'mapit', status: 'queued', delivery: 'download', who: 'u1', ...o }; S.rows.push(r); return r }
 
 await test('13 reports waited on = one poll, slower as time goes by', async () => {
@@ -143,6 +148,24 @@ await test('on another device: listed, and offered by button only', async () => 
   const p = await load(); p.startReportTracker(); await flush()
   assert.equal(cards(p.trackedReports())[0].kind, 'ready')
   assert.deepEqual(toSaveNow(p.trackedReports(), none, true), { save: [], settled: [] })
+})
+await test('collected in another browser: its card goes by itself, and Download never saves a second copy', async () => {
+  const a = add('r1', { status: 'done' }), b = add('r2', { status: 'done' })
+  const p = await load(); p.startReportTracker(); await flush()
+  assert.equal(p.trackedReports().length, 2)
+  a.seen = true; await pass(4000)                          // seen by the shared check
+  assert.deepEqual(p.trackedReports().map((r) => r.id), ['r2'])
+  const shown = p.trackedReports()
+  b.seen = true                                            // and pressed before the next one
+  assert.deepEqual((await p.saveReports(shown)).saved, [])
+  assert.equal(g.__files.length, 0); assert.equal(p.trackedReports().length, 0)
+  const c = add('r3', { status: 'done' })                  // left open: the checks end, looking again asks
+  doc.dispatchEvent(new Event('visibilitychange')); await pass(61_000)
+  doc.dispatchEvent(new Event('visibilitychange')); await flush()
+  assert.equal(p.trackedReports().length, 1)
+  await pass(31 * 60_000, 5000); S.calls = []; await pass(5 * 60_000, 5000); assert.equal(lists(), 0)
+  c.seen = true; doc.dispatchEvent(new Event('visibilitychange')); await flush()
+  assert.equal(p.trackedReports().length, 0)
 })
 await test('several after a reload come as one file, once the last is built', async () => {
   const a = await load()

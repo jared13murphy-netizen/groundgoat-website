@@ -6,7 +6,7 @@
 import { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
 import { openReportUpgrade } from '@/lib/reportGate'
 import { bundleFilename, mergePdfs, savePdf, type PdfPart } from '@/lib/reportBundle'
-import { claimReport, releaseReport, reportsSeen, type TrackedReport } from '@/lib/reportTracker'
+import { claimReport, releaseReport, reportsSeen, stillToSave, type TrackedReport } from '@/lib/reportTracker'
 import { REPORT_ENDED_TEXT, REPORT_HANDED_TO_INDICATOR_TEXT, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -50,13 +50,14 @@ export type SaveOutcome = { saved: TrackedReport[]; ended: TrackedReport[]; left
 
 /** Save these built reports as ONE file (a browser asks Block / Allow before a
  *  second one, and people miss it). One that really ended never holds up the
- *  others; one another tab is saving is left to it. */
+ *  others; one another tab is saving is left to it, and one already collected in
+ *  another browser is not saved again. */
 export async function saveReports(list: readonly TrackedReport[]): Promise<SaveOutcome> {
   const out: SaveOutcome = { saved: [], ended: [], left: [] }
   const got: { r: TrackedReport; part: PdfPart }[] = []
   const claimed: string[] = []
   try {
-    for (const r of list) {
+    for (const r of await stillToSave(list)) {
       if (!(await claimReport(r.key))) { out.left.push(r); continue }
       claimed.push(r.key)
       try { got.push({ r, part: await fetchReport(r.key) }) } catch (e) {
