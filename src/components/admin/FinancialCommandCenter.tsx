@@ -14,6 +14,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { useFullscreen, FsIcon } from './useFullscreen'
 import FinanceReconciliation, { RECON_INFO } from './FinanceReconciliation'
 import FinanceCancelFeedback, { CANCEL_FEEDBACK_INFO } from './FinanceCancelFeedback'
+import FinanceQuestionnaire, { QUESTIONNAIRE_INFO } from './FinanceQuestionnaire'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.groundgoat.com'
 
@@ -734,6 +735,11 @@ export default function FinancialCommandCenter() {
             {/* 6a · Why people cancelled (owner 12/22) */}
             <Card title="Why people cancelled" sub="answers from the thank-you email" info={CANCEL_FEEDBACK_INFO} className="f-mt">
               <FinanceCancelFeedback />
+            </Card>
+
+            {/* Questionnaire answers (owner 12/28) */}
+            <Card title="Questionnaire answers" sub="five questions asked in the phone app" info={QUESTIONNAIRE_INFO} className="f-mt">
+              <FinanceQuestionnaire />
             </Card>
 
             {/* 6b · Reconciliation: every payment, by month, against QuickBooks */}
