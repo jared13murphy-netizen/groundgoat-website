@@ -70,9 +70,8 @@ const API = 'https://api.example'
 
 // ---- W5 sign-in ----------------------------------------------------------------
 {
-  assert.match(signinErrorText(null), /couldn't reach Ground Goat/)
   assert.equal(signinErrorText(401), 'Incorrect email or password')
-  assert.match(signinErrorText(503), /our side/)
+  assert.match(signinErrorText(503), /did not go through/)
   assert.match(signinErrorText(429), /Too many tries/)
   const ind = { accountType: 'individual', allowedForExplore: false, redirect: '', tutorialsDest: null, plansKnown: true, noPlan: false }
   // a cancelled plan is NO plan (the old check counted any row)
@@ -100,7 +99,6 @@ const API = 'https://api.example'
   // An unread account is asked for again by the page itself; no button.
   assert.ok(signin.includes('SIGNIN_STILL_LOADING') && signin.includes('keepTrying(() => openAccount(accessToken)') && !signin.includes('signin-retry'))
   assert.ok(!/try again|did not load/i.test(SIGNIN_STILL_LOADING))
-  assert.ok(signin.includes('signinErrorText(null)'), 'network failure is not "Incorrect email or password"')
 }
 
 // ---- W2 plan step Back -----------------------------------------------------------
@@ -193,16 +191,12 @@ const API = 'https://api.example'
   assert.deepEqual(r2, { areas: null, hasPlan: false })
 }
 
-// Network failure on sign-in (no answer by any route, lib/apiReach 12/23):
-// the message says so, and the Sign In button is usable again at once
-// (loading off, no pending profile retry).
+// No answer to sign-in (lib/keepReaching): it waits with a calm line; typing
+// something else gives the button back at once.
 {
   const si = page('signin/page.tsx')
-  const login = si.slice(si.indexOf("reach(API_URL, '/api/auth/login'"))
-  const net = login.slice(login.indexOf('setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))'))
-  assert.ok(net.startsWith('setError('))
-  assert.ok(net.slice(0, 120).includes('setLoading(false)') && net.slice(0, 160).includes('return'))
-  assert.match(signinErrorText(null), /couldn't reach Ground Goat/); assert.doesNotMatch(signinErrorText(null), /try again/i)
+  assert.ok(si.includes("await send('/api/auth/login'") && si.includes('{note || sendNote}'))
+  assert.ok(si.includes('if (stop()) setLoading(false)') && /handleInputChange = [^]*?stopWaiting\(\)/.test(si))
 }
 
 console.log('signupAudit1220 ok')

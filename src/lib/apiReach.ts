@@ -16,7 +16,8 @@
 //   - a route that worked is used first for the rest of the visit
 //   - a repeat is marked X-GG-Repeat: 1, so the server gives the same answer
 //     (same code, same link) if the first one did get through after all
-//   - the device offline: say so, and send it by itself once it is back
+//   - still nothing, or the device offline: lib/keepReaching keeps asking
+//     with a calm line, and at once when the connection is back
 //   - every time the second route was needed, or nothing answered, the
 //     server's sign-up log gets a row (sent later if nothing answers now)
 //
@@ -57,6 +58,9 @@ export interface ReachOpts {
   /** Told when the device is offline and the request waits for it. */
   onOffline?: () => void
   timeoutMs?: number
+  /** A later round of the same press (lib/keepReaching): no log row if
+   *  nothing answers; the first round wrote it. */
+  quiet?: boolean
   deps?: Partial<ReachDeps>
   /** Filled in: whether the answer came from a repeat (an earlier try had
    *  no answer, so the server may have done the work already) and by which
@@ -80,19 +84,6 @@ export class ReachError extends Error {
 
 export function isReachError(e: unknown): e is ReachError {
   return !!e && typeof e === 'object' && (e as any).name === 'ReachError' && !!(e as any).kind
-}
-
-/** What the page says when nothing answered. Plain; never "try again". */
-export function reachErrorText(kind: ReachFailure): string {
-  if (kind === 'offline') {
-    return "You're offline. Connect to the internet and this page will send it by itself."
-  }
-  // Our own server answered 502 / 503 / 504: the 5xx sign-in line, never
-  // "your network may be blocking us".
-  // (The same words as signinRoute's 5xx line; this file stays import-free
-  // and the test holds the two equal.)
-  if (kind === 'server') return "Something went wrong on our side. Email info@groundgoat.com and we'll get you in."
-  return "We couldn't reach Ground Goat from this network. A work or school network may be blocking us. Email info@groundgoat.com and we'll get you in."
 }
 
 /** The same request by the website's own address. */
@@ -283,7 +274,7 @@ export async function reach(apiUrl: string, path: string, init: RequestInit, opt
   }
 
   const kind: ReachFailure = !d.online() ? 'offline' : everyTryGateway && tries.length ? 'server' : 'unreachable'
-  void logEvent(d, apiUrl, null, {
+  if (!opts.quiet) void logEvent(d, apiUrl, null, {
     event: 'auth_unreachable', detail: eventDetail(opts.action, opts.email, [...tries, kind]), at: Date.now(),
   })
   throw new ReachError(kind, tries.join(', '))

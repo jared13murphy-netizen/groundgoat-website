@@ -14,7 +14,8 @@ import { signinErrorText, forgotPasswordErrorText, signinLanding, SIGNIN_STILL_L
 import { AskAgain, isStopped, keepTrying, WAITING_FOR_CONNECTION } from '@/lib/keepTrying'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { rememberAppOrigin } from '@/lib/appOrigin'
-import { reach, isReachError, reachErrorText, flushPending } from '@/lib/apiReach'
+import { reach, flushPending } from '@/lib/apiReach'
+import { useKeepReaching } from '@/lib/useKeepReaching'
 import { createPageReporter, whoReason, signinOutcome } from '@/lib/pageOutcome'
 import { safeStorage } from '@/lib/safeStorage'
 import { clearResume } from '@/lib/signupResume'
@@ -53,6 +54,9 @@ function SignInContent() {
   // leaving the page ends the older one.
   const signinNo = useRef(0)
   const [note, setNote] = useState('')
+  // The sign-in and reset requests themselves: they wait and finish on their own.
+  const { send, stop, note: sendNote } = useKeepReaching(API_URL)
+  const stopWaiting = () => { if (stop()) setLoading(false) }
   useEffect(() => () => { signinNo.current += 1 }, [])
 
   // What this page ended up showing, told to our server (lib/pageOutcome,
@@ -63,6 +67,7 @@ function SignInContent() {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
     setError('')
+    stopWaiting()
     if (note) { signinNo.current += 1; setNote(''); setLoading(false) }
   }
 
@@ -161,9 +166,9 @@ function SignInContent() {
 
     let response: Response
     try {
-      // Sent again by itself, by the second route too, when no answer comes
-      // back (lib/apiReach, 12/23).
-      response = await reach(API_URL, '/api/auth/login', {
+      // Sent again by itself, by the second route too, until our server
+      // answers (lib/keepReaching).
+      response = await send('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -171,12 +176,11 @@ function SignInContent() {
           email: formData.email.trim(),
           password: formData.password,
         }),
-      }, { action: 'login', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
-      setError('')
+      }, { action: 'login', email: formData.email })
     } catch (e) {
-      // No answer by any route: a network problem, not a wrong password.
-      pageReport.report('signin_failed', `sign-in: no answer (${isReachError(e) ? e.kind : 'error'}), shown: ${isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null)}`)
-      setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))
+      if (isStopped(e)) return // changed or left while waiting
+      setError(signinErrorText(500))
+      pageReport.report('signin_failed', `sign-in: page error, shown: ${signinErrorText(500)}`)
       setLoading(false)
       return
     }
@@ -221,20 +225,21 @@ function SignInContent() {
     // times). The server's answer is the same whether or not an account
     // exists, so this still says nothing about the address.
     try {
-      const response = await reach(API_URL, '/api/auth/forgot-password', {
+      const response = await send('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email.trim() }),
-      }, { action: 'forgot_password', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'forgot_password', email: formData.email })
       if (response.ok) {
         setError('')
         setResetEmailSent(true)
       } else {
         setError(forgotPasswordErrorText(response.status))
       }
+      setLoading(false)
     } catch (e) {
-      setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))
-    } finally {
+      if (isStopped(e)) return // changed or left while waiting
+      setError(forgotPasswordErrorText(500))
       setLoading(false)
     }
   }
@@ -309,7 +314,7 @@ function SignInContent() {
                   <label htmlFor="signin-password" className="block text-sm font-medium text-gg-gray-300">Password</label>
                   <button
                     type="button"
-                    onClick={() => setShowForgotPassword(true)}
+                    onClick={() => { stopWaiting(); setShowForgotPassword(true) }}
                     className="text-sm text-gg-pink hover:underline"
                   >
                     Forgot password?
@@ -342,8 +347,8 @@ function SignInContent() {
                 <p className="text-red-400 text-sm" role="alert">{error}</p>
               )}
 
-              {note && (
-                <p className="text-gg-gray-300 text-sm" role="status" data-testid="signin-still-loading">{note}</p>
+              {(note || sendNote) && (
+                <p className="text-gg-gray-300 text-sm" role="status" data-testid="signin-still-loading">{note || sendNote}</p>
               )}
 
               <button
@@ -385,6 +390,10 @@ function SignInContent() {
                 <p className="text-red-400 text-sm">{error}</p>
               )}
 
+              {sendNote && (
+                <p className="text-gg-gray-300 text-sm" role="status">{sendNote}</p>
+              )}
+
               <button
                 type="submit"
                 disabled={loading}
@@ -396,7 +405,7 @@ function SignInContent() {
 
               <button
                 type="button"
-                onClick={() => setShowForgotPassword(false)}
+                onClick={() => { stopWaiting(); setShowForgotPassword(false) }}
                 className="w-full text-center text-gg-gray-400 hover:text-white text-sm"
               >
                 Back to Sign In

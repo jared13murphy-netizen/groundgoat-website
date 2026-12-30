@@ -4,7 +4,7 @@
  * Normal errors return detail as a string.
  * This function handles both formats safely.
  */
-export function parseApiError(data: any, fallback: string = 'Something went wrong on our side.'): string {
+export function parseApiError(data: any, fallback: string = 'This did not go through. For help, email info@groundgoat.com.'): string {
   const detail = data?.detail
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail) && detail.length > 0) {

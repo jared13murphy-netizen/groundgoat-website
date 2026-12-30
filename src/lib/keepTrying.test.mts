@@ -64,9 +64,9 @@ const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/
 const FLOW = ['app/signin/page.tsx', 'app/signup/page.tsx', 'app/verify/page.tsx', 'app/reset-password/page.tsx',
   'app/auth/magic-link/page.tsx', 'app/account/notifications/page.tsx', 'app/account/subscription/page.tsx',
   'app/account/team/page.tsx', 'app/upgrade/page.tsx', 'lib/parseApiError.ts', 'lib/paymentError.ts', 'lib/signinRoute.ts',
-  'lib/magicLinkProblem.ts', 'lib/keepTrying.ts', 'lib/apiReach.ts']
+  'lib/magicLinkProblem.ts', 'lib/keepTrying.ts', 'lib/apiReach.ts', 'lib/keepReaching.ts']
 for (const f of FLOW) {
-  const hit = code(read(f)).match(/try again|please try|tap to load|['"`>]\s*(failed to|unable to)[^\n]*/i)
+  const hit = code(read(f)).match(/try again|please try|went wrong on our side|tap to load|['"`>]\s*(failed to|unable to)[^\n]*/i)
   assert.equal(hit, null, `${f}: ${hit?.[0]}`)
 }
 assert.ok(!/again/i.test(parseApiError({})))

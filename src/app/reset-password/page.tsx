@@ -5,11 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
 import { US_STATES, getCountiesForState, getStateAbbreviation } from '@/data/counties'
-import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
+import { reach } from '@/lib/apiReach'
+import { isStopped } from '@/lib/keepTrying'
+import { useKeepReaching } from '@/lib/useKeepReaching'
 import { createPageReporter } from '@/lib/pageOutcome'
 import { safeStorage } from '@/lib/safeStorage'
 import { clearResume } from '@/lib/signupResume'
 
+const NOT_SAVED = 'Your password was not saved. For help, email info@groundgoat.com.'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
 function ResetPasswordForm() {
@@ -39,8 +42,9 @@ function ResetPasswordForm() {
   const [homeState, setHomeState] = useState('')
   const [homeCounty, setHomeCounty] = useState('')
   const [counties, setCounties] = useState<string[]>([])
-  // The link check's answer: true = the link was good when the page opened.
-  const [linkGood, setLinkGood] = useState<boolean | null>(null)
+  // Waits and finishes on its own when our server does not answer.
+  const { send, stop, note } = useKeepReaching(API_URL)
+  const stopWaiting = () => { setError(''); if (stop()) setLoading(false) }
   // What this page ended up showing, told to our server (lib/pageOutcome,
   // 12/23). Observation only: it decides nothing on this page.
   const pageReport = useMemo(() => createPageReporter('reset_password', API_URL), [])
@@ -57,7 +61,6 @@ function ResetPasswordForm() {
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (!live || !d) return
-        setLinkGood(d.valid === true)
         if (d.needs_home) setNeedsHome(true)
       })
       .catch(() => {})
@@ -103,12 +106,25 @@ function ResetPasswordForm() {
 
     setLoading(true)
     pageReport.begin()
+    let over = false // changed or left while waiting: the button is back already
 
     try {
-      // Sent again by itself (and by the second route) when no answer comes
-      // back (lib/apiReach, 12/23).
+      // Is the link good right now? Asked first, so a lost answer below can
+      // be told from an ended link, and the home boxes show if they are owed.
+      const check = await send(`/api/auth/reset-password/check?token=${encodeURIComponent(token || '')}`, {}, { action: 'reset_check' })
+      const link = check.ok ? await check.json().catch(() => null) : null
+      const linkGood = link?.valid === true
+      const checkedAt = Date.now()
+      if (link?.needs_home && !needsHome) {
+        setNeedsHome(true)
+        setError('Please select your home state and county')
+        setLoading(false)
+        return
+      }
+      // Sent again by itself, by the second route too, until our server
+      // answers (lib/keepReaching).
       const info: { repeated?: boolean } = {}
-      const response = await reach(API_URL, '/api/auth/reset-password', {
+      const response = await send('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -116,11 +132,17 @@ function ResetPasswordForm() {
           new_password: password,
           ...(needsHome ? { home_state: getStateAbbreviation(homeState), home_county: homeCounty } : {}),
         }),
-      }, { action: 'reset_password', info, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'reset_password', info })
       // The first try's answer was lost but it got through: the link was
-      // good when the page opened and is used up now, so the new password
+      // good a moment ago and is used up now, so the new password
       // is saved. Say so (the "Password Reset!" screen), never "expired".
       if (response.status === 400 && info.repeated && linkGood === true) {
+        if (Date.now() - checkedAt > 5 * 60 * 1000) {
+          // A long wait: the link may have ended by itself meanwhile.
+          setError('This link is used or has ended. Sign in with your new password, or ask for a new link on the sign-in page.')
+          pageReport.report('reset_failed', 'new password: 400 on a repeat after a long wait, a message is shown')
+          return
+        }
         setSuccess(true)
         pageReport.report('saved_sign_in_next', 'new password: 400 on a repeat, the link was good, so it was saved')
         return
@@ -163,15 +185,15 @@ function ResetPasswordForm() {
         // The server asked for a home state and county we were not showing
         // (the check above did not get through): show the two boxes now.
         if (/home state and county/i.test(detail)) setNeedsHome(true)
-        setError(detail || 'This link did not work. It may have expired.')
+        setError(response.status >= 500 ? NOT_SAVED : detail || 'This link did not work. It may have expired.')
         pageReport.report('reset_failed', `new password: ${response.status}, a message is shown`)
       }
     } catch (err) {
-      setError(isReachError(err) ? reachErrorText(err.kind)
-        : "Something went wrong on our side. Email info@groundgoat.com and we'll get you in.")
-      pageReport.report('reset_failed', `new password: ${isReachError(err) ? `no answer (${err.kind})` : 'page error'}, a message is shown`)
+      if (isStopped(err)) { over = true; return }
+      setError(NOT_SAVED)
+      pageReport.report('reset_failed', 'new password: page error, a message is shown')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -256,7 +278,7 @@ function ResetPasswordForm() {
                   id="reset-password-new-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => { setPassword(e.target.value); stopWaiting() }}
                   className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white pr-12 focus:border-gg-pink focus:outline-none"
                   placeholder="Enter new password"
                 />
@@ -278,7 +300,7 @@ function ResetPasswordForm() {
                 id="reset-password-confirm-password"
                 type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => { setConfirmPassword(e.target.value); stopWaiting() }}
                 className="w-full bg-gg-gray-900 border border-gg-gray-700 rounded-lg px-4 py-3 text-white focus:border-gg-pink focus:outline-none"
                 placeholder="Confirm new password"
               />
@@ -293,7 +315,7 @@ function ResetPasswordForm() {
                   <select
                     id="home-state"
                     value={homeState}
-                    onChange={(e) => { setHomeState(e.target.value); setHomeCounty('') }}
+                    onChange={(e) => { setHomeState(e.target.value); setHomeCounty(''); stopWaiting() }}
                     className="w-full bg-white border border-gg-gray-300 rounded-lg px-3 py-3 text-black focus:border-gg-pink focus:outline-none"
                   >
                     <option value="">Select...</option>
@@ -309,7 +331,7 @@ function ResetPasswordForm() {
                   <select
                     id="home-county"
                     value={homeCounty}
-                    onChange={(e) => setHomeCounty(e.target.value)}
+                    onChange={(e) => { setHomeCounty(e.target.value); stopWaiting() }}
                     disabled={!homeState}
                     className="w-full bg-white border border-gg-gray-300 rounded-lg px-3 py-3 text-black focus:border-gg-pink focus:outline-none disabled:opacity-60"
                   >
@@ -322,6 +344,10 @@ function ResetPasswordForm() {
               </div>
             )}
           </div>
+
+          {note && (
+            <p className="text-gg-gray-300 text-sm mt-6" role="status">{note}</p>
+          )}
 
           <button
             type="submit"

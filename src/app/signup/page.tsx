@@ -24,7 +24,7 @@ import { homeStateCode } from '@/lib/homeState'
 import { funnelEvent } from '@/lib/funnelEvent'
 import { appOrigin } from '@/lib/appOrigin'
 import { planStepBack, signinErrorText, EMAIL_HAS_ACCOUNT } from '@/lib/signinRoute'
-import { reach, isReachError, reachErrorText } from '@/lib/apiReach'
+import { useKeepReaching } from '@/lib/useKeepReaching'
 import { saveResume, loadResume, clearResume, REFERRAL_KEY, verificationLapsed, urlCycle, followChoice, codeScreenDetail, cleanCode, STATUS_POLL_MS } from '@/lib/signupResume'
 import { safeStorage } from '@/lib/safeStorage'
 
@@ -161,6 +161,9 @@ function SignUpContent() {
   // Still on this page: a wait for the connection never acts after leaving.
   const onPage = useRef(true)
   useEffect(() => { onPage.current = true; return () => { onPage.current = false } }, [])
+  // The code requests wait and finish on their own; typing something else ends the wait.
+  const { send, stop, note: sendNote } = useKeepReaching(API_URL)
+  const stopWaiting = () => { const was = stop(); if (was) setLoading(false); return was }
   const heldUntilOnline = { alive: () => onPage.current, onWaiting: (_n: number, offline: boolean) => setError(offline ? WAITING_FOR_CONNECTION : STILL_CONNECTING) }
   useEffect(() => {
     try { setHasSession(!!localStorage.getItem('auth_token')) } catch { setHasSession(false) }
@@ -389,6 +392,7 @@ function SignUpContent() {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
     setError('')
+    stopWaiting()
   }
 
   const [firmLogoError, setFirmLogoError] = useState('')
@@ -429,6 +433,7 @@ function SignUpContent() {
   const handleCodeChange = (value: string) => {
     setVerificationCode(cleanCode(value))
     setError('')
+    return stopWaiting()
   }
 
   const validateStep1 = () => {
@@ -659,6 +664,7 @@ function SignUpContent() {
   }
 
   const sendVerificationCode = async () => {
+    let over = false
     setLoading(true)
     setError('')
 
@@ -667,7 +673,7 @@ function SignUpContent() {
 
       // Sent again by itself (and by the second route) when no answer comes
       // back; a repeat gets the same code (lib/apiReach, 12/23).
-      const response = await reach(API_URL, '/api/auth/send-code', {
+      const response = await send('/api/auth/send-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -690,7 +696,7 @@ function SignUpContent() {
           ...adClickForSignup(),
           ...firstTouchForSignup(),
         }),
-      }, { action: 'send_code', email: trimmedEmail, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'send_code', email: trimmedEmail })
 
       if (response.ok) {
         setError('')
@@ -708,9 +714,10 @@ function SignUpContent() {
         throw new Error(parseApiError(data, 'The code was not sent.'))
       }
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'The code was not sent.'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'The code was not sent.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -723,14 +730,15 @@ function SignUpContent() {
   }
 
   const emailFreshCode = async () => {
+    let over = false
     setLoading(true)
     setError('')
     try {
-      const response = await reach(API_URL, '/api/auth/resend-code', {
+      const response = await send('/api/auth/resend-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email.trim().toLowerCase(), resume_token: resumeToken }),
-      }, { action: 'resend_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'resend_code', email: formData.email })
       const data = await response.json().catch(() => ({}))
       if (data?.code === 'signup_ended') { freshSignup(); return }
       if (!response.ok) throw new Error(parseApiError(data, 'The code was not sent.'))
@@ -738,9 +746,10 @@ function SignUpContent() {
       setResendCountdown(60)
       setVerificationCode('')
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'The code was not sent.'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'The code was not sent.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -772,18 +781,19 @@ function SignUpContent() {
       return
     }
 
+    let over = false
     setLoading(true)
     setError('')
 
     try {
-      const response = await reach(API_URL, '/api/auth/verify-code', {
+      const response = await send('/api/auth/verify-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email.trim().toLowerCase(),
           code: code,
         }),
-      }, { action: 'verify_code', email: formData.email, onOffline: () => setError(reachErrorText('offline')) })
+      }, { action: 'verify_code', email: formData.email })
 
       if (response.ok) {
         setError('')
@@ -858,9 +868,10 @@ function SignUpContent() {
         throw new Error(parseApiError(data, 'Invalid verification code'))
       }
     } catch (err: any) {
-      setError(isReachError(err) ? reachErrorText(err.kind) : (err.message || 'Your code was not checked.'))
+      if (isStopped(err)) { over = true; return } // changed or left while waiting
+      setError(err.message || 'Your code was not checked.')
     } finally {
-      setLoading(false)
+      if (!over) setLoading(false)
     }
   }
 
@@ -1063,6 +1074,7 @@ function SignUpContent() {
     setCodeSent(false)
     setVerificationCode('')
     setError('')
+    stopWaiting()
   }
 
   // The pending sign-up is gone from the server and this page (back from a
@@ -1823,6 +1835,10 @@ function SignUpContent() {
                   <p className="text-red-400 text-sm">{error}</p>
                 )}
 
+                {sendNote && (
+                  <p className="text-gg-gray-300 text-sm" role="status">{sendNote}</p>
+                )}
+
                 <button
                   onClick={handleContinue}
                   disabled={loading || !agreedToTerms || !agreedToPrivacy}
@@ -1876,18 +1892,21 @@ function SignUpContent() {
                     value={verificationCode}
                     onChange={(e) => {
                       const v = cleanCode(e.target.value)
-                      handleCodeChange(v)
+                      const wasWaiting = handleCodeChange(v)
                       // Filled from the phone's suggestion or pasted whole: go on.
-                      if (v.length === 6 && !loading) verifyCode(v)
+                      if (v.length === 6 && (!loading || wasWaiting)) verifyCode(v)
                     }}
                     onFocus={scrollCodeIntoView}
-                    onKeyDown={(e) => { if (e.key === 'Enter') verifyCode() }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !loading) verifyCode() }}
                     className="w-full max-w-xs mx-auto block h-14 bg-gg-gray-900 border border-gg-gray-700 rounded-lg text-center text-3xl font-bold tracking-[0.4em] text-white focus:border-gg-pink focus:outline-none mb-4"
                     data-testid="code-input"
                   />
 
                   {error && (
                     <p className="text-red-400 text-sm text-center mb-3">{error}</p>
+                  )}
+                  {sendNote && (
+                    <p className="text-gg-gray-300 text-sm text-center mb-3" role="status">{sendNote}</p>
                   )}
 
                   <button
