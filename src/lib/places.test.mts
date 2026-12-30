@@ -26,7 +26,9 @@ assert.equal(placeLabelCase(undefined), '')
 assert.equal(PLACES_MINZOOM, 9); assert.ok(PLACE_GROUPS.every((g) => !('zoom' in g)))
 
 // what a layer draws (the app's test holds the same): every place of the kinds at every zoom, nothing held back (owner 12/30)
-assert.deepEqual(placeCatFilter(only('banks')), ['in', ['get', 'cat'], ['literal', ['bank']]])
+// one choice alone draws the places of its own limit, Show All those of the limit for all kinds together
+assert.deepEqual(placeCatFilter(only('banks')), ['all', ['in', ['get', 'cat'], ['literal', ['bank']]], ['!=', ['get', 'only'], 'all']])
+assert.deepEqual(placeCatFilter(only('community'))[2], ['!=', ['get', 'only'], 'all']); assert.deepEqual(placeCatFilter(only('all'))[2], ['!=', ['get', 'only'], 'kind'])
 assert.ok(!JSON.stringify(placeCatFilter(only('all'))).includes('zoom'))
 // one pin size at every zoom, never smaller than a grain elevator pin (grainBids.ts); one way to draw a pin
 assert.equal(PLACE_PIN_SIZE, 0.85); assert.equal(PLACE_PIN_TOP, PIN_H * PLACE_PIN_SIZE)
@@ -35,9 +37,9 @@ assert.ok(grainSrc.includes("['zoom'], 7, 0.55, 9, 0.8, TAG_ZOOM - 0.01, 0.85, T
 // the glyph in a pin is the panel's own file, not recoloured (owner 12/30: the same colour in both)
 const pinSrc = readFileSync(new URL('./mapPin.ts', import.meta.url), 'utf8')
 assert.ok(pinSrc.includes('ctx.drawImage(glyph,') && !pinSrc.includes('globalCompositeOperation'))
-// tapped zoomed out: the pin has only its kind and number; every field comes from its zoom 16 tile
+// tapped zoomed out: the pin has only its kind and number; every field comes from its zoom 17 tile
 assert.ok(placeNeedsDetails({ cat: 'school' }) && placeNeedsDetails(null)); assert.ok(!placeNeedsDetails({ id: 'a' }) && !placeNeedsDetails({ osm: 'w1' }))
-assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 16, x: 16177, y: 24711 })
+assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 17, x: 32355, y: 49422 })
 {
   const vi = (n: number): number[] => (n > 127 ? [(n % 128) | 128, ...vi(Math.floor(n / 128))] : [n])
   const f = (n: number, b: number[]) => [...vi(n * 8 + 2), ...vi(b.length), ...b], s = (t: string) => [...Buffer.from(t)]
@@ -45,7 +47,7 @@ assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 16, x: 16177, y: 2471
   const pt = (id: number, cat: number, name: number, x: number, y: number) => f(2, [8, ...vi(id), ...f(2, [0, cat, 1, name]), 24, 1, ...f(4, [9, ...vi(x * 2), ...vi(y * 2)])])
   const tile = new Uint8Array(f(3, [...f(1, s('poi')), ...pt(7, 0, 1, 100, 100), ...pt(200000000, 0, 2, 500, 500), ...pt(7, 3, 2, 100, 100), ...pt(7, 0, 4, 4000, 4000),
     ...keys.flatMap((k) => f(3, s(k))), ...values.flatMap((v) => f(4, f(1, s(v)))), 40, ...vi(4096), 120, 2])).buffer
-  const t = { z: 16, x: 16176, y: 24704 }, near: [number, number] = [16176.03 / 65536 * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 24704.03 / 65536))) * 180 / Math.PI]
+  const t = { z: 17, x: 32352, y: 49408 }, near: [number, number] = [32352.03 / 131072 * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 49408.03 / 131072))) * 180 / Math.PI]
   const name = (id: any, cat = 'school') => placeInTile(tile, t, { id, properties: { cat }, at: near })?.name
   assert.equal(name(7), 'Middle'); assert.equal(name('7'), 'Middle') // two with one number: the closest, and of the same kind
   assert.equal(name(200000000), 'Primary'); assert.equal(name(8), undefined); assert.equal(name(7, 'bank'), undefined)

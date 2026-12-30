@@ -111,9 +111,13 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
 
 /** Every place of the chosen kinds, whatever stands next to it (owner 12/30: both
  *  schools show, let them overlap). How many show is the files' doing: a phone screen
- *  never holds more than about 150, all kinds together, and where it is not crowded
- *  every place shows from zoom 9 (gg-places-build scripts/crowd.py). */
-export const placeCatFilter = (cats: PlaceCat[]) => ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]]
+ *  never holds more than about 150, where it is not crowded every place shows from
+ *  zoom 9, and from zoom 17 all do (gg-places-build scripts/crowd.py). The count is
+ *  made twice: all kinds together, and one kind (group) alone. A place that is only on
+ *  one of those maps at a zoom says which: `only` = 'all' or 'kind'. Two kinds or more = 'all'. */
+export const placeCatFilter = (cats: PlaceCat[]) => ['all',
+  ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
+  ['!=', ['get', 'only'], new Set(cats.map((c) => c.group)).size === 1 ? 'all' : 'kind']]
 
 /** Places are pins (lib/mapPin.ts) with the tip on the place: one size at every
  *  zoom, the largest a grain elevator pin gets. PIN_TOP = tip to top, px. */

@@ -1,6 +1,6 @@
 /**
- * A place tapped zoomed out. Below zoom 16 the places files carry only its
- * point, its `cat`, its number (the feature id) and, from 13, its name; zoom 16 has
+ * A place tapped zoomed out. Below zoom 17 the places files carry only its
+ * point, its `cat`, its number (the feature id) and, from 13, its name; zoom 17 has
  * every place with every field. This finds the place there. Same rule as the app (src/utils/places.js placeDetails).
  * Free of app imports (node runs the tests directly).
  */
@@ -8,7 +8,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import PbfReader from 'pbf'
 
 /** The one zoom with every field. */
-export const DETAILS_ZOOM = 16
+export const DETAILS_ZOOM = 17
 
 type Pt = [number, number]
 export interface TappedPlace { id?: number | string; properties: Record<string, any>; at: Pt }
