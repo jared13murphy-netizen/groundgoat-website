@@ -176,3 +176,28 @@ export function shouldHideParcelDotsForFilters(input: ParcelDotsGateInput): bool
     input.hasPolygon != null || input.keyword
   )
 }
+
+/**
+ * Filters the parcel TILE dots can't express: the tile features carry only
+ * price/date/path/acreage, so buildRegridSaleDotFilter (ExploreMap.tsx) cannot
+ * evaluate soil rating, % tillable, tillable acres or land types. The durable
+ * dots endpoint applies them server-side. So when any of these is active, the
+ * z>=11 tile-dot layer must stand down and the durable layer must own every
+ * zoom — otherwise zooming past 11 shows every priced parcel, ignoring the
+ * search (owner 2026-08-18: Goat Search "PI 120-130, 70% tillable" was correct
+ * zoomed out, all-pink zoomed in).
+ *
+ * $/acre and "within N miles of a place" (12/30) are the same case: the
+ * endpoint applies both. A radius counts only when all three parts are set,
+ * as in buildFilterParams.
+ */
+export function parcelDataDotFiltersActive(f: ParcelDotsGateInput): boolean {
+  return Boolean(
+    f.soilRatingMin || f.soilRatingMax
+    || f.pctTillableMin || f.pctTillableMax
+    || f.tillableAcresMin || f.tillableAcresMax
+    || (Array.isArray(f.landTypes) && f.landTypes.length > 0)
+    || f.pricePerAcreMin || f.pricePerAcreMax
+    || (f.nearLat && f.nearLng && f.radiusMiles)
+  )
+}
