@@ -74,6 +74,16 @@ export function resolveParcelDataScope(stateFilter: string, parcelDataStates?: s
   return registry.has(selected[0]) ? selected[0] : null
 }
 
+/**
+ * The State buttons: every state with auctions plus every state the server
+ * says has parcel data (/api/regrid/config's parcel_data_states), one sorted
+ * list. A plan limited to some states (allowedStates) sees only those.
+ */
+export function filterStateChoices(auctionStates: string[], parcelDataStates?: string[] | null, allowedStates?: string[] | null): string[] {
+  const all = new Set([...auctionStates, ...(parcelDataStates || [])].map(s => s.trim().toUpperCase()).filter(Boolean))
+  return Array.from(all).filter(s => !allowedStates || allowedStates.includes(s)).sort()
+}
+
 /** Query params for every soil / tillable / $-per-soil-point value that is set. */
 export function parcelDataFilterParams(f: Partial<ParcelDataFilterFields>): Record<string, string> {
   const params: Record<string, string> = {}

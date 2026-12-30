@@ -12,7 +12,7 @@ export type PlaceKind = 'overture' | 'osm'
 /** Every other Places label. Owner 12/28: both words of a two-word label are capitalised. */
 export const PLACE_LABELS = {
   tool: 'Places', all: 'Show All', none: 'Hide Places',
-  directions: 'Directions', call: 'Call', site: 'Site', streetView: 'Street View',
+  directions: 'Directions', call: 'Call', site: 'Site',
 } as const
 
 /** The files say "Truck stop", "Breakfast and brunch restaurant" (the same rule as the app). */
@@ -157,10 +157,6 @@ const coords = (lat: number, lng: number) => `${Number(lat.toFixed(6))},${Number
 /** Google Maps directions: a plain link, no Google API, no key. */
 export function directionsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${coords(lat, lng)}`
-}
-/** Google Maps Street View at the place: a plain link too. */
-export function streetViewUrl(lat: number, lng: number): string {
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coords(lat, lng)}`
 }
 
 // ── Address line ─────────────────────────────────────────────────────────

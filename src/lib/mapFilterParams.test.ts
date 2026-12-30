@@ -1,8 +1,7 @@
 // node --experimental-strip-types src/lib/mapFilterParams.test.ts
 import assert from 'node:assert/strict'
 import {
-  resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls,
-} from './mapFilterParams.ts'
+  resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls, filterStateChoices } from './mapFilterParams.ts'
 import { countActiveFilters } from './filterBadgeCount.ts'
 
 const empty = {
@@ -58,6 +57,15 @@ assert.deepEqual(c.tillable.map(t => t.label), ['Tillable Acres', '$ / Soil Rati
 c = parcelDataControls({ ...empty, stateFilter: 'IA' }, empty, null, { soil: true, tillable: true })
 assert.equal(c.soil?.label, 'Soil Rating')
 assert.deepEqual(c.tillable.map(t => t.label), ['% Tillable', 'Tillable Acres'])
+
+// State buttons: auction states and parcel-data states, one sorted list.
+assert.deepEqual(filterStateChoices(['IA', 'SD'], ['AR', 'IA', 'WI']), ['AR', 'IA', 'SD', 'WI'])
+assert.deepEqual(filterStateChoices(['IA'], undefined), ['IA'])   // config not loaded yet
+assert.deepEqual(filterStateChoices([], ['ND', 'KY']), ['KY', 'ND'])
+assert.deepEqual(filterStateChoices(['IA', 'IL'], ['AR', 'IL'], ['AR', 'IL']), ['AR', 'IL'])
+assert.deepEqual(filterStateChoices(['IA'], ['AR'], []), [])
+// ...and each parcel-data state chosen there unhides the soil / tillable rows.
+for (const st of filterStateChoices([], ['AR', 'KY'])) assert.equal(resolveParcelDataScope(st, ['AR', 'KY']), st)
 
 // Filter badge counts them now that they filter.
 assert.equal(countActiveFilters({ ...gs, countyFilters: ['Adams', 'Lee'] }, 'default6y'), 4) // state, county, soil, tillable

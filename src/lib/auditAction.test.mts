@@ -2,7 +2,7 @@
 // Run: node src/lib/auditAction.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { auditActionLabel, auditSummary, privacyAskedFor, privacySentence } from './auditAction.ts'
+import { auditActionLabel, auditLine, auditSummary, privacyAskedFor, privacySentence } from './auditAction.ts'
 
 assert.deepEqual(['I', 'U', 'D', 'V', 'X'].map(auditActionLabel), ['Created', 'Updated', 'Deleted', 'Viewed', 'Other'])
 
@@ -34,13 +34,25 @@ assert.equal(privacyAskedFor({ operation: 'V', table_name: E, note: WRITES[3][2]
 assert.equal(privacySentence({ operation: 'D', table_name: 'tracts', source: 'api', note: 'x' }), null)
 assert.equal(privacySentence({ operation: 'V', table_name: E, source: 'admin privacy request' }), null)
 assert.equal(auditSummary({ operation: 'V', table_name: E }), E)
-assert.equal(auditSummary({ operation: 'D', table_name: 'tracts' }), 'deleted from tracts')
-assert.equal(auditSummary({ operation: 'I', table_name: 'tracts' }), 'created in tracts')
+assert.equal(auditSummary({ operation: 'D', table_name: 'tracts' }), 'from tracts')
+assert.equal(auditSummary({ operation: 'I', table_name: 'tracts' }), 'in tracts')
 assert.equal(auditSummary({ operation: 'U', table_name: 'tracts', changed_columns: ['a'] }), 'tracts.a')
 assert.equal(auditSummary({ operation: 'U', table_name: 'tracts', changed_columns: ['a', 'b', 'c', 'd'] }), 'tracts · a, b, c +1 more')
 
+// The verb is said once, whatever the action and however many columns.
+const cols = [null, [], ['a'], ['a', 'b'], ['a', 'b', 'c', 'd']]
+for (const operation of ['I', 'U', 'D', 'V', 'X']) for (const changed_columns of cols) {
+  const line = auditLine({ operation, table_name: 'users', changed_columns })
+  assert.equal((line.match(/created|updated|deleted|viewed|other/gi) || []).length, 1, line)
+}
+assert.equal(auditLine({ operation: 'D', table_name: 'users' }), 'Deleted from users')
+assert.equal(auditLine({ operation: 'I', table_name: 'users' }), 'Created in users')
+assert.equal(auditLine({ operation: 'U', table_name: 'users', changed_columns: null }), 'Updated users')
+assert.equal(auditLine({ operation: 'U', table_name: 'users', changed_columns: ['email'] }), 'Updated users.email')
+assert.equal(auditLine({ operation: 'V', table_name: 'users' }), 'Viewed users')
+
 const page = readFileSync(new URL('../app/admin/activity/page.tsx', import.meta.url), 'utf8')
-for (const at of ['· {privacySentence(r)}</span>', '{privacySentence(r) || auditActionLabel(r.operation)}', '{privacySentence(s) || auditSummary(s)}']) assert.ok(page.includes(at), at)
+for (const at of ['· {privacySentence(r)}</span>', '{privacySentence(r) || auditActionLabel(r.operation)}', '{privacySentence(s) || auditLine(s)}']) assert.ok(page.includes(at), at)
 assert.ok(page.includes('<option value="V">Viewed</option>'))
 // Staff only: nothing is drawn or asked for until the account is known to be an admin.
 assert.ok(page.includes("me.account_type !== 'groundgoat_admin') { router.push('/account'); return }"))

@@ -1,11 +1,11 @@
 /**
  * A place's pop-up on the Explore map (owner-approved design 12/28): photo
  * with the distance on it, the kind's icon, name, "Kind · street, town" (no name: the kind once), then
- * Directions, Call, Site and Street View. With no photo the icon sits beside the name. Looks are in globals.css (.gg-place-popup). Text is always
+ * Directions, Call and Site. With no photo the icon sits beside the name. Looks are in globals.css (.gg-place-popup). Text is always
  * set as text, never as HTML: it comes from public map data.
  */
 import maplibregl from '@/lib/maplibre'
-import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines, streetViewUrl } from '@/lib/places'
+import { PLACE_CATS, PLACE_LABELS, directionsUrl, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines } from '@/lib/places'
 import { phoneLabel, websiteHref } from '@/lib/firmWebsite'
 import { usPhoneDigits } from '@/lib/usPhone'
 import { fmtMiles } from '@/lib/numberFormat'
@@ -70,7 +70,6 @@ export function openPlacePopup(map: maplibregl.Map, f: maplibregl.MapGeoJSONFeat
   if (digits) link(PLACE_LABELS.call, `tel:+1${digits}`, `Call ${phoneLabel(digits)}`, false)
   const site = websiteHref(p.website)
   if (site) link(PLACE_LABELS.site, site, `Site of ${name}, opens in a new tab`, true)
-  link(PLACE_LABELS.streetView, streetViewUrl(at.lat, at.lng), `Street View at ${name}, opens Google Maps in a new tab`, true)
 
   const text = el('div', 'gg-pp-text')
   const sub = el('div', 'gg-pp-sub', subText)
