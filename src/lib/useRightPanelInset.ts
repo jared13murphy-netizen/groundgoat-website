@@ -10,7 +10,8 @@
  * A Fortress Bank user could not start a comp report. Bars that float over
  * the map centre themselves on the visible map with this instead.
  *
- * Right-docked panels mark themselves with `data-gg-right-panel`.
+ * Right-docked panels mark themselves with `data-gg-right-panel`; a floating
+ * card that is not docked (Mailings) uses the value "card".
  */
 import { useEffect, useState } from 'react'
 
@@ -18,12 +19,20 @@ import { useEffect, useState } from 'react'
 export type Band = readonly [number, number]
 const inBand = (r: DOMRect, band?: Band) => !band || (r.top < band[1] && r.bottom > band[0])
 
+/** Set on <html> while the top bar lies over the panels (PortalNavBar navOver):
+ *  the right panels then start below it (globals.css, "Docked side panels"). */
+export const NAV_OVER_ATTR = 'data-gg-nav-over'
+/** A docked panel moved down for that reason still counts as in the bar's way.
+ *  Otherwise the bar would move back, the panel up, and so on for ever. */
+const movedDown = (el: HTMLElement) =>
+  document.documentElement.hasAttribute(NAV_OVER_ATTR) && !!el.dataset && 'ggRightPanel' in el.dataset && el.dataset.ggRightPanel !== 'card'
+
 export function rightPanelInset(band?: Band, extra = ''): number {
   if (typeof document === 'undefined') return 0
   let inset = 0
   document.querySelectorAll<HTMLElement>('[data-gg-right-panel]' + extra).forEach(el => {
     const r = el.getBoundingClientRect()
-    if (r.width > 0 && r.height > 0 && inBand(r, band)) inset = Math.max(inset, window.innerWidth - r.left)
+    if (r.width > 0 && r.height > 0 && (inBand(r, band) || movedDown(el))) inset = Math.max(inset, window.innerWidth - r.left)
   })
   // A panel covering most of the screen (phones) leaves no map to centre on.
   if (inset > window.innerWidth * 0.75) return 0

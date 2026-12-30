@@ -590,3 +590,19 @@ select:-webkit-autofill {
 
 /* Signed in, plan answer not in yet: no trial / charge words (lib/trialCopy). */
 html[data-trial-wait] [data-trial-line] { visibility: hidden; }
+
+/* Docked side panels of the Explore map (12/29): the top bar never covers a
+   panel's header (back arrow, title, X). One rule for all of them, by the
+   marks they already carry (data-gg-right-panel / data-gg-left-panel):
+   - from 768 px the bar moves into the space beside the panels (PortalNavBar);
+   - below 768 px a 360 px panel and the icons-only bar cannot stand side by
+     side, so the panel starts below the bar (which ends at 64 px);
+   - the same when the bar has to lie over a right panel (data-gg-nav-over).
+   !important: most panels set top: 0 inline. "card" = not docked. */
+@media (max-width: 767px) {
+  [data-gg-left-panel],
+  [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: 68px !important; }
+  /* never wider than the phone: its X would be off the screen */
+  :where([data-gg-left-panel], [data-gg-right-panel]) { max-width: 100%; }
+}
+html[data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: 68px !important; }

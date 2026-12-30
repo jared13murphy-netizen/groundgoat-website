@@ -144,7 +144,7 @@ export default function MyMapsShell({
   }
   const sortLabel = c.sort === 'name' ? 'Name' : 'Last modified'
   return (
-    <div data-testid={testId} data-gg-mymaps-screen="" {...dataAttr}
+    <div data-testid={testId} data-gg-mymaps-screen="" data-gg-right-panel="" {...dataAttr}
          style={{ ...panel, transform: slide.shown ? 'translateX(0)' : 'translateX(100%)' }}
          onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '14px 14px 12px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>

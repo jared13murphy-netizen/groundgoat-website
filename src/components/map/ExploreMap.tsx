@@ -49,7 +49,7 @@ import { parcelLabelSortKey, parcelLabelTextField } from '@/lib/parcelLabel'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { SOIL_FILTER_ENABLED, TILLABLE_FILTER_ENABLED } from '@/lib/featureFlags'
 import { countActiveFilters } from '@/lib/filterBadgeCount'
-import { resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls } from '@/lib/mapFilterParams'
+import { filterStateChoices, resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls } from '@/lib/mapFilterParams'
 import FilterCountBadge from '@/components/FilterCountBadge'
 import { perSoilRatingLabel, soilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
 import { shouldHideParcelDotsForFilters } from '@/lib/parcelDotsFilterGate'
@@ -57,6 +57,8 @@ import { toRings as toTractRings, ringsToGeometry, pointInBoundary } from '@/lib
 import Tract3DModal from '@/components/Tract3DModal'
 import GroundTruthPanel from '@/components/portal/GroundTruthPanel'
 import NdviPanel from '@/components/portal/NdviPanel'
+import { drawAreaFigures } from '@/lib/drawAreaFigures'
+import MapHint from './MapHint'
 import LandDetailPanel, { type LandDetailClickData, LAND_DETAIL_PANEL_WIDTH } from './LandDetailPanel'
 import MapItToolbar from '@/components/mapping/MapItToolbar'
 import MapItPrompt, { type PromptStage } from '@/components/mapping/MapItPrompt'
@@ -219,26 +221,6 @@ const MARKER_LAYERS_BOTTOM_TO_TOP = [
   'parcel-sale-dots-durable-circle',
   'parcel-sale-dots-durable-symbol',
   'parcel-sale-pin-plus',
-  // Town vector labels (phase 2, 2026-08-17). MOVED HERE 2026-08-18 from
-  // immediately after county-labels, where they sat at the BOTTOM of the
-  // marker group. The original placement was chosen so "a town pill can
-  // never paint over a pin" — but it also put towns under the durable
-  // parcel-sale dots, and in a dense county (Des Moines metro) those dots
-  // bury every city name on the screen. Owner 2026-08-18: "the city/town
-  // names are still showing below the pink dots".
-  //
-  // Now ABOVE the three parcel-sale dot layers and still BELOW every
-  // tract-pin / today-pin / owner-dot layer, so the original guarantee is
-  // preserved where it actually matters — a town pill still never covers a
-  // PIN (a listing you can click) — while sale dots no longer bury town
-  // names. Matches the mobile app's chain (ground-goat-mobile
-  // ExploreMapView, same date): dots -> town-labels -> tract pins.
-  //
-  // Unchanged trade-off: the veil/select highlight (parcel-select-*) is
-  // repositioned by correctVeilPosition to sit just below
-  // 'regrid-parcels-line', which is below this whole lifted marker group —
-  // same pre-existing situation tract-pin-circles has. Not re-litigated.
-  'town-labels',
   // Owner 11/1: the subscriber's own saved-tract labels (boxed) must sit
   // above the parcel owner labels, never under them.
   'my-tracts-label',
@@ -249,6 +231,13 @@ const MARKER_LAYERS_BOTTOM_TO_TOP = [
   // clear keep-out on each auction dot sits above it so it is placed first.
   'tract-pin-labels-auction',
   'tract-pin-dots-auction-keepout',
+  // Town names (owner 12/29: they must stay readable). The map places labels
+  // from the top of this list down, so a town's name takes its room before
+  // any of our own labels: a tract, price or saved-project label moves to a
+  // free side or hides, and the sale dots never bury the name (8/18). The
+  // pins are circles, which take no part in this: they always draw. Place
+  // icons do too (icon-allow-overlap in placesLayer.ts).
+  'town-labels',
   'tract-pin-plus',
   // Today's-auction green dots sit ABOVE the regular pins (pulse halo first,
   // then the solid core on top of its own halo).
@@ -3670,12 +3659,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (drawPoints.length < 3 || !drawCentroid) return
     const lines = [
       `Acres: ${formatDrawAcres(drawAcres)}`,
-      ...(drawEngine?.covered ? [
-        `Tillable: ${fmtAcres(drawEngine.tillable_acres || 0)} ac`,
-        `Timber: ${fmtAcres(drawEngine.timber_acres || 0)} ac`,
-        `Water: ${fmtAcres(drawEngine.water_acres || 0)} ac`,
-        ...(!isNoRating(drawEngine.rating) ? [`Soil rating (${drawEngine.rating_type}): ${fmtRating(drawEngine.rating)}`] : []),
-      ] : []),
+      ...drawAreaFigures(drawEngine).map((f) => `${f.label}: ${f.value}`),
       `Points: ${drawPoints.length}`,
       `Center: ${drawCentroid.lat.toFixed(6)}, ${drawCentroid.lng.toFixed(6)}`, // num-ok: map coordinates
     ]
@@ -6869,8 +6853,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           // the pink shape (as it was before the 6/12 GPU-label rebuild).
           // With overlap off + optional on, a nearby owner-name label made
           // the map drop this one at zoom 14+. It now neither yields to
-          // other labels nor hides them.
-          'text-allow-overlap': true,
+          // other labels nor hides them, except one: a town's name
+          // ('cooperative' = hide only under a label placed earlier that
+          // allows no overlap; owner 12/29).
+          'text-overlap': 'cooperative',
           'text-ignore-placement': true,
         },
         paint: {
@@ -6883,7 +6869,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       //   Sullivan Auctioneers / Tract 2 · 88.52 ac / $14,105/ac · Sold Dec 11, 2026
       // Full text from the parcel owner label zoom (AUCTION_LABEL_FULL_ZOOM);
       // below it (comp report / Goat Search) the short price/acres label.
-      // Always shown (owner 12/8: overlap allowed); MapLibre still tries each
+      // Shown over other labels (owner 12/8), town names excepted; MapLibre still tries each
       // anchor for a free spot first — above the dot, then below, then
       // beside — so it does not cover the next tract's label. It takes part
       // in placement (ignore-placement off), and it sits above the parcel
@@ -6904,7 +6890,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           'text-radial-offset': 0.7,
           'text-justify': 'auto',
           'text-max-width': 16,
-          'text-allow-overlap': true,
+          // Never on a town's name: another spot, else hidden (12/29).
+          'text-overlap': 'cooperative',
           'text-ignore-placement': false,
         },
         paint: {
@@ -13928,6 +13915,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       <div
         role="dialog"
         aria-label="Utilities"
+        data-gg-right-panel=""
         className="gg-utilities-panel"
         style={{
           position: 'absolute',
@@ -14539,38 +14527,24 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
                 </div>
               </div>
 
-              {drawPoints.length >= 3 && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  {([
-                    ['Tillable', drawEngine?.tillable_acres],
-                    ['Timber', drawEngine?.timber_acres],
-                    ['Water', drawEngine?.water_acres],
-                  ] as [string, number | null | undefined][])
-                    // Owner 12/26: a land type we have no figure for is not shown (no "Timber —").
-                    .filter(([, v]) => drawEngineLoading || (drawEngine?.covered && v != null))
-                    .map(([label, v]) => (
-                    <div key={label}>
-                      <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>{label}</div>
-                      <div style={{ color: '#fff', fontSize: 13 }}>
-                        {drawEngineLoading ? '…' : `${fmtAcres(v)} ac`}
-                      </div>
-                    </div>
-                  ))}
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>
-                      Soil rating{drawEngine?.rating_type && !isNoRating(drawEngine.rating) ? ` (${drawEngine.rating_type})` : ''}
-                    </div>
-                    <div style={{ color: '#fff', fontSize: 13 }}>
-                      {drawEngineLoading ? '…' : drawEngine?.covered ? fmtRating(drawEngine.rating) : '—'}
-                    </div>
-                    {!drawEngineLoading && !drawEngine && drawPoints.length >= 3 && (
-                      <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>
-                        Land types could not be loaded for this area — try a smaller area.
-                      </div>
-                    )}
+              {drawPoints.length >= 3 && (() => {
+                const figures = drawAreaFigures(drawEngine, drawEngineLoading)
+                if (!figures.length) return !drawEngineLoading && !drawEngine ? (
+                  <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
+                    Land types could not be loaded for this area — try a smaller area.
                   </div>
-                </div>
-              )}
+                ) : null
+                return (
+                  <div data-testid="draw-figures" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    {figures.map(({ key, label, value }) => (
+                      <div key={key} style={key === 'soil' ? { gridColumn: '1 / -1' } : undefined}>
+                        <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 }}>{label}</div>
+                        <div style={{ color: '#fff', fontSize: 13 }}>{value}</div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
 
               <div>
                 <div style={{ color: 'rgba(255,255,255,0.40)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>Points</div>
@@ -14652,57 +14626,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         <MailingsPanel map={mapRef.current} mapLoaded={mapLoaded} resumeOrderId={mailingsResumeId}
                        onClose={() => setMailingsOpen(false)} />
       )}
-      {pinMode && (
-        <div
-          role="status"
-          style={{
-            position: 'absolute',
-            top: 64,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 500,
-            background: 'rgba(0,0,0,0.75)',
-            backdropFilter: 'blur(4px)',
-            color: '#fff',
-            fontSize: 12,
-            fontWeight: 500,
-            padding: '8px 14px',
-            borderRadius: 999,
-            boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-            pointerEvents: 'none',
-          }}
-        >
-          Click the map to place your pin · Esc to cancel
-        </div>
-      )}
+      {pinMode && <MapHint>Click the map to place your pin · Esc to cancel</MapHint>}
 
       {/* Draw Area mode (2026-09-08) — modeled directly on the Set Pin
           hint pill above. Clicks are kept from also opening a
           parcel/tract/dot panel via mapInteractionSuspendedRef, the same
           combined ref pin placement uses. */}
-      {drawMode && (
-        <div
-          role="status"
-          style={{
-            position: 'absolute',
-            top: 64,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 500,
-            background: 'rgba(0,0,0,0.75)',
-            backdropFilter: 'blur(4px)',
-            color: '#fff',
-            fontSize: 12,
-            fontWeight: 500,
-            padding: '8px 14px',
-            borderRadius: 999,
-            boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-            pointerEvents: 'none',
-          }}
-        >
-          Click the map to add dots · Drag a dot to move it · Click a dot to remove it · ⌘Z / Ctrl+Z undo · Enter to finish · Esc to cancel
-        </div>
-      )}
+      {drawMode && <MapHint>Click the map to add dots · Drag a dot to move it · Click a dot to remove it · ⌘Z / Ctrl+Z undo · Enter to finish · Esc to cancel</MapHint>}
 
       {/* Filter Button */}
       <button
@@ -14740,7 +14670,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           top: 0,
           right: 0,
           width: portalMode ? 480 : 320,
-          height: '100%',
+          bottom: 0,
           backgroundColor: '#000',
           zIndex: portalMode ? 520 : 100,
           overflowY: 'auto',
@@ -14903,15 +14833,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               )}
             </div>
 
-            {/* State Filter — from API (all states with boundary data).
+            {/* State Filter — every state with auctions or parcel data.
                 Restricted user (spec §3): narrow to allowed_states — no
                 separate "All" affordance exists to remove, each state is
                 already an independent toggle, so restricting this array
                 is sufficient. */}
             {(() => {
-              const states = allowedStates
-                ? filterOptions.states.filter(st => allowedStates.includes(st))
-                : filterOptions.states
+              const states = filterStateChoices(filterOptions.states, parcelDataStates, allowedStates)
               if (states.length === 0) return null
               return (
                 <div style={{ marginBottom: 24 }}>

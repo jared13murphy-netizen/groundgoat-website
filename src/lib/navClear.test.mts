@@ -16,7 +16,7 @@ const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 test('every docked side panel tells the top bar where it is', () => {
   assert.match(src('../components/map/ExploreMap.tsx'), /\{filterSlide\.mounted && \(\n\s+<div data-gg-right-panel=""/)
-  assert.match(src('../components/map/MailingsPanel.tsx'), /data-testid="mailings-panel" data-gg-right-panel=""/)
+  assert.match(src('../components/map/MailingsPanel.tsx'), /data-testid="mailings-panel" data-gg-right-panel="card"/)
   for (const f of ['../components/portal/PortalListPanel.tsx', '../components/portal/PortalWatchlistPanel.tsx',
                    '../components/portal/PortalComparablesReportPanel.tsx'])
     assert.match(src(f), /data-gg-left-panel="" className="fixed top-0 left-0/, f)
@@ -27,6 +27,27 @@ test('every docked side panel tells the top bar where it is', () => {
   assert.match(nav, /navOver \? 'z-\[700\] justify-start' : 'z-\[500\] justify-center'/)
   assert.match(nav, /\[&\[data-nav-tight\]_nav>button\]:px-1\.5/)
   assert.equal((nav.match(/gg-nav-label/g) || []).length, 6)
+})
+
+test('the bar never covers the header of a docked panel, at any width', () => {
+  // Every docked panel of the Explore map carries the mark the one rule goes by.
+  assert.match(src('../components/map/ExploreMap.tsx'), /aria-label="Utilities"\n\s+data-gg-right-panel=""/)
+  assert.match(src('../components/mapping/MyMapsShell.tsx'), /data-gg-mymaps-screen="" data-gg-right-panel=""/)
+  for (const f of ['LandDetailPanel', 'SavedTractPanel', 'ElevatorPanel'])
+    assert.match(src(`../components/map/${f}.tsx`), /\n\s+data-gg-right-panel\n/, f)
+  assert.equal((src('../components/portal/MapChatPanel.tsx').match(/data-gg-right-panel="" className="fixed top-0 right-0/g) || []).length, 3)
+  const css = src('../app/globals.css')
+  const phone = css.slice(css.indexOf('/* Docked side panels'))
+  assert.match(phone, /@media \(max-width: 767px\) \{\s+\[data-gg-left-panel\],\s+\[data-gg-right-panel\]:not\(\[data-gg-right-panel="card"\]\) \{ top: 68px !important; \}/)
+  assert.match(phone, /html\[data-gg-nav-over\] \[data-gg-right-panel\]:not\(\[data-gg-right-panel="card"\]\) \{ top: 68px !important; \}/)
+  // The map's hint line lies below the panels (400), beside them where there is room.
+  assert.match(src('../components/map/MapHint.tsx'), /zIndex: 390/)
+  assert.equal((src('../components/map/ExploreMap.tsx').match(/Mode && <MapHint>/g) || []).length, 2)
+  // The panel top is below the band the bar is measured against.
+  assert.match(src('../components/portal/PortalNavBar.tsx'), /NAV_BAND = \[0, 64\]/)
+  // 767 px is right: beside a 360 px panel the 391 px bar first fits at 768 px or so.
+  assert.equal(navFits(391, { left: 0, right: 360, width: 750 }), false)
+  assert.equal(navFits(391, { left: 0, right: 360, width: 768 }), true)
 })
 
 test('the bar is never pushed off the screen', () => {

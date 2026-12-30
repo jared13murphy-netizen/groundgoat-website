@@ -95,4 +95,19 @@ assert.equal(createdHidden.length, 5, 'parcel, neighbour, admin, tract price and
 assert.match(src, /setLabelLayerVis\(map, 'my-tracts-label', myTractsOn\)/)
 assert.match(src, /minzoom: SAVED_PROJECT_LABEL_MIN_ZOOM/)
 
+// ── Town names stay readable (owner 12/29) ───────────────────────────
+// Labels are placed from the top of this list down: the town's name first,
+// then ours. Our own labels never print over a name that allows no overlap.
+const order = [...src.slice(src.indexOf('const MARKER_LAYERS_BOTTOM_TO_TOP'), src.indexOf('function liftMarkerLayers')).matchAll(/^  '([a-z-]+)',$/gm)].map((x) => x[1])
+const layer = (id: string) => { const i = src.indexOf(`id: '${id}',`); return src.slice(i, src.indexOf('paint: {', i)) }
+for (const id of ['parcel-sale-dots-durable-circle', 'my-tracts-label', 'tract-pin-circles', 'tract-pin-labels', 'tract-pin-labels-auction', 'tract-pin-dots-auction-keepout'])
+  assert.ok(order.indexOf('town-labels') > order.indexOf(id) && order.includes(id), `town names are placed before ${id}`)
+assert.match(layer('town-labels'), /'text-allow-overlap': false/)
+for (const id of ['tract-pin-labels', 'tract-pin-labels-auction']) {
+  assert.match(layer(id), /'text-overlap': 'cooperative'/, id)
+  assert.ok(!layer(id).includes('text-allow-overlap'), id)
+}
+// The pins are circles: no label can hide them.
+assert.match(layer('tract-pin-circles'), /type: 'circle'/)
+
 console.log('mapLabels: all tests passed')

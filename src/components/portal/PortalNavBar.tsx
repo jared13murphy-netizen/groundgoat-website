@@ -2,7 +2,7 @@
 
 import useSlide from '@/lib/useSlide'
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { usePanelInsets, navNeedsCompact, navFits, navTightOrOver } from '@/lib/useRightPanelInset'
+import { usePanelInsets, navNeedsCompact, navFits, navTightOrOver, NAV_OVER_ATTR } from '@/lib/useRightPanelInset'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Map, Calendar, Building2, BarChart3, LogOut, User, Users, Settings, Filter, Bookmark, UserCircle, Wrench, Search, PlayCircle, Mail } from 'lucide-react'
@@ -138,6 +138,20 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
     const free = want && !tight && !navFits(el.offsetWidth, panelInsets)
     if (free !== navFree) setNavFree(free)
   })
+  // The buttons' padding changes over a moment (transition-all): measure again
+  // once the bar has its new width, or a half-way width would decide.
+  const [, measureAgain] = useState(0)
+  useEffect(() => {
+    if (!navBarRef.current) return
+    const ro = new ResizeObserver(() => measureAgain(n => n + 1))
+    ro.observe(navBarRef.current)
+    return () => ro.disconnect()
+  }, [])
+  // While the bar lies over the panels, the right ones start below it.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute(NAV_OVER_ATTR, navOver)
+    return () => document.documentElement.removeAttribute(NAV_OVER_ATTR)
+  }, [navOver])
 
   return (
     <>
