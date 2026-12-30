@@ -1,9 +1,8 @@
 /**
  * Many reports from one press (owner 11/28): the Reports panel lets a person
  * tick several reports AND several pieces of ground, then Download or Email
- * once. This file is the pure part — which jobs that is, and how to work
- * through them without tripping the server's "4 reports building at once per
- * person" limit. No React, no fetch: ReportsPanel supplies the function that
+ * once. This file is the pure part — which jobs that is, and how to send
+ * them and see each one through. No React, no fetch: ReportsPanel supplies the function that
  * actually builds one report.
  */
 
@@ -56,88 +55,89 @@ export function needsGround(isProject: boolean, pickedKinds: ReadonlySet<string>
 
 export interface BatchResult { done: number; failed: { job: BatchJob; error: string }[] }
 
-/** True for the server's "too many building, wait" answers. */
-export function isBusyError(e: unknown): boolean {
-  const m = String((e as any)?.message ?? e ?? '').toLowerCase()
-  return (e as any)?.status === 429 || m.includes('reports building') || m.includes('too many reports')
-    || m.includes('wait for one to finish')
-}
+/** Requests on the wire at once: how fast a long list is handed over, not how
+ *  many reports may wait (the server takes them all and builds in turn). */
+export const SEND_AT_ONCE = 6
+/** Unbuilt reports whose state is checked at once, first asked first. The
+ *  server builds one person's reports in the order they were asked for, a
+ *  few at a time, so checking the whole list would be checks for nothing. */
+export const WATCH_AT_ONCE = 5
 
-/** Reports one person may have asked for and not yet built at once — the
- *  server's own limit of queued-or-building reports per person (owner 12/26:
- *  5, a person often makes 5 at once). A 6th is held quietly and asked again. */
-export const REPORT_SLOTS = 5
-
-/** What a job may hand back once its report is BUILT: the rest of its work
- *  (fetching the finished PDF). It runs on its own, outside the slot. */
+/** A job's next step: seeing its report built, then fetching the PDF. */
+export type JobStep = () => Promise<void | JobTail>
+/** The last step, once the report is BUILT: fetching the finished PDF. */
 export type JobTail = () => Promise<void>
 
 /**
- * Work through the jobs, at most `concurrency` asked-for-and-not-built at a
- * time. A job the server turns away as "too many building" is held and asked
- * again after `waitMs` (up to `maxWaits` times) — it is a queue, not a
- * failure, and the person never sees it.
+ * Hand every job to the server, then see each one through.
  *
- * Owner 12/26 ("5 reports took 3 minutes"): a slot is freed the moment the
- * report is built, not when its PDF has come down. `runOne` resolves when
- * the report is built and may return a tail (the download); the tail starts
- * at once on its own, is tried again on failure (up to `tailTries` times,
- * waiting 2 s, 4 s, 6 s…), and the batch waits for every tail before it
- * returns. One job failing never stops the rest. `onProgress` fires after
- * every job is fully finished with how many are finished of the total.
+ * 1. `runOne` asks for the report and resolves when the server has it. Every
+ *    job is asked for straight away, never held until another is built: from
+ *    here on a closed tab loses nothing that was asked for (owner 12/30).
+ *    Nothing more to do (Email) = it resolves with nothing.
+ * 2. The step it may hand back waits until that report is built. Steps run
+ *    in list order, WATCH_AT_ONCE at a time.
+ * 3. The tail the step may hand back (the download) runs on its own (owner
+ *    12/26), tried again on failure (`tailTries` in all: 2 s, 4 s, 6 s…).
+ *
+ * One job failing never stops the rest. `onProgress` fires after every job is
+ * fully finished with how many are finished of the total.
  */
 export async function runBatch(
   jobs: readonly BatchJob[],
-  runOne: (job: BatchJob) => Promise<void | JobTail>,
+  runOne: (job: BatchJob) => Promise<void | JobStep>,
   opts: {
-    concurrency?: number
-    waitMs?: number
-    maxWaits?: number
     tailTries?: number
     tailWaitMs?: number
     onProgress?: (finished: number, total: number, failed: number) => void
     sleep?: (ms: number) => Promise<void>
   } = {},
 ): Promise<BatchResult> {
-  const concurrency = Math.max(1, opts.concurrency ?? REPORT_SLOTS)
-  const waitMs = opts.waitMs ?? 2000
-  const maxWaits = opts.maxWaits ?? 300
   const tailTries = Math.max(1, opts.tailTries ?? 4)
   const tailWaitMs = opts.tailWaitMs ?? 2000
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const result: BatchResult = { done: 0, failed: [] }
   const progress = () => opts.onProgress?.(result.done + result.failed.length, jobs.length, result.failed.length)
-  const fail = (job: BatchJob, e: unknown) => { result.failed.push({ job, error: String((e as any)?.message ?? e ?? 'failed') }) }
-  const tails: Promise<void>[] = []
+  const finish = () => { result.done++; progress() }
+  const fail = (job: BatchJob, e: unknown) => {
+    result.failed.push({ job, error: String((e as any)?.message ?? e ?? 'failed') }); progress()
+  }
   const runTail = async (job: BatchJob, tail: JobTail) => {
     for (let attempt = 1; ; attempt++) {
-      try { await tail(); result.done++; break } catch (e) {
-        if (attempt >= tailTries) { fail(job, e); break }
+      try { await tail() } catch (e) {
+        if (attempt >= tailTries) return fail(job, e)
         await sleep(tailWaitMs * attempt)
+        continue
       }
-    }
-    progress()
-  }
-  let next = 0
-  const worker = async () => {
-    while (next < jobs.length) {
-      const job = jobs[next++]
-      let waits = 0
-      for (;;) {
-        try {
-          const tail = await runOne(job)
-          if (typeof tail === 'function') tails.push(runTail(job, tail))
-          else { result.done++; progress() }
-          break
-        } catch (e) {
-          if (isBusyError(e) && waits < maxWaits) { waits++; await sleep(waitMs); continue }
-          fail(job, e); progress()
-          break
-        }
-      }
+      return finish()
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker))
+  /** `fn` over the whole list in order, `n` at a time. */
+  const inOrder = async (n: number, fn: (i: number) => Promise<void>) => {
+    let next = 0
+    const worker = async () => { while (next < jobs.length) await fn(next++) }
+    await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, worker))
+  }
+
+  const sent: ((step: JobStep | null) => void)[] = []
+  const steps = jobs.map((_, i) => new Promise<JobStep | null>((r) => { sent[i] = r }))
+  const sending = inOrder(SEND_AT_ONCE, async (i) => {
+    let step: void | JobStep
+    try { step = await runOne(jobs[i]) } catch (e) { fail(jobs[i], e); sent[i](null); return }
+    if (!step) finish()
+    sent[i](step || null)
+  })
+  const tails: Promise<void>[] = []
+  await inOrder(WATCH_AT_ONCE, async (i) => {
+    const step = await steps[i]
+    if (!step) return
+    try {
+      const tail = await step()
+      if (tail) tails.push(runTail(jobs[i], tail))
+      else finish()
+    } catch (e) { fail(jobs[i], e) }
+  })
+  await sending
   await Promise.all(tails)
   return result
 }

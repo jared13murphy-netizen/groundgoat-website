@@ -63,7 +63,7 @@ await test('a first byte later than 120 s is stopped', async () => {
 })
 await test('a stalled download is tried again by the batch and the report completes', async () => {
   let attempt = 0; let got: number[] = []
-  const r = await runBatch([{ kind: 'aerial', groundId: null, groundName: null }], async () => async () => {
+  const r = await runBatch([{ kind: 'aerial', groundId: null, groundName: null }], async () => async () => async () => {
     attempt++
     // 1st try stalls 90 s mid-body; 2nd try arrives normally.
     const res = await fetchWithStallGuard(fakeFetch({ gaps: attempt === 1 ? [5 * S, 90 * S, 1] : [5 * S, 5 * S, 5 * S] }), OPTS)
