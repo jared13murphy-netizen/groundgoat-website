@@ -1988,6 +1988,8 @@ function AttentionCard({ att, why }: { att: any[] | null; why: string }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [att])
+  // Closing keeps the browser's scroll position; go back to the first item.
+  React.useLayoutEffect(() => { if (!open && box.current) box.current.scrollTop = 0 }, [open])
   const hidden = Math.max(0, items.length - fit)
   return (
     <div className="v-card">
@@ -2094,7 +2096,7 @@ const V7_CSS = `
   --good:#2fbf71;--goodbg:#0f2c1e;--warn:#f2b233;--warnbg:#30250b;--bad:#ef5350;--badbg:#38151a;
   --f:clamp(11px, calc(0.5vw + 0.3vh), 28px);
   height:100%;min-height:0;display:grid;/* A short window scrolls; it never cuts a card (12/30). */
-  grid-template-rows:max-content max-content minmax(40.5em,1.9fr) minmax(19.5em,1fr);
+  grid-template-rows:max-content max-content minmax(40.5em,1.9fr) minmax(max-content,1fr);
   gap:.6em;padding:.75em .95em;background:var(--bg);color:var(--ink);
   font-family:Inter,system-ui,sans-serif;font-size:var(--f);line-height:1.3;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent;
 }
@@ -2252,6 +2254,9 @@ const V7_CSS = `
 .v7 .recharts-wrapper{font-family:Inter,system-ui,sans-serif}
 
 .v7 .v-bot{display:grid;grid-template-columns:minmax(0,3.75fr) minmax(0,3.05fr) minmax(0,2.45fr) minmax(0,2fr) minmax(0,2fr) minmax(0,1.75fr);gap:.6em;min-height:0}
+/* The bottom row is never shorter than what is in it. Six cards side by side
+   need about 1500px; on anything narrower they sit in two rows of three. */
+@media (max-width:1499px){.v7 .v-bot{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(max-content,1fr)}}
 .v7 .v-ft,.v7 .v-ads{flex:1;min-height:0;display:flex;flex-direction:column;font-size:.78em}
 .v7 .v-ads{font-size:.8em}
 .v7 .v-fr,.v7 .v-ar{display:grid;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -2309,7 +2314,7 @@ const V7_CSS = `
 .v7 .v-qr.q-click span{text-decoration:underline dotted #4a5466;text-underline-offset:.2em}
 .v7 .v-qr.q-click:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .v7 .v-campcol{grid-template-rows:minmax(0,1fr)}
-.v7 .v-campcol .v-ads{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
+.v7 .v-campcol .v-ads{contain:size;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-campcol .v-ar.v-cph{flex:1 0 auto;padding:0;gap:.2em;grid-template-columns:minmax(0,1.35fr) .85fr .95fr .85fr 1.45fr}
 .v7 .v-campcol .v-ar.v-cph>span{padding:0 .05em;line-height:1.15}
 .v7 .m-card{cursor:pointer}.v7 .m-card:hover{background:var(--card2)}
