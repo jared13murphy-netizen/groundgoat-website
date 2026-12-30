@@ -9,7 +9,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { STILL_CONNECTING, askAgainIfBusy } from '@/lib/keepTrying'
 import { PLACE_CATS, SEARCH_CATS } from '@/lib/places'
 import {
-  NO_PLACES, SEARCH_IDLE, SEARCH_MIN, createPlaceSearch, placeSearchPath, type PlaceQuery, type SearchHit, type SearchRow, type SearchState,
+  SEARCH_IDLE, SEARCH_MIN, createPlaceSearch, placeSearchPath, type PlaceQuery, type SearchHit, type SearchRow, type SearchState,
 } from '@/lib/placeSearch'
 import { GOAT_SEND_BUTTON, GOAT_SEND_IDLE } from '@/components/portal/goatSendButton'
 
@@ -52,7 +52,6 @@ export default function PlacesSearch({ origin, onPick, children }: {
       {found.waiting && <p role="status" className="mb-3 text-[13px] text-white/70">{STILL_CONNECTING}</p>}
       {found.rows === null ? children : (
         <div data-testid="places-found" aria-live="polite">
-          {found.rows.length === 0 && !found.busy && <p className="px-1 py-3 text-[14px] text-white/60">{NO_PLACES}</p>}
           {found.rows.map((row) => (
             <button key={row.key} type="button" onClick={() => onPick(row)}
                     className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">

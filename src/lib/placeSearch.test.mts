@@ -83,7 +83,7 @@ assert.equal(b.state.rows.length, 1); assert.ok(!b.state.busy);
 assert.deepEqual(b.best, []); b.s.submit(' cart '); b.s.submit('cart'); await until(() => !b.state.busy); assert.deepEqual(b.best, ['Carthage Middle School']); assert.deepEqual(b.asked.map((q) => q.submit), [false, true]); // Return or the button: asked as a submit, once, though the typing's rows are in
 b.s.type(''); assert.equal(b.state.rows, null); // cleared: the kinds are back
 b = box(async () => [], null);
-b.s.submit('zzz'); await until(() => !b.state.busy); assert.deepEqual(b.state.rows, []); assert.equal(b.asked[0].lat, null);
+b.s.submit('zzz'); await until(() => !b.state.busy); assert.equal(b.state.rows, null); assert.equal(b.asked[0].lat, null);
 // Return while the typing still rests: one question, not two
 b = box(async () => [school]); b.s.type('cart'); b.s.submit('cart'); await until(() => !b.state.busy); await rest(20); assert.equal(b.asked.length, 1); assert.equal(b.best.length, 1);
 // Return while the typing's answer is on its way: that one is dropped, the submit's is taken; other words typed after that: not taken
@@ -95,7 +95,7 @@ b.s.submit('old'); b.s.submit('new'); assert.ok(b.asked[0].signal.aborted);
 wait.new([school]); await rest(2); wait.old([]); await rest(2); assert.equal(b.state.rows.length, 1);
 b.s.submit('more'); b.s.stop(); wait.more([]); await rest(2); assert.ok(b.asked[2].signal.aborted); assert.equal(b.state.rows.length, 1); // closed: nothing changes any more
 // refused: quietly no rows; offline: waits and then answers by itself
-b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await until(() => !b.state.busy); assert.deepEqual(b.state, { rows: [], busy: false, waiting: false });
+b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await until(() => !b.state.busy); assert.deepEqual(b.state, { rows: null, busy: false, waiting: false });
 {
   let away = true, back = () => {}, state: any
   const s = createPlaceSearch({ ask: async () => { if (away) throw new TypeError('Failed to fetch'); return [school] }, origin: () => null, onChange: (n) => { state = n },
@@ -103,6 +103,14 @@ b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await u
   s.submit('cart'); await until(() => state.waiting); assert.ok(state.waiting && state.busy)
   away = false; back(); await until(() => !state.busy); assert.equal(state.rows.length, 1); assert.ok(!state.waiting)
 }
+// an empty answer for more of the same words keeps what was shown; for other words the kinds come back
+b = box(async ({ q }) => (q === 'cart' || q === 'quincy' ? [school] : []))
+b.s.type('cart'); await until(() => !b.state.busy)
+b.s.type('carth'); await until(() => !b.state.busy); assert.equal(b.state.rows.length, 1)
+b.s.type('carthag'); await until(() => !b.state.busy); assert.equal(b.state.rows.length, 1)
+b.s.submit('carthage'); await until(() => !b.state.busy); assert.equal(b.state.rows.length, 1); assert.deepEqual(b.best, [])
+b.s.type('zzz'); await until(() => !b.state.busy); assert.equal(b.state.rows, null)
+b.s.type('zzzz'); await until(() => !b.state.busy); assert.equal(b.state.rows, null)
 // ── on the screens
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
 const boxSrc = read('../components/map/PlacesSearch.tsx')

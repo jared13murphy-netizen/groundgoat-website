@@ -58,7 +58,6 @@ export const SEARCH_MIN = 2
 export const SEARCH_WAIT_MS = 250
 /** How close the map goes: to a place, to an address, and to a town without a box. */
 export const SEARCH_ZOOM = { place: 15, address: 16, area: 12 }
-export const NO_PLACES = 'No places found'
 
 type Box = [number, number, number, number]
 /** One entry of GET /api/places/search. */
@@ -75,7 +74,7 @@ export interface PinRow extends RowBase { does: 'pin'; at: LngLat; zoom: number;
 export interface AreaRow extends RowBase { does: 'area'; at: LngLat | null; box: Box | null }
 export interface KindRow extends RowBase { does: 'kind'; choice: PlacesChoice }
 export type SearchRow = PinRow | AreaRow | KindRow
-/** What the box shows: `rows` null = nothing asked (the grid of kinds stays). */
+/** What the box shows: `rows` null = nothing to show (the grid of kinds stays). */
 export interface SearchState { rows: SearchRow[] | null; busy: boolean; waiting: boolean }
 export const SEARCH_IDLE: SearchState = { rows: null, busy: false, waiting: false }
 
@@ -164,6 +163,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
   let timer: ReturnType<typeof setTimeout> | undefined
   let asked: string | null = null // its words, or those of the rows now shown
   let best = false // submitted: its first row will be taken
+  let shownFor = '' // the words the rows now shown answered
   const set = (next: Partial<SearchState>) => { state = { ...state, ...next }; onChange(state) }
   const stop = () => { clearTimeout(timer); turn?.abort(); turn = null; asked = null; best = false; }
   const run = async (q: string, take: boolean) => {
@@ -184,7 +184,11 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     turn = null
     const go = best && rows[0]
     best = false
-    set({ rows, busy: false, waiting: false })
+    // Nothing for more of the same words (the server may not have read it all in time): what
+    // was shown stays. Otherwise the kinds come back. Never a word about finding nothing.
+    const more = !!state.rows && q.toLowerCase().startsWith(shownFor)
+    if (rows.length) shownFor = q.toLowerCase()
+    set({ rows: rows.length ? rows : more ? state.rows : null, busy: false, waiting: false })
     if (go) onBest?.(go)
   }
   const words = (text: string) => text.trim()
