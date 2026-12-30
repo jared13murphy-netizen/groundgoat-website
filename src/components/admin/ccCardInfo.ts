@@ -225,7 +225,9 @@ export const CARD_INFO = {
     calc: [
       'People: different customers who used it today. Requests: how many times.',
       'Only things people did on purpose count — background loading is not.',
-      'Worked: % of requests that did not fail. Green 99%+, amber 95%+, red below.',
+      'Worked: % of tries that did not fail. Green 99%+, amber 95%+, red below.',
+      'Map It and Comps & reports: a report worked if it was built. It failed if it ended in an error or is still not built after 10 minutes. If saving, drawing, looking up sales or downloading is doing worse than the reports, that lower % shows instead.',
+      'Goat Search: a search failed if it crashed or ran out of time. An honest “nothing found” counts as worked.',
       'Speed: average time to answer.',
       'vs wk: people so far today vs the same time last week.',
       'Apple app / Android app: people who used the app today (Apple app covers iPhone and iPad). Worked = % who did not have a crash (test phones left out).',
