@@ -52,7 +52,7 @@ import { countActiveFilters } from '@/lib/filterBadgeCount'
 import { filterStateChoices, resolveParcelDataScope, parcelDataFilterParams, anyParcelDataFilterSet, parcelDataControls } from '@/lib/mapFilterParams'
 import FilterCountBadge from '@/components/FilterCountBadge'
 import { perSoilRatingLabel, soilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
-import { shouldHideParcelDotsForFilters } from '@/lib/parcelDotsFilterGate'
+import { parcelDataDotFiltersActive, shouldHideParcelDotsForFilters } from '@/lib/parcelDotsFilterGate'
 import { toRings as toTractRings, ringsToGeometry, pointInBoundary } from '@/lib/polygonRings'
 import Tract3DModal from '@/components/Tract3DModal'
 import GroundTruthPanel from '@/components/portal/GroundTruthPanel'
@@ -1472,24 +1472,6 @@ function resolveDateWindow(filters: FilterState): {
 // years" pick filters like every other preset.
 function saleDotFilters(f: FilterState, _inCompMode: boolean): FilterState {
   return f
-}
-
-// Parcel-DATA filters (PI range, % tillable, tillable acres, land types)
-// are INEXPRESSIBLE on the Regrid tile dots: the tile features carry only
-// price/date/path/acreage, so buildRegridSaleDotFilter cannot evaluate
-// them. The durable dots endpoint DOES apply them server-side (registry
-// states). So when any of these fields is active, the z>=11 tile-dot
-// layer must stand down and the durable layer must own every zoom —
-// otherwise zooming past 11 shows every priced parcel, ignoring the
-// search (owner 2026-08-18: Goat Search "PI 120-130, 70% tillable" was
-// correct zoomed out, all-pink zoomed in).
-function parcelDataDotFiltersActive(f: FilterState): boolean {
-  return Boolean(
-    f.soilRatingMin || f.soilRatingMax
-    || f.pctTillableMin || f.pctTillableMax
-    || f.tillableAcresMin || f.tillableAcresMax
-    || (Array.isArray(f.landTypes) && f.landTypes.length > 0)
-  )
 }
 
 function buildRegridSaleDotFilter(filters: FilterState, minAcres: number): any[] {
