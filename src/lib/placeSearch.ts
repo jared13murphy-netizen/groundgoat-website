@@ -60,15 +60,15 @@ export const NO_PLACES = 'No places found'
 type Box = [number, number, number, number]
 /** One entry of GET /api/places/search. */
 export interface SearchHit {
-  type: 'place' | 'address' | 'town' | 'county' | 'zip' | 'category' | 'coordinate'
+  type: 'place' | 'address' | 'town' | 'county' | 'zip' | 'state' | 'category' | 'coordinate'
   label: string; lat: number | null; lng: number | null
-  kind?: string | null; address?: string | null; distance_miles?: number | null
-  /** [west, south, east, north], for a town, county or zip. */
+  kind?: string | null; address?: string | null; city?: string | null; distance_miles?: number | null
+  /** [west, south, east, north], for a town, county, zip or state. */
   bbox?: Box | null
 }
-export interface PlaceQuery { q: string; lat: number | null; lng: number | null; limit: number }
+export interface PlaceQuery { q: string; lat: number | null; lng: number | null; limit: number; submit: boolean }
 interface RowBase { key: string; cat: string; title: string; where: string; distance: string | null }
-export interface PinRow extends RowBase { does: 'pin'; at: LngLat; zoom: number; type: string; name: string; street: string }
+export interface PinRow extends RowBase { does: 'pin'; at: LngLat; zoom: number; type: string; name: string; street: string; city: string }
 export interface AreaRow extends RowBase { does: 'area'; at: LngLat | null; box: Box | null }
 export interface KindRow extends RowBase { does: 'kind'; choice: PlacesChoice }
 export type SearchRow = PinRow | AreaRow | KindRow
@@ -77,14 +77,15 @@ export interface SearchState { rows: SearchRow[] | null; busy: boolean; waiting:
 export const SEARCH_IDLE: SearchState = { rows: null, busy: false, waiting: false }
 
 /** The address asked for. */
-export function placeSearchPath({ q, lat, lng, limit }: PlaceQuery): string {
+export function placeSearchPath({ q, lat, lng, limit, submit }: PlaceQuery): string {
   const query = new URLSearchParams({ q, limit: String(limit) })
   if (lat != null && lng != null) { query.set('lat', lat.toFixed(5)); query.set('lng', lng.toFixed(5)) } // num-ok: a request, not shown
+  if (submit) query.set('submit', 'true')
   return `/api/places/search?${query}`
 }
 
-/** Towns, counties and ZIPs: the map shows the whole of it, no pin. */
-const AREAS: Record<string, string> = { town: 'Town', county: 'County', zip: 'ZIP Code' }
+/** Towns, counties, ZIPs and states: the map shows the whole of it, no pin. */
+const AREAS: Record<string, string> = { town: 'Town', county: 'County', zip: 'ZIP Code', state: 'State' }
 const finite = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 const boxOf = (b: unknown): Box | null => {
   const [w, s, e, n] = Array.isArray(b) && b.length === 4 ? b.map(finite) : []
@@ -94,12 +95,12 @@ const boxOf = (b: unknown): Box | null => {
 /**
  * One answer of GET /api/places/search as a row, in the server's order; null when nothing
  * can be done with it. `does`: 'pin' (place, address, coordinate), 'area' (town, county,
- * zip; `box` [west, south, east, north] or null) or 'kind' (a category: `choice`).
- * `kind` is a `cat` of the files or a key of the Places grid.
+ * zip, state; `box` [west, south, east, north] or null) or 'kind' (a category: `choice`).
+ * `kind` is a key of the Places grid (backend places_search.py) or a `cat` of the files.
  */
 export function searchRow(r: Partial<SearchHit> | null | undefined, i = 0): SearchRow | null {
   if (!r) return null
-  const { type = '', label, address, kind } = r
+  const { type = '', label, address, city, kind } = r
   const lng = finite(r.lng), lat = finite(r.lat)
   const at: LngLat | null = lng != null && lat != null && Math.abs(lng) <= 180 && Math.abs(lat) <= 90 ? [lng, lat] : null
   const text = String(label || '').trim()
@@ -117,30 +118,34 @@ export function searchRow(r: Partial<SearchHit> | null | undefined, i = 0): Sear
   }
   if (!at) return null
   if (type === 'place') {
-    const cat = PLACE_CATS.find((c) => c.cat === kind)
-    const where = placeAddressLine({ street: address })
-    return { ...row, at, does: 'pin', zoom: SEARCH_ZOOM.place, cat: cat?.cat || 'address', type: cat?.label || 'Place', name: text, street: address || '',
-      title: text || cat?.label || 'Place', where: where || cat?.label || 'Place' }
+    // A grid key says no more than its group ("Medical" may be a clinic), so its label is the group's.
+    const group = PLACE_GROUPS.find((g) => g.key === kind)
+    const cat = PLACE_CATS.find((c) => c.cat === kind) || PLACE_CATS.find((c) => c.group === group?.key)
+    const what = group?.label || cat?.label || 'Place'
+    const where = placeAddressLine({ street: address, city })
+    return { ...row, at, does: 'pin', zoom: SEARCH_ZOOM.place, cat: cat?.cat || 'address', type: what, name: text, street: address || '', city: city || '',
+      title: text || what, where: where || what }
   }
   if (type !== 'address' && type !== 'coordinate') return null
   // The title is the address itself. A label that says anything else (an owner's name) is never shown.
   const street = type === 'address' ? String(address || '').trim() : ''
   const title = !street || text.toLowerCase().startsWith(street.toLowerCase()) ? text : street
   const what = type === 'address' ? 'Address' : 'Map Point'
-  return title ? { ...row, at, does: 'pin', zoom: SEARCH_ZOOM.address, cat: 'address', type: what, name: title, street: '', title, where: what } : null
+  return title ? { ...row, at, does: 'pin', zoom: SEARCH_ZOOM.address, cat: 'address', type: what, name: title, street: '', city: '', title, where: what } : null
 }
 
 /** The chosen place or address as a pin of its own: it has every field a pop-up needs. */
-export const foundPlace = ({ key, cat, at, type, name, street }: PinRow): GeoJSON.Feature<GeoJSON.Point> => ({
+export const foundPlace = ({ key, cat, at, type, name, street, city }: PinRow): GeoJSON.Feature<GeoJSON.Point> => ({
   type: 'Feature',
   geometry: { type: 'Point', coordinates: at },
-  properties: { id: key, cat, type, name, street, city: '', lat: at[1], lng: at[0], found: true },
+  properties: { id: key, cat, type, name, street, city, lat: at[1], lng: at[0], found: true },
 })
 
 /**
  * The box's own logic: type() asks once the typing rests, submit() at once, and
  * only the newest question is ever answered. A lost connection is waited out.
- * submit() without a chosen row takes the server's best: onBest(row).
+ * submit() without a chosen row takes the server's best: onBest(row). It is always asked with
+ * `submit`, also when the typing's rows are in: only then does the server look up street addresses.
  * origin() → [lng, lat] or null, whatever is known right now.
  */
 export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEARCH_WAIT_MS, retry = keepTrying }: {
@@ -155,7 +160,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
   let turn: AbortController | null = null // the question being asked
   let timer: ReturnType<typeof setTimeout> | undefined
   let asked: string | null = null // its words, or those of the rows now shown
-  let best = false // submitted: take the first row
+  let best = false // submitted: its first row will be taken
   const set = (next: Partial<SearchState>) => { state = { ...state, ...next }; onChange(state) }
   const stop = () => { clearTimeout(timer); turn?.abort(); turn = null; asked = null; best = false; }
   const run = async (q: string, take: boolean) => {
@@ -168,7 +173,7 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     let rows: SearchRow[] = []
     try {
       const at = origin()
-      const list = await retry(() => ask({ q, lat: at ? at[1] : null, lng: at ? at[0] : null, limit: 10 }, mine.signal),
+      const list = await retry(() => ask({ q, lat: at ? at[1] : null, lng: at ? at[0] : null, limit: 10, submit: take }, mine.signal),
         { alive: () => turn === mine, onWaiting: () => { if (turn === mine) set({ waiting: true }); } })
       rows = (Array.isArray(list) ? list : []).map(searchRow).filter((r): r is SearchRow => !!r)
     } catch { /* stopped, or refused: no rows */ }
@@ -192,10 +197,8 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     submit(text: string) {
       const q = words(text)
       if (q.length < SEARCH_MIN) return
-      if (q !== asked) run(q, true)
-      else if (turn) best = true // on its way
-      else if (state.rows?.length) onBest?.(state.rows[0])
-      else run(q, true)
+      if (q === asked && best) return // on its way
+      void run(q, true)
     },
     stop() { stop(); state = SEARCH_IDLE; },
   }
