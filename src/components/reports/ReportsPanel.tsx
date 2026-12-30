@@ -26,9 +26,11 @@ import { Check, ChevronLeft, Download, Loader2, Mail, X } from 'lucide-react'
 import reportJobEnqueue from '@/lib/reportJobs'
 import { ensureReportAccess } from '@/lib/reportGate'
 import fetchWithAuth from '@/lib/fetchWithAuth'
-import { fetchReportPdf, getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, awaitReportBuilt, queueAndDownloadReport, queueReport, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
+import { getProject, PLAT_DEFAULTS, PLAT_OPTION_LABELS, type PlatOptions, queueReport, type ReportKind, type ReportTarget } from '@/lib/configurableMapping'
 import { reportErrorText, reportSendOutcome } from '@/lib/reportWait'
-import { awaitLandReportBuilt, bundleFilename, downloadLandReportPdf, mergePdfs, queueLandReportJob, savePdf } from '@/lib/reportBundle'
+import { bundleFilename, mergePdfs, queueLandReportJob, savePdf } from '@/lib/reportBundle'
+import { fetchReport } from '@/lib/reportDelivery'
+import { releaseReport, reportsSeen, waitReportBuilt } from '@/lib/reportTracker'
 import { DEFAULT_NOTES_PRINT, notesPrintBody, type NotePickItem, type NotesPrint } from '@/lib/notes'
 import { closeReports, reportsSnapshot, subscribeReports, type ReportsOpen, type ReportsTarget } from '@/lib/reportsPanel'
 import useSlide from '@/lib/useSlide'
@@ -199,20 +201,25 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
 
   /** Ask for ONE report. Throws on failure. When collecting into one file it
    *  resolves as soon as the server has the request and hands back the rest:
-   *  wait until it is built, then download it (lib/reportBatch). */
+   *  wait until it is built, then download it (lib/reportBatch). Every other
+   *  report is carried on by the floating cards (ReportJobsIndicator). */
   const runOne = async (job: BatchJob, delivery: 'download' | 'email', notes_print: ReturnType<typeof notesPrintBody>,
-                        collect?: (bytes: ArrayBuffer) => void): Promise<void | JobStep> => {
+                        collect?: { asked: (key: string) => void; got: (bytes: ArrayBuffer) => void }): Promise<void | JobStep> => {
     const kind = job.kind as Kind
-    if (collect && (kind === 'parcel' || kind === 'tract')) {
-      let jobId: string
-      if (t.type === 'tract') jobId = await queueLandReportJob('tract', { tract_id: t.tractId, notes_print })
-      else if (t.type === 'parcel' && t.llUuid) jobId = await queueLandReportJob('parcel', { ll_uuid: t.llUuid, notes_print })
-      else if (t.type === 'parcel') jobId = await queueLandReportJob('parcel_by_point', { lat: t.lat, lng: t.lng, notes_print })
-      else throw new Error('Pick a report')
+    const collected = (key: string): JobStep => {
+      collect?.asked(key)
       return async () => {
-        await awaitLandReportBuilt(jobId)
-        return async () => collect((await downloadLandReportPdf(jobId)).bytes)
+        await waitReportBuilt(key)
+        return async () => collect?.got((await fetchReport(key)).bytes)
       }
+    }
+    if (collect && (kind === 'parcel' || kind === 'tract')) {
+      let key: string
+      if (t.type === 'tract') key = await queueLandReportJob('tract', { tract_id: t.tractId, notes_print })
+      else if (t.type === 'parcel' && t.llUuid) key = await queueLandReportJob('parcel', { ll_uuid: t.llUuid, notes_print })
+      else if (t.type === 'parcel') key = await queueLandReportJob('parcel_by_point', { lat: t.lat, lng: t.lng, notes_print })
+      else throw new Error('Pick a report')
+      return collected(key)
     }
     if (kind === 'parcel' || kind === 'tract') {
       let res: Response
@@ -229,20 +236,10 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
       : { parcelId: (t.type === 'farm' ? t.parcelId : job.groundId) || undefined }
     const params = { notes_print, ...(kind === 'elevation_3d' ? { exaggeration: DEFAULT_EXAGGERATION } : {}),
                      ...(kind === 'plat_map' ? { plat } : {}) }
-    if (delivery === 'email') {
-      await queueReport(ref, kind as ReportKind, { ...params, deliver: 'email' })
-    } else if (collect) {
-      const { id } = await queueReport(ref, kind as ReportKind, params)
-      return async () => {
-        await awaitReportBuilt(ref, id)
-        return async () => collect((await fetchReportPdf(id)).bytes)
-      }
-    } else {
-      // The file is named for the ground it is of, so several downloads
-      // from one press do not all carry the project's name.
-      const name = job.groundName || projectName || (t.type === 'parcel' || t.type === 'tract' || t.type === 'farm' ? t.title : null)
-      await queueAndDownloadReport(ref, kind as ReportKind, name, params)
-    }
+    const name = job.groundName || projectName || (t.type === 'parcel' || t.type === 'tract' || t.type === 'farm' ? t.title : null)
+    const { key } = await queueReport(ref, kind as ReportKind,
+      delivery === 'email' ? { ...params, deliver: 'email' } : params, { name, claim: !!collect })
+    if (collect) return collected(key)
   }
 
   const send = async (delivery: 'download' | 'email') => {
@@ -254,15 +251,23 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     const many = list.length > 1
     const verb = delivery === 'email' ? 'Emailing' : 'Building'
     const oneFile = many && delivery === 'download' ? ' into 1 PDF' : ''
-    setMsg({ ok: true, text: many ? `${verb} ${countLabel(list.length)}${oneFile} — keep this tab open.`
+    setMsg({ ok: true, text: many ? `${verb} ${countLabel(list.length)}${oneFile} — you can keep browsing.`
       : delivery === 'email' ? 'Building it — we will email it to you when it is ready.' : 'Building it — it downloads when ready.' })
+    const keys: string[] = []   // the ones collected here; let go again below
     try {
       // Several downloads become ONE file (owner 12/7): a browser asks
       // Block / Allow before it saves a second file, and people miss it.
       const bundle = many && delivery === 'download'
       const parts: (ArrayBuffer | null)[] = list.map(() => null)
-      const r = await runBatch(list, (job) => runOne(job, delivery, notes_print,
-        bundle ? (bytes) => { parts[list.indexOf(job)] = bytes } : undefined), {
+      const gotKeys: string[] = []
+      const r = await runBatch(list, (job) => {
+        let mine = ''
+        return runOne(job, delivery, notes_print, bundle ? {
+          asked: (key) => { mine = key; keys.push(key) },
+          got: (bytes) => { parts[list.indexOf(job)] = bytes; gotKeys.push(mine) },
+        } : undefined)
+      }, {
+        tailTries: 1,   // fetchReport sees each file through by itself
         onProgress: (finished, total, failed) => {
           if (many) setMsg({ ok: !failed, text: `${verb} ${finished} of ${total}${oneFile}${failed ? ` — ${failed} did not finish` : ''}…` })
         },
@@ -272,11 +277,12 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
         setMsg({ ok: true, text: 'Putting them in one file…' })
         const title = t.type === 'project' ? projectName : t.title
         savePdf(built.length === 1 ? built[0] : await mergePdfs(built), bundleFilename(title, built.length))
+        reportsSeen(gotKeys)
       }
       if (!r.failed.length) {
         setMsg({ ok: true, text: bundle ? `${countLabel(r.done)} downloaded in one file.` : delivery === 'email'
           ? (many ? `${countLabel(r.done)} on the way to your email.` : 'Building it — it will arrive in your email.')
-          : (many ? `${countLabel(r.done)} downloaded.` : 'Downloaded.') })
+          : 'Building it — it downloads when ready.' })
       } else {
         setMsg(reportSendOutcome(r.done, list.length, r.failed.map((f) => ({
           name: `${INFO[f.job.kind]?.name || f.job.kind}${f.job.groundName ? ` (${f.job.groundName})` : ''}`,
@@ -286,6 +292,8 @@ function Panel({ o, shown }: { o: ReportsOpen; shown: boolean }) {
     } catch (e: any) {
       setMsg({ ok: false, text: reportErrorText(e?.message) })
     } finally {
+      // Whatever was not saved here is offered by the floating cards.
+      keys.forEach(releaseReport)
       setBusy(null)
     }
   }
