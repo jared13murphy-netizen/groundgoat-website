@@ -2102,16 +2102,15 @@ const V7_CSS = `
 .v7 .v-ns{display:grid;grid-template-columns:1.1fr repeat(6,minmax(0,1fr)) minmax(0,1.7fr) minmax(0,1fr);gap:.6em}
 .v7 .v-cr6c.none{background:rgba(255,255,255,.05)}.v7 .v-cr6c.none b{color:var(--ink3)}
 .v7 .v-cr6{display:flex;flex-direction:column}
-.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
+.v7 .v-cr6g{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:.25em;margin-top:.3em}
 .v7 .v-cr6p{display:flex;gap:.25em;margin-top:.25em}
 .v7 .v-cr6p button{font:inherit;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:999px;border:0;cursor:pointer;background:#E4E4E7;color:#111}
 .v7 .v-cr6p button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v7 .v-cr6p button.on{background:var(--pink);color:#111;font-weight:600}
-.v7 .v-cr6c{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:baseline;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
-.v7 .v-cr6c .l{grid-column:1 / span 2;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v7 .v-cr6c b{grid-row:2;grid-column:2;text-align:right;font-size:1.35em;font-variant-numeric:tabular-nums}
-.v7 .v-cr6c .f{grid-row:2;grid-column:1}
-.v7 .v-cr6c .f{color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v7 .v-cr6c{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;column-gap:.3em;padding:.2em .45em;border-radius:.4em;font-size:.74em;line-height:1.15}
+.v7 .v-cr6c .l{flex:0 0 100%;color:var(--ink2)}
+.v7 .v-cr6c b{order:2;margin-left:auto;font-size:1.35em;font-variant-numeric:tabular-nums}
+.v7 .v-cr6c .f{order:1;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v7 .v-cr6c.ok{background:rgba(47,191,113,.12)}.v7 .v-cr6c.ok b{color:#80e3ad}
 .v7 .v-cr6c.bad{background:rgba(239,83,80,.15)}.v7 .v-cr6c.bad b{color:#ffb0ae}
 .v7 .v-k .v-lab{font-size:.8em;color:var(--ink2);display:flex;justify-content:space-between;white-space:nowrap;gap:.5em}
@@ -2280,9 +2279,9 @@ const V7_CSS = `
 .v7 .m-card{cursor:pointer}.v7 .m-card:hover{background:var(--card2)}
 .v7 .m-card:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .v7 .m-card .v-num small{font-size:.42em;font-weight:500;letter-spacing:0;color:var(--ink2);margin-left:.4em}
-.v7 .m-top{height:3.3em;margin-top:.3em;display:flex;flex-direction:column;overflow:hidden}
+.v7 .m-top{min-height:3.3em;margin-top:.3em;display:flex;flex-direction:column}
 .v7 .m-top>div{display:flex;justify-content:space-between;gap:.5em;font-size:.74em;line-height:1.45;color:var(--ink2)}
-.v7 .m-top span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v7 .m-top span{min-width:0;overflow-wrap:anywhere}
 .v7 .m-top b{color:var(--ink);font-variant-numeric:tabular-nums}
 .v7 .m-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3444 transparent}
 .v7 .v-cp.m-cp{flex:none;display:block}
@@ -2347,8 +2346,20 @@ const V7_CSS = `
 .v7 .v-info{flex:none;margin-left:auto;align-self:center;width:1.35em;height:1.35em;border-radius:50%;border:0;padding:0;
   background:var(--blue);color:#fff;font:700 .82em/1.35em Georgia,serif;font-style:italic;text-align:center;cursor:pointer}
 .v7 .v-info:hover{filter:brightness(1.15)}.v7 .v-info:focus-visible{outline:2px solid #fff;outline-offset:1px}
-.v7 .v-k .v-lab{justify-content:flex-start;align-items:center}.v7 .v-k .v-lab>span:first-child{flex:1 0 auto}.v7 .v-k .v-lab>span:nth-child(2){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.v7 .v-k .v-lab .v-info{margin-left:.15em}
+/* Top row (12/30): nothing is cut off at any width. The "i" keeps its corner;
+   what does not fit goes to the next line. On narrower screens every caption
+   is on its own line, so the big numbers stay level. */
+.v7 .v-k .v-lab{position:relative;padding-right:1.6em;justify-content:flex-start;align-items:center;flex-wrap:wrap;white-space:normal;gap:0 .5em}
+.v7 .v-k .v-lab>span:first-child{flex:1 0 auto;max-width:100%}.v7 .v-k .v-lab>span:nth-child(2){flex:0 1 auto;min-width:0}
+.v7 .v-k .v-lab .v-info{position:absolute;right:0;top:0;margin:0}
+.v7 .v-k .v-sub{white-space:normal}
+@media (max-width:1650px){
+  .v7 .v-ns{grid-template-columns:1.1fr repeat(6,minmax(0,1fr)) minmax(0,1.9fr) minmax(0,1fr)}
+  .v7 .v-k .v-lab>span:nth-child(2){flex:1 0 100%;color:var(--ink3)}
+  .v7 .v-k .v-sp{height:4em}
+  .v7 .v-axx{white-space:normal;line-height:1.2;padding-top:.2em}.v7 .v-axx .c{text-align:center}.v7 .v-axx>:not(.c){white-space:nowrap}
+  .v7 .v-cr6c .f{flex:0 0 100%}
+}
 .v7 .v-ct small{flex:0 1 auto;min-width:0}
 .v7 .v-mapinfo{position:absolute;right:.7em;top:.7em;z-index:3;display:flex;align-items:center;gap:.4em}
 .v7 .v-mapinfo .v-info{font-size:1em}
