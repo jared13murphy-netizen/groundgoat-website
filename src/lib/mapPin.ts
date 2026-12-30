@@ -28,21 +28,14 @@ export function drawPinBody(
   return { cx, cy }
 }
 
-/** A Places pin: the kind's colour, white outline (as its circle in the panel),
- *  the kind's glyph, always in white (the school glyph's file is black). The
- *  glyph is 13 px on the map, the size it had in the old circles, so its lines
- *  are as heavy as before. */
+/** A Places pin: the kind's colour, white outline and the kind's glyph, all as in
+ *  its circle in the panel (owner 12/30: the same glyph colour, so it is drawn as
+ *  the file has it). 13 px on the map, the size it had in the old circles, so its
+ *  lines are as heavy as before. */
 export function drawPlacePin(ctx: CanvasRenderingContext2D, s: number, color: string, glyph: CanvasImageSource | null): void {
   const { cx, cy } = drawPinBody(ctx, s, color, '#ffffff')
   if (!glyph) return
   const size = 15.3 * s
-  const c = document.createElement('canvas')
-  c.width = c.height = Math.ceil(size)
-  const g = c.getContext('2d')!
-  g.imageSmoothingQuality = 'high'
-  g.drawImage(glyph, 0, 0, c.width, c.height)
-  g.globalCompositeOperation = 'source-in'
-  g.fillStyle = '#ffffff'
-  g.fillRect(0, 0, c.width, c.height)
-  ctx.drawImage(c, cx - size / 2, cy - size / 2, size, size)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(glyph, cx - size / 2, cy - size / 2, size, size)
 }

@@ -2,8 +2,8 @@
  * Places (owner 12/28): fuel, food, groceries, sale barns, boat ramps
  * and the rest, drawn on the Explore map from two archives per state on the
  * tile server (built by gg-places-build):
- *   <ST>_places2.pmtiles      Overture Maps   (kind 'overture')
- *   <ST>_places2_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
+ *   <ST>_places3.pmtiles      Overture Maps   (kind 'overture')
+ *   <ST>_places3_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
  * This file holds the rules; components/map/placesLayer.ts draws.
  * Import-free (node runs the tests directly).
  */
@@ -19,23 +19,20 @@ export const PLACE_LABELS = {
 export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
-/** `zoom` = the first zoom each kind draws at; below
- *  it the map says to zoom in, and from there every place of the kind shows.
- *  The tile build keeps the same numbers (gg-places-build scripts/tile_places.py FLOOR).
- *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
+/** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
-  { key: 'fuel', label: 'Fuel', zoom: 9 },
-  { key: 'food', label: 'Food', zoom: 11 },
-  { key: 'groceries', label: 'Groceries', zoom: 9 },
-  { key: 'lodging', label: 'Lodging', zoom: 9 },
-  { key: 'farm_supply', label: 'Farm Supply', zoom: 9 },
-  { key: 'sale_barns', label: 'Sale Barns', zoom: 9 },
-  { key: 'boat_ramps', label: 'Boat Ramps', zoom: 9, title: 'Boat Ramps and Water Access' },
-  { key: 'hardware', label: 'Hardware', zoom: 9 },
-  { key: 'banks', label: 'Banks', zoom: 9 },
-  { key: 'vets', label: 'Vets', zoom: 9 },
-  { key: 'medical', label: 'Medical', zoom: 9 },
-  { key: 'community', label: 'Community', zoom: 11, title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
+  { key: 'fuel', label: 'Fuel' },
+  { key: 'food', label: 'Food' },
+  { key: 'groceries', label: 'Groceries' },
+  { key: 'lodging', label: 'Lodging' },
+  { key: 'farm_supply', label: 'Farm Supply' },
+  { key: 'sale_barns', label: 'Sale Barns' },
+  { key: 'boat_ramps', label: 'Boat Ramps', title: 'Boat Ramps and Water Access' },
+  { key: 'hardware', label: 'Hardware' },
+  { key: 'banks', label: 'Banks' },
+  { key: 'vets', label: 'Vets' },
+  { key: 'medical', label: 'Medical' },
+  { key: 'community', label: 'Community', title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
 ] as const
 export type PlaceGroup = typeof PLACE_GROUPS[number]['key']
 
@@ -65,13 +62,6 @@ export const PLACE_CATS: PlaceCat[] = [
 
 /** Nothing is drawn or requested below this zoom. */
 export const PLACES_MINZOOM = 9
-const groupZoom = (group: PlaceGroup): number => PLACE_GROUPS.find((g) => g.key === group)!.zoom
-/** The zoom from which every kind of a choice is drawn (the same rule as the
- *  app). Show All: each kind starts at its own zoom, so this is the last one. */
-export const placeChoiceMinZoom = (choice: PlacesChoice): number =>
-  Math.max(PLACES_MINZOOM, ...placeCatsFor(choice).map((c) => groupZoom(c.group)))
-/** "Zoom in to see …" while part of the choice is not drawn yet. */
-export const placesHint = (choice: PlacesChoice): string => (choice === 'all' ? 'More Places' : PLACE_LABELS.tool)
 
 export const PLACES_ATTRIBUTION: Record<PlaceKind, string> = {
   overture: '© Overture Maps Foundation',
@@ -101,8 +91,8 @@ const STATE_BOXES: Record<string, [number, number, number, number]> = {
   VA: [-83.68, 36.54, -75.24, 39.47], VT: [-73.44, 42.72, -71.46, 45.02], WA: [-124.77, 45.54, -116.91, 49.01],
   WI: [-92.89, 42.49, -86.8, 47.09], WV: [-82.65, 37.2, -77.71, 40.64], WY: [-111.06, 40.99, -104.05, 45.01],
 }
-// places2 = the 12/30 files with every place in them; versions before that read <ST>_places.pmtiles.
-const FILE_RE = /^([A-Z]{2})_places2(_osm)?\.pmtiles$/
+// places3 = the 12/30 files with a limit per screen; versions before that read <ST>_places.pmtiles.
+const FILE_RE = /^([A-Z]{2})_places3(_osm)?\.pmtiles$/
 
 export function placeFileKind(file: string): PlaceKind {
   return /_osm\.pmtiles$/.test(file) ? 'osm' : 'overture'
@@ -120,8 +110,9 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
 }
 
 /** Every place of the chosen kinds, whatever stands next to it (owner 12/30: both
- *  schools show, let them overlap). The files' own `z` / `k` numbers (first zoom
- *  with room) are not used. */
+ *  schools show, let them overlap). How many show is the files' doing: a phone screen
+ *  never holds more than about 150, all kinds together, and where it is not crowded
+ *  every place shows from zoom 9 (gg-places-build scripts/crowd.py). */
 export const placeCatFilter = (cats: PlaceCat[]) => ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]]
 
 /** Places are pins (lib/mapPin.ts) with the tip on the place: one size at every

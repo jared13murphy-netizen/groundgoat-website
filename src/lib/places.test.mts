@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { PIN_H } from './mapPin.ts'
 import { detailTile, placeInTile, placeNeedsDetails } from './placeDetails.ts'
 import {
-  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, placeCatFilter, PLACE_PIN_SIZE, PLACE_PIN_TOP, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeChoiceMinZoom, placeLabelCase, placeTitleLines, placesHint,
+  PLACE_CATS, PLACE_GROUPS, PLACE_LABELS, PLACES_MINZOOM, placeCatFilter, PLACE_PIN_SIZE, PLACE_PIN_TOP, directionsUrl, placeCatsFor, placeFileKind, placeFilesIn, placeFilesInView, milesBetween, placeAddressLine, placeLabelCase, placeTitleLines,
 } from './places.ts'
 
 const only = placeCatsFor
@@ -22,12 +22,8 @@ assert.deepEqual([PLACE_LABELS.all, PLACE_LABELS.none], ['Show All', 'Hide Place
 
 assert.equal(placeLabelCase('Coffee shop'), 'Coffee Shop'); assert.equal(placeLabelCase('Breakfast and brunch restaurant'), 'Breakfast and Brunch Restaurant')
 assert.equal(placeLabelCase(undefined), '')
-// each kind's first zoom (= the app's test and the tile build's FLOOR)
-assert.deepEqual(Object.fromEntries(PLACE_GROUPS.map((g) => [g.key, g.zoom])),
-  { fuel: 9, food: 11, groceries: 9, lodging: 9, farm_supply: 9, sale_barns: 9, boat_ramps: 9, hardware: 9, banks: 9, vets: 9, medical: 9, community: 11 })
-for (const g of PLACE_GROUPS) assert.equal(placeChoiceMinZoom(g.key), g.zoom)
-assert.equal(placeChoiceMinZoom('all'), 11); assert.equal(placeChoiceMinZoom('none'), 9)
-assert.deepEqual([placesHint('all'), placesHint('banks')], ['More Places', 'Places'])
+// every kind starts at zoom 9, and the map never asks for zooming in to see places (owner 12/30: as in Google and Apple maps)
+assert.equal(PLACES_MINZOOM, 9); assert.ok(PLACE_GROUPS.every((g) => !('zoom' in g)))
 
 // what a layer draws (the app's test holds the same): every place of the kinds at every zoom, nothing held back (owner 12/30)
 assert.deepEqual(placeCatFilter(only('banks')), ['in', ['get', 'cat'], ['literal', ['bank']]])
@@ -36,9 +32,12 @@ assert.ok(!JSON.stringify(placeCatFilter(only('all'))).includes('zoom'))
 assert.equal(PLACE_PIN_SIZE, 0.85); assert.equal(PLACE_PIN_TOP, PIN_H * PLACE_PIN_SIZE)
 const grainSrc = readFileSync(new URL('./grainBids.ts', import.meta.url), 'utf8')
 assert.ok(grainSrc.includes("['zoom'], 7, 0.55, 9, 0.8, TAG_ZOOM - 0.01, 0.85, TAG_ZOOM, 1]") && grainSrc.includes('drawPinBody('))
-// tapped zoomed out: the pin has only its kind and number; every field comes from its zoom 13 tile
+// the glyph in a pin is the panel's own file, not recoloured (owner 12/30: the same colour in both)
+const pinSrc = readFileSync(new URL('./mapPin.ts', import.meta.url), 'utf8')
+assert.ok(pinSrc.includes('ctx.drawImage(glyph,') && !pinSrc.includes('globalCompositeOperation'))
+// tapped zoomed out: the pin has only its kind and number; every field comes from its zoom 16 tile
 assert.ok(placeNeedsDetails({ cat: 'school' }) && placeNeedsDetails(null)); assert.ok(!placeNeedsDetails({ id: 'a' }) && !placeNeedsDetails({ osm: 'w1' }))
-assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 13, x: 2022, y: 3088 })
+assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 16, x: 16177, y: 24711 })
 {
   const vi = (n: number): number[] => (n > 127 ? [(n % 128) | 128, ...vi(Math.floor(n / 128))] : [n])
   const f = (n: number, b: number[]) => [...vi(n * 8 + 2), ...vi(b.length), ...b], s = (t: string) => [...Buffer.from(t)]
@@ -46,7 +45,7 @@ assert.deepEqual(detailTile([-91.133244, 40.415881]), { z: 13, x: 2022, y: 3088 
   const pt = (id: number, cat: number, name: number, x: number, y: number) => f(2, [8, ...vi(id), ...f(2, [0, cat, 1, name]), 24, 1, ...f(4, [9, ...vi(x * 2), ...vi(y * 2)])])
   const tile = new Uint8Array(f(3, [...f(1, s('poi')), ...pt(7, 0, 1, 100, 100), ...pt(200000000, 0, 2, 500, 500), ...pt(7, 3, 2, 100, 100), ...pt(7, 0, 4, 4000, 4000),
     ...keys.flatMap((k) => f(3, s(k))), ...values.flatMap((v) => f(4, f(1, s(v)))), 40, ...vi(4096), 120, 2])).buffer
-  const t = { z: 13, x: 2022, y: 3088 }, near: [number, number] = [2022.03 / 8192 * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 3088.03 / 8192))) * 180 / Math.PI]
+  const t = { z: 16, x: 16176, y: 24704 }, near: [number, number] = [16176.03 / 65536 * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 24704.03 / 65536))) * 180 / Math.PI]
   const name = (id: any, cat = 'school') => placeInTile(tile, t, { id, properties: { cat }, at: near })?.name
   assert.equal(name(7), 'Middle'); assert.equal(name('7'), 'Middle') // two with one number: the closest, and of the same kind
   assert.equal(name(200000000), 'Primary'); assert.equal(name(8), undefined); assert.equal(name(7, 'bank'), undefined)
@@ -59,25 +58,25 @@ assert.ok(layerSrc.includes("'icon-anchor': 'bottom', 'icon-size': PLACE_PIN_SIZ
 assert.ok(layerSrc.includes("'text-field': ['step', ['zoom'], '', 13,"))
 
 // only the new archives, never the retired <ST>_poi and <ST>_places ones
-const listing = ['IA_poi.pmtiles', 'IA_places.pmtiles', 'IA_places_osm.pmtiles', 'IA_places2.pmtiles', 'IA_places2_osm.pmtiles', 'IL_places2.pmtiles', 'IL_places2_osm.pmtiles',
-  'MT_places2.pmtiles', 'AK_places2.pmtiles', 'DC_places2.pmtiles', 'manifest.json', 'IA_places2.pmtiles.tmp']
+const listing = ['IA_poi.pmtiles', 'IA_places.pmtiles', 'IA_places_osm.pmtiles', 'IA_places2.pmtiles', 'IA_places3.pmtiles', 'IA_places3_osm.pmtiles', 'IL_places3.pmtiles', 'IL_places3_osm.pmtiles',
+  'MT_places3.pmtiles', 'AK_places3.pmtiles', 'DC_places3.pmtiles', 'manifest.json', 'IA_places3.pmtiles.tmp']
 const files = placeFilesIn(listing)
 assert.equal(files.length, 7)
-assert.ok(files.every((f) => f.includes('_places2')))
-assert.equal(placeFileKind('IA_places2_osm.pmtiles'), 'osm'); assert.equal(placeFileKind('IA_places2.pmtiles'), 'overture')
+assert.ok(files.every((f) => f.includes('_places3')))
+assert.equal(placeFileKind('IA_places3_osm.pmtiles'), 'osm'); assert.equal(placeFileKind('IA_places3.pmtiles'), 'overture')
 
 // only states in view, only the kind of archive a chosen category is in
 const ames = { west: -93.9, south: 41.9, east: -93.4, north: 42.2 }
-assert.deepEqual(placeFilesInView(files, ames, only('all')), ['IA_places2_osm.pmtiles', 'IA_places2.pmtiles'])
-assert.deepEqual(placeFilesInView(files, ames, only('fuel')), ['IA_places2.pmtiles'])
-assert.deepEqual(placeFilesInView(files, ames, only('community')), ['IA_places2_osm.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('all')), ['IA_places3_osm.pmtiles', 'IA_places3.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('fuel')), ['IA_places3.pmtiles'])
+assert.deepEqual(placeFilesInView(files, ames, only('community')), ['IA_places3_osm.pmtiles'])
 assert.deepEqual(placeFilesInView(files, ames, only('none')), [])
 // a state line shows both states; an archive the server lacks is never asked for
-assert.deepEqual(placeFilesInView(files, { west: -91.3, south: 41.3, east: -90.9, north: 41.6 }, only('food')), ['IA_places2.pmtiles', 'IL_places2.pmtiles'])
+assert.deepEqual(placeFilesInView(files, { west: -91.3, south: 41.3, east: -90.9, north: 41.6 }, only('food')), ['IA_places3.pmtiles', 'IL_places3.pmtiles'])
 assert.deepEqual(placeFilesInView(files, { west: -97.3, south: 31.4, east: -97, north: 31.7 }, only('food')), [])
 // Alaska on both sides of the date line
-assert.deepEqual(placeFilesInView(files, { west: 173, south: 52, east: 174, north: 53 }, only('fuel')), ['AK_places2.pmtiles'])
-assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, north: 62 }, only('fuel')), ['AK_places2.pmtiles'])
+assert.deepEqual(placeFilesInView(files, { west: 173, south: 52, east: 174, north: 53 }, only('fuel')), ['AK_places3.pmtiles'])
+assert.deepEqual(placeFilesInView(files, { west: -150, south: 61, east: -149, north: 62 }, only('fuel')), ['AK_places3.pmtiles'])
 
 assert.equal(directionsUrl(42.0126291234, -93.678246), 'https://www.google.com/maps/dir/?api=1&destination=42.012629,-93.678246')
 
@@ -117,7 +116,7 @@ assert.deepEqual(placeTitleLines('Big Creek', 'Boat Ramp', ''), { name: 'Big Cre
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
 assert.ok(src.includes("const placesOn = places !== 'none' && layersEnabled && placeFiles.length > 0"))
 assert.ok(src.includes('setLayersEnabled(canUseLayersAndPlaces(me))') && src.split('setLayersEnabled(').length === 2)
-assert.ok(src.includes('map.getZoom() < placeChoiceMinZoom(places)'))
+assert.ok(!/placesHint|placesTooFar/.test(src)) // no "Zoom in to see" for places
 assert.ok(src.includes('if (!placesOn) { removePlaces(map); return }'))
 assert.ok(!src.includes('Show Places') && src.includes('label={PLACE_LABELS.tool}') && src.includes('<PlacesPanel'))
 // the website's Places is a My Maps tile right after Layers, opening inside My Maps; no button on the map (owner 12/29)

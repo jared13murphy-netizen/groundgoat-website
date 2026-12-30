@@ -93,7 +93,7 @@ export function placeAt(map: maplibregl.Map, p: { x: number; y: number }, pad = 
   } catch { return null /* layer torn down mid-click */ }
 }
 
-/** The fields of the tapped place. Zoomed out they come from its zoom 13 tile
+/** The fields of the tapped place. Zoomed out they come from its zoom 16 tile
  *  (lib/placeDetails.ts): one request, asked again by itself while the connection
  *  is away. Not there, or refused: what the map has, whose kind and directions
  *  still work. null = no longer wanted (`alive`). */

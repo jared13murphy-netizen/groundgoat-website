@@ -1,15 +1,14 @@
 /**
- * A place tapped zoomed out. Below zoom 13 the places files carry only its
- * point, its `cat` and its number (the feature id), so that every place fits in
- * a tile however crowded the city; zoom 13 has every field. This finds the
- * place there. Same rule as the app (src/utils/places.js placeDetails).
+ * A place tapped zoomed out. Below zoom 16 the places files carry only its
+ * point, its `cat`, its number (the feature id) and, from 13, its name; zoom 16 has
+ * every place with every field. This finds the place there. Same rule as the app (src/utils/places.js placeDetails).
  * Free of app imports (node runs the tests directly).
  */
 import { VectorTile } from '@mapbox/vector-tile'
 import PbfReader from 'pbf'
 
 /** The one zoom with every field. */
-export const DETAILS_ZOOM = 13
+export const DETAILS_ZOOM = 16
 
 type Pt = [number, number]
 export interface TappedPlace { id?: number | string; properties: Record<string, any>; at: Pt }

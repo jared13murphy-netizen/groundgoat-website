@@ -82,7 +82,7 @@ import {
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
-import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, placesHint, type PlacesChoice } from '@/lib/places'
+import { PLACE_LABELS, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
 import { loadPlaceIcons, placeAt, placeFields, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
@@ -11357,16 +11357,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }).catch(() => { /* map torn down */ })
     return () => { live = false; map.off('moveend', sync) }
   }, [mapLoaded, placesOn, placeFiles, places])
-  // The choice (new or remembered) draws nothing this far out: say so.
-  const [placesTooFar, setPlacesTooFar] = useState(false)
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !mapLoaded || !placesOn) return
-    const check = () => setPlacesTooFar(map.getZoom() < placeChoiceMinZoom(places))
-    check()
-    map.on('zoomend', check)
-    return () => { map.off('zoomend', check); setPlacesTooFar(false) }
-  }, [mapLoaded, placesOn, places])
   // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
   // the tap; the ground under the place (parcel, soil, saved map) yields.
   useEffect(() => {
@@ -13444,7 +13434,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       {/* Persistent toast: visible while an overlay is active and the map
           is zoomed out too far to render it. Clears automatically on zoom-in
           or overlay toggle. White bg / black text per spec. */}
-      {(zoomTooFar || placesTooFar) && (
+      {zoomTooFar && (
         <div
           role="status"
           aria-live="polite"
@@ -13465,7 +13455,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             whiteSpace: 'nowrap',
           }}
         >
-          {zoomTooFar || `Zoom in to see ${placesHint(places)}`}
+          {zoomTooFar}
         </div>
       )}
 
