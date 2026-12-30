@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { funnelRequest, FUNNEL_EVENTS } from './funnelEvent.ts'
 import { appPlatform, appReturnUrl } from './appOrigin.ts'
 import { planPolls, confirmPlan, appReturnView, checkoutFinished, FINISHED_POLLS } from './checkoutReturn.ts'
-import { signinErrorText, signinLanding, planStepBack, SIGNIN_PROFILE_RETRY } from './signinRoute.ts'
+import { signinErrorText, signinLanding, planStepBack, SIGNIN_STILL_LOADING } from './signinRoute.ts'
 import { magicLinkProblem } from './magicLinkProblem.ts'
 import { safeRedirect } from './safeRedirect.ts'
 import { hasNoPlan } from './upgradeLanding.ts'
@@ -70,9 +70,8 @@ const API = 'https://api.example'
 
 // ---- W5 sign-in ----------------------------------------------------------------
 {
-  assert.match(signinErrorText(null), /couldn't reach Ground Goat/)
   assert.equal(signinErrorText(401), 'Incorrect email or password')
-  assert.match(signinErrorText(503), /our side/)
+  assert.match(signinErrorText(503), /did not go through/)
   assert.match(signinErrorText(429), /Too many tries/)
   const ind = { accountType: 'individual', allowedForExplore: false, redirect: '', tutorialsDest: null, plansKnown: true, noPlan: false }
   // a cancelled plan is NO plan (the old check counted any row)
@@ -97,8 +96,9 @@ const API = 'https://api.example'
   assert.ok(signin.includes("safeRedirect(searchParams.get('redirect'), '')"))
   assert.ok(signin.includes('hasNoPlan(subsData)'), 'plan check reuses lib/upgradeLanding')
   assert.ok(!signin.includes('subsData.areas.length > 0'), 'a cancelled row is not a plan')
-  assert.ok(signin.includes('SIGNIN_PROFILE_RETRY') && SIGNIN_PROFILE_RETRY.includes('did not load') && !/try again/i.test(SIGNIN_PROFILE_RETRY))
-  assert.ok(signin.includes('signinErrorText(null)'), 'network failure is not "Incorrect email or password"')
+  // An unread account is asked for again by the page itself; no button.
+  assert.ok(signin.includes('SIGNIN_STILL_LOADING') && signin.includes('keepTrying(() => openAccount(accessToken)') && !signin.includes('signin-retry'))
+  assert.ok(!/try again|did not load/i.test(SIGNIN_STILL_LOADING))
 }
 
 // ---- W2 plan step Back -----------------------------------------------------------
@@ -113,15 +113,14 @@ const API = 'https://api.example'
 {
   for (const d of ['This magic link has already been used', 'This magic link has expired', 'Invalid magic link', 'No token provided']) {
     const p = magicLinkProblem(d, false)
-    assert.equal(p.retry, false)
     assert.ok(/Sign in to continue/.test(p.body), d)
     assert.ok(!/from the app/.test(p.body), 'never "generate a new one from the app"')
     assert.equal(p.appHint, null)
   }
   assert.ok(magicLinkProblem('This magic link has expired', true).appHint)
-  assert.equal(magicLinkProblem('network', true).retry, true)
   const ml = page('auth/magic-link/page.tsx')
   assert.ok(ml.includes('/signin?redirect=${encodeURIComponent(redirect)}'))
+  assert.ok(ml.includes('keepTrying(') && !ml.includes('window.location.reload'), 'no answer: keeps asking by itself')
   assert.ok(!ml.includes('generate a new one from the app'))
 }
 
@@ -192,16 +191,12 @@ const API = 'https://api.example'
   assert.deepEqual(r2, { areas: null, hasPlan: false })
 }
 
-// Network failure on sign-in (no answer by any route, lib/apiReach 12/23):
-// the message says so, and the Sign In button is usable again at once
-// (loading off, no pending profile retry).
+// No answer to sign-in (lib/keepReaching): it waits with a calm line; typing
+// something else gives the button back at once.
 {
   const si = page('signin/page.tsx')
-  const login = si.slice(si.indexOf("reach(API_URL, '/api/auth/login'"))
-  const net = login.slice(login.indexOf('setError(isReachError(e) ? reachErrorText(e.kind) : signinErrorText(null))'))
-  assert.ok(net.startsWith('setError('))
-  assert.ok(net.slice(0, 120).includes('setLoading(false)') && net.slice(0, 160).includes('return'))
-  assert.match(signinErrorText(null), /couldn't reach Ground Goat/); assert.doesNotMatch(signinErrorText(null), /try again/i)
+  assert.ok(si.includes("await send('/api/auth/login'") && si.includes('{note || sendNote}'))
+  assert.ok(si.includes('if (stop()) setLoading(false)') && /handleInputChange = [^]*?stopWaiting\(\)/.test(si))
 }
 
 console.log('signupAudit1220 ok')

@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  reach, siteUrl, routeOrder, isNoAnswerStatus, isReachError, reachErrorText, flushPending,
+  reach, siteUrl, routeOrder, isNoAnswerStatus, isReachError, flushPending,
   ROUTE_KEY, PENDING_KEY, REPEAT_HEADER, eventDetail,
 } from './apiReach.ts'
-import { forgotPasswordErrorText, signinErrorText } from './signinRoute.ts'
+import { forgotPasswordErrorText, signinErrorText, SIGN_IN_DOWN } from './signinRoute.ts'
 
 const API = 'https://api.example'
 const SITE = 'https://www.example'
@@ -52,11 +52,8 @@ function deps(n: ReturnType<typeof net>, extra: Record<string, unknown> = {}) {
   assert.ok(isNoAnswerStatus(502) && isNoAnswerStatus(503) && isNoAnswerStatus(504))
   assert.ok(!isNoAnswerStatus(500) && !isNoAnswerStatus(429) && !isNoAnswerStatus(200))
   // plain words; never "try again"
-  for (const k of ['offline', 'unreachable'] as const) assert.doesNotMatch(reachErrorText(k), /try again/i)
-  assert.match(reachErrorText('offline'), /offline/)
-  assert.match(reachErrorText('unreachable'), /couldn't reach Ground Goat/)
   assert.doesNotMatch(signinErrorText(500), /try again/i)
-  assert.match(signinErrorText(503), /our side/)
+  assert.equal(signinErrorText(503), SIGN_IN_DOWN)
   assert.doesNotMatch(forgotPasswordErrorText(500), /try again|sent/i)
   assert.match(forgotPasswordErrorText(429), /Too many tries/)
   assert.equal(forgotPasswordErrorText(429), 'Too many tries. Password reset opens again in a minute.')
@@ -117,10 +114,7 @@ for (const status of [502, 503]) {
   let err: unknown
   try { await reach(API, '/api/auth/login', { method: 'POST', body: '{}' }, { action: 'login', deps: deps(n) }) } catch (e) { err = e }
   assert.ok(isReachError(err) && (err as any).kind === 'server', String(status))
-  assert.equal(reachErrorText('server'), signinErrorText(503))
-  assert.doesNotMatch(reachErrorText('server'), /network|blocking/i)
 }
-assert.match(reachErrorText('unreachable'), /work or school network may be blocking us/)
 // Mixed (12/28): one route gets no response, the other 502 / 503 / 504 —
 // exactly as main: the network line, never the 5xx line.
 for (const status of [502, 503, 504]) {
@@ -220,21 +214,22 @@ for (const status of [400, 401, 422, 429, 500]) {
 {
   const signin = page('signin/page.tsx')
   const forgot = signin.slice(signin.indexOf('const handleForgotPassword'), signin.indexOf('return (', signin.indexOf('const handleForgotPassword')))
-  assert.match(forgot, /reach\(API_URL, '\/api\/auth\/forgot-password'/)
+  assert.match(forgot, /await send\('\/api\/auth\/forgot-password'/)
+  for (const t of [signin, page('reset-password/page.tsx'), page('signup/page.tsx')]) assert.match(t, /isStopped\(/)
   assert.match(forgot, /if \(response\.ok\) \{\s*setError\(''\)\s*setResetEmailSent\(true\)/)
   assert.equal(forgot.match(/setResetEmailSent\(true\)/g)!.length, 1, 'one "sent" only, inside response.ok')
-  assert.match(signin, /reach\(API_URL, '\/api\/auth\/login'/)
+  assert.match(signin, /await send\('\/api\/auth\/login'/)
   assert.match(signin, /reach\(API_URL, '\/api\/auth\/me'/)
   assert.match(signin, /reach\(API_URL, '\/api\/subscriptions\/areas'/)
   assert.doesNotMatch(signin, /fetch\(`\$\{API_URL\}\/api\/auth\//)
   const reset = page('reset-password/page.tsx')
-  assert.match(reset, /reach\(API_URL, '\/api\/auth\/reset-password'/)
+  assert.match(reset, /await send\('\/api\/auth\/reset-password'/)
   assert.match(reset, /reach\(API_URL, `\/api\/auth\/reset-password\/check/)
   assert.match(reset, /response\.status === 400 && info\.repeated && linkGood === true/)
   assert.doesNotMatch(reset, /Please try again/)
   const signup = page('signup/page.tsx')
   for (const p of ['send-code', 'resend-code', 'verify-code']) {
-    assert.match(signup, new RegExp(`reach\\(API_URL, '/api/auth/${p}'`), p)
+    assert.match(signup, new RegExp(`await send\\('/api/auth/${p}'`), p)
   }
 }
 

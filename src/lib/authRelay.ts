@@ -249,7 +249,7 @@ export function relayLeave(gate: RelayGate, kind: RelayKind): void {
 // ---- headers -------------------------------------------------------------------
 
 const PASS_REQUEST_HEADERS = [
-  'content-type', 'accept', 'accept-language', 'authorization', 'user-agent', 'x-gg-repeat',
+  'content-type', 'accept', 'accept-language', 'authorization', 'user-agent', 'x-gg-repeat', 'x-gg-request', 'idempotency-key',
   'x-timezone', 'range', 'if-none-match', 'if-modified-since',
 ]
 const PASS_RESPONSE_HEADERS = [

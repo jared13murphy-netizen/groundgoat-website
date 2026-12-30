@@ -10,6 +10,7 @@ import { clearResume, REFERRAL_KEY } from '@/lib/signupResume'
 import { trackCompleteRegistration } from '@/lib/metaPixel'
 import { trackGoogleSignUp } from '@/lib/googleTags'
 import { safeStorage } from '@/lib/safeStorage'
+import { keepTrying, linkHeaders, readOrAskAgain, STILL_CONNECTING } from '@/lib/keepTrying'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -34,6 +35,7 @@ function MagicLinkContent() {
 
   const [status, setStatus] = useState<'loading' | 'error'>('loading')
   const [error, setError] = useState('')
+  const [waiting, setWaiting] = useState(false)
 
   useEffect(() => {
     if (!token) {
@@ -53,21 +55,18 @@ function MagicLinkContent() {
 
     const exchangeToken = async () => {
       try {
-        let response: Response
-        try {
-          response = await fetch(
-            `${API_URL}/api/auth/exchange-magic-link?token=${encodeURIComponent(token)}`
-          )
-        } catch {
-          throw new Error('network')
-        }
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail || 'Failed to authenticate')
-        }
-
-        const data = await response.json()
+        // No answer, or our server busy: asked again by itself until it
+        // answers. If the first ask did get through, this page's next one
+        // gets the same sign-in (linkHeaders; server: request_repeat.py).
+        const response = await keepTrying(
+          async (tries) => readOrAskAgain(await fetch(
+            `${API_URL}/api/auth/exchange-magic-link?token=${encodeURIComponent(token)}`,
+            { headers: linkHeaders(tries), signal: AbortSignal.timeout?.(20000) },
+          )),
+          { onWaiting: () => setWaiting(true) },
+        )
+        if (!response.ok) throw new Error(response.body?.detail || 'Invalid magic link')
+        const data = response.body
 
         // The link made a new account (sign-up verify link): count the sign-up
         // here as the sign-up page does. Any sign-in forgets a sign-up left
@@ -109,7 +108,7 @@ function MagicLinkContent() {
           return
         }
         setStatus('error')
-        setError(err instanceof Error ? err.message : 'Something went wrong')
+        setError(err instanceof Error ? err.message : 'Invalid magic link')
       }
     }
 
@@ -134,15 +133,7 @@ function MagicLinkContent() {
             </div>
             <h1 className="text-2xl font-bold text-white mb-2">{problem.title}</h1>
             <p className="text-gray-400 mb-6">{problem.body}</p>
-            {problem.retry ? (
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
-              >
-                Try again
-              </button>
-            ) : problem.toSignup ? (
+            {problem.toSignup ? (
               <Link
                 href="/signup"
                 className="inline-block px-6 py-3 bg-[#c9a0dc] text-black font-semibold rounded-lg hover:bg-[#d4b3e6] transition-colors"
@@ -175,7 +166,7 @@ function MagicLinkContent() {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-white mb-2">Signing you in...</h1>
-          <p className="text-gray-400">Please wait while we verify your link.</p>
+          <p className="text-gray-400">{waiting ? STILL_CONNECTING : 'Please wait while we verify your link.'}</p>
         </div>
       </div>
     </div>
