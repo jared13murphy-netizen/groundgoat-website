@@ -206,6 +206,7 @@ export const CARD_INFO = {
       'Free account: an account we gave for free and that has no plan of its own. Never billed, so neither paying nor on trial. A free account that also still has a plan is in that plan’s row; the row says how many ("+2 also on a plan"), so it and the People card’s "free accounts" both read true.',
       'The line under the total: people paying / on trial for a plan of their own. These are exactly the Paying subscribers card’s two numbers (a firm counted once, by its admin). Firm users are added on top, so the Paid plan column’s total is bigger than the Paying subscribers card.',
       'Ground Goat staff: every active admin and sales account. They are in the total, never in paying or on trial.',
+      '"N cancelled, still active": people in the total who cancelled but still have time left on their trial or paid plan. They drop off when it runs out. Anyone whose plan has already ended is not counted at all.',
       'Total = customers + staff. Test accounts are in no row.',
     ],
   },

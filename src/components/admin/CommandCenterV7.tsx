@@ -618,7 +618,8 @@ function SubscribersCard({ sub, why }: { sub: any; why: string }) {
           <b data-testid="v7-subscribers-total">{n0(sub.total)}</b>
           {isNum(sub.own_paying)
             ? <span data-testid="v7-subscribers-own">{n0(sub.own_paying)} paying · {n0(sub.own_trialing)} on trial (= top card)<br />
-                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff</span>
+                + {n0(sub.firm_users)} firm users · {n0(sub.staff)} staff
+                {isNum(sub.cancelled_still_active) && <><br /><em data-testid="v7-subscribers-cancelled">{n0(sub.cancelled_still_active)} cancelled, still active</em></>}</span>
             : <span>{n0(sub.customers)} customers + {n0(sub.staff)} staff<br />{n0(sub.paying)} on a paid plan · {n0(sub.trialing)} on trial</span>}
         </div>
         <div className="v-sb">
@@ -2319,6 +2320,7 @@ const V7_CSS = `
 .v7 .v-sbt{display:flex;align-items:center;gap:.6em;margin-bottom:.2em}
 .v7 .v-sbt b{font-size:1.9em;font-weight:700;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
 .v7 .v-sbt span{font-size:.72em;color:var(--ink3);line-height:1.35}
+.v7 .v-sbt em{font-style:normal;color:var(--warn)}
 .v7 .v-sb{display:flex;flex-direction:column}
 .v7 .v-sbr{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 3.6em 3.6em;gap:.4em;font-size:.74em;padding:.05em 0;align-items:center;line-height:1.3}
 .v7 .v-sbr>span:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
