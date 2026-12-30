@@ -83,7 +83,7 @@ import {
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
 import { PLACE_LABELS, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
-import { SEARCH_ZOOM, foundPlace, townView, whereAmI, type SearchRow } from '@/lib/placeSearch'
+import { SEARCH_ZOOM, foundPlace, placesSearchOn, townView, whereAmI, type SearchRow } from '@/lib/placeSearch'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
 import { loadPlaceIcons, placeAt, placeFields, placeLayerIds, removePlaces, showFoundPlace, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
@@ -7624,6 +7624,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // desktop map. Don't "fix" this to match without asking.
   const REGRID_LABEL_MIN_ZOOM = 14
   const REGRID_OWNER_LABEL_MIN_ZOOM = 12
+  const [placesSearch, setPlacesSearch] = useState(false) // the Places search box (server's say)
   const [regridConfig, setRegridConfig] = useState<{
     tile_url_template: string
     // Custom-source tiles name their MVT layer with the source UUID;
@@ -7735,6 +7736,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         const res = await fetchWithAuth(`${API_URL}/api/regrid/config?header_auth=1`)
         if (!res.ok) { if (!cancelled && refreshAtMs != null) refreshTimer = setTimeout(() => { void fetchConfig() }, 60_000); return }
         const data = await res.json()
+        if (!cancelled) setPlacesSearch(placesSearchOn(data))
         if (!cancelled && data?.tile_url_template) {
           const prev = latestRegridConfigRef.current
           latestRegridConfigRef.current = data
@@ -14384,7 +14386,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
           {/* Choosing closes My Maps, so the places show on the map. */}
           {utilitiesView === 'places' && layersEnabled && placeFiles.length > 0 && (
-            <PlacesPanel choice={places} onChoose={choosePlaces}
+            <PlacesPanel choice={places} onChoose={choosePlaces} searchable={placesSearch}
                          origin={placesOrigin} onPick={pickFoundPlace} />
           )}
 

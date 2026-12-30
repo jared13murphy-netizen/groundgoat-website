@@ -51,6 +51,9 @@ export async function whereAmI(nav: Locator, store: Pick<Storage, 'getItem' | 's
 }
 
 // ── The search box ───────────────────────────────────────────────────────
+/** The box is there only when the server says so (GET /api/regrid/config
+ *  `places_search`), so the pins can go live before the search data does. */
+export const placesSearchOn = (config: unknown): boolean => (config as { places_search?: unknown } | null | undefined)?.places_search === true
 export const SEARCH_MIN = 2
 export const SEARCH_WAIT_MS = 250
 /** How close the map goes: to a place, to an address, and to a town without a box. */

@@ -1,8 +1,9 @@
 // Places: where the map goes for a choice, and the search box. node src/lib/placeSearch.test.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { keepTrying } from './keepTrying.ts'
-import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, foundPlace, placeSearchPath, searchRow, townView, whereAmI } from './placeSearch.ts'
+import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
 
 // ── the map for a choice (= the app's test)
 const far = { zoom: 8, center: [-93, 42] as [number, number] }
@@ -108,4 +109,26 @@ const boxSrc = read('../components/map/PlacesSearch.tsx')
 assert.ok(boxSrc.includes('placeholder="Search places or addresses"') && boxSrc.includes('${GOAT_SEND_BUTTON} ${GOAT_SEND_IDLE}') && read('../components/portal/MapChatPanel.tsx').includes('GOAT_SEND_IDLE'))
 assert.ok(boxSrc.includes('gg-bare-input') && !/try again/i.test(boxSrc))
 for (const c of ['address', 'area']) assert.ok(readFileSync(new URL(`../../public/map-icons/gg-poi-${c}.png`, import.meta.url)).length > 200, c)
+// the box only when the server says so
+assert.deepEqual([undefined, null, {}, { places_search: false }, { places_search: 'true' }, { places_search: true }].map(placesSearchOn),
+  [false, false, false, false, false, true])
+assert.ok(read('../components/map/ExploreMap.tsx').includes('searchable={placesSearch}') && read('../components/map/ExploreMap.tsx').includes('setPlacesSearch(placesSearchOn(data))'))
+// the real panel, drawn: without the box every kind and Show All are still there, and nothing of the box
+{
+  const req = createRequire(import.meta.url)
+  const ts = req('typescript'), React = req('react'), { renderToStaticMarkup } = req('react-dom/server')
+  const stub = () => null
+  const mod = { exports: {} as any }
+  const js = ts.transpileModule(read('../components/map/PlacesPanel.tsx'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText
+  const places = await import('./places.ts')
+  const fake: Record<string, unknown> = {
+    react: React, 'react/jsx-runtime': req('react/jsx-runtime'), 'lucide-react': { EyeOff: stub, Grip: stub, createLucideIcon: () => stub }, '@/lib/places': places,
+    './PlacesSearch': { __esModule: true, default: ({ children }: any) => React.createElement('form', { role: 'search' }, children) },
+  }
+  new Function('require', 'module', 'exports', js)((id: string) => fake[id], mod, mod.exports)
+  const panel = (searchable: boolean) => renderToStaticMarkup(React.createElement(mod.exports.default, { choice: 'none', onChoose: stub, origin: () => null, onPick: stub, searchable }))
+  const off = panel(false), on = panel(true)
+  assert.ok(!off.includes('role="search"') && on.includes('role="search"'))
+  for (const html of [off, on]) for (const label of [places.PLACE_LABELS.all, ...places.PLACE_GROUPS.map((g) => g.label)]) assert.ok(html.includes(`>${label}</span>`), label)
+}
 console.log('placeSearch: all passed')

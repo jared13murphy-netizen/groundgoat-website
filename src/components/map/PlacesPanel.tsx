@@ -19,9 +19,11 @@ export const PlacesIcon = createLucideIcon('two-buildings', [
   ['path', { d: 'M4.5 4.5v.01M4.5 8.25v.01M4.5 12v.01M4.5 15.75v.01M4.5 19.5v.01M8.25 4.5v.01M8.25 8.25v.01M8.25 12v.01M8.25 15.75v.01M12 4.5v.01M12 8.25v.01M12 12v.01M12 15.75v.01M12 19.5v.01M15.75 12v.01M15.75 15.75v.01M15.75 19.5v.01M18.75 12v.01M18.75 15.75v.01M18.75 19.5v.01', strokeWidth: '1.3', key: 'windows' }],
 ])
 
-export default function PlacesPanel({ choice, onChoose, origin, onPick }: {
+export default function PlacesPanel({ choice, onChoose, searchable, origin, onPick }: {
   choice: PlacesChoice
   onChoose: (c: PlacesChoice) => void
+  /** The server offers the search box. */
+  searchable: boolean
   /** For the search box: where to measure from, and what to do with the place chosen. */
   origin: () => [number, number] | null
   onPick: (row: SearchRow) => void
@@ -38,20 +40,22 @@ export default function PlacesPanel({ choice, onChoose, origin, onPick }: {
     </button>
   )
 
+  const grid = (
+    <div role="group" aria-label={PLACE_LABELS.tool} className="grid grid-cols-4 gap-x-2 gap-y-3">
+      {item('all', PLACE_LABELS.all, PINK, <Grip size={26} strokeWidth={3} color="#000" />)}
+      {PLACE_GROUPS.map((g) => {
+        const c = PLACE_CATS.find((k) => k.group === g.key)!
+        // eslint-disable-next-line @next/next/no-img-element
+        return item(g.key, g.label, c.color, <img src={`/map-icons/gg-poi-${c.cat}.png`} alt="" width={26} height={26} />,
+          'title' in g ? g.title : undefined)
+      })}
+      {choice !== 'none' && item('none', PLACE_LABELS.none, '#3f3f46', <EyeOff size={22} color="#fff" />)}
+    </div>
+  )
+
   return (
     <div data-testid="places-panel">
-      <PlacesSearch origin={origin} onPick={onPick}>
-      <div role="group" aria-label={PLACE_LABELS.tool} className="grid grid-cols-4 gap-x-2 gap-y-3">
-        {item('all', PLACE_LABELS.all, PINK, <Grip size={26} strokeWidth={3} color="#000" />)}
-        {PLACE_GROUPS.map((g) => {
-          const c = PLACE_CATS.find((k) => k.group === g.key)!
-          // eslint-disable-next-line @next/next/no-img-element
-          return item(g.key, g.label, c.color, <img src={`/map-icons/gg-poi-${c.cat}.png`} alt="" width={26} height={26} />,
-            'title' in g ? g.title : undefined)
-        })}
-        {choice !== 'none' && item('none', PLACE_LABELS.none, '#3f3f46', <EyeOff size={22} color="#fff" />)}
-      </div>
-      </PlacesSearch>
+      {searchable ? <PlacesSearch origin={origin} onPick={onPick}>{grid}</PlacesSearch> : grid}
       <details className="mt-3 text-[10px] leading-snug text-white/60">
         <summary className="cursor-pointer">{PLACES_ATTRIBUTION.overture}, {PLACES_ATTRIBUTION.osm}</summary>
         <div className="mt-1">{PLACES_NOTICE}</div>
