@@ -33,6 +33,7 @@ export function rowPrice(row: Row): ResolvedTractPrice {
   if (row.price) return row.price
   const mode = tractPriceMode({ total_acres: row.totalAcres ?? null, land_type: row.landType ?? null, land_types: row.landTypes ?? null })
   const r = resolveTractPrice({
+    price_mode: (row as { priceMode?: string | null }).priceMode,
     sale_price: row.salePrice ?? null,
     total_acres: row.totalAcres ?? null,
     tillable_acres: row.tillableAcres ?? null,

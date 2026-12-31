@@ -19,7 +19,7 @@ export const PlacesIcon = createLucideIcon('two-buildings', [
   ['path', { d: 'M4.5 4.5v.01M4.5 8.25v.01M4.5 12v.01M4.5 15.75v.01M4.5 19.5v.01M8.25 4.5v.01M8.25 8.25v.01M8.25 12v.01M8.25 15.75v.01M12 4.5v.01M12 8.25v.01M12 12v.01M12 15.75v.01M12 19.5v.01M15.75 12v.01M15.75 15.75v.01M15.75 19.5v.01M18.75 12v.01M18.75 15.75v.01M18.75 19.5v.01', strokeWidth: '1.3', key: 'windows' }],
 ])
 
-export default function PlacesPanel({ choice, onChoose, searchable, origin, onPick }: {
+export default function PlacesPanel({ choice, onChoose, searchable, origin, onPick, onAsk }: {
   choice: PlacesChoice
   onChoose: (c: PlacesChoice) => void
   /** The server offers the search box. */
@@ -27,6 +27,7 @@ export default function PlacesPanel({ choice, onChoose, searchable, origin, onPi
   /** For the search box: where to measure from, and what to do with the place chosen. */
   origin: () => [number, number] | null
   onPick: (row: SearchRow) => void
+  onAsk?: () => void
 }) {
   const item = (key: PlacesChoice, label: string, color: string, icon: ReactNode, title?: string) => (
     <button key={key} type="button" aria-pressed={choice === key} title={title}
@@ -55,7 +56,7 @@ export default function PlacesPanel({ choice, onChoose, searchable, origin, onPi
 
   return (
     <div data-testid="places-panel">
-      {searchable ? <PlacesSearch origin={origin} onPick={onPick}>{grid}</PlacesSearch> : grid}
+      {searchable ? <PlacesSearch origin={origin} onPick={onPick} onAsk={onAsk}>{grid}</PlacesSearch> : grid}
       <details className="mt-3 text-[10px] leading-snug text-white/60">
         <summary className="cursor-pointer">{PLACES_ATTRIBUTION.overture}, {PLACES_ATTRIBUTION.osm}</summary>
         <div className="mt-1">{PLACES_NOTICE}</div>

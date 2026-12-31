@@ -22,10 +22,12 @@ async function searchPlaces(q: PlaceQuery, signal: AbortSignal): Promise<SearchH
   return res.json()
 }
 
-export default function PlacesSearch({ origin, onPick, children }: {
+export default function PlacesSearch({ origin, onPick, onAsk, children }: {
   /** Where to measure from, whatever is known right now. */
   origin: () => [number, number] | null
   onPick: (row: SearchRow) => void
+  /** Something new is being searched for. */
+  onAsk?: () => void
   /** The kinds: shown while nothing is searched for. */
   children: ReactNode
 }) {
@@ -40,9 +42,9 @@ export default function PlacesSearch({ origin, onPick, children }: {
 
   return (
     <div>
-      <form role="search" onSubmit={(e) => { e.preventDefault(); search.submit(text) }}
+      <form role="search" onSubmit={(e) => { e.preventDefault(); onAsk?.(); search.submit(text) }}
             className="mb-4 flex items-center gap-2 rounded-full bg-white py-1.5 pl-5 pr-1.5">
-        <input value={text} onChange={(e) => { setText(e.target.value); search.type(e.target.value) }}
+        <input value={text} onChange={(e) => { setText(e.target.value); search.type(e.target.value); onAsk?.() }}
                placeholder="Search places or addresses" aria-label="Search places or addresses" enterKeyHint="search" autoComplete="off" spellCheck={false}
                className="gg-bare-input h-9 min-w-0 flex-1 bg-transparent text-sm text-[#111] outline-none placeholder-gray-500" />
         <button type="submit" aria-label="Search" disabled={text.trim().length < SEARCH_MIN} className={`${GOAT_SEND_BUTTON} ${GOAT_SEND_IDLE}`}>

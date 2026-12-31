@@ -152,6 +152,8 @@ export function findServerFigures(...payloads: any[]): ServerParcelFigures | nul
 
 export function fromServerFigures(f: ServerParcelFigures): ParcelFigures {
   const label = f.rating_label ? String(f.rating_label).toUpperCase() : null
+  // Priced by its total (price_mode): no per-acre figure beside it.
+  const totalOnly = f.price_mode === 'total' && (num(f.price) ?? 0) > 0
   return {
     fromServer: true,
     price: num(f.price),
@@ -173,11 +175,12 @@ export function fromServerFigures(f: ServerParcelFigures): ParcelFigures {
     // owner 12/24: a stored 0 is no rating — no type, exactly like null
     ratingLabel: label && RATING_LABELS.has(label) && !isNoRating(f.rating) ? label : null,
     pricePerAcre: num(f.price_per_acre),
-    pricePerTillableAcre: num(f.price_per_tillable_acre),
-    pricePerRating: num(f.price_per_rating),
+    pricePerTillableAcre: totalOnly ? null : num(f.price_per_tillable_acre),
+    pricePerRating: totalOnly ? null : num(f.price_per_rating),
     remeasuring: f.updating === true || f.remeasuring === true,
     landTypes: Array.isArray(f.land_types) ? f.land_types.map(String) : null,
-    display: f.display && typeof f.display === 'object' ? f.display : null,
+    display: f.display && typeof f.display === 'object'
+      ? (totalOnly ? { ...f.display, price_per_tillable_acre: DASH, price_per_rating: DASH } : f.display) : null,
     priceMode: f.price_mode === 'total' || f.price_mode === 'per_acre' ? f.price_mode : null,
   }
 }

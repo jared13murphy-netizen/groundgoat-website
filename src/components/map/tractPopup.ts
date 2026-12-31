@@ -32,6 +32,8 @@ function getStatusBadgeStyle(status: string): string {
  *  pct_tillable (0-100 in some states, a 0-1 fraction elsewhere).
  */
 function buildRateRows(props: Record<string, unknown>): string {
+  // Priced by its total (server): no per-acre figure.
+  if (props.priceMode === 'total' && ((props.totalPrice as number) || (props.salePrice as number)) > 0) return ''
   const totalAcres = props.totalAcres as number
   const tillableAcres = props.tillableAcres as number
   const perTillable = gatedPpta(props.pricePerTillableAcre as number, tillableAcres, totalAcres)

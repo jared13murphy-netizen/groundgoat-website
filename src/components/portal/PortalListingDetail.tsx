@@ -10,6 +10,8 @@ import {
   DollarSign, ExternalLink, Share2, BarChart3, Loader2, RefreshCw, Bookmark
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { shownAcres } from '@/lib/shownAcres'
+import { soldFigures } from '@/lib/soldFigures'
 import { formatAcres, toNum } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { getStatusBadge } from '@/lib/listingStatusBadge'
@@ -181,14 +183,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
     return null
   }
 
-  const getDisplayAcres = () => {
-    const status = listing?.status?.toLowerCase()
-    const showSoldAcres = status === 'sold' || status === 'no_sale' || status === 'pending'
-    if (showSoldAcres) {
-      return { acres: listing?.sold_acres ?? getTotalAcres(), label: 'Sold Acres' }
-    }
-    return { acres: getTotalAcres(), label: 'Total Acres' }
-  }
+  const getDisplayAcres = () => shownAcres(listing, getTotalAcres())
 
   const getPricePerAcre = () => {
     // The listing's ONE $/acre (owner 11/17): the backend's display figure —
@@ -231,8 +226,10 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
 
   const isAuction = listing.listing_type === 'auction'
   const { acres: displayAcres, label: acresLabel } = getDisplayAcres()
-  const tillableAcres = getListingTillableAcres(listing.tracts)
-  const soilRating = getListingSoilRating(listing.tracts)
+  // A price over the sold tracts only: the figures beside it are that same set.
+  const sold = soldFigures(listing)
+  const tillableAcres = sold ? sold.tillableAcres : getListingTillableAcres(listing.tracts)
+  const soilRating = sold ? sold.soilRating : getListingSoilRating(listing.tracts)
 
   return (
     <motion.div
@@ -343,7 +340,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
           ) : null
         })()}
         {!listing.is_incomplete && tillableAcres != null && (() => {
-          const tillableFmt = formatTillable(getTotalAcres(), tillableAcres, null)
+          const tillableFmt = sold ? formatTillable(sold.acres, tillableAcres, sold.pctTillable) : formatTillable(getTotalAcres(), tillableAcres, null)
           return (
             <div className="text-center">
               <div className="text-lg font-bold">{tillableFmt.acresText}</div>
@@ -354,14 +351,14 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
         {!listing.is_incomplete && soilRating != null && (
           <div className="text-center">
             <div className="text-lg font-bold">{fmtRating(soilRating)}</div>
-            <div className="text-[10px] text-gg-gray-500 uppercase">{soilRatingLabel(null, listing.tracts)}</div>
+            <div className="text-[10px] text-gg-gray-500 uppercase">{soilRatingLabel(sold?.ratingType ? { soil_rating_type: sold.ratingType } : null, listing.tracts)}</div>
           </div>
         )}
         {/* Owner 11/3: a multi-tract auction's figures are averages of all its
             tracts — say so, small and gray, only when there is more than one. */}
         {!listing.is_incomplete && (listing.tracts?.length || listing.tract_count || 0) > 1 && (
           <div className="w-full text-[11px] text-gg-gray-500 pt-1" data-testid="multi-tract-note">
-            Figures above are averages of all {listing.tracts?.length || listing.tract_count} tracts in this auction.
+            {sold?.label ?? `Figures above are averages of all ${listing.tracts?.length || listing.tract_count} tracts in this auction.`}
           </div>
         )}
       </div>

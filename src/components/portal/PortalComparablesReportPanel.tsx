@@ -25,7 +25,7 @@ import type { ServerDisplay } from '@/lib/parcelFigures'
 import { fmtRowDate } from '@/lib/calendarDate'
 import { titleCase } from '@/components/map/parcelDetailFields'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
-import StatCell from './StatCell'
+import StatCell, { StatRow } from './StatCell'
 import { shownValue, firstShown } from '@/lib/missingValue'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
@@ -372,7 +372,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
                       on their ll_uuid, tract rows on tractId; hidden until loaded. */}
                   <div className="flex gap-3 px-4 pb-2 items-start">
                     <CardThumb kind={t.savedId ? 'saved' : t.tractId ? 'tract' : 'parcel'} id={t.savedId || t.tractId || t.llUuid || asRealUuid(t.id)} size={64} />
-                    <div className="grid grid-cols-4 gap-2 flex-1 min-w-0">
+                    <StatRow>
                     <StatCell label="Acres" value={rowCells(t, '')?.acres ?? (t.totalAcres ? formatAcres(t.totalAcres) : null)} />
                     {(() => {
                       // Owner 11/4: <10 ac or no ag type → the total, labelled as such.
@@ -390,7 +390,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
                       <div className="text-[10px] text-gg-gray-500">{soilRatingLabel(t)}</div>
                       <div className="text-sm font-medium">{rowCells(t, '')?.rating ?? (t.remeasuring ? UPDATING : t.soilRating != null ? fmtNum(t.soilRating) : '—')}</div>
                     </div>
-                    </div>
+                    </StatRow>
                   </div>
                   {(getSale(t) || getPricePerTillable(t) || getPricePerSoil(t)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 pt-1 border-t border-white/5 mt-1">

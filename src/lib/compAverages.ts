@@ -48,6 +48,9 @@ export interface CompAverageInput {
    *  "Updating…", so its tillable acres and rating stay out of the totals and
    *  averages until the server has the new numbers. */
   remeasuring?: boolean | null
+  /** The server's price style; 'total' sales stay out of the per-acre averages. */
+  price_mode?: string | null
+  priceMode?: string | null
 }
 
 export interface CompSummary {
@@ -138,6 +141,10 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
       anySale = true
       saleSum += sale
       priced++
+    }
+    // A total-price sale (server price_mode) stays in the totals and is left out
+    // of every per-acre average (= comps_summary.summarize).
+    if (sale && (c.price_mode ?? c.priceMode) !== 'total') {
       if (acres) { ppaNum += sale; ppaDen += acres; ppaN++ }
       // ONE rule (owner 11/17, = priceRules.ts pptaOk/ppratingOk and backend
       // comps_summary): $/till only when tillable >= 1 ac AND >= 25% of the
@@ -191,7 +198,8 @@ export function coverageNotes(s: CompSummary): Record<'total_sale' | 'avg_ppa' |
   const note = (k: number, word: string) => (s.count > 0 && k < s.count ? `${k} of ${s.count} ${word}` : '')
   return {
     total_sale: note(s.pricedCount, 'priced'),
-    avg_ppa: note(s.ppaCount, 'priced'),
+    // "counted" once a priced sale is left out (a total-price sale)
+    avg_ppa: note(s.ppaCount, s.ppaCount === s.pricedCount ? 'priced' : 'counted'),
     avg_ppta: note(s.pptaCount, 'counted'),
     avg_ppsr: note(s.ppsrCount, 'counted'),
   }

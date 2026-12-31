@@ -5,6 +5,7 @@ import { useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import Image from 'next/image'
 import { X, Bookmark, Loader2, Calendar, Building2, MapPin } from 'lucide-react'
+import { shownAcres } from '@/lib/shownAcres'
 import { formatAcres } from '@/lib/format'
 import { formatStateList } from '@/lib/stateAccess'
 import { formatAuctionDateForViewer } from '@/lib/auctionTime'
@@ -26,6 +27,7 @@ interface WatchlistListing {
   county: string
   state: string
   total_acres: number
+  sold_acres?: number | string | null
   listing_type: string
   status: string
   auction_datetime?: string
@@ -104,7 +106,7 @@ function WatchlistCard({ listing, onRemove, onSelect }: {
           the upcoming-auctions / private-treaty / results cards. */}
       <div className="p-3.5 bg-gradient-to-b from-gg-gray-800 to-[#222222] text-white">
         <div className="text-sm font-semibold group-hover:text-gg-pink transition">
-          {listing.total_acres ? `${formatAcres(listing.total_acres)} ac — ` : ''}{listing.county}
+          {shownAcres(listing, listing.total_acres).acres ? `${formatAcres(shownAcres(listing, listing.total_acres).acres ?? undefined)} ${shownAcres(listing, listing.total_acres).sold ? 'sold ac' : 'ac'} — ` : ''}{listing.county}
         </div>
         <div className="text-xs text-gg-gray-300 mt-0.5 flex items-center gap-1">
           <MapPin size={11} />

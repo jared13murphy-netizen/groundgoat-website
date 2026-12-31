@@ -113,6 +113,13 @@ export interface ResolvedTractPrice {
 }
 
 export function resolveTractPrice(t: any, fallbackMode: PriceMode): ResolvedTractPrice {
+  const p = readTractPrice(t, fallbackMode)
+  // The server says this sale is priced by its total: no per-acre figure beside it.
+  return (t?.price_mode ?? t?.priceMode) === 'total' && p.totalPrice
+    ? { ...p, pricePerTillableAcre: null, pricePerSoilRating: null } : p
+}
+
+function readTractPrice(t: any, fallbackMode: PriceMode): ResolvedTractPrice {
   const sale = num(t?.sale_price ?? t?.salePrice)
   const acres = t?.total_acres ?? t?.totalAcres
   const till = t?.tillable_acres ?? t?.tillableAcres

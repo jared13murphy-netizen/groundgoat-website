@@ -23,7 +23,16 @@ export function landTypesOf(t: Typed): string[] {
   return out
 }
 
+// The server's price_mode when it sends one; the rule below only when it does not.
+function serverMode(t: object): PriceMode | null {
+  const v = t as { price_mode?: unknown; priceMode?: unknown }
+  const m = v.price_mode ?? v.priceMode
+  return m === 'total' || m === 'per_acre' ? m : null
+}
+
 export function tractPriceMode(t: Typed): PriceMode {
+  const sent = serverMode(t)
+  if (sent) return sent
   const acres = Number(t.total_acres)
   if (!Number.isFinite(acres) || acres <= 0) return 'total'
   if (acres < SMALL_TRACT_ACRES) return 'total'
@@ -33,6 +42,8 @@ export function tractPriceMode(t: Typed): PriceMode {
 }
 
 export function listingPriceMode(l: Typed & { tracts?: Typed[] | null }): PriceMode {
+  const sent = serverMode(l)
+  if (sent) return sent
   if (Array.isArray(l.tracts) && l.tracts.length) {
     return l.tracts.some(t => tractPriceMode(t) === 'per_acre') ? 'per_acre' : 'total'
   }

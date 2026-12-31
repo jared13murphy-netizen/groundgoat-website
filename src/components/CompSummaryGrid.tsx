@@ -67,6 +67,12 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
   const value = 'font-bold'
   const label = tone === 'panel' ? 'text-[10px] text-gg-gray-400 mt-0.5' : 'text-xs text-gray-400 uppercase'
   const maxPx = tone === 'panel' ? 18 : 20
+  // Three across, as long as the longest figure fits a third (FitText shrinks it
+  // as far as 10px, about 6px a character, plus the tile's 26px of padding and
+  // border); only then fewer, so none is clipped.
+  const columns = (figures: string[]) => ({
+    gridTemplateColumns: `repeat(auto-fill,minmax(max(${Math.max(...figures.map(f => f.length)) * 6 + 26}px,calc((100% - 1rem) / 3)),1fr))`,
+  })
   const rowLabel = 'text-[10px] font-semibold text-gg-gray-500 uppercase tracking-wider mb-1.5'
   // Server display strings win; a key the server did not send is "—".
   const sd = totals?.display ?? null
@@ -100,6 +106,8 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
     ['avg_till', T('avg_till', s.avgTillable ? formatAcres(s.avgTillable) : '—'), `Avg Tillable${tillPct}`, false],
   ])
 
+  const soilShown = T('soil_rating', fmtRating(s.soilRating))
+
   return (
     <div data-testid="comp-summary">
       {title && (
@@ -112,7 +120,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
       {totalTiles.length > 0 && (
         <>
           <div className={`${rowLabel} text-gg-pink/80`}>Totals</div>
-          <div className="grid grid-cols-3 gap-2 mb-3">
+          <div className="grid gap-2 mb-3" style={columns(totalTiles.map(([, v]) => v))}>
             {totalTiles.map(([key, v, lbl, pink]) => (
               <div key={key} className={totalTile}>
                 <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>
@@ -123,7 +131,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
         </>
       )}
       <div className={rowLabel}>Averages</div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2" style={columns([...avgTiles.map(([, v]) => v), soilShown])}>
         {avgTiles.map(([key, v, lbl, pink]) => (
           <div key={key} className={tile}>
             <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>
@@ -131,7 +139,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
           </div>
         ))}
         <div className={tile}>
-          <FitText max={maxPx} className={value}>{T('soil_rating', fmtRating(s.soilRating))}</FitText>
+          <FitText max={maxPx} className={value}>{soilShown}</FitText>
           <div className={label}>{soilLabel}{soilRated}</div>
         </div>
       </div>
