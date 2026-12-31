@@ -80,6 +80,8 @@ let failures = 0
 let changedAt = 0
 let lookedAt = 0
 let started = false
+let heard = ''   // the server's mark of this person's last change
+let known = ''   // the one the last look already covers
 
 export function subscribeReportTracker(fn: () => void): () => void {
   listeners.add(fn)
@@ -279,6 +281,14 @@ function wake() {
   if (polling) { again = true; return }
   void poll()
 }
+/** The page's own check-in (PresencePing) brought the mark of the last change
+ *  to this person's reports, wherever it was made. A new one = one look. A
+ *  look that did not get through leaves it new, so the next check-in asks. */
+export function reportsNews(mark: unknown): void {
+  if (typeof mark !== 'string' || !mark || !sameUser()) return
+  heard = mark
+  if (heard !== known) wake()
+}
 function next() {
   if (timer) { clearTimeout(timer); timer = null }
   // A page nobody is looking at asks nothing, unless it is collecting a report.
@@ -306,7 +316,7 @@ function poll(): Promise<void> {
 async function look(): Promise<void> {
   try {
     const from = seq
-    const who = user
+    const who = user, mark = heard
     const res = await fetchWithAuth(`${API_URL}/api/reports/jobs?track=1`, {}, undefined, false)
     const stop = res.status === 401 ? reportPollStop(res.status) : null
     if (stop) { waiters.forEach((_, key) => settle(key, new Error(reportStopText(stop)))); return }
@@ -314,6 +324,7 @@ async function look(): Promise<void> {
     const body = await res.json()
     if (who !== user) return
     lookedAt = Date.now()
+    if (body.mapit !== null) known = mark   // null: Map It not known this time
     await lookAtClaims()
     readStore()
     olderServer = !('mapit' in body)

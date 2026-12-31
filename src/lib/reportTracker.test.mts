@@ -167,6 +167,19 @@ await test('collected in another browser: its card goes by itself, and Download 
   c.seen = true; doc.dispatchEvent(new Event('visibilitychange')); await flush()
   assert.equal(p.trackedReports().length, 0)
 })
+await test('an open page with nothing under way hears of a report asked for elsewhere', async () => {
+  const p = await load(); p.startReportTracker(); await flush()
+  await pass(5 * 60_000, 5000); assert.equal(lists(), 1)   // idle: no checks of its own
+  add('r1'); p.reportsNews('1'); await flush()
+  assert.deepEqual(cards(p.trackedReports()).map((c) => c.kind), ['waiting'])
+  S.rows[0].status = 'done'; await pass(4000)
+  assert.equal(cards(p.trackedReports())[0].kind, 'ready')
+  await pass(31 * 60_000, 5000); S.calls = []
+  p.reportsNews('1'); await flush(); assert.equal(lists(), 0)   // nothing new
+  S.rows[0].seen = true; S.down = true; p.reportsNews('2'); await flush()
+  S.down = false; p.reportsNews('2'); await flush()             // the look had failed: asked again
+  assert.equal(p.trackedReports().length, 0)
+})
 await test('several after a reload come as one file, once the last is built', async () => {
   const a = await load()
   for (const id of ['r1', 'r2', 'r3']) { add(id, { status: id === 'r3' ? 'running' : 'done' }); await a.trackReport({ queue: 'mapit', id, title: 'Soil Map', delivery: 'download' }) }
