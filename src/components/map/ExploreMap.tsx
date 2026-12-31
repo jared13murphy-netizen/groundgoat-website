@@ -173,6 +173,8 @@ import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numbe
 import { answerArea, countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, unionArea, type AreaBounds, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
+import { dotsArea, reportShown, viewHolds } from '@/lib/goatShown'
+import { postShown } from '@/lib/goatShownSend'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 import { shownValue, soilRatingShown } from '@/lib/missingValue'
 
@@ -1748,7 +1750,7 @@ interface ExploreMapProps {
       current FilterState. Pass a fresh object each call (not just a
       changed property of the same object). */
   // preserveCamera: apply/clear filters WITHOUT moving the camera (Find Comps).
-  applyExternalFilters?: { filters: Partial<FilterState>; clearUnspecified?: boolean; preserveCamera?: boolean; nonce: number } | null
+  applyExternalFilters?: { filters: Partial<FilterState>; clearUnspecified?: boolean; preserveCamera?: boolean; searchId?: string; nonce: number } | null
   /** Bumped externally when the user submits a chat query. Triggers
       the map's search animation immediately, BEFORE the
       applyExternalFilters payload arrives (which can take 1-2s for the
@@ -1776,7 +1778,7 @@ interface ExploreMapProps {
       distinct-purple native circle layer, zooms to `bbox`, and shows a
       dismissible chip built from `reply`. `nonce` retriggers the
       fitBounds even if the same owner is searched twice in a row. */
-  ownerParcelsResult?: { data: OwnerParcelsResponse; reply: string; nonce: number } | null
+  ownerParcelsResult?: { data: OwnerParcelsResponse; reply: string; searchId?: string; nonce: number } | null
   /** A Goat Search is on the map (the search bubble is showing). Its
       result pins then show at any zoom (owner 11/13). */
   searchActive?: boolean
@@ -2613,8 +2615,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!ownerParcelsResult) return
     const map = mapRef.current
     if (!map || !mapLoaded) return
-    const { data, reply } = ownerParcelsResult
-    if (!data.dots || data.dots.length === 0) return
+    const { data, reply, searchId } = ownerParcelsResult
+    if (!data.dots || data.dots.length === 0) {
+      reportShown(postShown, searchId, 0)
+      return
+    }
     // kind/path/owner ride on each feature (11/23): paint is data-driven
     // by kind and the click handler opens the exact parcel by path.
     const features = buildOwnerParcelFeatures(data.dots)
@@ -2633,6 +2638,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const fit = data.bbox || outlineBounds(outline)
     if (fit) {
       map.fitBounds(fit, { padding: 100, duration: 900, maxZoom: 14 })
+    }
+    // Told once the flight has landed (lib/goatShown.ts).
+    if (searchId) {
+      setTimeout(() => {
+        const b = mapRef.current?.getBounds()
+        reportShown(postShown, searchId, data.dots.length,
+          viewHolds(b ? { south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() } : null, dotsArea(data.dots)))
+      }, 2000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerParcelsResult?.nonce, mapLoaded])
@@ -5106,7 +5119,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // left to bring back.
     chatInterruptRef.current = null
     lastChatApplyRef.current = request
-    const { filters: incoming, clearUnspecified, preserveCamera } = request
+    const { filters: incoming, clearUnspecified, preserveCamera, searchId } = request
 
     // A regular filter search superseded any owner-parcels dots from a
     // prior "show me X's parcels" query — clear them so stale purple dots
@@ -5290,6 +5303,31 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const extra = Object.entries(filterParams)
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
 
+    // True once every dots request has answered (at most 20 s, the dots
+    // request's limit); false when a newer search or filter owns the map. The
+    // camera's own move asks for the same place's dots again, hence the wait.
+    const salesSettled = async () => {
+      await areaDots
+      for (let waited = 0; waited < 20_000; waited += 250) {
+        await new Promise(r => setTimeout(r, 250))
+        if (ac.signal.aborted || myGen !== tractsGenRef.current) return false
+        if (durableDotsInflightRef.current === 0 && waited >= 2000) break
+      }
+      return !ac.signal.aborted && myGen === tractsGenRef.current
+    }
+    const salesOnScreen = () => {
+      let visible = false
+      try { visible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
+      return visible ? durableDotsByIdRef.current.size : 0
+    }
+    // What this search ended up showing (lib/goatShown.ts). Never awaited.
+    const tellShown = async (tractCount: number) => {
+      if (!searchId || !(await salesSettled())) return
+      const b = area ? map.getBounds() : null
+      reportShown(postShown, searchId, tractCount + salesOnScreen(),
+        area ? viewHolds(b ? { south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() } : null, area) : undefined)
+    }
+
     // Only a county answer waits for anything here: the county outlines.
     ;(hasCountyFilter ? loadCountyOutlines() : Promise.resolve(null))
       .then(outlines => {
@@ -5399,22 +5437,12 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           // Kentucky", 12/30 "near Nashville TN"): they are already loading
           // for the place. Nothing is said until they have answered.
           void (async () => {
-            await areaDots
-            // The camera's own move asks for the same place's dots again;
-            // wait until every dots request has answered before saying
-            // what is on the map (at most 20 s, the dots request's limit).
-            for (let waited = 0; durableDotsInflightRef.current > 0 && waited < 20_000; waited += 250) {
-              await new Promise(r => setTimeout(r, 250))
-              if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-            }
-            if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-            let dotsVisible = false
-            try { dotsVisible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
-            const resultsShown = dotsVisible && durableDotsByIdRef.current.size > 0
-            if (!mayShowNoMatch({ stillLoading: durableDotsInflightRef.current > 0, resultsShown })) return
-            sayNoMatch(false)
+            if (!(await salesSettled())) return
+            const resultsShown = salesOnScreen() > 0
+            if (mayShowNoMatch({ stillLoading: durableDotsInflightRef.current > 0, resultsShown })) sayNoMatch(false)
           })()
         }
+        void tellShown(accepted.length)
       })
       .catch(e => {
         // Same staleness guard as the success path — a newer reset already
@@ -5429,6 +5457,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (e.name !== 'AbortError' && !ac.signal.aborted && myGen === tractsGenRef.current) {
           console.error('chat search load:', e)
           if (wasASearch) onChatSearchError?.(GOAT_SEARCH_MAP_LOAD_TEXT, 'err')
+          void tellShown(0)
         }
       })
       .finally(() => {

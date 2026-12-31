@@ -163,9 +163,9 @@ console.log(`countySearchArea: ok (${checked} counties)`)
   // The map: one place that says it, after the wait, through the rule.
   const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
   const zero = src.slice(src.indexOf('const sayNoMatch = '), src.indexOf('.catch(e => {', src.indexOf('const sayNoMatch = ')))
-  assert.ok(zero.includes('await areaDots'))
+  assert.ok(zero.includes('await salesSettled()'))
   assert.equal((zero.match(/sayNoMatch\(/g) || []).length, 1, 'one call site, after the wait')
-  assert.ok(zero.indexOf('for (let waited = 0;') < zero.indexOf('mayShowNoMatch('))
+  assert.ok(zero.indexOf('await salesSettled()') < zero.indexOf('mayShowNoMatch('))
   console.log('countySearchArea: state search area + empty-message rule')
 }
 
