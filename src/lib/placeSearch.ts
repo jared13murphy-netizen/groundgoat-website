@@ -88,6 +88,9 @@ export function placeSearchPath({ q, lat, lng, limit, submit }: PlaceQuery): str
   return `/api/places/search?${query}`
 }
 
+/** The server's "“x” not found, showing …" answer: the map says it until the next search or ×. */
+export const fallbackNote = (row: SearchRow): string | null => (row.does === 'area' && /not found/.test(row.title) ? row.title : null)
+
 /** Towns, counties, ZIPs and states: the map shows the whole of it, no pin. */
 const AREAS: Record<string, string> = { town: 'Town', county: 'County', zip: 'ZIP Code', state: 'State' }
 const finite = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))

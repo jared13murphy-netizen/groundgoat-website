@@ -84,7 +84,7 @@ import {
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
 import { PLACE_LABELS, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
-import { SEARCH_ZOOM, foundPlace, placesSearchOn, townView, whereAmI, type SearchRow } from '@/lib/placeSearch'
+import { SEARCH_ZOOM, fallbackNote, foundPlace, placesSearchOn, townView, whereAmI, type SearchRow } from '@/lib/placeSearch'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
 import { loadPlaceIcons, placeAt, placeFields, placeLayerIds, removePlaces, showFoundPlace, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
@@ -11372,7 +11372,9 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // A row from the search box: the panel closes. A place or an address: the map goes there,
   // its pin drops, and once the map rests its pop-up opens. A town, county or ZIP: the whole
   // of it, no pin. A category: as if it was clicked in the panel.
+  const [foundNote, setFoundNote] = useState<string | null>(null) // "x not found, showing …"
   const pickFoundPlace = (row: SearchRow) => {
+    setFoundNote(fallbackNote(row))
     const map = mapRef.current
     if (!map) return
     foundPopupRef.current?.remove()
@@ -13475,6 +13477,23 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         </div>
       )}
 
+      {/* The search fell back to a town or state: said until the next search or ×. */}
+      {foundNote && (
+        <div
+          role="status"
+          data-testid="places-fallback"
+          style={{
+            position: 'absolute', top: zoomTooFar || zoomToast ? 120 : 72, left: '50%', transform: 'translateX(-50%)', zIndex: 998,
+            display: 'flex', alignItems: 'center', gap: 10, width: 'max-content', maxWidth: '90%',
+            background: 'rgba(20, 25, 30, 0.92)', color: 'white', padding: '10px 16px', borderRadius: 8,
+            fontSize: 13, fontWeight: 500, boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
+          }}
+        >
+          <span>{foundNote}</span>
+          <button type="button" onClick={() => setFoundNote(null)} aria-label="Close" style={{ fontSize: 18, lineHeight: 1 }}>×</button>
+        </div>
+      )}
+
       {/* Persistent toast: visible while an overlay is active and the map
           is zoomed out too far to render it. Clears automatically on zoom-in
           or overlay toggle. White bg / black text per spec. */}
@@ -14390,7 +14409,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           {/* Choosing closes My Maps, so the places show on the map. */}
           {utilitiesView === 'places' && layersEnabled && placeFiles.length > 0 && (
             <PlacesPanel choice={places} onChoose={choosePlaces} searchable={placesSearch}
-                         origin={placesOrigin} onPick={pickFoundPlace} />
+                         origin={placesOrigin} onPick={pickFoundPlace} onAsk={() => setFoundNote(null)} />
           )}
 
           {utilitiesView === 'year' && (

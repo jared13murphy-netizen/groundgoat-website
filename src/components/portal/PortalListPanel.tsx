@@ -10,6 +10,7 @@ import Link from 'next/link'
 import PortalListingDetail from './PortalListingDetail'
 import { getStatusBadge } from '@/lib/listingStatusBadge'
 import { shownAcres } from '@/lib/shownAcres'
+import { soldFigures } from '@/lib/soldFigures'
 import { formatAcres, toNum } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { listingMatchesSearch } from '@/lib/listingSearch'
@@ -300,14 +301,17 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
           const shown = shownAcres(listing, listing.total_acres)
           const showAcres = !!shown.acres
           const showTracts = !listing.is_incomplete && !!listing.tract_count
-          const tillableFmt = isAuction && !listing.is_incomplete
-            ? formatTillable(listing.total_acres, getListingTillableAcres(listing.tracts), null) : null
+          // A price over the sold tracts only: the figures beside it are that same set.
+          const sold = soldFigures(listing)
+          const tillableFmt = !isAuction || listing.is_incomplete ? null
+            : !sold ? formatTillable(listing.total_acres, getListingTillableAcres(listing.tracts), null)
+              : sold.tillableAcres ? formatTillable(sold.acres, sold.tillableAcres, sold.pctTillable) : null
           const showTillable = !!tillableFmt && !!shownValue(tillableFmt.acresText)
           // Soil rating: dash only on ground we know (soilRatingShown) — an
           // incomplete or unmapped listing shows no rating tile.
           const tillKnown = !listing.is_incomplete && !!listing.tracts?.some((tr) => tr.tillable_acres != null && String(tr.tillable_acres) !== '')
-          const rating = listing.is_incomplete ? null : getListingSoilRating(listing.tracts)
-          const showRating = isAuction && soilRatingShown(rating, tillKnown ? (getListingTillableAcres(listing.tracts) ?? 0) : null)
+          const rating = listing.is_incomplete ? null : sold ? sold.soilRating : getListingSoilRating(listing.tracts)
+          const showRating = isAuction && soilRatingShown(rating, tillKnown && !sold ? (getListingTillableAcres(listing.tracts) ?? 0) : sold?.tillableAcres ?? null)
           const priceValue = !isAuction
             ? shownValue(formatPrice(activeTab === 'private_treaty' ? listing.asking_price : listing.sale_price)) : null
           if (!showAcres && !showTracts && !showTillable && !showRating && !priceValue) return null
@@ -336,7 +340,7 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
           )}
           {showRating && (
             <div>
-              <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(null, listing.tracts)}</div>
+              <div className="text-[10px] text-gg-gray-300">{soilRatingLabel(sold?.ratingType ? { soil_rating_type: sold.ratingType } : null, listing.tracts)}</div>
               <div className="text-sm font-semibold text-white">{fmtRating(rating)}</div>
             </div>
           )}
@@ -394,8 +398,8 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
                   </>
                 )}
               </div>
-              {!lump && ppa.avg && ppa.isAverage && (
-                <div className="text-[10px] text-gg-gray-300 mt-1 italic">Avg of {listing.tract_count || listing.tracts?.length} tracts</div>
+              {(soldFigures(listing)?.label || (!lump && ppa.avg && ppa.isAverage)) && (
+                <div className="text-[10px] text-gg-gray-300 mt-1 italic">{soldFigures(listing)?.label ?? `Avg of ${listing.tract_count || listing.tracts?.length} tracts`}</div>
               )}
             </div>
           )
