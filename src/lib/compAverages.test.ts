@@ -99,8 +99,17 @@ test('"counted" is against the priced sales for every measure; an unsold asking 
     { price_per_acre: 10000, total_acres: 60, tillable_acres: 50, price_basis: 'asking' },
   ])
   const n = coverageNotes(s)
-  assert.equal(n.total_sale, '2 of 3 priced')
+  assert.equal(n.total_sale, '') // the asking one is not a sale: every sale is priced
   assert.deepEqual([n.avg_ppa, n.avg_ppta, n.avg_ppsr], ['1 of 2 counted', '1 of 2 counted', '1 of 2 counted'])
+})
+
+test('unsold ground is listed and in no total; a list of only unsold ground totals it all', () => {
+  const sold = [{ salePrice: 500000, totalAcres: 50, saleStatus: 'sold' }, { total_acres: 40 }]
+  const unsold = [{ totalAcres: 60, saleStatus: 'no_sale' }, { totalAcres: 30, pricePerAcre: 9000, price: { basis: 'asking' } }]
+  const s = summarizeComps([...sold, ...unsold])
+  assert.deepEqual([s.count, s.soldCount, s.totalAcres, s.totalSale], [4, 2, 90, 500000])
+  assert.equal(coverageNotes(s).total_sale, '1 of 2 priced')
+  assert.equal(summarizeComps(unsold).totalAcres, 90)
 })
 
 console.log(`${passed} passed`)

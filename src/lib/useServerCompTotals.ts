@@ -15,7 +15,7 @@ export interface ServerCompSummary {
   /** summary.display — ready-to-print strings (count, total_acres, total_tillable,
    *  pct_tillable, total_sale, avg_ppa, avg_ppta, avg_ppsr, avg_acres, avg_till, soil_rating) */
   display: Record<string, string> | null
-  /** rows that contributed a rating, and rows in total (for "n of N rated") */
+  /** rows that contributed a rating, and rows the figures are made of (for "n of N rated") */
   ratedCount: number | null
   count: number | null
   loading: boolean
@@ -49,7 +49,7 @@ export default function useServerCompTotals(buildBody: () => Record<string, unkn
         setState({
           display: s?.display && typeof s.display === 'object' ? s.display : null,
           ratedCount: typeof s?.rated_count === 'number' ? s.rated_count : null,
-          count: typeof s?.count === 'number' ? s.count : null,
+          count: typeof s?.sold_count === 'number' ? s.sold_count : typeof s?.count === 'number' ? s.count : null,
           loading: false,
         })
       } catch {
