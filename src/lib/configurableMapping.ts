@@ -1038,7 +1038,9 @@ export interface SavedReportRow {
   subject: Record<string, any>
   items: SavedReportItem[]
   /** Stored at save time: sales, priced, total_acres, avg_price_per_acre (acre-weighted). */
-  summary?: { sales?: number; priced?: number; total_acres?: number | null; avg_price_per_acre?: number | null }
+  summary?: { sales?: number; priced?: number; total_acres?: number | null; avg_price_per_acre?: number | null
+    /** "9 of 10 counted": sent only when total-price sales are left out of the average. */
+    counted?: number; counted_note?: string }
   item_count: number
   parcel_id: string | null
   project_id: string | null

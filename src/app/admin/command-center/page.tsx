@@ -4236,7 +4236,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
           <div className="kpirow tight">
             <Kpi v={num(pickedCounty.auctions)} k="auctions" small />
             <Kpi v={fmtAcres(pickedCounty.acres)} k="acres" small />
-            <Kpi v={fmtRate(pickedCounty.ppa)} k="$ per acre" small />
+            <Kpi v={fmtRate(pickedCounty.ppa)} k={pickedCounty.counted_note ? `$ per acre · ${pickedCounty.counted_note}` : '$ per acre'} small />
           </div>
 
           <div className="more">By what the ground mostly is</div>
@@ -4254,8 +4254,9 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               : <>{fmtRate(pickedCounty.ppa_timber)}<span className="dim"> · {num(pickedCounty.timber_tracts)} tracts</span></>} />
 
           <Row label="Total sold" value={fmtMoney(pickedCounty.dollars)} />
-          <Row label="Priced tracts"
-            value={<>{num(pickedCounty.priced_tracts)} of {num(pickedCounty.tracts)}</>} />
+          {/* With the server's "N of M counted" above, this would say it twice, under another name. */}
+          {!pickedCounty.counted_note && <Row label="Priced tracts"
+            value={<>{num(pickedCounty.priced_tracts)} of {num(pickedCounty.tracts)}</>} />}
 
           {(() => {
             /* Sent as one joined string, because MapLibre feature properties
