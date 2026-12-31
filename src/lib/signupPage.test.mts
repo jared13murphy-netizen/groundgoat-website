@@ -99,6 +99,7 @@ const saved = (b: Browser) => JSON.stringify([...b.local.m, ...b.tab.m])
 {
   const b = newBrowser(); const { server } = makeServer()
   const p = await signup(b, server); await fillForm(p, 'vera@ggtest.example'); p.close()
+  b.now = 61000 // past the 60 s wait, which a reload keeps
   const r = await signup(b, (path, x) => path === '/api/auth/resend-code'
     ? { status: 400, body: { detail: 'This sign-up ended before it was finished. No account was made.', code: 'signup_ended' } } : server(path, x))
   assert.ok(atCodeStep(r), r.text())
