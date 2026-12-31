@@ -26,3 +26,8 @@ for (const f of ['map/CountyDetailPanel', 'portal/PortalAnalyticsPanel']) {
   assert.ok(!src.includes('data.total_sale_amount / data.total_acres_sold'), `${f} works no average out itself`)
   assert.ok(!src.includes('twp.acres * twp.avgPricePerAcre'), `${f} takes a township's dollars from the server`)
 }
+
+// Both sets of summary tiles share the rule that never clips a figure.
+for (const f of ['CompSummaryGrid', 'map/CountyTiles']) {
+  assert.ok(readFileSync(new URL(`../components/${f}.tsx`, import.meta.url), 'utf8').includes('<TileGrid figures='), `${f} uses TileGrid`)
+}

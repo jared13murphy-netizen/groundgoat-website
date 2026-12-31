@@ -5,6 +5,7 @@ import { X, Loader2 } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { COMPANY_COLORS } from './CountySalesMap'
+import CountyTiles from './CountyTiles'
 import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
 import { countedNote, countyPpa } from '@/lib/countedNote'
 
@@ -144,32 +145,9 @@ export default function CountyDetailPanel({
         ) : data ? (
           <div className="p-6 space-y-6">
             {/* Summary stat cards */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="bg-gg-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-white">
-                  {data.total_listings}
-                </div>
-                <div className="text-xs text-gg-gray-400 mt-1">Sales</div>
-              </div>
-              <div className="bg-gg-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-gg-pink">
-                  {formatAcres(data.total_acres_sold)}
-                </div>
-                <div className="text-xs text-gg-gray-400 mt-1">Acres Sold</div>
-              </div>
-              <div className="bg-gg-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-white">
-                  {formatCurrency(data.total_sale_amount)}
-                </div>
-                <div className="text-xs text-gg-gray-400 mt-1">Total Volume</div>
-              </div>
-              <div className="bg-gg-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-white">
-                  {overallAvgPPA > 0 ? formatCurrency(overallAvgPPA) : '—'}
-                </div>
-                <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre{overallNote ? ` · ${overallNote}` : ''}</div>
-              </div>
-            </div>
+            <CountyTiles sales={String(data.total_listings)} acres={formatAcres(data.total_acres_sold)}
+                         volume={formatCurrency(data.total_sale_amount)}
+                         average={overallAvgPPA > 0 ? formatCurrency(overallAvgPPA) : '—'} note={overallNote} />
 
             {/* Company breakdown */}
             {companyRows.length > 0 && (
