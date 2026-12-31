@@ -10,6 +10,7 @@ import {
   DollarSign, ExternalLink, Share2, BarChart3, Loader2, RefreshCw, Bookmark
 } from 'lucide-react'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { shownAcres } from '@/lib/shownAcres'
 import { formatAcres, toNum } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { getStatusBadge } from '@/lib/listingStatusBadge'
@@ -181,14 +182,7 @@ export default function PortalListingDetail({ listingId, onBack, onTractSelected
     return null
   }
 
-  const getDisplayAcres = () => {
-    const status = listing?.status?.toLowerCase()
-    const showSoldAcres = status === 'sold' || status === 'no_sale' || status === 'pending'
-    if (showSoldAcres) {
-      return { acres: listing?.sold_acres ?? getTotalAcres(), label: 'Sold Acres' }
-    }
-    return { acres: getTotalAcres(), label: 'Total Acres' }
-  }
+  const getDisplayAcres = () => shownAcres(listing, getTotalAcres())
 
   const getPricePerAcre = () => {
     // The listing's ONE $/acre (owner 11/17): the backend's display figure —

@@ -9,6 +9,7 @@ import { X, Calendar, Building2, DollarSign, Loader2, MapPin, Bookmark, Pencil, 
 import Link from 'next/link'
 import PortalListingDetail from './PortalListingDetail'
 import { getStatusBadge } from '@/lib/listingStatusBadge'
+import { shownAcres } from '@/lib/shownAcres'
 import { formatAcres, toNum } from '@/lib/format'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { listingMatchesSearch } from '@/lib/listingSearch'
@@ -26,6 +27,7 @@ interface Listing {
   county: string
   state: string
   total_acres: number
+  sold_acres?: number | string | null
   listing_type: string
   status: string
   auction_datetime?: string
@@ -247,7 +249,7 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
       <div className="p-4 bg-gradient-to-b from-gg-gray-800 to-[#222222] text-white">
         {/* Title */}
         <div className={`text-sm font-semibold ${hasCompany ? 'group-hover:text-gg-pink' : ''} transition`}>
-          {listing.total_acres ? `${formatAcres(listing.total_acres)} ac — ` : ''}{listing.county}
+          {shownAcres(listing, listing.total_acres).acres ? `${formatAcres(shownAcres(listing, listing.total_acres).acres ?? undefined)} ${shownAcres(listing, listing.total_acres).sold ? 'sold ac' : 'ac'} — ` : ''}{listing.county}
         </div>
         <div className="text-xs text-gg-gray-300 mt-0.5 flex items-center gap-1">
           <MapPin size={11} />
@@ -295,7 +297,8 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
             padding) does not render either. */}
         {(() => {
           const isAuction = activeTab === 'auctions'
-          const showAcres = !!listing.total_acres
+          const shown = shownAcres(listing, listing.total_acres)
+          const showAcres = !!shown.acres
           const showTracts = !listing.is_incomplete && !!listing.tract_count
           const tillableFmt = isAuction && !listing.is_incomplete
             ? formatTillable(listing.total_acres, getListingTillableAcres(listing.tracts), null) : null
@@ -312,8 +315,8 @@ function ListingCard({ listing, activeTab, onClick, isWatchlisted, onToggleWatch
         <div className={`grid ${isAuction ? 'grid-cols-4' : 'grid-cols-3'} gap-2 pt-3 mt-3 border-t border-white/15`}>
           {showAcres && (
           <div>
-            <div className="text-[10px] text-gg-gray-300">Acres</div>
-            <div className="text-sm font-semibold text-white">{formatAcres(listing.total_acres)}</div>
+            <div className="text-[10px] text-gg-gray-300">{shown.sold ? shown.label : 'Acres'}</div>
+            <div className="text-sm font-semibold text-white">{formatAcres(shown.acres ?? undefined)}</div>
           </div>
           )}
           {showTracts && (
