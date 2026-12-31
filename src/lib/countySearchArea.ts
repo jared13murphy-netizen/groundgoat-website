@@ -138,19 +138,56 @@ export function unionArea(a: AreaBounds, b: AreaBounds): AreaBounds {
   return { south: Math.min(a.south, b.south), north: Math.max(a.north, b.north), west: Math.min(a.west, b.west), east: Math.max(a.east, b.east) }
 }
 
-/** Where a search with no auction tracts goes to show its parcel sales: its
- *  counties, else its states (owner 12/23: "hunting land sales in Kentucky"
- *  said "Nothing matched" while Kentucky has 1,234 sales). `stateBounds` is
- *  abbr → [[west, south], [east, north]] (mapConstants STATE_BOUNDS).
- *  null = nowhere to go. */
-export function searchAreaBounds(
-  countyArea: AreaBounds | null,
-  stateFilter: string,
+// The server's distance rule is in miles; a degree of latitude is ~69 of them.
+const MILES_PER_DEGREE = 69
+
+export interface AnswerPlace {
+  nearLat?: string
+  nearLng?: string
+  radiusMiles?: string
+  countyFilters?: string[]
+  stateFilter?: string
+}
+
+/** The box around a "within N miles of a point" answer; null when the answer
+ *  has no such circle. */
+function nearBounds({ nearLat, nearLng, radiusMiles }: AnswerPlace): AreaBounds | null {
+  if (!nearLat || !nearLng || !radiusMiles) return null
+  const lat = Number(nearLat)
+  const lng = Number(nearLng)
+  const miles = Number(radiusMiles)
+  if (![lat, lng, miles].every(Number.isFinite) || miles <= 0) return null
+  const dLat = miles / MILES_PER_DEGREE
+  // Measured at the circle's edge nearest the pole, so the circle always fits.
+  const edge = Math.min(Math.abs(lat) + dLat, 85)
+  const dLng = dLat / Math.cos((edge * Math.PI) / 180)
+  return { south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng }
+}
+
+/** THE rule for where a Goat Search answer is (owner 12/30: "Land sold in or
+ *  near Nashville TN" never left Hancock County, IL — only counties and states
+ *  were looked at). The map goes there before results load, and results are
+ *  loaded for it, never for whatever the screen happened to show. The answer's
+ *  near-point circle, else its counties, else its states; null when it names
+ *  no place. `features` are the county outlines (only needed with counties);
+ *  `stateBounds` is abbr → [[west, south], [east, north]]. App twin:
+ *  src/utils/countySearchArea.js answerArea. */
+export function answerArea(
+  filters: AnswerPlace,
+  features: CountyFeature[] | null | undefined,
+  fipsToAbbr: Record<string, string>,
   stateBounds: Record<string, [[number, number], [number, number]]>,
 ): AreaBounds | null {
-  if (countyArea) return countyArea
+  const near = nearBounds(filters)
+  if (near) return near
+  const states = String(filters.stateFilter || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+  // A county named with no state is every county of that name, as the server
+  // matches it.
+  const county = countySearchBounds(filters.countyFilters || [],
+    states.length ? states.join(',') : Object.values(fipsToAbbr).join(','), features, fipsToAbbr)
+  if (county) return county
   let b: AreaBounds | null = null
-  for (const st of String(stateFilter || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean)) {
+  for (const st of states) {
     const bb = stateBounds?.[st]
     if (!bb) continue
     const a = { west: bb[0][0], south: bb[0][1], east: bb[1][0], north: bb[1][1] }

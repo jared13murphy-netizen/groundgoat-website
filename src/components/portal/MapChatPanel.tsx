@@ -11,6 +11,8 @@ import {
   XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts'
 import fetchWithAuth from '@/lib/fetchWithAuth'
+import { answerRows, reportShown } from '@/lib/goatShown'
+import { postShown } from '@/lib/goatShownSend'
 import { runGoatSearchWithRetry, createSendAborts, GOAT_SEARCH_NO_ANSWER_TEXT, GOAT_SEARCH_OFFLINE_TEXT, goatSearchRefusalText } from '@/lib/goatSearchRetry'
 import { computeTypedChars, typewriterRate } from '@/lib/typewriterProgress'
 import type { OwnerParcelsResponse } from '@/components/map/exploreMapTypes'
@@ -45,7 +47,7 @@ interface MapChatPanelProps {
   /** Called when the model returns filter args. Frontend should merge
       them into the map's FilterState (using clearUnspecified to decide
       whether unrelated filters get reset). */
-  onApplyFilters: (filters: Record<string, any>, clearUnspecified: boolean) => void
+  onApplyFilters: (filters: Record<string, any>, clearUnspecified: boolean, preserveCamera?: boolean, searchId?: string) => void
   /** Fired when this search's response is an ANALYTICS or OUT-OF-SCOPE
       answer (a report panel, not a map-filter result) — never fired for
       a filter response. The parent (access/page.tsx) decides whether an
@@ -87,7 +89,7 @@ interface MapChatPanelProps {
       parcels owned by William Sullivan". The map renders the owner's
       parcels as dots and zooms to them; `reply` is the human-readable
       summary line (or "none found" message when count is 0). */
-  onOwnerParcels?: (data: OwnerParcelsResponse, reply: string) => void
+  onOwnerParcels?: (data: OwnerParcelsResponse, reply: string, anchor?: null, searchId?: string) => void
   /** Fired ONLY in the two branches of submit() that actually change what
       the map shows — owner_parcels_response and a non-empty
       applied_filters — with the raw query text the user typed. Lets the
@@ -632,7 +634,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         // leaves that text in place rather than overwriting it with the
         // new (non-)search — consistent with leaving that search's map
         // state untouched too (see ExploreMap.tsx).
-        onOwnerParcels?.(orp, body.reply || '')
+        onOwnerParcels?.(orp, body.reply || '', null, searchId)
         if (!isEmpty) {
           tookOverMap = true
           onSearchQueryStart?.(text)
@@ -673,6 +675,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
         onChatReportResult?.()
       } else if (body.analytics_response) {
         setAnalytics(body.analytics_response as AnalyticsResponse)
+        reportShown(postShown, searchId, answerRows(body.analytics_response))
         setInput('')
         setToast(null)
         setOpen(false)
@@ -689,7 +692,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
       } else {
         const af = body.applied_filters || {}
         if (af && Object.keys(af).length > 0) {
-          onApplyFilters(af, !!body.clear_unspecified)
+          onApplyFilters(af, !!body.clear_unspecified, false, searchId)
           handedOffToMapFetch = true
           tookOverMap = true
           onSearchQueryStart?.(text)

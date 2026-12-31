@@ -264,7 +264,7 @@ function AccessPortalPageInner() {
     }
   }
   // AI chat → map filter pipeline (admin only, see render below)
-  const [chatAppliedFilters, setChatAppliedFilters] = useState<{ filters: any; clearUnspecified?: boolean; preserveCamera?: boolean; nonce: number } | null>(null)
+  const [chatAppliedFilters, setChatAppliedFilters] = useState<{ filters: any; clearUnspecified?: boolean; preserveCamera?: boolean; searchId?: string; nonce: number } | null>(null)
   // AUDIT FIX (2026-07-10): tracks whether the map's CURRENTLY active
   // filters came from a chat map-filter search and haven't since been
   // overridden by a manual Filter Panel apply. Lives here (not inside
@@ -276,8 +276,8 @@ function AccessPortalPageInner() {
   // cause of a ship-blocker: an analytics/out-of-scope chat answer was
   // silently wiping filters the user had just set by hand in the panel.
   const chatFiltersActiveRef = useRef(false)
-  const handleChatApplyFilters = (filters: Record<string, any>, clearUnspecified: boolean, preserveCamera = false) => {
-    setChatAppliedFilters({ filters, clearUnspecified, preserveCamera, nonce: Date.now() })
+  const handleChatApplyFilters = (filters: Record<string, any>, clearUnspecified: boolean, preserveCamera = false, searchId?: string) => {
+    setChatAppliedFilters({ filters, clearUnspecified, preserveCamera, searchId, nonce: Date.now() })
     // Empty filters here means a chat-side "Clear search" — nothing
     // chat-sourced is left active. Non-empty means a real map-filter
     // search just took ownership of the map's filter state.
@@ -349,13 +349,14 @@ function AccessPortalPageInner() {
   const [ownerParcelsResult, setOwnerParcelsResult] = useState<{
     data: OwnerParcelsResponse
     reply: string
+    searchId?: string
     nonce: number
   } | null>(null)
   // Where the person asked from ([lng, lat]) — Add All keeps the closest parcels to it.
   const [ownerAnchor, setOwnerAnchor] = useState<[number, number] | null>(null)
-  const handleOwnerParcels = (data: OwnerParcelsResponse, reply: string, anchor: [number, number] | null = null) => {
+  const handleOwnerParcels = (data: OwnerParcelsResponse, reply: string, anchor: [number, number] | null = null, searchId?: string) => {
     setOwnerAnchor(anchor)
-    setOwnerParcelsResult({ data, reply, nonce: Date.now() })
+    setOwnerParcelsResult({ data, reply, searchId, nonce: Date.now() })
   }
   // Owner 11/2: "Add All to Report" after Show Owned Ground — every dot
   // becomes a report row through the SAME builder the drag/one-by-one
