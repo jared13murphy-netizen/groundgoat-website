@@ -14,6 +14,7 @@ export default function SandboxBanner() {
     <a
       href={LIVE_URL}
       role="status"
+      data-gg-sandbox=""
       title="You're in the Ground Goat Sandbox — test data only. Click to switch to the live site."
       aria-label="Sandbox — test data only. Switch to the live site"
       className="fixed left-3 top-3 z-[10000] inline-flex items-center gap-1.5 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-black shadow-md hover:bg-amber-400"

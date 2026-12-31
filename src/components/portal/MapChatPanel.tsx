@@ -740,7 +740,7 @@ export default function MapChatPanel({ allowedStates, onApplyFilters, onChatRepo
   }
 
   return (
-    <div className="fixed bottom-6 -translate-x-1/2 z-[540] flex flex-col items-center gap-2"
+    <div data-gg-map-control="" className="fixed bottom-6 -translate-x-1/2 z-[540] flex flex-col items-center gap-2"
          style={{
            left: rightInset ? `calc((100vw - ${rightInset}px) / 2)` : '50%',
            ...(hidden ? { opacity: 0, pointerEvents: 'none', transform: 'translate(-50%, 24px)', transition: 'opacity 180ms ease, transform 180ms ease' } : { transition: 'opacity 180ms ease, transform 180ms ease' }),

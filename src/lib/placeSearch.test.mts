@@ -116,7 +116,7 @@ b = box(async () => []);
 b.s.type('zzz'); await until(() => !b.state.busy); assert.equal(b.state.unfound, false);
 b.s.submit('zzz'); await until(() => !b.state.busy); assert.equal(b.state.unfound, true); assert.equal(b.state.rows, null);
 b.s.type('zzzz'); assert.equal(b.state.unfound, false); b.s.stop();
-assert.equal(SEARCH_HINT, 'Check the spelling, or add a town or state.');
+assert.equal(SEARCH_HINT, 'Check the spelling, or use a shorter name.');
 // ── on the screens
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
 const boxSrc = read('../components/map/PlacesSearch.tsx')

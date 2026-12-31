@@ -52,6 +52,24 @@ export interface SignupResume {
   verified?: VerifiedSignup | null
   /** When the code was first sent; saving again never renews it. */
   savedAt: number
+  /** When the last code email went out: Resend opens 60 s after it. */
+  sentAt?: number
+}
+
+/** The same wait as the app (utils/pendingSignup.js). */
+export const RESEND_WAIT_S = 60
+
+/** The time of the last send, from our server's `resend_in` (seconds left);
+ *  a server that does not say = it was sent just now. */
+export function sentAtFrom(resendIn: unknown, now = Date.now()): number {
+  if (typeof resendIn !== 'number' || !Number.isFinite(resendIn)) return now
+  return now - (RESEND_WAIT_S - Math.min(RESEND_WAIT_S, Math.max(0, resendIn))) * 1000
+}
+
+/** Whole seconds until Resend opens; 0 when nothing was sent. */
+export function resendWaitSeconds(sentAt: number | null | undefined, now = Date.now()): number {
+  if (!sentAt) return 0
+  return Math.min(RESEND_WAIT_S, Math.max(0, Math.ceil(RESEND_WAIT_S - (now - sentAt) / 1000)))
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -77,8 +95,9 @@ export function saveResume(r: Omit<SignupResume, 'savedAt'>, now = Date.now(), s
   const email = r.email.trim().toLowerCase()
   const old = [readJson(ts, RESUME_KEY), readJson(st, RESUME_KEY)].find(o => o?.resumeToken === r.resumeToken)
   const savedAt = typeof old?.savedAt === 'number' ? old.savedAt : now
+  const sentAt = r.sentAt ?? old?.sentAt
   for (const to of [st, ts]) {
-    try { to?.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt })) } catch { /* full or blocked storage */ }
+    try { to?.setItem(RESUME_KEY, JSON.stringify({ ...rest, email, savedAt, sentAt })) } catch { /* full or blocked storage */ }
   }
   try {
     if (!verified) { ts?.removeItem(VERIFIED_KEY); return }
@@ -120,7 +139,8 @@ export function loadResume(now = Date.now(), s?: Store | null, tab?: Store | nul
   }
   return { email: r.email, resumeToken: r.resumeToken, firstName: typeof r.firstName === 'string' ? r.firstName : '',
     plan: typeof r.plan === 'string' ? r.plan : null, cycle: urlCycle(r.cycle),
-    verified: loadVerified(r.resumeToken, now, ts), savedAt: r.savedAt }
+    verified: loadVerified(r.resumeToken, now, ts), savedAt: r.savedAt,
+    ...(typeof r.sentAt === 'number' ? { sentAt: r.sentAt } : {}) }
 }
 
 export function clearResume(s?: Store | null, tab?: Store | null): void {

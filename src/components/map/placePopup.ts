@@ -81,16 +81,6 @@ export function openPlacePopup(map: maplibregl.Map, f: Pick<maplibregl.MapGeoJSO
   close.addEventListener('click', () => { popup.remove(); onClear?.() })
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { popup.remove(); map.getCanvas().focus() } })
 
-  // The pointer always sits at the bottom, so bring the card into view when
-  // the place is near an edge (clear of the top bar and the zoom buttons).
-  const fit = () => {
-    const card = box.getBoundingClientRect(), view = map.getContainer().getBoundingClientRect()
-    const dx = Math.min(0, card.left - view.left - 10) || Math.max(0, card.right - view.right + 56)
-    const dy = Math.min(0, card.top - view.top - 80)
-    if (dx || dy) map.panBy([dx, dy], { duration: 300 })
-  }
-  fit()
-
   // The photo band appears only once the picture has really loaded.
   void placePhoto({ ...at, name, cat: p.cat }).then(async (pic) => {
     if (!pic) return
@@ -101,7 +91,6 @@ export function openPlacePopup(map: maplibregl.Map, f: Pick<maplibregl.MapGeoJSO
     if (!popup.isOpen()) return
     box.classList.add('gg-pp-with-photo')
     box.prepend(img)
-    fit()
   }).catch(() => { /* no photo: the card is complete without it */ })
   // On the photo as a pill, else at the end of the grey line (globals.css).
   void knownPosition().then((me) => {

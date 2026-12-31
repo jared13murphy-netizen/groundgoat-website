@@ -102,7 +102,7 @@ await test('(5) a failed download is tried again on its own; a lasting failure s
   assert.doesNotMatch(r.failed[0].error, /try (that |it )?again|retry/i)
 })
 await test('(5b) no report message tells the person to try again', () => {
-  for (const f of ['./reportBundle.ts', './configurableMapping.ts', './reportBatch.ts', '../components/reports/ReportsPanel.tsx', '../components/ReportJobsIndicator.tsx', './reportWait.ts', './reportSend.ts']) {
+  for (const f of ['./reportBundle.ts', './configurableMapping.ts', './reportBatch.ts', '../components/reports/ReportsPanel.tsx', '../components/ReportJobsIndicator.tsx', './reportWait.ts', './reportSend.ts', './reportTracker.ts', './reportDelivery.ts', './reportCards.ts']) {
     const text = readFileSync(new URL(f, import.meta.url), 'utf8')
     // Only quoted strings count (comments may say "asks again").
     const strings = text.match(/(['`])(?:(?!\1)[^\\\n]|\\.)*\1/g) || []
@@ -117,10 +117,11 @@ await test('review 12/26: a PDF download is asked once underneath, 4 tries in al
   assert.match(dl, /fetchWithStallGuard\(\s*\(signal\) => fetchWithAuth\(url, \{ signal \}, firstByteMs, false\), \{ firstByteMs, idleMs \}\)/)
   assert.match(fwa, /if \(!retry \|\| !isIdempotent\(init\.method\)\)/)
   // Every report PDF download goes through it.
-  for (const [f, n] of [['./configurableMapping.ts', 1], ['./reportBundle.ts', 1], ['../components/ReportJobsIndicator.tsx', 1]] as const) {  // 12/28: the Download button reuses the automatic download (one call)
+  // 12/30: one place downloads reports (lib/reportDelivery).
+  for (const [f, n] of [['./reportDelivery.ts', 1], ['./configurableMapping.ts', 0], ['./reportBundle.ts', 0], ['./reportTracker.ts', 0], ['../components/ReportJobsIndicator.tsx', 0], ['../components/reports/ReportsPanel.tsx', 0]] as const) {
     const t = readFileSync(new URL(f, import.meta.url), 'utf8')
-    assert.equal((t.match(/fetchDownloadWithAuth\(`\$\{API_URL\}\/api\/(?:mapping\/reports|reports\/jobs)\/\$\{[^}]+\}\/download`/g) || []).length, n, f)
-    assert.ok(!/fetchWithAuth\(`\$\{API_URL\}\/api\/(?:mapping\/reports|reports\/jobs)\/\$\{[^}]+\}\/download`/.test(t), `${f}: no plain download call left`)
+    assert.equal((t.match(/fetchDownloadWithAuth\(/g) || []).length, n, f)
+    assert.equal(/\/download\?hold=1/.test(t), n > 0, f)
   }
   // The batch: 4 tries in all, waits 2 s, 4 s, 6 s, then "did not finish".
   let tries = 0; const waits: number[] = []

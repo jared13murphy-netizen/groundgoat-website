@@ -4,18 +4,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  reportPollDelayMs, reportStillWaiting, reportErrorText, downloadWithRetry, reportPollStop, reportStopText,
-  REPORT_ENDED_TEXT, REPORT_FAST_WAIT_MS, REPORT_MAX_WAIT_MS, REPORT_SLOW_POLL_MS,
+  reportStillWaiting, reportErrorText, downloadWithRetry, reportPollStop, reportStopText,
+  REPORT_ENDED_TEXT, REPORT_MAX_WAIT_MS,
   REPORT_TOO_MANY_COMPS_TEXT, REPORT_HANDED_TO_INDICATOR_TEXT,
   reportSendOutcome,
 } from './reportWait.ts'
 
 const noSleep = async () => {}
 
-// Past five minutes: the same report is still checked, just less often; up to an hour.
-assert.equal(reportPollDelayMs(0, 2500), 2500)
-assert.equal(reportPollDelayMs(REPORT_FAST_WAIT_MS + 1, 2500), REPORT_SLOW_POLL_MS)
-assert.equal(reportStillWaiting(REPORT_FAST_WAIT_MS + 1), true)
+// One button waits up to an hour (the floating cards then carry it on).
+assert.equal(reportStillWaiting(REPORT_MAX_WAIT_MS - 1), true)
 assert.equal(reportStillWaiting(REPORT_MAX_WAIT_MS), false)
 
 // The server's words, unless they ask the customer to do it again or are a program error.
@@ -56,30 +54,13 @@ assert.equal(reportPollStop(403), 'upgrade'); assert.equal(reportPollStop(401), 
 assert.equal(reportPollStop(409), null); assert.equal(reportPollStop(500), null)
 assert.equal(reportStopText('gone'), REPORT_ENDED_TEXT)
 
-// On screen: no "Build it again" pop-up, no 5-minute give-up, same job kept.
+// On screen: no "Build it again" pop-up, no time limit of its own. How a report
+// is followed and saved is run for real in reportTracker.test.mts.
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const indicator = src('../components/ReportJobsIndicator.tsx')
-const bundle = src('./reportBundle.ts')
-const mapping = src('./configurableMapping.ts')
-assert.equal(/Build it again|alert\(/.test(indicator), false)
-assert.ok(indicator.includes('downloadWithRetry('))
-// Indicator on a 4xx: 404/410 -> "did not finish", no button; 403/401 -> card dropped.
-assert.ok(indicator.includes("if (stop === 'gone') setPhase((p) => ({ ...p, [job.job_id]: 'download-gone' }))\n    else manualDismiss(job.job_id)"))
-assert.ok(indicator.includes("else if (p === 'download-gone') subtitle = REPORT_ENDED_TEXT"))
-assert.ok(indicator.includes("{(p === 'download-fallback' || p === 'download-held') && ("), 'the Download button never shows for a gone report')
-assert.ok(indicator.includes("if (got.value == null) return (got.status != null && reportPollStop(got.status)) || 'held'"))
-// Waits stop at once when signed out / no access (no signed-out polling).
-for (const s of [bundle, mapping]) assert.ok(s.includes("if (stop === 'upgrade') openReportUpgrade()"))
-// Past the hour a parcel/tract job is handed to the indicator, never lost.
-assert.ok(bundle.includes('claimed.delete(jobId)\n  reportJobStarted()\n  throw new Error(REPORT_HANDED_TO_INDICATOR_TEXT)'))
 assert.ok(!/try again/i.test(REPORT_HANDED_TO_INDICATOR_TEXT))
-for (const s of [bundle, mapping]) {
-  assert.equal(/within 5 minutes|taking too long|lost touch|5 \* 60 \* 1000/.test(s), false)
-  assert.ok(s.includes('reportStillWaiting(') && s.includes('reportErrorText(') && s.includes('reportPollStop('))
+for (const f of ['../components/ReportJobsIndicator.tsx', './reportBundle.ts', './configurableMapping.ts', './reportTracker.ts', './reportDelivery.ts']) {
+  assert.equal(/Build it again|alert\(|within 5 minutes|taking too long|lost touch/.test(src(f)), false, f)
 }
-// Waiting never makes a second report: the create call is outside the wait loop.
-const waitLoop = bundle.slice(bundle.indexOf('while (reportStillWaiting('), bundle.indexOf('/** ONE try at the finished'))
-assert.equal(waitLoop.includes("method: 'POST'"), false)
 
 // Sandbox proof 12/28: a hand-off to the indicator is not a failure, and a
 // failure is said once.
