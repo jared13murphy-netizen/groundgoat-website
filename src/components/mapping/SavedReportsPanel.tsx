@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { FileText, Loader2, Pencil, Trash2 } from 'lucide-react'
 import MyMapsShell, { CardPicture, ListEmpty, MyMapsCard, Tag, applyControls, fmtModified, useListControls } from '@/components/mapping/MyMapsShell'
+import { countedNote } from '@/lib/countedNote'
 import { listSavedReports, renameSavedReport, deleteSavedReport, type SavedReportRow } from '@/lib/configurableMapping'
 import { fmtRate } from '@/lib/numberFormat'
 
@@ -35,13 +36,14 @@ export function SavedReportCard({ r, onOpen, onRename, onDelete }: {
   r: SavedReportRow; onOpen: (id: string) => void; onRename: (r: SavedReportRow) => void; onDelete: (r: SavedReportRow) => void
 }) {
   const ppa = fmtPpa(r)
+  const counted = countedNote(r.summary)
   return (
     <div style={reportCard} data-testid="saved-report-row">
       <button type="button" title="Open this report"
               style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, color: '#fff', cursor: 'pointer', textAlign: 'left' }}
               onClick={() => onOpen(r.id)}>
         <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 700 }}>{r.name}</div>
-        {ppa && <div style={{ color: PINK, fontWeight: 700, fontSize: 13, marginTop: 2 }}>Avg {ppa}</div>}
+        {ppa && <div style={{ color: PINK, fontWeight: 700, fontSize: 13, marginTop: 2 }}>Avg {ppa}{counted ? ` · ${counted}` : ''}</div>}
         <div style={muted}>{r.item_count} {r.item_count === 1 ? 'sale' : 'sales'} · {fmtWhen(r.updated_at)}</div>
       </button>
       <button type="button" style={iconBtn} aria-label="Rename report" onClick={() => onRename(r)}><Pencil size={13} /></button>
@@ -98,6 +100,7 @@ export default function SavedReportsPanel({ open, onClose, onBack, onOpenReport,
       )}
       {shown.map((r) => {
         const ppa = fmtPpa(r)
+        const counted = countedNote(r.summary)
         const where = [r.subject?.county, r.subject?.state].filter(Boolean).join(', ')
         return (
           <MyMapsCard key={r.id} testId="saved-report-row"
@@ -105,6 +108,7 @@ export default function SavedReportsPanel({ open, onClose, onBack, onOpenReport,
                       title={r.name}
                       sub={[where, fmtModified(r.updated_at || r.created_at)].filter(Boolean).join(' · ')}
                       tags={[ppa ? <Tag key="ppa" pink>Avg {ppa}</Tag> : null,
+                             counted ? <Tag key="counted">{counted}</Tag> : null,
                              <Tag key="n">{r.item_count} {r.item_count === 1 ? 'sale' : 'sales'}</Tag>]}
                       onOpen={() => onOpenReport(r.id)}
                       actions={[

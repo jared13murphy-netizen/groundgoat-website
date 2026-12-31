@@ -4236,7 +4236,7 @@ function LiveMap({ points, full, onToggleFull, tv }: {
           <div className="kpirow tight">
             <Kpi v={num(pickedCounty.auctions)} k="auctions" small />
             <Kpi v={fmtAcres(pickedCounty.acres)} k="acres" small />
-            <Kpi v={fmtRate(pickedCounty.ppa)} k="$ per acre" small />
+            <Kpi v={fmtRate(pickedCounty.ppa)} k={pickedCounty.counted_note ? `$ per acre · ${pickedCounty.counted_note}` : '$ per acre'} small />
           </div>
 
           <div className="more">By what the ground mostly is</div>

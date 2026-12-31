@@ -8,7 +8,7 @@ import { PLACE_CATS, PLACE_GROUPS, placeAddressLine, type PlacesChoice } from '.
 // @ts-ignore — .ts so node runs the tests directly
 import { fmtMiles } from './numberFormat.ts'
 // @ts-ignore — .ts so node runs the tests directly
-import { keepTrying } from './keepTrying.ts'
+import { keepTrying, noAnswer } from './keepTrying.ts'
 
 type LngLat = [number, number]
 
@@ -179,10 +179,15 @@ export function createPlaceSearch({ ask, origin, onChange, onBest, waitMs = SEAR
     best = take
     set({ busy: true, waiting: false, unfound: false })
     let rows: SearchRow[] = []
+    // A busy answer from our server (503) is asked again without a word: the
+    // line is only for a question that got no answer at all.
+    let lost = false
     try {
       const at = origin()
-      const list = await retry(() => ask({ q, lat: at ? at[1] : null, lng: at ? at[0] : null, limit: 10, submit: take }, mine.signal),
-        { alive: () => turn === mine, onWaiting: () => { if (turn === mine) set({ waiting: true }); } })
+      const list = await retry(async () => {
+        try { return await ask({ q, lat: at ? at[1] : null, lng: at ? at[0] : null, limit: 10, submit: take }, mine.signal) }
+        catch (e) { lost = noAnswer(e); throw e }
+      }, { alive: () => turn === mine, onWaiting: () => { if (turn === mine) set({ waiting: lost }); } })
       rows = (Array.isArray(list) ? list : []).map(searchRow).filter((r): r is SearchRow => !!r)
     } catch { /* stopped, or refused: no rows */ }
     if (turn !== mine) return

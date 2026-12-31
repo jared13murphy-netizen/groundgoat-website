@@ -51,6 +51,9 @@ export interface CompAverageInput {
   /** The server's price style; 'total' sales stay out of the per-acre averages. */
   price_mode?: string | null
   priceMode?: string | null
+  /** 'asking' is not a sale: out of the totals and averages. */
+  price_basis?: string | null
+  priceBasis?: string | null
 }
 
 export interface CompSummary {
@@ -107,6 +110,7 @@ function pos(v: number | string | null | undefined): number | null {
 }
 
 function saleOf(c: CompAverageInput): number | null {
+  if ((c.price_basis ?? c.priceBasis) === 'asking') return null // an asking price is not a sale
   const sale = pos(c.sale_price ?? c.salePrice)
   if (sale) return sale
   const ppa = pos(c.price_per_acre ?? c.pricePerAcre)
@@ -196,11 +200,13 @@ export function computeCompAverages(comps: CompAverageInput[]): CompAverages {
  *  comps_summary.coverage_notes, which the panel prints when it has it. */
 export function coverageNotes(s: CompSummary): Record<'total_sale' | 'avg_ppa' | 'avg_ppta' | 'avg_ppsr', string> {
   const note = (k: number, word: string) => (s.count > 0 && k < s.count ? `${k} of ${s.count} ${word}` : '')
+  // "counted" is always against the priced sales, the same M for every measure
+  // (owner 12/31); a figure that covers every priced sale says how many are priced.
+  const measure = (k: number) => (k < s.pricedCount ? `${k} of ${s.pricedCount} counted` : note(k, 'priced'))
   return {
     total_sale: note(s.pricedCount, 'priced'),
-    // "counted" once a priced sale is left out (a total-price sale)
-    avg_ppa: note(s.ppaCount, s.ppaCount === s.pricedCount ? 'priced' : 'counted'),
-    avg_ppta: note(s.pptaCount, 'counted'),
-    avg_ppsr: note(s.ppsrCount, 'counted'),
+    avg_ppa: measure(s.ppaCount),
+    avg_ppta: measure(s.pptaCount),
+    avg_ppsr: measure(s.ppsrCount),
   }
 }
