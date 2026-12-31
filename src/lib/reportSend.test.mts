@@ -9,11 +9,11 @@ import { registerHooks } from 'node:module'
 const g = globalThis as any
 registerHooks({
   resolve(spec, ctx, next) {
-    if (/\/(fetchWithAuth|reportGate|reportJobStore)$/.test(spec)) {
+    if (/\/(fetchWithAuth|reportGate|reportTracker)$/.test(spec)) {
       return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(
         `const f = (...a) => globalThis.__send(...a)
          export const fetchWithAuth = f; export default f; export const fetchDownloadWithAuth = f
-         export const openReportUpgrade = () => {}; export const reportJobStarted = () => { globalThis.__woke++ }
+         export const openReportUpgrade = () => {}; export const trackReport = async (r) => { globalThis.__followed.push(r); return r.queue + ':' + r.id }
          export const ensureReportAccess = async () => true`)}` }
     }
     const base = spec.startsWith('@/') ? new URL(`../${spec.slice(2)}`, import.meta.url)
@@ -24,7 +24,7 @@ registerHooks({
 })
 const realTimeout = globalThis.setTimeout
 g.setTimeout = (f: () => void) => realTimeout(f, 0)   // no real waits
-g.__woke = 0
+g.__followed = []
 
 const { REPORT_SEND_TRIES } = await import('./reportSend.ts')
 const { queueReport, mergeParcels } = await import('./configurableMapping.ts')
@@ -47,6 +47,7 @@ async function test(name: string, fn: () => Promise<void>) { await fn(); passed+
 await test('accepted = one request, with a key; a new press is a new key', async () => {
   server([200])
   assert.equal((await queueReport({ parcelId: 'p1' }, 'soil_map')).id, 'r1')
+  assert.deepEqual([g.__followed[0].queue, g.__followed[0].id, g.__followed[0].delivery], ['mapit', 'r1', 'download'])
   const key = sends[0].body.client_key
   assert.equal(sends.length, 1); assert.match(key, /^[A-Za-z0-9_-]{8,64}$/)
   server([200]); await queueReport({ parcelId: 'p1' }, 'soil_map')
@@ -63,10 +64,10 @@ await test('a real refusal is shown at once, not sent again', async () => {
   await assert.rejects(queueReport({ parcelId: 'p1' }, 'soil_map'), (e: any) => e.status === 403 && e.message === 'Not in your plan')
   assert.equal(sends.length, 1)
 })
-await test('parcel / tract / comp reports: same rule, and the indicator wakes on success', async () => {
+await test('parcel / tract / comp reports: same rule, and the cards follow it from there', async () => {
   server(['drop', 429, 200])
   assert.equal((await reportJobEnqueue('tract', 'email', { tract_id: 't1' })).ok, true)
-  assert.equal(sends.length, 3); assert.equal(g.__woke, 1)
+  assert.equal(sends.length, 3); assert.equal(g.__followed.at(-1).id, 'j1')
   assert.equal(new Set(sends.map((s) => s.body.client_key)).size, 1)
 })
 await test('a server that never recovers ends, with its last answer', async () => {

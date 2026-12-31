@@ -1,24 +1,21 @@
 // Waiting for a report the server is building (owner 12/28: "I never want to
 // ask someone to try to download a report again"). The client never gives up
-// on a report because it is slow: it keeps checking the SAME report (no new
-// one is made), every few seconds at first, then every 15 s, for up to an
-// hour. The server retries a failing build on its own (report_jobs
-// _retry_later_or_fail, about a day); only an answer that the report really
-// ended is shown as an end, and never with "try again" or a raw error.
+// on a report because it is slow: the SAME report is watched (no new one is
+// made; lib/reportTracker asks for all of them at once). The server retries a
+// failing build on its own (report_jobs _retry_later_or_fail, about a day);
+// only an answer that the report really ended is shown as an end, and never
+// with "try again" or a raw error.
 
-/** Checks every `baseMs` for this long, then every SLOW_POLL_MS. */
-export const REPORT_FAST_WAIT_MS = 5 * 60 * 1000
-export const REPORT_SLOW_POLL_MS = 15_000
-/** The longest a page keeps checking one report. */
+/** The longest one button waits for a report; the floating cards then carry
+ *  it on. */
 export const REPORT_MAX_WAIT_MS = 60 * 60 * 1000
 
 /** The one line for a report that really ended (or went past the hour). */
 export const REPORT_ENDED_TEXT = 'This report did not finish.'
 /** The server stopped a report that was too big to build. */
 export const REPORT_TOO_MANY_COMPS_TEXT = 'This report has too many comparables to build. Build it with fewer comparables.'
-/** Past the hour, a queued parcel / tract report is handed to the floating
- *  report indicator, which downloads it when it finishes (it lists the
- *  account's reports from the server, so a reload keeps it too). */
+/** Past the hour a report is left to the floating report cards, which follow
+ *  it until it is saved (from the server's list, so a reload keeps it too). */
 export const REPORT_HANDED_TO_INDICATOR_TEXT = "This report is still building. It will download by itself when it's ready."
 
 /** A status check's answer that ends the wait at once: 401 signed out
@@ -37,10 +34,6 @@ export function reportStopText(stop: ReportStop): string {
   if (stop === 'signedout') return 'You were signed out. Sign in to get this report.'
   if (stop === 'upgrade') return 'Reports are part of Premium.'
   return REPORT_ENDED_TEXT
-}
-
-export function reportPollDelayMs(elapsedMs: number, baseMs: number): number {
-  return elapsedMs < REPORT_FAST_WAIT_MS ? baseMs : REPORT_SLOW_POLL_MS
 }
 
 export function reportStillWaiting(elapsedMs: number): boolean {

@@ -6,23 +6,12 @@
 //
 // Each report is still built by the server exactly as before; the finished
 // PDFs are read here and their pages joined, in the order they were picked.
-import fetchWithAuth, { fetchDownloadWithAuth } from '@/lib/fetchWithAuth'
-import { ensureReportAccess, openReportUpgrade } from '@/lib/reportGate'
-import type { ReportJobType } from '@/lib/reportJobs'
+import { ensureReportAccess } from '@/lib/reportGate'
+import { REPORT_JOB_TITLE, type ReportJobType } from '@/lib/reportJobs'
 import { sendReportRequest } from '@/lib/reportSend'
-import { REPORT_HANDED_TO_INDICATOR_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
-import { reportJobStarted } from '@/lib/reportJobStore'
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
+import { trackReport } from '@/lib/reportTracker'
 
 export interface PdfPart { bytes: ArrayBuffer; filename: string | null }
-
-// Land-report jobs this module is collecting. The floating report indicator
-// leaves these alone — otherwise it would save each one as its own file.
-const claimed = new Set<string>()
-export function isBundledJob(jobId: string): boolean { return claimed.has(jobId) }
-
-const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 async function detail(res: Response, fallback: string): Promise<string> {
   try {
@@ -32,61 +21,14 @@ async function detail(res: Response, fallback: string): Promise<string> {
   } catch { return fallback }
 }
 
-/** Ask for one land report (parcel / auction tract); resolves with its job id
- *  once the server has it in its queue. */
+/** Ask for one land report (parcel / auction tract) that the caller saves
+ *  itself; resolves with its key once the server has it in its queue. */
 export async function queueLandReportJob(jobType: ReportJobType, params: Record<string, unknown>): Promise<string> {
   if (!(await ensureReportAccess())) throw new Error('Reports are part of Premium.')
   const create = await sendReportRequest('/api/reports/jobs', { job_type: jobType, delivery: 'download', params })
   if (!create.ok) throw Object.assign(new Error(await detail(create, 'That report could not be started.')), { status: create.status })
-  const jobId: string = (await create.json()).job_id
-  claimed.add(jobId)
-  return jobId
-}
-
-/** Resolves once that job is BUILT (not yet downloaded). */
-export async function awaitLandReportBuilt(jobId: string): Promise<void> {
-  // Never given up for being slow (owner 12/28): the SAME job is checked
-  // until it is built or really ends — every 2.5 s, then every 15 s after
-  // five minutes, for up to an hour (lib/reportWait). A dropped check is
-  // simply checked again; the job is still there on the server.
-  const started = Date.now()
-  while (reportStillWaiting(Date.now() - started)) {
-    await pause(reportPollDelayMs(Date.now() - started, 2500))
-    let job: { status?: string; error?: string | null }
-    try {
-      const res = await fetchWithAuth(`${API_URL}/api/reports/jobs/${jobId}`)
-      // Signed out (fetchWithAuth sends a truly signed-out person to
-      // /signin), no report access (the upgrade screen), or gone: stop now.
-      const stop = reportPollStop(res.status)
-      if (stop) {
-        if (stop === 'upgrade') openReportUpgrade()
-        throw Object.assign(new Error(reportStopText(stop)), { final: true, status: res.status })
-      }
-      if (!res.ok) throw new Error(`status ${res.status}`)
-      job = await res.json()
-    } catch (e) {
-      if ((e as any)?.final) throw e
-      continue
-    }
-    if (job.status === 'error') throw new Error(reportErrorText(job.error))
-    if (job.status === 'done') return
-  }
-  // Past the hour the job is NOT dropped: the floating report indicator
-  // (root layout) takes it over and downloads it when it finishes.
-  claimed.delete(jobId)
-  reportJobStarted()
-  throw new Error(REPORT_HANDED_TO_INDICATOR_TEXT)
-}
-
-/** ONE try at the finished land report's PDF — 120 s for the answer to
- *  start, then cut only after 60 s with no bytes; never re-asked underneath
- *  (the batch tries it 4 times in all). */
-export async function downloadLandReportPdf(jobId: string): Promise<PdfPart> {
-  const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/reports/jobs/${jobId}/download`,
-    async (r) => (r.ok ? r.arrayBuffer() : null))
-  if (!res.ok || !body) throw new Error(`That report could not be downloaded (${res.status}).`)
-  const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') || '')
-  return { bytes: body, filename: m?.[1] || null }
+  const id: string = (await create.json()).job_id
+  return trackReport({ queue: 'job', id, title: REPORT_JOB_TITLE[jobType], delivery: 'download', claim: true })
 }
 
 /** Join finished PDFs, pages in the order given. */

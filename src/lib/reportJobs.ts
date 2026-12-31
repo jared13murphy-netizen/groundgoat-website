@@ -12,10 +12,13 @@
 // layout) owns the rest of the job's lifecycle — polling, the auto-download
 // hand-off, and the "sent"/"downloaded" confirmation.
 import { sendReportRequest } from '@/lib/reportSend'
-import { reportJobStarted } from '@/lib/reportJobStore'
+import { trackReport } from '@/lib/reportTracker'
 import { ensureReportAccess } from '@/lib/reportGate'
 
 export type ReportJobType = 'comparables' | 'tract' | 'parcel' | 'parcel_by_point'
+export const REPORT_JOB_TITLE: Record<ReportJobType, string> = {
+  comparables: 'Comparables report', tract: 'Tract report', parcel: 'Parcel report', parcel_by_point: 'Parcel report',
+}
 export type ReportDelivery = 'download' | 'email'
 
 export default async function reportJobEnqueue(
@@ -31,9 +34,9 @@ export default async function reportJobEnqueue(
   }
   const createRes = await sendReportRequest('/api/reports/jobs', { job_type: jobType, delivery, params })
   if (createRes.ok) {
-    // Wake the on-screen indicator immediately rather than leaving it to
-    // its next lazy poll tick — it takes it from here.
-    reportJobStarted()
+    // Followed from here on by the one poll behind the on-screen cards.
+    const id = (await createRes.clone().json().catch(() => null))?.job_id
+    if (id) void trackReport({ queue: 'job', id, title: REPORT_JOB_TITLE[jobType], delivery })
   }
   return createRes // caller's existing !res.ok path shows its own message
 }

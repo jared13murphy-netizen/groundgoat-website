@@ -5,10 +5,9 @@
  * firm-only for now; `fetchMappingAccess` drives whether the two menu
  * links render at all.
  */
-import { fetchDownloadWithAuth, fetchWithAuth } from '@/lib/fetchWithAuth'
+import { fetchWithAuth } from '@/lib/fetchWithAuth'
 import type { MapItSearchAnswer } from '@/lib/mapItFlow'
-import { REPORT_ENDED_TEXT, reportErrorText, reportPollDelayMs, reportPollStop, reportStillWaiting, reportStopText } from '@/lib/reportWait'
-import { openReportUpgrade } from '@/lib/reportGate'
+import { trackReport } from '@/lib/reportTracker'
 import { sendReportRequest } from '@/lib/reportSend'
 import { AskAgain, keepTrying } from '@/lib/keepTrying'
 
@@ -714,6 +713,7 @@ export async function queueReport(
   target: ReportTarget,
   kind: ReportKind,
   params: Record<string, any> = {},
+  opts: { name?: string | null; claim?: boolean } = {},
 ) {
   const body: Record<string, any> = { kind, params }
   if (target.parcelId) body.parcel_id = target.parcelId
@@ -721,7 +721,15 @@ export async function queueReport(
   if (target.tractId) body.tract_id = target.tractId
   if (target.llUuid) body.ll_uuid = target.llUuid
   if (target.lat != null && target.lng != null) { body.lat = target.lat; body.lng = target.lng }
-  return answerOf<{ id: string; kind: string; status: string }>(await sendReportRequest('/api/mapping/reports', body))
+  const made = await answerOf<{ id: string; kind: string; status: string }>(await sendReportRequest('/api/mapping/reports', body))
+  // Followed until it is saved or emailed, whatever happens to this page
+  // (lib/reportTracker). `claim`: the caller saves it itself.
+  const key = await trackReport({
+    queue: 'mapit', id: made.id, title: REPORT_LABEL[kind] || 'Report', name: opts.name,
+    delivery: params.deliver === 'email' ? 'email' : 'download', claim: opts.claim,
+    place: { parcelId: target.parcelId, projectId: target.parcelId ? undefined : target.projectId },
+  })
+  return { ...made, key }
 }
 
 export function listReports(opts: { parcelId?: string; projectId?: string } = {}) {
@@ -735,53 +743,6 @@ export function listReports(opts: { parcelId?: string; projectId?: string } = {}
 /** Removes one built report — the row and the stored PDF. */
 export function deleteReport(id: string) {
   return j<{ ok: boolean }>(`/api/mapping/reports/${id}`, { method: 'DELETE' })
-}
-
-/** Pulls the PDF through the authenticated API and hands it to the
- *  browser as a download. */
-/** Letters and digits kept; every other run of characters becomes one
- *  underscore, none leading or trailing. */
-function filenameSlug(value: string | null | undefined): string {
-  return String(value || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
-}
-
-/** The saved PDF's name (owner 2026-09-24): project name, then report
- *  type, then the date — underscores only, no dashes or periods, e.g.
- *  "Smith_Estate_Auction_Summary_Report_2026_09_24.pdf". The API
- *  sends the same name in Content-Disposition; this is the fallback
- *  when that header cannot be read. */
-export function reportFilename(projectName: string | null | undefined, kind: string, when = new Date()): string {
-  const d = `${when.getFullYear()}_${String(when.getMonth() + 1).padStart(2, '0')}_${String(when.getDate()).padStart(2, '0')}`
-  return `${filenameSlug(projectName) || 'Project'}_${filenameSlug(REPORT_LABEL[kind] || kind) || 'Report'}_${d}.pdf`
-}
-
-/** The finished PDF's bytes and the name the API gave it. */
-/** ONE try at a finished report's PDF: 120 s for the answer to start, then
- *  cut only after 60 s with no bytes (lib/downloadStream); never re-asked
- *  underneath — the callers try it 4 times in all (owner 12/26). */
-export async function fetchReportPdf(id: string): Promise<{ bytes: ArrayBuffer; filename: string | null }> {
-  const { res, body } = await fetchDownloadWithAuth(`${API_URL}/api/mapping/reports/${id}/download`,
-    async (r) => (r.ok ? r.arrayBuffer() : null))
-  if (!res.ok || !body) throw new Error(`That report could not be downloaded (${res.status}).`)
-  const disposition = res.headers.get('content-disposition') || ''
-  const m = /filename="?([^";]+)"?/i.exec(disposition)
-  return { bytes: body, filename: m?.[1] || null }
-}
-
-export async function downloadReport(id: string, fallbackFilename: string): Promise<void> {
-  // Prefer the name the API chose (one rule, one place); fall back to
-  // the same rule computed here if the header is not readable.
-  const got = await fetchReportPdf(id)
-  const filename = got.filename || fallbackFilename
-  const blob = new Blob([got.bytes], { type: 'application/pdf' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
 }
 
 /** Owner 10/2: a project's built reports are thrown away when the editor
@@ -1049,75 +1010,6 @@ export interface SavedTractDetail {
 
 export function getSavedTractDetail(id: string) {
   return j<SavedTractDetail>(`/api/mapping/parcels/${encodeURIComponent(id)}/detail`)
-}
-
-const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-const reportListFor = (target: ReportTarget) => listReports(
-  target.parcelId ? { parcelId: target.parcelId } : target.projectId ? { projectId: target.projectId } : {})
-
-/** Queue one report, wait for the worker, then download it. Lives outside
- *  any component so a download the user asked for still lands if they
- *  close the panel while it builds (~5 min cap, polled every 3 s). A check
- *  or a download that fails on the connection is simply tried again. */
-export async function queueAndDownloadReport(
-  target: ReportTarget,
-  kind: ReportKind,
-  projectName: string | null | undefined,
-  params: Record<string, any> = {},
-): Promise<void> {
-  await queueAndFinishReport(target, kind, params, (id) => downloadReport(id, reportFilename(projectName, kind)))
-}
-
-async function queueAndFinishReport<T>(
-  target: ReportTarget,
-  kind: ReportKind,
-  params: Record<string, any>,
-  finish: (id: string) => Promise<T>,
-): Promise<T> {
-  const id = await awaitReportBuilt(target, (await queueReport(target, kind, params)).id)
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await finish(id)
-    } catch (e) {
-      if (attempt >= 3) throw e
-      await pause(2000 * (attempt + 1))
-    }
-  }
-}
-
-/** Resolves with a queued report's id once it is BUILT and ready — nothing
- *  is downloaded. */
-export async function awaitReportBuilt(target: ReportTarget, id: string): Promise<string> {
-  // Never given up for being slow (owner 12/28): the SAME report is checked
-  // until it is built or really ends — every 3 s, then every 15 s after five
-  // minutes, for up to an hour (lib/reportWait). A dropped check is simply
-  // checked again; the report is still there on the server.
-  const started = Date.now()
-  while (reportStillWaiting(Date.now() - started)) {
-    await pause(reportPollDelayMs(Date.now() - started, 3000))
-    // A tract/parcel report belongs to no farm or project: it is in the
-    // caller's own unfiltered list.
-    let reports: ReportRow[]
-    try {
-      reports = (await reportListFor(target)).reports || []
-    } catch (e: any) {
-      // Signed out / no report access: stop now (12/28) — fetchWithAuth
-      // sends a truly signed-out person to /signin; 403 opens the upgrade.
-      const stop = typeof e?.status === 'number' && e.status !== 404 ? reportPollStop(e.status) : null
-      if (stop) {
-        if (stop === 'upgrade') openReportUpgrade()
-        throw Object.assign(new Error(reportStopText(stop)), { status: e.status })
-      }
-      continue
-    }
-    const row = reports.find((r) => r.id === id)
-    if (!row) throw new Error(REPORT_ENDED_TEXT)
-    if (row.status === 'failed') throw new Error(reportErrorText(row.error))
-    if (row.status === 'done' && row.ready) return row.id
-  }
-  // Past the hour: a Map It report has no list a customer can open later, so
-  // the page says plainly it did not finish (the app says the same).
-  throw new Error(REPORT_ENDED_TEXT)
 }
 
 // ── Saved reports (owner 2026-11-03) ───────────────────────────────────
