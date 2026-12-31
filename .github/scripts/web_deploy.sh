@@ -94,7 +94,8 @@ sudo docker cp \$S/. \$nc:/app/.next/static/
 sudo rm -rf \$S
 
 sudo docker start \$nc >/dev/null
-get() { curl -fsS --max-time 20 -H 'Host: $public' \"http://127.0.0.1:$new\$1\"; }
+# -g: carried file names may hold [ ] (Next route folders); curl must not read them as ranges
+get() { curl -gfsS --max-time 20 -H 'Host: $public' \"http://127.0.0.1:$new\$1\"; }
 ok=0
 for i in \$(seq 1 60); do
   sleep 2
