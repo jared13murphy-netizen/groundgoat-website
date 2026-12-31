@@ -1,13 +1,14 @@
 # Deploy this repo to the AWS app server (gg-app-1) on every push to main.
 # The image is BUILT HERE in GitHub Actions and published to GHCR; the host
-# only pulls and restarts (owner rule 2026-09-02: never build images on the
+# only pulls and switches (owner rule 2026-09-02: never build images on the
 # production host — an on-box build pinned its 2 CPUs while users were on).
 #
 # No outside downloads (owner 2026-12-22): BuildKit and the Node base image
 # come from our own ECR (pull-through copies of public ECR, pinned by digest);
 # the build cache lives in ECR; every repeatable network call is retried
 # (.github/scripts/deploy_lib.sh). A pre-flight checks the server and the
-# image before anything on the server changes.
+# image before anything on the server changes. The release itself has no gap
+# (.github/scripts/web_deploy.sh).
 name: Deploy to AWS
 on:
   push:
@@ -134,13 +135,13 @@ jobs:
           retry 3 10 "reference copy" rsync -az --delete --exclude '.git' --exclude '.github' \
             ./ app1:/opt/gg/groundgoat-website/
 
-      - name: Pull image and restart (no build on the host)
+      - name: Pull image, start beside the old one, switch, retire the old one (no build on the host)
         run: |
           . .github/scripts/deploy_lib.sh
+          . .github/scripts/web_deploy.sh
           pull_on app1 /opt/gg "$DIGEST" "$IMAGE" website
+          web_deploy app1 /opt/gg gg website 127.0.0.1: website 127.0.0.1 www.groundgoat.com
           on app1 "
-          cd /opt/gg
-          sudo docker compose up -d --no-build website
           sudo docker logout ghcr.io
           sudo docker image prune -f >/dev/null
           "
