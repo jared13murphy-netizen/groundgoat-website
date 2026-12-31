@@ -611,12 +611,14 @@ html[data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) {
    ReportJobsIndicator sets --report-bar-h and data-report-bar on <html>:
    "header" = docked under the fixed site header, so the page moves down by
    its height; "top" = in the page's own flow at the top of the screen.
-   Whatever is pinned to the top of the screen starts below it. */
+   Whatever is pinned to the top of the screen (position: fixed, class
+   "fixed") starts below it. A panel inside the map's own box is not named:
+   the box has already moved down. */
 html[data-report-bar="header"] body { padding-top: var(--report-bar-h); }
-:where(html[data-report-bar]) :where([data-gg-left-panel], [data-gg-right-panel]:not([data-gg-right-panel="card"])) { top: var(--report-bar-h) !important; }
+:where(html[data-report-bar]) :where(.fixed[data-gg-left-panel], .fixed[data-gg-right-panel]:not([data-gg-right-panel="card"])) { top: var(--report-bar-h) !important; }
 html[data-report-bar="top"] [data-gg-sandbox] { margin-top: var(--report-bar-h); }
 @media (max-width: 767px) {
-  html[data-report-bar] [data-gg-left-panel],
-  html[data-report-bar] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }
+  html[data-report-bar] .fixed[data-gg-left-panel],
+  html[data-report-bar] .fixed[data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }
 }
-html[data-report-bar][data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }
+html[data-report-bar][data-gg-nav-over] .fixed[data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }

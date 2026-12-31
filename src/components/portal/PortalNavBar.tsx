@@ -318,9 +318,10 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           open dropdown. Lifting only while open keeps the 2026-08-17
           behaviour intact: the closed pill still sits under the
           slide-out panels. */}
+      {/* On a phone the icon bar takes the whole top row: the pill goes under it. */}
       <div
         data-gg-nav-avoid=""
-        className={`fixed top-[calc(1rem+var(--report-bar-h,0px))] right-14 pointer-events-auto [transform:translateZ(0)] ${
+        className={`fixed top-[calc(1rem+var(--report-bar-h,0px))] max-md:top-[calc(4.75rem+var(--report-bar-h,0px))] right-14 pointer-events-auto [transform:translateZ(0)] ${
           menuSlide.mounted ? 'z-[1100]' : 'z-[15]'
         }`}
         ref={menuRef}

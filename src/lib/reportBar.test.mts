@@ -22,6 +22,9 @@ assert.ok(layout.indexOf('<ReportJobsIndicator />') < layout.indexOf('<Condition
 // everything pinned to the top of the screen starts below it
 assert.match(css, /html\[data-report-bar="header"\] body \{ padding-top: var\(--report-bar-h\)/)
 assert.match(css, /data-gg-right-panel="card"\]\)\) \{ top: var\(--report-bar-h\) !important/)
+// only what is pinned to the screen: a panel inside the moved map box adds nothing
+const rules = css.slice(css.indexOf('/* Report bar (owner 12/30)')).replace(/\/\*[\s\S]*?\*\//g, '')
+assert.equal((rules.match(/\[data-gg-(left|right)-panel\](?!="card")/g) || []).length, (rules.match(/\.fixed\[data-gg-(left|right)-panel\](?!="card")/g) || []).length)
 for (const [f, n] of [['../app/access/page.tsx', 5], ['../components/portal/PortalNavBar.tsx', 2],
   ['../app/admin/command-center/page.tsx', 4], ['../app/admin/data-cleanup/page.tsx', 1]] as const) {
   assert.ok((read(f).match(/var\(--report-bar-h/g) || []).length >= n, f)

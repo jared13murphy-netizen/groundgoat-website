@@ -14701,7 +14701,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
       {/* Filter Panel */}
       {filterSlide.mounted && (
-        <div data-gg-right-panel="" style={{
+        <div data-gg-right-panel="" className={portalMode ? 'fixed' : 'absolute'} style={{
           position: portalMode ? 'fixed' : 'absolute',
           top: 0,
           right: 0,
