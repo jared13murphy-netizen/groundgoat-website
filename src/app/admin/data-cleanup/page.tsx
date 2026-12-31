@@ -848,7 +848,7 @@ export default function TractDataCleanupPage() {
     <div className="staging-light min-h-screen bg-gg-black pt-24 pb-12">
       {/* Toast — fixed, top-right, auto-dismisses. */}
       {toast && (
-        <div className="fixed top-20 right-6 z-50 max-w-sm">
+        <div className="fixed top-[calc(5rem+var(--report-bar-h,0px))] right-6 z-50 max-w-sm">
           <div className={`flex items-start gap-2 px-4 py-3 rounded-lg shadow-lg border text-sm font-medium ${
             toast.kind === 'success'
               ? 'bg-green-600 text-white border-green-500'

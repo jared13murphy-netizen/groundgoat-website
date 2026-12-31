@@ -5447,7 +5447,7 @@ body:has(.shell){overflow:hidden;}
   font-family:var(--sans); font-size:13px; line-height:1.35;
   -webkit-font-smoothing:antialiased;
 }
-.booting{display:flex;align-items:center;justify-content:center;height:100dvh;
+.booting{display:flex;align-items:center;justify-content:center;height:calc(100dvh - var(--report-bar-h,0px));
   color:var(--muted);font-family:var(--label);letter-spacing:.06em;text-transform:uppercase;}
 /* ── Frame: a rail of sections, and one scrolling view beside it ──
    The old board was one non-scrolling wall of twenty cards, which needed a
@@ -5460,7 +5460,7 @@ body:has(.shell){overflow:hidden;}
    should never have to hunt for a number below the fold or off to the
    right. */
 .shell{
-  position:fixed;inset:0;z-index:60;
+  position:fixed;inset:0;top:var(--report-bar-h,0px);z-index:60;
   display:grid;grid-template-columns:216px minmax(0,1fr);
   overflow:hidden;
 }
@@ -6057,7 +6057,7 @@ svg.spark{display:block;width:100%;height:100%;}
    button flipped to a close icon over a map that had not moved. Both
    selectors so it wins inside a flush panel and anywhere else. */
 .panel.flush > .body > .mapwrap.full,
-.mapwrap.full{position:fixed;inset:0;z-index:200;height:100dvh;width:100vw;
+.mapwrap.full{position:fixed;inset:0;top:var(--report-bar-h,0px);z-index:200;height:calc(100dvh - var(--report-bar-h,0px));width:100vw;
   border-radius:0;}
 .mapfull{
   position:absolute;right:10px;top:10px;z-index:7;

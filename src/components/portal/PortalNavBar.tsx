@@ -167,7 +167,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
     {/* Centred in the space the docked side panels leave, labels dropped
         when the full bar would not fit there (owner 12/23: an open Filters
         panel covered the Mailings button; nothing may cover a button). */}
-    <div className={`fixed top-4 left-0 right-0 ${navOver ? 'z-[700] justify-start' : 'z-[500] justify-center'} flex items-center pointer-events-none [transform:translateZ(0)]`}
+    <div className={`fixed top-[calc(1rem+var(--report-bar-h,0px))] left-0 right-0 ${navOver ? 'z-[700] justify-start' : 'z-[500] justify-center'} flex items-center pointer-events-none [transform:translateZ(0)]`}
          data-nav-compact={navCompact ? 'true' : undefined}
          style={navFree ? undefined : navOver ? { left: panelInsets.left + 8, right: 0 } : { left: panelInsets.left, right: panelInsets.right }}>
       {/* Centered Nav Bar */}
@@ -320,7 +320,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
           slide-out panels. */}
       <div
         data-gg-nav-avoid=""
-        className={`fixed top-4 right-14 pointer-events-auto [transform:translateZ(0)] ${
+        className={`fixed top-[calc(1rem+var(--report-bar-h,0px))] right-14 pointer-events-auto [transform:translateZ(0)] ${
           menuSlide.mounted ? 'z-[1100]' : 'z-[15]'
         }`}
         ref={menuRef}

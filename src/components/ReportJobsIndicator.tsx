@@ -1,6 +1,12 @@
 'use client'
 
-// The "we're building your report" cards.
+// The "we're building your report" bar.
+//
+// Owner 12/30: it never floats over anything. While it shows it is one line
+// of the layout, directly under the site header (at the top of the screen on
+// pages with no header, or whose layout covers it), and it publishes its
+// height as --report-bar-h so everything else starts below it (globals.css,
+// "Report bar"). Always one report at a time, the rest counted as "+N".
 //
 // Owner, 2026-08-31: "we need something on screen that tells the user it's
 // building while allowing them to continue navigating and browsing to
@@ -22,7 +28,8 @@
 // (globals.css); prefers-reduced-motion gets an instant swap, a hold and
 // removal.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import { Loader2, FileText, Download, X, AlertCircle, Mail, Clock } from 'lucide-react'
 import { reportCards, reportName, toSaveNow, type CardKind } from '@/lib/reportCards'
@@ -43,14 +50,13 @@ const REDUCED_MOTION_HOLD_MS = 2000
 /** A finished card on its way out. Its reports are already off the list. */
 interface Outro { id: string; kind: 'saved' | 'emailed'; title: string; phase: 'hold' | 'collapse' | 'flyoff' }
 
-// Owner, 2026-09-01: it has to read as a floating layer over the map: an
-// elevated surface, a border tinted by what's happening, and a soft glow in
-// the same color.
-const SKY = 'border-sky-400/45 shadow-[0_20px_40px_-16px_rgba(0,0,0,0.6),0_0_16px_-2px_rgba(56,189,248,0.35)]'
-const EMERALD = 'border-emerald-400/60 shadow-[0_20px_40px_-16px_rgba(0,0,0,0.6),0_0_16px_-2px_rgba(52,211,153,0.4)]'
-const RED = 'border-red-400/60 shadow-[0_20px_40px_-16px_rgba(0,0,0,0.6),0_0_16px_-2px_rgba(248,113,113,0.4)]'
-const STYLE: Record<CardKind, string> = { waiting: SKY, saving: EMERALD, ready: EMERALD, failed: RED }
-const CARD = 'flex items-start gap-3 rounded-xl border bg-white/95 backdrop-blur-md p-3 w-fit max-w-[min(22rem,calc(100vw-2rem))]'
+const BAR_HEIGHT = '44px'
+/** Its full-screen layout covers the site header: the bar goes to the top. */
+const COVERS_HEADER = ['/admin/command-center']
+const TINT: Record<CardKind, string> = { waiting: 'border-sky-400', saving: 'border-emerald-400', ready: 'border-emerald-400', failed: 'border-red-400' }
+const BAR = 'flex h-11 w-full items-center gap-2 overflow-hidden whitespace-nowrap border-b-2 bg-white px-3'
+/** What somebody has to act on comes first. */
+const FIRST: CardKind[] = ['failed', 'ready', 'saving', 'waiting']
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -140,66 +146,89 @@ export default function ReportJobsIndicator() {
     now.forEach((items) => void save(items))
   }, [list, looks, goOut, save])
 
-  const cards = reportCards(list, saving, ended, (r) => (ended.has(r.key) ? REPORT_ENDED_TEXT : reportErrorText(r.error)))
-  if (!cards.length && !outros.length) return null
-  const reduced = prefersReducedMotion()
+  // The header's slot (Navigation), looked up again on every page.
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    setSlot(COVERS_HEADER.some((p) => path?.startsWith(p)) ? null : document.getElementById('gg-report-slot'))
+  }, [path])
 
-  return (
-    // Under the top nav, centred (owner 11/15): bottom-right it covered the
-    // panels' bottom buttons (Reports Download/Email, Added, Email Report).
-    <div className="fixed top-[4.75rem] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[9999] flex flex-col items-center gap-2">
-      {outros.map((o) => {
-        const out = o.phase !== 'hold'
-        return (
-          <div key={o.id} data-testid={`report-${o.kind}`}
-               className={`${CARD} ${EMERALD} ${o.kind === 'saved' && out ? 'gg-report-exit-collapse' : ''}
-                 ${(o.kind === 'saved' && out) || o.phase === 'flyoff' ? 'pointer-events-none' : ''}`}>
-            <div className={`mt-0.5 shrink-0 relative ${o.phase === 'flyoff' ? 'gg-report-flyoff' : ''}`}>
-              {o.phase === 'flyoff' && (
-                <Mail size={18} className="absolute inset-0 text-emerald-400 gg-report-flyoff-trail" aria-hidden="true" />
-              )}
-              {o.kind === 'saved' ? <SuccessCheck animate={!reduced && !out} /> : <Mail size={18} className="text-emerald-400" />}
-            </div>
-            <div className={`min-w-0 gg-report-content ${o.kind === 'emailed' && out ? 'gg-report-content-collapsed' : ''}`}>
-              <p className="text-sm font-medium text-black">{o.title}</p>
-              <p className="mt-0.5 text-xs text-gray-600">{o.kind === 'saved' ? 'Downloaded' : 'Sent to your email'}</p>
-            </div>
-          </div>
-        )
-      })}
-      {cards.map((c) => (
-        <div key={c.id} data-testid={`report-${c.kind}`} className={`${CARD} ${STYLE[c.kind]}`}>
-          <div className="mt-0.5 shrink-0">
-            {c.kind === 'failed' ? <AlertCircle size={18} className="text-red-400" />
-              : c.spin ? <Loader2 size={18} className="animate-spin text-sky-400" />
-              : c.kind === 'waiting' ? <Clock size={18} className="text-sky-400" />
-              : <FileText size={18} className="text-emerald-400" />}
-          </div>
-          <div className="min-w-0 gg-report-content">
-            <p className="text-sm font-medium text-black">{c.title}</p>
-            <p className="mt-0.5 text-xs text-gray-600">{c.text}</p>
-            {c.kind === 'ready' && (
-              <button
-                onClick={() => void save(c.items)}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5
-                           text-xs font-medium text-white transition-colors hover:bg-sky-400"
-              >
-                <Download size={13} />
-                Download
-              </button>
-            )}
-          </div>
-          {(c.kind === 'ready' || c.kind === 'failed') && (
-            <button
-              onClick={() => reportsSeen(c.items.map((r) => r.key))}
-              aria-label="Dismiss"
-              className="shrink-0 text-gray-400 transition-colors hover:text-black"
-            >
-              <X size={15} />
-            </button>
+  const cards = reportCards(list, saving, ended, (r) => (ended.has(r.key) ? REPORT_ENDED_TEXT : reportErrorText(r.error)))
+  const showing = cards.length > 0 || outros.length > 0
+
+  useLayoutEffect(() => {
+    if (!showing) return
+    const root = document.documentElement
+    root.style.setProperty('--report-bar-h', BAR_HEIGHT)
+    root.setAttribute('data-report-bar', slot ? 'header' : 'top')
+    // Maps and panel measurements take their new size from this.
+    window.dispatchEvent(new Event('resize'))
+    return () => {
+      root.style.removeProperty('--report-bar-h')
+      root.removeAttribute('data-report-bar')
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+    }
+  }, [showing, slot])
+
+  if (!showing) return null
+  const reduced = prefersReducedMotion()
+  const outro = outros[0]
+  const card = [...cards].sort((a, b) => FIRST.indexOf(a.kind) - FIRST.indexOf(b.kind))[0]
+  const more = cards.length + outros.length - 1
+  const extra = more > 0 ? <span className="shrink-0 text-xs text-gray-500">+{more}</span> : null
+
+  let bar
+  if (outro) {
+    const out = outro.phase !== 'hold'
+    const said = outro.kind === 'saved' ? 'Downloaded' : 'Sent to your email'
+    bar = (
+      <div key={outro.id} role="status" data-testid={`report-${outro.kind}`} className={`${BAR} border-emerald-400`}>
+        <div className={`shrink-0 relative ${outro.phase === 'flyoff' ? 'gg-report-flyoff' : ''}`}>
+          {outro.phase === 'flyoff' && (
+            <Mail size={18} className="absolute inset-0 text-emerald-400 gg-report-flyoff-trail" aria-hidden="true" />
           )}
+          {outro.kind === 'saved' ? <SuccessCheck animate={!reduced && !out} /> : <Mail size={18} className="text-emerald-400" />}
         </div>
-      ))}
-    </div>
-  )
+        <p className={`min-w-0 flex-1 truncate text-sm text-black gg-report-content ${outro.kind === 'emailed' && out ? 'gg-report-content-collapsed' : ''}`}>
+          <span className="font-medium">{outro.title}</span> <span className="text-xs text-gray-600">{said}</span>
+        </p>
+        {extra}
+      </div>
+    )
+  } else {
+    bar = (
+      <div key={card.id} role="status" data-testid={`report-${card.kind}`} className={`${BAR} ${TINT[card.kind]}`}>
+        <div className="shrink-0">
+          {card.kind === 'failed' ? <AlertCircle size={18} className="text-red-400" />
+            : card.spin ? <Loader2 size={18} className="animate-spin text-sky-400" />
+            : card.kind === 'waiting' ? <Clock size={18} className="text-sky-400" />
+            : <FileText size={18} className="text-emerald-400" />}
+        </div>
+        <p className="min-w-0 flex-1 truncate text-sm text-black" title={`${card.title}. ${card.text}`}>
+          <span className="font-medium">{card.title}</span> <span className="text-xs text-gray-600">{card.text}</span>
+        </p>
+        {extra}
+        {card.kind === 'ready' && (
+          <button
+            onClick={() => void save(card.items)}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5
+                       text-xs font-medium text-white transition-colors hover:bg-sky-400"
+          >
+            <Download size={13} />
+            Download
+          </button>
+        )}
+        {(card.kind === 'ready' || card.kind === 'failed') && (
+          <button
+            onClick={() => reportsSeen(card.items.map((r) => r.key))}
+            aria-label="Dismiss"
+            className="shrink-0 p-1.5 text-gray-400 transition-colors hover:text-black"
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
+    )
+  }
+  // In the header's slot, or in the page's own flow above everything else.
+  return slot ? createPortal(bar, slot) : <div data-gg-report-top="" className="sticky top-0 z-[55] shrink-0">{bar}</div>
 }

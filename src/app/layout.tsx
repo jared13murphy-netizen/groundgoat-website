@@ -58,13 +58,14 @@ export default function RootLayout({
         {/* Google Tag Manager (noscript) — immediately after the opening <body>. */}
         <GoogleTagManagerNoScript />
         <SandboxBanner />
+        {/* Above the pages on purpose: a report keeps building while the
+            user navigates, so the thing telling them about it must not be
+            unmounted by navigation. First: on pages with no header it takes
+            the top of the screen. */}
+        <ReportJobsIndicator />
         <ConditionalShell>
           {children}
         </ConditionalShell>
-        {/* Above the pages on purpose: a report keeps building while the
-            user navigates, so the thing telling them about it must not be
-            unmounted by navigation. */}
-        <ReportJobsIndicator />
         {/* Our own page-view counter — no third party, no cookies. */}
         <SiteAnalytics />
         {/* Meta Pixel for TEDDYco's Facebook/Instagram ads (owner 11/20). */}

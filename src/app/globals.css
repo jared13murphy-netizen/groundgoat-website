@@ -606,3 +606,17 @@ html[data-trial-wait] [data-trial-line] { visibility: hidden; }
   :where([data-gg-left-panel], [data-gg-right-panel]) { max-width: 100%; }
 }
 html[data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: 68px !important; }
+
+/* Report bar (owner 12/30): it never covers anything. While it shows,
+   ReportJobsIndicator sets --report-bar-h and data-report-bar on <html>:
+   "header" = docked under the fixed site header, so the page moves down by
+   its height; "top" = in the page's own flow at the top of the screen.
+   Whatever is pinned to the top of the screen starts below it. */
+html[data-report-bar="header"] body { padding-top: var(--report-bar-h); }
+:where(html[data-report-bar]) :where([data-gg-left-panel], [data-gg-right-panel]:not([data-gg-right-panel="card"])) { top: var(--report-bar-h) !important; }
+html[data-report-bar="top"] [data-gg-sandbox] { margin-top: var(--report-bar-h); }
+@media (max-width: 767px) {
+  html[data-report-bar] [data-gg-left-panel],
+  html[data-report-bar] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }
+}
+html[data-report-bar][data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: calc(68px + var(--report-bar-h)) !important; }

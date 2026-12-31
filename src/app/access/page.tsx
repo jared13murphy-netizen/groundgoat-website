@@ -1254,7 +1254,7 @@ function AccessPortalPageInner() {
   // Loading state
   if (authLoading) {
     return (
-      <div className="h-screen w-screen bg-gg-black flex items-center justify-center">
+      <div className="h-[calc(100dvh-var(--report-bar-h,0px))] w-screen bg-gg-black flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="animate-spin text-gg-pink mx-auto mb-3" size={32} />
           <p className="text-sm text-gg-gray-400">Loading portal...</p>
@@ -1269,11 +1269,11 @@ function AccessPortalPageInner() {
   const hasLeftPanel = showListPanel || !!mapListingId || !!selectedTract
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-gg-black">
+    <div className="relative w-screen h-[calc(100dvh-var(--report-bar-h,0px))] overflow-hidden bg-gg-black">
       {/* Full-screen Map */}
       <div className="absolute inset-0">
         <ExploreMap
-          height="100vh"
+          height="calc(100dvh - var(--report-bar-h, 0px))"
           // Restricted user: always center on their first subscribed
           // state (spec §8) — home_state/home_county may sit outside
           // their plan, so don't pass a county without a matching
@@ -1340,7 +1340,7 @@ function AccessPortalPageInner() {
       {/* Floating Logo (separate from nav bar) */}
       <Link
         href="/access"
-        className="fixed top-3 left-4 z-[390]"
+        className="fixed top-[calc(0.75rem+var(--report-bar-h,0px))] left-4 z-[390]"
       >
         <img src="/logo-transparent.png" alt="Ground Goat" style={{ width: 140, height: 'auto', filter: 'drop-shadow(0 3px 12px rgba(0,0,0,0.7)) drop-shadow(0 1px 4px rgba(0,0,0,0.5))' }} />
       </Link>
@@ -1718,7 +1718,7 @@ function AccessPortalPageInner() {
             exit={{ opacity: 0, y: -8 }}
             style={{
               position: 'fixed',
-              top: 70,
+              top: 'calc(70px + var(--report-bar-h, 0px))',
               left: '50%',
               transform: 'translateX(-50%)',
               zIndex: 600,

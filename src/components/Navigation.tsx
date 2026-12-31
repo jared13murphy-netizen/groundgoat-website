@@ -397,6 +397,8 @@ export default function Navigation() {
           </div>
         )}
       </div>
+      {/* The report bar docks here, under the header (ReportJobsIndicator). */}
+      <div id="gg-report-slot" />
     </nav>
   )
 }
