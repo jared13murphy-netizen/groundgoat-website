@@ -18,6 +18,7 @@ export function snapToCells(b: Box): Box {
 export function cellsWithin(b: Box): string[] {
   const keys: string[] = []
   for (let lat = Math.ceil(b.min_lat / CELL_DEG); (lat + 1) * CELL_DEG <= b.max_lat; lat++) {
+    // num-ok: a map cell's index, never shown
     for (let lng = Math.ceil(b.min_lng / CELL_DEG); (lng + 1) * CELL_DEG <= b.max_lng; lng++) keys.push(`${lat},${lng}`)
   }
   return keys
