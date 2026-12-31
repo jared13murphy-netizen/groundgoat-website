@@ -57,7 +57,7 @@ export const placesSearchOn = (config: unknown): boolean => (config as { places_
 export const SEARCH_MIN = 2
 export const SEARCH_WAIT_MS = 250
 /** Under the box when Return or the button gave nothing (`unfound`): about the search, not our data. */
-export const SEARCH_HINT = 'Check the spelling, or add a town or state.'
+export const SEARCH_HINT = 'Check the spelling, or use a shorter name.'
 /** How close the map goes: to a place, to an address, and to a town without a box. */
 export const SEARCH_ZOOM = { place: 15, address: 16, area: 12 }
 
