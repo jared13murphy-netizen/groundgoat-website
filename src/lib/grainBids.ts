@@ -14,6 +14,7 @@
  */
 import maplibregl from '@/lib/maplibre'
 import { fetchWithAuth } from '@/lib/fetchWithAuth'
+import { PIN_H, PIN_W, drawPinBody } from '@/lib/mapPin'
 import { declutterTags, pinsInView, TAG_ZOOM, TAG_W, TAG_BODY, TAG_POINTER } from '@/lib/elevatorTags'
 
 export { TAG_ZOOM }
@@ -153,24 +154,12 @@ export function fmtTime(iso: string | null): string | null {
 /** Yellow teardrop pin, black grain bin (domed roof, ribbed body). Drawn at
  *  `s`x (the map registers the 2x one; the app's PNGs are this at 1-3x). */
 export function drawPin(s = 2): ImageData {
-  const w = 30 * s, h = 40 * s
   const c = document.createElement('canvas')
-  c.width = w; c.height = h
+  c.width = PIN_W * s; c.height = PIN_H * s
   const ctx = c.getContext('2d')!
-  const cx = w / 2, r = 13 * s, cy = r + 1.5 * s
-  // Pin body
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 0.18)
-  ctx.quadraticCurveTo(cx + r * 0.55, cy + r * 1.25, cx, h - 1.5 * s)
-  ctx.quadraticCurveTo(cx - r * 0.55, cy + r * 1.25, cx - r * Math.cos(Math.PI * 0.18), cy + r * Math.sin(Math.PI * 0.18))
-  ctx.closePath()
-  ctx.fillStyle = yellowFill(ctx, cy - r, h)
-  ctx.fill()
-  ctx.lineWidth = 1.5 * s
-  ctx.strokeStyle = PIN_INK
-  ctx.stroke()
+  const { cx, cy } = drawPinBody(ctx, s, (top, bottom) => yellowFill(ctx, top, bottom), PIN_INK)
   drawBin(ctx, cx, cy, s)
-  return ctx.getImageData(0, 0, w, h)
+  return ctx.getImageData(0, 0, c.width, c.height)
 }
 
 /** Black grain bin (domed roof, ribbed body) whose whole outline, roof cap to

@@ -67,7 +67,7 @@ export const RELAY_AREAS: ReadonlySet<string> = new Set([
   'card-image', 'companies', 'comparables', 'contact', 'equipment', 'firm', 'firms', 'geo', 'grain',
   'ground-truth', 'indiana', 'iowa', 'listings', 'mailings', 'map', 'mapping',
   'marketing', 'me', 'my-maps', 'mydec', 'nebraska', 'nightly', 'notes', 'notifications',
-  'parcel-enrichment', 'parcels', 'presence', 'pricing', 'promo-codes', 'public', 'referral',
+  'parcel-enrichment', 'parcels', 'places', 'presence', 'pricing', 'promo-codes', 'public', 'referral',
   'regrid', 'reports', 'sandbox', 'scrape-equipment', 'scraper', 'scraper-run-log', 'signup-events',
   'staging', 'states', 'subscriptions', 'tiles', 'tracts', 'tutorials', 'updates', 'users', 'watchlist',
 ])

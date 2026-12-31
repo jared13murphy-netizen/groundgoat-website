@@ -2,13 +2,19 @@
  * Places (owner 12/28): fuel, food, groceries, sale barns, boat ramps
  * and the rest, drawn on the Explore map from two archives per state on the
  * tile server (built by gg-places-build):
- *   <ST>_places.pmtiles      Overture Maps   (kind 'overture')
- *   <ST>_places_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
+ *   <ST>_places3.pmtiles      Overture Maps   (kind 'overture')
+ *   <ST>_places3_osm.pmtiles  OpenStreetMap   (kind 'osm', kept separate: ODbL)
  * This file holds the rules; components/map/placesLayer.ts draws.
  * Import-free (node runs the tests directly).
  */
 export type PlaceKind = 'overture' | 'osm'
 
+/** Not in the files, only in the search box: an address (and a point typed as numbers) and a
+ *  town, county or ZIP. Same icons as the kinds, in a neutral colour. */
+export const SEARCH_CATS = [
+  { cat: 'address', label: 'Address', color: '#111827' },
+  { cat: 'area', label: 'Area', color: '#334155' },
+]
 /** Every other Places label. Owner 12/28: both words of a two-word label are capitalised. */
 export const PLACE_LABELS = {
   tool: 'Places', all: 'Show All', none: 'Hide Places',
@@ -19,25 +25,20 @@ export const PLACE_LABELS = {
 export const placeLabelCase = (s: unknown): string =>
   String(s || '').replace(/(^|[\s/(])(?!and\b)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
 
-/** `zoom` = the first zoom each kind draws at; below
- *  it the map says to zoom in. From there every spot with places of the kind
- *  shows at least the best-known one, and the others as they separate. Food and
- *  Community are the crowded kinds, so they start later. The tile build keeps the
- *  same numbers (gg-places-build scripts/tile_places.py FLOOR).
- *  The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
+/** The kinds, in the order the Places panel shows them. Keys = PLACE_GROUP_KEYS in exploreMapSettings (a test holds them equal). */
 export const PLACE_GROUPS = [
-  { key: 'fuel', label: 'Fuel', zoom: 9 },
-  { key: 'food', label: 'Food', zoom: 11 },
-  { key: 'groceries', label: 'Groceries', zoom: 9 },
-  { key: 'lodging', label: 'Lodging', zoom: 9 },
-  { key: 'farm_supply', label: 'Farm Supply', zoom: 9 },
-  { key: 'sale_barns', label: 'Sale Barns', zoom: 9 },
-  { key: 'boat_ramps', label: 'Boat Ramps', zoom: 9, title: 'Boat Ramps and Water Access' },
-  { key: 'hardware', label: 'Hardware', zoom: 9 },
-  { key: 'banks', label: 'Banks', zoom: 9 },
-  { key: 'vets', label: 'Vets', zoom: 9 },
-  { key: 'medical', label: 'Medical', zoom: 9 },
-  { key: 'community', label: 'Community', zoom: 11, title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
+  { key: 'fuel', label: 'Fuel' },
+  { key: 'food', label: 'Food' },
+  { key: 'groceries', label: 'Groceries' },
+  { key: 'lodging', label: 'Lodging' },
+  { key: 'farm_supply', label: 'Farm Supply' },
+  { key: 'sale_barns', label: 'Sale Barns' },
+  { key: 'boat_ramps', label: 'Boat Ramps', title: 'Boat Ramps and Water Access' },
+  { key: 'hardware', label: 'Hardware' },
+  { key: 'banks', label: 'Banks' },
+  { key: 'vets', label: 'Vets' },
+  { key: 'medical', label: 'Medical' },
+  { key: 'community', label: 'Community', title: 'Churches, Schools, Cemeteries, Fire Stations, Post Offices, Police' },
 ] as const
 export type PlaceGroup = typeof PLACE_GROUPS[number]['key']
 
@@ -67,13 +68,6 @@ export const PLACE_CATS: PlaceCat[] = [
 
 /** Nothing is drawn or requested below this zoom. */
 export const PLACES_MINZOOM = 9
-const groupZoom = (group: PlaceGroup): number => PLACE_GROUPS.find((g) => g.key === group)!.zoom
-/** The zoom from which every kind of a choice is drawn (the same rule as the
- *  app). Show All: each kind starts at its own zoom, so this is the last one. */
-export const placeChoiceMinZoom = (choice: PlacesChoice): number =>
-  Math.max(PLACES_MINZOOM, ...placeCatsFor(choice).map((c) => groupZoom(c.group)))
-/** "Zoom in to see …" while part of the choice is not drawn yet. */
-export const placesHint = (choice: PlacesChoice): string => (choice === 'all' ? 'More Places' : PLACE_LABELS.tool)
 
 export const PLACES_ATTRIBUTION: Record<PlaceKind, string> = {
   overture: '© Overture Maps Foundation',
@@ -103,7 +97,8 @@ const STATE_BOXES: Record<string, [number, number, number, number]> = {
   VA: [-83.68, 36.54, -75.24, 39.47], VT: [-73.44, 42.72, -71.46, 45.02], WA: [-124.77, 45.54, -116.91, 49.01],
   WI: [-92.89, 42.49, -86.8, 47.09], WV: [-82.65, 37.2, -77.71, 40.64], WY: [-111.06, 40.99, -104.05, 45.01],
 }
-const FILE_RE = /^([A-Z]{2})_places(_osm)?\.pmtiles$/
+// places3 = the 12/30 files with a limit per screen; versions before that read <ST>_places.pmtiles.
+const FILE_RE = /^([A-Z]{2})_places3(_osm)?\.pmtiles$/
 
 export function placeFileKind(file: string): PlaceKind {
   return /_osm\.pmtiles$/.test(file) ? 'osm' : 'overture'
@@ -120,15 +115,20 @@ export function placeCatsFor(choice: PlacesChoice): PlaceCat[] {
   return choice === 'all' ? PLACE_CATS : PLACE_CATS.filter((c) => c.group === choice)
 }
 
-/** The chosen kinds, and of those the places with room for their icon at this
- *  zoom: each place carries the first zoom it shows at with every kind on (`z`)
- *  and with only its own kind on (`k`), worked out by the tile build
- *  (gg-places-build scripts/tile_places.py). Only a better-known place ever
- *  holds one back, so the layer draws all of these, whatever label is there. */
+/** Every place of the chosen kinds, whatever stands next to it (owner 12/30: both
+ *  schools show, let them overlap). How many show is the files' doing: a phone screen
+ *  never holds more than about 150, where it is not crowded every place shows from
+ *  zoom 9, and from zoom 17 all do (gg-places-build scripts/crowd.py). The count is
+ *  made twice: all kinds together, and one kind (group) alone. A place that is only on
+ *  one of those maps at a zoom says which: `only` = 'all' or 'kind'. Two kinds or more = 'all'. */
 export const placeCatFilter = (cats: PlaceCat[]) => ['all',
   ['in', ['get', 'cat'], ['literal', cats.map((c) => c.cat)]],
-  ['<=', ['coalesce', ['get', new Set(cats.map((c) => c.group)).size > 1 ? 'z' : 'k'], 0], ['zoom']],
-]
+  ['!=', ['get', 'only'], new Set(cats.map((c) => c.group)).size === 1 ? 'all' : 'kind']]
+
+/** Places are pins (lib/mapPin.ts) with the tip on the place: one size at every
+ *  zoom, the largest a grain elevator pin gets. PIN_TOP = tip to top, px. */
+export const PLACE_PIN_SIZE = 0.85
+export const PLACE_PIN_TOP = 34
 
 /** The archives to load for a view: only states it touches, only kinds a
  *  chosen category is in. OpenStreetMap first, so it is drawn underneath. */

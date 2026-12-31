@@ -82,9 +82,10 @@ import {
   nationalPopupHtml, keyForLayerId, mapLayersHere,
   type NationalAvailability, type NationalLayerKey, type NationalOverlayKey,
 } from './nationalLayers'
-import { PLACE_LABELS, placeCatsFor, placeChoiceMinZoom, placeFilesIn, placesHint, type PlacesChoice } from '@/lib/places'
+import { PLACE_LABELS, placeCatsFor, placeFilesIn, type PlacesChoice } from '@/lib/places'
+import { SEARCH_ZOOM, foundPlace, placesSearchOn, townView, whereAmI, type SearchRow } from '@/lib/placeSearch'
 import { canUseLayersAndPlaces } from '@/lib/stateAccess'
-import { loadPlaceIcons, placeAt, placeLayerIds, removePlaces, syncPlaces } from './placesLayer'
+import { loadPlaceIcons, placeAt, placeFields, placeLayerIds, removePlaces, showFoundPlace, syncPlaces } from './placesLayer'
 import { openPlacePopup } from './placePopup'
 import PlacesPanel, { PlacesIcon } from './PlacesPanel'
 import { ELEVATOR_LAYER, getElevatorPins, setElevatorPins, type ElevatorPin } from '@/lib/grainBids'
@@ -7623,6 +7624,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   // desktop map. Don't "fix" this to match without asking.
   const REGRID_LABEL_MIN_ZOOM = 14
   const REGRID_OWNER_LABEL_MIN_ZOOM = 12
+  const [placesSearch, setPlacesSearch] = useState(false) // the Places search box (server's say)
   const [regridConfig, setRegridConfig] = useState<{
     tile_url_template: string
     // Custom-source tiles name their MVT layer with the source UUID;
@@ -7734,6 +7736,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         const res = await fetchWithAuth(`${API_URL}/api/regrid/config?header_auth=1`)
         if (!res.ok) { if (!cancelled && refreshAtMs != null) refreshTimer = setTimeout(() => { void fetchConfig() }, 60_000); return }
         const data = await res.json()
+        if (!cancelled) setPlacesSearch(placesSearchOn(data))
         if (!cancelled && data?.tile_url_template) {
           const prev = latestRegridConfigRef.current
           latestRegridConfigRef.current = data
@@ -11339,23 +11342,71 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     }).catch(() => { /* map torn down */ })
     return () => { live = false; map.off('moveend', sync) }
   }, [mapLoaded, placesOn, placeFiles, places])
-  // The choice (new or remembered) draws nothing this far out: say so.
-  const [placesTooFar, setPlacesTooFar] = useState(false)
-  useEffect(() => {
+  // Choosing a kind too far out to see a town's places goes to the person, closer
+  // (owner 12/30, lib/placeSearch.ts). Never for a map that is already close, and
+  // never after they moved it themselves meanwhile.
+  const [placeFound, setPlaceFound] = useState(false) // the search box's own pin is on the map
+  const placesMoveRef = useRef(0) // the newest choice that may move the map
+  const meRef = useRef<[number, number] | null>(null) // the person, once known: the search box measures from there
+  const mapSpot = (map: maplibregl.Map) => ({ zoom: map.getZoom(), center: map.getCenter().toArray() as [number, number] })
+  const choosePlaces = (c: PlacesChoice) => {
+    setPlaces(c)
+    setUtilitiesOpen(false)
+    const move = ++placesMoveRef.current
     const map = mapRef.current
-    if (!map || !mapLoaded || !placesOn) return
-    const check = () => setPlacesTooFar(map.getZoom() < placeChoiceMinZoom(places))
-    check()
-    map.on('zoomend', check)
-    return () => { map.off('zoomend', check); setPlacesTooFar(false) }
-  }, [mapLoaded, placesOn, places])
+    if (!map || !townView(c, mapSpot(map), null)) return
+    const from = JSON.stringify(mapSpot(map))
+    void whereAmI(navigator, localStorage, true).then((me) => {
+      if (me) meRef.current = me
+      if (move !== placesMoveRef.current || mapRef.current !== map || JSON.stringify(mapSpot(map)) !== from) return
+      map.flyTo({ ...townView(c, mapSpot(map), me)!, duration: 1200 })
+    })
+  }
+  useEffect(() => { // opening Places never asks; it only uses what is already allowed
+    if (utilitiesOpen && utilitiesView === 'places') void whereAmI(navigator, localStorage, false).then((me) => { if (me) meRef.current = me })
+  }, [utilitiesOpen, utilitiesView])
+  const placesOrigin = () => meRef.current ?? (mapRef.current ? mapSpot(mapRef.current).center : null)
+  // A row from the search box: the panel closes. A place or an address: the map goes there,
+  // its pin drops, and once the map rests its pop-up opens. A town, county or ZIP: the whole
+  // of it, no pin. A category: as if it was clicked in the panel.
+  const pickFoundPlace = (row: SearchRow) => {
+    const map = mapRef.current
+    if (!map) return
+    foundPopupRef.current?.remove()
+    clearFoundPlace()
+    if (row.does === 'kind') { choosePlaces(row.choice); return }
+    const move = ++placesMoveRef.current
+    setUtilitiesOpen(false)
+    if (row.does === 'area') {
+      if (row.box) map.fitBounds(row.box, { padding: 60, duration: 1400 })
+      else if (row.at) map.flyTo({ center: row.at, zoom: SEARCH_ZOOM.area, duration: 1400 })
+      return
+    }
+    setLandDetail(null)
+    const feature = foundPlace(row)
+    void loadPlaceIcons(map).then(() => {
+      if (move !== placesMoveRef.current || mapRef.current !== map) return
+      showFoundPlace(map, feature)
+      setPlaceFound(true)
+      map.stop() // so the next moveend is this flight's
+      map.once('moveend', () => {
+        if (move !== placesMoveRef.current || !map.getBounds().contains(row.at)) return
+        foundPopupRef.current = openPlacePopup(map, { geometry: feature.geometry, properties: feature.properties! }, feature.properties!, clearFoundPlace)
+      })
+      map.flyTo({ center: row.at, zoom: row.zoom, duration: 1400 })
+    })
+  }
   // Tap a place → its pop-up. Pins, tracts and sale dots drawn above keep
   // the tap; the ground under the place (parcel, soil, saved map) yields.
+  const foundPopupRef = useRef<maplibregl.Popup | null>(null)
+  const clearFoundPlace = useCallback(() => { if (mapRef.current) showFoundPlace(mapRef.current, null); setPlaceFound(false) }, [])
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapLoaded || !placesOn) return
+    if (!map || !mapLoaded || !(placesOn || placeFound)) return
     let popup: maplibregl.Popup | null = null
+    let taps = 0 // a newer tap anywhere stops one still waiting for its place's details
     const onClick = (e: maplibregl.MapMouseEvent) => {
+      const tap = ++taps
       if (mapInteractionSuspendedRef.current) return
       const f = placeAt(map, e.point)
       if (!f || clickClaimedByLayers(map, e.point, [
@@ -11363,7 +11414,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       ])) return
       setLandDetail(null)
       popup?.remove()
-      popup = openPlacePopup(map, f)
+      const alive = () => tap === taps && !mapInteractionSuspendedRef.current
+      placeFields(f, alive).then((fields) => { if (fields && alive()) popup = openPlacePopup(map, f, fields, fields.found ? clearFoundPlace : undefined) })
     }
     // Hand cursor over a place. Not mouseenter/mouseleave: those look the
     // places up on every mouse move of a drag too.
@@ -11378,12 +11430,13 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     map.on('click', onClick)
     map.on('mousemove', onMove)
     return () => {
+      taps++
       popup?.remove()
       map.off('click', onClick)
       map.off('mousemove', onMove)
       if (over && !mapInteractionSuspendedRef.current) map.getCanvas().style.cursor = ''
     }
-  }, [mapLoaded, placesOn])
+  }, [mapLoaded, placesOn, placeFound, clearFoundPlace])
 
   // ── 3D Terrain — all-zoom implementation ────────────────────────────
   //
@@ -13422,7 +13475,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       {/* Persistent toast: visible while an overlay is active and the map
           is zoomed out too far to render it. Clears automatically on zoom-in
           or overlay toggle. White bg / black text per spec. */}
-      {(zoomTooFar || placesTooFar) && (
+      {zoomTooFar && (
         <div
           role="status"
           aria-live="polite"
@@ -13443,7 +13496,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             whiteSpace: 'nowrap',
           }}
         >
-          {zoomTooFar || `Zoom in to see ${placesHint(places)}`}
+          {zoomTooFar}
         </div>
       )}
 
@@ -14333,7 +14386,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
 
           {/* Choosing closes My Maps, so the places show on the map. */}
           {utilitiesView === 'places' && layersEnabled && placeFiles.length > 0 && (
-            <PlacesPanel choice={places} onChoose={(c) => { setPlaces(c); setUtilitiesOpen(false) }} />
+            <PlacesPanel choice={places} onChoose={choosePlaces} searchable={placesSearch}
+                         origin={placesOrigin} onPick={pickFoundPlace} />
           )}
 
           {utilitiesView === 'year' && (
