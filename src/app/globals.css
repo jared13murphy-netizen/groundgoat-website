@@ -606,3 +606,6 @@ html[data-trial-wait] [data-trial-line] { visibility: hidden; }
   :where([data-gg-left-panel], [data-gg-right-panel]) { max-width: 100%; }
 }
 html[data-gg-nav-over] [data-gg-right-panel]:not([data-gg-right-panel="card"]) { top: 68px !important; }
+
+/* The report card (ReportJobsIndicator, z 45) never covers a map pop-up. */
+.maplibregl-popup { z-index: 46; }

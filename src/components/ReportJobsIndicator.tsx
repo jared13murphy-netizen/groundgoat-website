@@ -147,7 +147,9 @@ export default function ReportJobsIndicator() {
   return (
     // Under the top nav, centred (owner 11/15): bottom-right it covered the
     // panels' bottom buttons (Reports Download/Email, Added, Email Report).
-    <div className="fixed top-[4.75rem] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[9999] flex flex-col items-center gap-2">
+    // One rule (12/30): it lies over the page and the map, and under everything
+    // somebody opens: map pop-ups (globals.css), panels, sheets, menus, dialogs.
+    <div className="fixed top-[4.75rem] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[45] flex flex-col items-center gap-2">
       {outros.map((o) => {
         const out = o.phase !== 'hold'
         return (

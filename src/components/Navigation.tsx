@@ -149,7 +149,7 @@ export default function Navigation() {
   const appOnly = isAppOnlySubscriber(user)
 
   return (
-    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+    <nav className={`fixed top-0 left-0 right-0 ${isMobileMenuOpen || showUserMenu ? 'z-50' : 'z-40'} transition-all duration-300 ${
       isScrolled ? 'bg-black backdrop-blur-lg border-b border-gg-gray-800' : 'bg-black'
     }`}>
       <div className="max-w-7xl mx-auto px-6 py-4">
