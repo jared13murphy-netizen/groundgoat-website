@@ -11354,6 +11354,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const mapSpot = (map: maplibregl.Map) => ({ zoom: map.getZoom(), center: map.getCenter().toArray() as [number, number] })
   const choosePlaces = (c: PlacesChoice) => {
     setPlaces(c)
+    setFoundNote(null) // a kind chosen, or Hide Places
     setUtilitiesOpen(false)
     const move = ++placesMoveRef.current
     const map = mapRef.current
