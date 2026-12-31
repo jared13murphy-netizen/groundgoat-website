@@ -54,7 +54,7 @@ export default function PortalKPICards({ data, loading, countyLabel }: PortalKPI
   ]
 
   return (
-    <div className="fixed bottom-4 left-4 z-[300] flex gap-2">
+    <div data-gg-map-control="" className="fixed bottom-4 left-4 z-[300] flex gap-2">
       {countyLabel && (
         <div className="bg-black/50 backdrop-blur-xl rounded-xl px-3 py-2.5 border border-white/10 flex items-center">
           <span className="text-[10px] uppercase tracking-wider text-gg-pink font-medium">{countyLabel}</span>

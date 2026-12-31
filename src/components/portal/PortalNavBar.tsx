@@ -171,7 +171,7 @@ export default function PortalNavBar({ activeTab, onTabChange, onFilterToggle, f
          data-nav-compact={navCompact ? 'true' : undefined}
          style={navFree ? undefined : navOver ? { left: panelInsets.left + 8, right: 0 } : { left: panelInsets.left, right: panelInsets.right }}>
       {/* Centered Nav Bar */}
-      <div ref={navBarRef} data-nav-tight={navTight ? 'true' : undefined}
+      <div ref={navBarRef} data-gg-map-control="" data-nav-tight={navTight ? 'true' : undefined}
         className="[&[data-nav-tight]]:px-2 [&[data-nav-tight]_nav>button]:px-1.5 bg-black/80 backdrop-blur-xl rounded-2xl px-3 py-2 flex items-center gap-1 border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
         <nav className="flex items-center gap-1">
           {tabs.map(tab => (

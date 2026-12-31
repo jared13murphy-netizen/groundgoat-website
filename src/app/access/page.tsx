@@ -1340,6 +1340,7 @@ function AccessPortalPageInner() {
       {/* Floating Logo (separate from nav bar) */}
       <Link
         href="/access"
+        data-gg-map-control=""
         className="fixed top-[calc(0.75rem+var(--report-bar-h,0px))] left-4 z-[390]"
       >
         <img src="/logo-transparent.png" alt="Ground Goat" style={{ width: 140, height: 'auto', filter: 'drop-shadow(0 3px 12px rgba(0,0,0,0.7)) drop-shadow(0 1px 4px rgba(0,0,0,0.5))' }} />
@@ -1773,7 +1774,7 @@ function AccessPortalPageInner() {
           the same spot, for anyone who cannot see the chat panel. */}
       {!compModeOn && activeSearchQuery &&
         !(user?.can_use_goat_search || user?.account_type === 'groundgoat_admin') && (
-        <div className="fixed bottom-6 -translate-x-1/2 z-[540] flex flex-col items-center gap-2"
+        <div data-gg-map-control="" className="fixed bottom-6 -translate-x-1/2 z-[540] flex flex-col items-center gap-2"
           style={{ left: rightInset ? `calc((100vw - ${rightInset}px) / 2)` : '50%' }}>
           <div
             className="flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full text-[12px] font-medium bg-black/70 border border-gg-pink/40 backdrop-blur-md text-white"

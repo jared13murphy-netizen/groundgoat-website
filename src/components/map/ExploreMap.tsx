@@ -4,6 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
 import maplibregl from '@/lib/maplibre'
+import { keepPopupsClear } from '@/lib/popupClear'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
 import { sameOrigin } from '@/lib/apiRouteInstall'
@@ -6394,6 +6395,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     })
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
+    const unwatchPopups = keepPopupsClear(map)
     const detachImagery = attachEsriImagery(map, 'osm', () => aerialYearRef.current !== null)
 
     // WebGL context-loss recovery. Without preventDefault() the browser
@@ -7065,6 +7067,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
       detachImagery()
+      unwatchPopups()
       map.remove()
       mapRef.current = null
       setMapLoaded(false)
