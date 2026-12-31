@@ -5,7 +5,7 @@
  *   node src/lib/compAverages.test.ts
  */
 import assert from 'node:assert/strict'
-import { summarizeComps, computeCompAverages } from './compAverages.ts'
+import { summarizeComps, computeCompAverages, coverageNotes } from './compAverages.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) {
@@ -90,6 +90,17 @@ test('owner 11/17: $/till and $/rating skip comps under 25% tillable', () => {
   ])
   near(s.avgPricePerTillable, 8500)      // unchanged by the timber comp
   near(s.avgPricePerSoil, 1_020_000 / (100 * 40 + 110 * 80 + 90 * 60), 0.0001)
+})
+
+test('"counted" is against the priced sales for every measure; an unsold asking price is none', () => {
+  const s = summarizeComps([
+    { sale_price: 100000, total_acres: 8, tillable_acres: 8, price_mode: 'total' },
+    { sale_price: 500000, total_acres: 50, tillable_acres: 40, soil_rating: 100 },
+    { price_per_acre: 10000, total_acres: 60, tillable_acres: 50, price_basis: 'asking' },
+  ])
+  const n = coverageNotes(s)
+  assert.equal(n.total_sale, '2 of 3 priced')
+  assert.deepEqual([n.avg_ppa, n.avg_ppta, n.avg_ppsr], ['1 of 2 counted', '1 of 2 counted', '1 of 2 counted'])
 })
 
 console.log(`${passed} passed`)

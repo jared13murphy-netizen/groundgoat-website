@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { keepTrying } from './keepTrying.ts'
+import { keepTrying, askAgainIfBusy } from './keepTrying.ts'
 import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, SEARCH_HINT, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
 
 // ── the map for a choice (= the app's test)
@@ -103,6 +103,40 @@ b = box(async () => { throw new Error('HTTP 404'); }); b.s.submit('ab'); await u
   s.submit('cart'); await until(() => state.waiting); assert.ok(state.waiting && state.busy)
   away = false; back(); await until(() => !state.busy); assert.equal(state.rows.length, 1); assert.ok(!state.waiting)
 }
+// Our server busy (503): asked again by itself, 2 s, 4 s, 8 s; the list shown
+// stays, and no line, hint or empty list appears meanwhile.
+for (const busy of [1, 3]) {
+  let left = 0
+  const waits: number[] = [], seen: any[] = [], best: string[] = []
+  const s = createPlaceSearch({
+    ask: async (q) => { if (q.q !== 'cart' && left > 0) { left--; askAgainIfBusy({ status: 503 }) } return q.q === 'cart' ? [school] : [town, school] },
+    origin: () => null, onChange: (n) => seen.push(n), onBest: (r) => best.push(r.title), waitMs: 1,
+    retry: (run, o) => keepTrying(run, { ...o, deps: { online: () => true, wait: async (ms: number) => { waits.push(ms) } } }),
+  })
+  s.type('cart'); await until(() => seen.at(-1)?.rows && !seen.at(-1).busy)
+  for (const send of [() => s.type('carth'), () => s.submit('cartha')]) {
+    left = busy; seen.length = 0; waits.length = 0
+    send(); await until(() => seen.at(-1) && !seen.at(-1).busy)
+    assert.deepEqual(waits, [2000, 4000, 8000].slice(0, busy))
+    assert.ok(seen.every((n) => n.rows?.length && !n.waiting && !n.unfound), 'never a line, a hint or an emptied list')
+    assert.equal(seen.at(-1).rows.length, 2)
+  }
+  assert.deepEqual(best, ['Carthage, IL'])
+  s.stop()
+}
+{
+  // Typing on while busy: the older words are never asked again.
+  const asked: string[] = [], waiting: (() => void)[] = []; let state: any
+  const s = createPlaceSearch({
+    ask: async (q) => { asked.push(q.q); if (q.q === 'cart') askAgainIfBusy({ status: 503 }); return [school] },
+    origin: () => null, onChange: (n) => { state = n }, waitMs: 1,
+    retry: (run, o) => keepTrying(run, { ...o, deps: { online: () => true, wait: () => new Promise<void>((r) => { waiting.push(r) }) } }),
+  })
+  s.type('cart'); await until(() => waiting.length); assert.ok(!state.waiting && state.rows === null && !state.unfound)
+  s.type('carthage'); await until(() => !state.busy); waiting.forEach((go) => go()); await rest(10)
+  assert.deepEqual(asked, ['cart', 'carthage']); assert.equal(state.rows.length, 1)
+}
+assert.ok(readFileSync(new URL('../components/map/PlacesSearch.tsx', import.meta.url), 'utf8').includes('askAgainIfBusy(await fetchWithAuth('), 'the real ask hands a 503 to the retry')
 // an empty answer for more of the same words keeps what was shown; for other words the kinds come back
 b = box(async ({ q }) => (q === 'cart' || q === 'quincy' ? [school] : []))
 b.s.type('cart'); await until(() => !b.state.busy)

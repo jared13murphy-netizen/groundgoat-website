@@ -8,6 +8,7 @@ import fetchWithAuth from '@/lib/fetchWithAuth'
 import { getCountiesForState, US_STATES } from '@/data/counties'
 import { localIsoDate } from '@/lib/localDate'
 import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
+import { countedNote, countyPpa } from '@/lib/countedNote'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -16,6 +17,8 @@ interface TownshipDetail {
   total_sale_price: number
   tract_count: number
   avg_price_per_acre: number
+  /** "2 of 3 counted": sent only when total-price sales are left out. */
+  counted_note?: string
 }
 
 interface CountyDetailData {
@@ -26,6 +29,8 @@ interface CountyDetailData {
   total_listings: number
   total_acres_sold: number
   total_sale_amount: number
+  avg_price_per_acre?: number
+  counted_note?: string
 }
 
 interface PortalAnalyticsPanelProps {
@@ -78,15 +83,15 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
       .finally(() => setLoading(false))
   }, [selectedCounty, selectedState])
 
-  const overallAvgPPA = data && data.total_acres_sold > 0
-    ? data.total_sale_amount / data.total_acres_sold
-    : 0
+  const overallAvgPPA = data ? countyPpa(data) : 0
+  const overallNote = data ? countedNote(data) : null
 
   const townshipChartData = data?.townships
     ? Object.entries(data.townships)
         .map(([name, t]) => ({
           name,
           avgPricePerAcre: t.avg_price_per_acre, // rounded once where printed (fmtRate)
+          countedNote: countedNote(t),
           acres: t.total_acres,
           tracts: t.tract_count,
         }))
@@ -181,7 +186,7 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
               {overallAvgPPA > 0 && (
               <div className="bg-white/[0.03] rounded-xl p-4 border border-white/5">
                 <div className="text-2xl font-bold">{formatCurrency(overallAvgPPA)}</div>
-                <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre</div>
+                <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre{overallNote ? ` · ${overallNote}` : ''}</div>
               </div>
               )}
             </div>
@@ -255,7 +260,10 @@ export default function PortalAnalyticsPanel({ county, state, onClose, onDataLoa
                         <tr key={t.name} className={i > 0 ? 'border-t border-white/5' : ''}>
                           <td className="px-4 py-2 text-gg-gray-300">{t.name}</td>
                           <td className="px-4 py-2 text-right">{formatAcres(t.acres)}</td>
-                          <td className="px-4 py-2 text-right text-gg-pink">{formatCurrency(t.avgPricePerAcre)}</td>
+                          <td className="px-4 py-2 text-right text-gg-pink">
+                            {formatCurrency(t.avgPricePerAcre)}
+                            {t.countedNote && <div className="text-[10px] text-gg-gray-400">{t.countedNote}</div>}
+                          </td>
                           <td className="px-4 py-2 text-right text-gg-gray-400">{t.tracts}</td>
                         </tr>
                       ))}
