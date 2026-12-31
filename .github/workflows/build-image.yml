@@ -154,9 +154,15 @@ jobs:
             "
           }
           retry 4 10 "pull on sandbox" _sandbox_pull
+          # Same no-gap switch as production (web_deploy.sh). Another host is
+          # not behind gg-app-1's sandbox address: a plain restart is fine there.
+          if [ "${{ inputs.host }}" = 172.31.40.129 ]; then
+            . .github/scripts/web_deploy.sh
+            web_deploy sbxtarget /opt/gg/sandbox sandbox sandbox-web "" sandbox_web 172.31.40.129 sandbox.groundgoat.com
+          else
+            on sbxtarget "cd /opt/gg/sandbox && sudo docker compose up -d --no-build sandbox-web"
+          fi
           on sbxtarget "
-          cd /opt/gg/sandbox
-          sudo docker compose up -d --no-build sandbox-web
           sudo docker logout ghcr.io
           # Old sandbox images are not kept: without this the disk fills and
           # the next sign-in to the registry fails.
