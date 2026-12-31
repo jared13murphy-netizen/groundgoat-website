@@ -67,6 +67,8 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
   const value = 'font-bold'
   const label = tone === 'panel' ? 'text-[10px] text-gg-gray-400 mt-0.5' : 'text-xs text-gray-400 uppercase'
   const maxPx = tone === 'panel' ? 18 : 20
+  // Three across while a figure fits, fewer on a narrow panel, so none is clipped.
+  const tileGrid = 'grid grid-cols-[repeat(auto-fill,minmax(max(8rem,calc((100%-1rem)/3)),1fr))] gap-2'
   const rowLabel = 'text-[10px] font-semibold text-gg-gray-500 uppercase tracking-wider mb-1.5'
   // Server display strings win; a key the server did not send is "—".
   const sd = totals?.display ?? null
@@ -112,7 +114,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
       {totalTiles.length > 0 && (
         <>
           <div className={`${rowLabel} text-gg-pink/80`}>Totals</div>
-          <div className="grid grid-cols-3 gap-2 mb-3">
+          <div className={`${tileGrid} mb-3`}>
             {totalTiles.map(([key, v, lbl, pink]) => (
               <div key={key} className={totalTile}>
                 <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>
@@ -123,7 +125,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
         </>
       )}
       <div className={rowLabel}>Averages</div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={tileGrid}>
         {avgTiles.map(([key, v, lbl, pink]) => (
           <div key={key} className={tile}>
             <FitText max={maxPx} className={pink ? `${value} text-gg-pink` : value}>{v}</FitText>

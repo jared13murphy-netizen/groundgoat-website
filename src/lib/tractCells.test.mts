@@ -25,3 +25,7 @@ for (const panel of ['PortalReportPanel', 'PortalComparablesReportPanel']) {
   assert.ok(src.includes('<StatRow>'), `${panel} uses StatRow`)
   assert.ok(!src.includes('grid grid-cols-4'), `${panel} has no fixed columns`)
 }
+
+// The summary tiles above it drop to fewer columns rather than clip a figure.
+const grid = readFileSync(new URL('../components/CompSummaryGrid.tsx', import.meta.url), 'utf8')
+assert.ok(!grid.includes('grid-cols-3'), 'no fixed three columns of tiles')
