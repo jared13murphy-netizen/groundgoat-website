@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { COMPANY_COLORS } from './CountySalesMap'
 import { fmtAcres, fmtMoney, fmtRate } from '@/lib/numberFormat'
+import { countedNote, countyPpa } from '@/lib/countedNote'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -15,6 +16,8 @@ interface CompanyDetail {
   sale_amount: number
   listing_count: number
   avg_price_per_acre: number
+  /** "2 of 3 counted": sent only when total-price sales are left out. */
+  counted_note?: string
 }
 
 interface TownshipDetail {
@@ -22,6 +25,8 @@ interface TownshipDetail {
   total_sale_price: number
   tract_count: number
   avg_price_per_acre: number
+  /** "2 of 3 counted": sent only when total-price sales are left out. */
+  counted_note?: string
 }
 
 interface CountyDetailData {
@@ -32,6 +37,8 @@ interface CountyDetailData {
   total_listings: number
   total_acres_sold: number
   total_sale_amount: number
+  avg_price_per_acre?: number
+  counted_note?: string
 }
 
 interface CountyDetailPanelProps {
@@ -86,8 +93,10 @@ export default function CountyDetailPanel({
         .map(([name, t]) => ({
           name,
           avgPricePerAcre: t.avg_price_per_acre, // rounded once where printed (fmtRate)
+          countedNote: countedNote(t),
           acres: t.total_acres,
           tracts: t.tract_count,
+          volume: t.total_sale_price ?? t.total_acres * t.avg_price_per_acre,
         }))
         .sort((a, b) => b.avgPricePerAcre - a.avgPricePerAcre)
     : []
@@ -99,9 +108,8 @@ export default function CountyDetailPanel({
     : []
 
   // Calculate overall avg price per acre
-  const overallAvgPPA = data && data.total_acres_sold > 0
-    ? data.total_sale_amount / data.total_acres_sold
-    : 0
+  const overallAvgPPA = data ? countyPpa(data) : 0
+  const overallNote = data ? countedNote(data) : null
 
   return (
     <>
@@ -159,7 +167,7 @@ export default function CountyDetailPanel({
                 <div className="text-2xl font-bold text-white">
                   {overallAvgPPA > 0 ? formatCurrency(overallAvgPPA) : '—'}
                 </div>
-                <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre</div>
+                <div className="text-xs text-gg-gray-400 mt-1">Avg $/Acre{overallNote ? ` · ${overallNote}` : ''}</div>
               </div>
             </div>
 
@@ -177,7 +185,7 @@ export default function CountyDetailPanel({
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-white truncate">{name}</div>
                         <div className="text-xs text-gg-gray-400">
-                          {comp.listing_count} sale{comp.listing_count !== 1 ? 's' : ''} &middot; {comp.avg_price_per_acre > 0 ? formatCurrency(comp.avg_price_per_acre) + '/ac' : '—'}
+                          {comp.listing_count} sale{comp.listing_count !== 1 ? 's' : ''} &middot; {comp.avg_price_per_acre > 0 ? formatCurrency(comp.avg_price_per_acre) + '/ac' : '—'}{countedNote(comp) ? ` · ${countedNote(comp)}` : ''}
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0">
@@ -266,9 +274,10 @@ export default function CountyDetailPanel({
                           <td className="p-3 text-right text-gg-gray-300">{formatAcres(twp.acres)}</td>
                           <td className="p-3 text-right text-gg-pink font-medium">
                             {twp.avgPricePerAcre > 0 ? fmtRate(twp.avgPricePerAcre) : '—'}
+                            {twp.countedNote && <div className="text-[10px] font-normal text-gg-gray-400">{twp.countedNote}</div>}
                           </td>
                           <td className="p-3 text-right text-gg-gray-300">
-                            {formatCurrency(twp.acres * twp.avgPricePerAcre)}
+                            {formatCurrency(twp.volume)}
                           </td>
                           <td className="p-3 text-right text-gg-gray-400">{twp.tracts}</td>
                         </tr>

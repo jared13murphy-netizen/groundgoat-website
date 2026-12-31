@@ -4254,9 +4254,8 @@ function LiveMap({ points, full, onToggleFull, tv }: {
               : <>{fmtRate(pickedCounty.ppa_timber)}<span className="dim"> · {num(pickedCounty.timber_tracts)} tracts</span></>} />
 
           <Row label="Total sold" value={fmtMoney(pickedCounty.dollars)} />
-          {/* With the server's "N of M counted" above, this would say it twice, under another name. */}
-          {!pickedCounty.counted_note && <Row label="Priced tracts"
-            value={<>{num(pickedCounty.priced_tracts)} of {num(pickedCounty.tracts)}</>} />}
+          <Row label="Priced tracts"
+            value={<>{num(pickedCounty.priced_tracts)} of {num(pickedCounty.tracts)}</>} />
 
           {(() => {
             /* Sent as one joined string, because MapLibre feature properties
