@@ -4,6 +4,7 @@ import useSlide from '@/lib/useSlide'
 import { useRef, useEffect, useState, useCallback, useMemo, type MutableRefObject } from 'react'
 import Link from 'next/link'
 import maplibregl from '@/lib/maplibre'
+import { cellsWithin, snapToCells } from '@/lib/tractCells'
 import { keepPopupsClear } from '@/lib/popupClear'
 import MailingsPanel from './MailingsPanel'
 import { Protocol as PMTilesProtocol } from 'pmtiles'
@@ -5369,22 +5370,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         setTracts(Array.from(tractMapRef.current.values()))
 
         // The fetch succeeded, so we have ALL matches in the queried bbox
-        // (the backend never caps results) — pre-mark every 0.5° cell
-        // inside the queried bbox as loaded so the post-fitBounds moveend
-        // doesn't waste round-trips re-fetching ground we've already covered.
-        const r = (v: number) => Math.round(v * 2) / 2
-        const cellSize = 0.5
-        const startLat = Math.floor(qSouth * 2) / 2
-        const startLng = Math.floor(qWest * 2) / 2
-        for (let lat = startLat; lat < qNorth; lat += cellSize) {
-          for (let lng = startLng; lng < qEast; lng += cellSize) {
-            const minLat = Math.max(lat, qSouth)
-            const maxLat = Math.min(lat + cellSize, qNorth)
-            const minLng = Math.max(lng, qWest)
-            const maxLng = Math.min(lng + cellSize, qEast)
-            const gridKey = `${r(minLat)},${r(minLng)},${r(maxLat)},${r(maxLng)}`
-            loadedCellsRef.current.add(gridKey)
-          }
+        // (the backend never caps results) — pre-mark every cell lying wholly
+        // inside it so the post-fitBounds moveend doesn't re-fetch that
+        // ground. A cell only partly inside is left to load.
+        for (const key of cellsWithin({ min_lat: qSouth, max_lat: qNorth, min_lng: qWest, max_lng: qEast })) {
+          loadedCellsRef.current.add(key)
         }
 
         // Snap-fit camera to the bounding box of actual ACCEPTED results
@@ -6185,7 +6175,6 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
   const countyCirclesHaveData = countyCountGeoJSON.features.length > 0
 
   // Load tracts for a bounding box
-  const CELL_LIMIT = 1000
   const loadTractsForBounds = useCallback(async (bounds: {
     min_lat: number; max_lat: number; min_lng: number; max_lng: number
   }, county?: string): Promise<ApiMapTract[] | undefined> => {
@@ -6203,14 +6192,10 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const map = mapRef.current
     if (!county && map && map.getZoom() < 8.5) return
 
-    // Use precise bounds rounded to 0.5 degrees for cache keys
-    const r = (v: number) => Math.round(v * 2) / 2
-    const gridKey = `${county ?? ''}${r(min_lat)},${r(min_lng)},${r(max_lat)},${r(max_lng)}`
-    // Already loaded with a complete (non-capped) result — skip.
-    if (!county && loadedCellsRef.current.has(gridKey)) return
-    // Already in flight — skip duplicate concurrent fetch.
-    if (!county && loadingCellsRef.current.has(gridKey)) return
-    loadingCellsRef.current.add(gridKey)
+    // Ask for whole cells, so what is marked loaded is what was fetched. A
+    // county's answer is never "everything here": asked as given, not recorded.
+    const box = snapToCells(bounds)
+    const cells = county ? [] : cellsWithin(box)
 
     // Capture the generation this fetch started under. If a filter
     // reset / chat search / comp-mode toggle bumps tractsGenRef while
@@ -6220,12 +6205,16 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // generation's result set. See tractsGenRef's declaration for the
     // 2026-07-09 incident this guards against.
     const myGen = tractsGenRef.current
+    // Already loaded, or already being asked for under these filters.
+    const asking = cells.map(k => `${myGen}:${k}`)
+    if (!county && cells.every((k, i) => loadedCellsRef.current.has(k) || loadingCellsRef.current.has(asking[i]))) return
+    for (const k of asking) loadingCellsRef.current.add(k)
 
     // Did this fetch return a complete result? Only then do we mark the
-    // cell as fully loaded. Failed fetches and capped results stay
-    // un-cached so future moveends can retry. Without this, a transient
-    // network error or a dense cell that hits the limit silently leaves
-    // a region permanently empty on the map.
+    // cells as fully loaded. Failed fetches stay un-cached so future
+    // moveends can retry. Without this, a transient network error silently
+    // leaves a region permanently empty on the map. (The server returns every
+    // tract in the box; there is no row cap.)
     let cellComplete = false
     try {
       setLoading(true)
@@ -6247,7 +6236,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       // polygons at low zoom" optimization broke pin rendering and is
       // reverted; the real perf bottleneck is DB-side I/O contention,
       // not response size.
-      const url = `${API_URL}/api/map/tracts?min_lat=${min_lat}&max_lat=${max_lat}&min_lng=${min_lng}&max_lng=${max_lng}&limit=${CELL_LIMIT}&include_polygons=true${extraParams ? '&' + extraParams : ''}`
+      const url = `${API_URL}/api/map/tracts?min_lat=${box.min_lat}&max_lat=${box.max_lat}&min_lng=${box.min_lng}&max_lng=${box.max_lng}&include_polygons=true${extraParams ? '&' + extraParams : ''}`
       const response = await fetchWithAuth(url)
       if (response.ok) {
         const data: MapTractsResponse = await response.json()
@@ -6257,10 +6246,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         // newer generation's result set or marking this cell "loaded"
         // under filters it was never actually fetched with.
         if (data.tracts && myGen === tractsGenRef.current) {
-          // Cap detection: if we got exactly CELL_LIMIT rows, the bbox
-          // probably has more matches we didn't see. Keep the cell
-          // un-cached so a deeper zoom can re-query and pick them up.
-          cellComplete = data.tracts.length < CELL_LIMIT
+          cellComplete = true
           const isUpcomingFilter = filtersRef.current.dateRange === 'upcoming'
           const now = new Date()
           for (const t of data.tracts) {
@@ -6276,8 +6262,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       console.error('Failed to load map tracts:', err)
       // cellComplete stays false → cell will retry on next moveend.
     } finally {
-      loadingCellsRef.current.delete(gridKey)
-      if (cellComplete && myGen === tractsGenRef.current) loadedCellsRef.current.add(gridKey)
+      for (const k of asking) loadingCellsRef.current.delete(k)
+      if (cellComplete && myGen === tractsGenRef.current) for (const k of cells) loadedCellsRef.current.add(k)
       setLoading(false)
     }
   }, [])

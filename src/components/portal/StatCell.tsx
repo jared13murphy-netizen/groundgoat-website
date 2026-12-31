@@ -16,3 +16,11 @@ export default function StatCell({ label, value, valueClassName = '' }: {
     </div>
   )
 }
+
+/**
+ * A comp row's figures. Each column is at least as wide as its own text and the
+ * row wraps when they no longer fit, so columns can never overlap.
+ */
+export function StatRow({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-wrap gap-x-2 gap-y-1 flex-1 min-w-0 whitespace-nowrap [&>*]:grow [&>*:empty]:basis-16">{children}</div>
+}
