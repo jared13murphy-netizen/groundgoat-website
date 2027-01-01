@@ -290,7 +290,7 @@ const files: string[] = []
   assert.match(read('../components/SiteAnalytics.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/analytics\/visit`, 'POST'\)/)
   assert.match(read('../components/CardThumb.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)
   assert.match(read('../components/mapping/MyMapsShell.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/card-image\//)
-  assert.match(read('../components/portal/PortalTractDetail.tsx'), /sameOrigin\(`\$\{API_URL\}\/api\/tracts\//)
+  assert.match(read('../components/portal/PortalTractDetail.tsx'), /sameOrigin\(tractImageAddress\(/)
   assert.match(read('../app/api/3d-viewer/route.ts'), /'\/api\/relay\/' \+ u\.slice\(5\)/)
   // THE ONE EXCEPTION (12/23): the live socket (watch counts changing while a page is open) still
   // connects to our server's address. The website's nginx does not pass a socket through (measured on

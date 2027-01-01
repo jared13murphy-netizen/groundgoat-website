@@ -8,6 +8,7 @@ import { ACTION_BTN } from '@/components/map/LandDetailPanel'
 import fetchWithAuth from '@/lib/fetchWithAuth'
 import { openReports } from '@/lib/reportsPanel'
 import { formatAcres } from '@/lib/format'
+import { tractImageAddress } from '@/lib/tractImage'
 import { formatTillable, tillablePctShown } from '@/lib/tillable'
 import { formatAuctionDateTimeForViewer } from '@/lib/auctionTime'
 import { soilRatingLabel, perSoilRatingLabel, soilUnitRatingText } from '@/lib/soilRatingLabel'
@@ -184,6 +185,8 @@ function prefersReducedMotion(): boolean {
 interface TractMedia {
   video_url: string | null
   marketing_image_url: string | null
+  image_url: string | null
+  id: string
 }
 
 function getStatusLabel(status?: string | null): string {
@@ -252,19 +255,28 @@ export function TractMediaSlot({ tract }: { tract: TractSaleData }) {
     fetchWithAuth(`${API_URL}/api/tracts/${mediaTractId}`, { signal: controller.signal })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
-        if (!data) return
         setMedia({
-          video_url: data.video_url ?? null,
-          marketing_image_url: data.marketing_image_url ?? null,
+          id: mediaTractId,
+          video_url: data?.video_url ?? null,
+          marketing_image_url: data?.marketing_image_url ?? null,
+          image_url: data?.image_url ?? null,
         })
       })
-      .catch(() => {}) // aborted (tract changed) or network error — stay on the image fallback
+      .catch(() => { // network error: stay on the image fallback
+        if (!controller.signal.aborted) {
+          setMedia({ id: mediaTractId, video_url: null, marketing_image_url: null, image_url: null })
+        }
+      })
     return () => controller.abort()
   }, [mediaTractId])
 
   if (!hasBoundaries || !mediaTractId) return null
 
-  const tractImageUrl = sameOrigin(`${API_URL}/api/tracts/${mediaTractId}/image?w=600&q=80`)
+  // Asked only once the tract record is in: the bare address could show a
+  // browser's old copy first.
+  const tractImageUrl = media?.id === mediaTractId
+    ? sameOrigin(tractImageAddress(media.image_url, mediaTractId, API_URL))
+    : undefined
   const videoUrl = media?.video_url || null
   const wideUrl = wideMarketingImage(media?.marketing_image_url)
   const showVideo = !!videoUrl && !videoFailed
@@ -322,7 +334,7 @@ export function TractMediaSlot({ tract }: { tract: TractSaleData }) {
           loading="lazy"
           onError={() => setMarketingFailed(true)}
         />
-      ) : (
+      ) : tractImageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={tractImageUrl}
@@ -330,7 +342,7 @@ export function TractMediaSlot({ tract }: { tract: TractSaleData }) {
           className="w-full h-full object-cover block"
           loading="lazy"
         />
-      )}
+      ) : null}
     </div>
   )
 }
