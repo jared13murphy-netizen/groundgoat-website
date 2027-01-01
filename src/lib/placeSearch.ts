@@ -69,11 +69,13 @@ export interface SearchHit {
   kind?: string | null; address?: string | null; city?: string | null; distance_miles?: number | null
   /** [west, south, east, north], for a town, county, zip or state. */
   bbox?: Box | null
+  /** Shown in place of what was typed. */
+  fallback?: boolean
 }
 export interface PlaceQuery { q: string; lat: number | null; lng: number | null; limit: number; submit: boolean }
 interface RowBase { key: string; cat: string; title: string; where: string; distance: string | null }
 export interface PinRow extends RowBase { does: 'pin'; at: LngLat; zoom: number; type: string; name: string; street: string; city: string }
-export interface AreaRow extends RowBase { does: 'area'; at: LngLat | null; box: Box | null }
+export interface AreaRow extends RowBase { does: 'area'; at: LngLat | null; box: Box | null; fallback?: boolean }
 export interface KindRow extends RowBase { does: 'kind'; choice: PlacesChoice }
 export type SearchRow = PinRow | AreaRow | KindRow
 /** What the box shows: `rows` null = nothing to show (the grid of kinds stays). */
@@ -88,8 +90,11 @@ export function placeSearchPath({ q, lat, lng, limit, submit }: PlaceQuery): str
   return `/api/places/search?${query}`
 }
 
-/** The server's "“x” not found, showing …" answer: the map says it until the next search or ×. */
-export const fallbackNote = (row: SearchRow): string | null => (row.does === 'area' && /not found/.test(row.title) ? row.title : null)
+/** The server showed a town, county or state in place of what was typed: the map says the
+ *  row's words until the next search or ×. `fallback` says so; the wording test is for a
+ *  server that does not send it ("“x” not found, …", "Couldn't pin “x” on the map, …"). */
+export const fallbackNote = (row: SearchRow): string | null =>
+  (row.does === 'area' && (row.fallback || /not found|^Couldn.t pin /.test(row.title)) ? row.title : null)
 
 /** Towns, counties, ZIPs and states: the map shows the whole of it, no pin. */
 const AREAS: Record<string, string> = { town: 'Town', county: 'County', zip: 'ZIP Code', state: 'State' }
@@ -121,7 +126,7 @@ export function searchRow(r: Partial<SearchHit> | null | undefined, i = 0): Sear
   }
   if (AREAS[type]) {
     const box = boxOf(r.bbox)
-    return text && (box || at) ? { ...row, does: 'area', box, cat: 'area', title: text, where: AREAS[type] } : null
+    return text && (box || at) ? { ...row, does: 'area', box, cat: 'area', title: text, where: AREAS[type], ...(r.fallback === true ? { fallback: true } : {}) } : null
   }
   if (!at) return null
   if (type === 'place') {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { keepTrying, askAgainIfBusy } from './keepTrying.ts'
-import { SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, SEARCH_HINT, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
+import { fallbackNote, SEARCH_IDLE, TOWN_ZOOM, createPlaceSearch, SEARCH_HINT, foundPlace, placeSearchPath, searchRow, townView, whereAmI, placesSearchOn } from './placeSearch.ts'
 
 // ── the map for a choice (= the app's test)
 const far = { zoom: 8, center: [-93, 42] as [number, number] }
@@ -179,4 +179,13 @@ assert.ok(read('../components/map/ExploreMap.tsx').includes('searchable={placesS
   assert.ok(!off.includes('role="search"') && on.includes('role="search"'))
   for (const html of [off, on]) for (const label of [places.PLACE_LABELS.all, ...places.PLACE_GROUPS.map((g) => g.label)]) assert.ok(html.includes(`>${label}</span>`), label)
 }
+// The map note shows for a stand-in area whether the server flags it or only words it.
+{
+  const area = { type: 'town', lat: 40.4, lng: -91.1, bbox: null }
+  const note = (extra: Record<string, unknown>) => fallbackNote(searchRow({ ...area, ...extra } as never)!)
+  for (const label of ['“99999 Zzqq Rd” not found, showing Carthage, IL', 'Couldn’t pin “99999 Zzqq Rd” on the map, showing Carthage, IL', "Couldn't pin “99999 Zzqq Rd” on the map, showing Carthage, IL"]) assert.equal(note({ label }), label)
+  assert.equal(note({ label: 'Other words', fallback: true }), 'Other words')
+  assert.equal(note({ label: 'Carthage, IL' }), null)
+}
+
 console.log('placeSearch: all passed')
