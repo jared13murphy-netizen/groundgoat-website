@@ -107,7 +107,7 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
     <div data-testid="comp-summary">
       {title && (
         <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider mb-3">
-          {title}{nCountShown > 0 ? ` (${nCountShown} sale${nCountShown !== 1 ? 's' : ''})` : ''}
+          {title}{comps.length > 0 ? ` (${nCountShown} sale${nCountShown !== 1 ? 's' : ''})` : ''}
         </h3>
       )}
       {/* Owner 12/26: a figure we don't have is not shown — no "Total Sales —"

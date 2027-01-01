@@ -104,13 +104,19 @@ test('"counted" is against the priced sales for every measure; an unsold asking 
   assert.deepEqual([n.avg_ppa, n.avg_ppta, n.avg_ppsr], ['1 of 2 counted', '1 of 2 counted', '1 of 2 counted'])
 })
 
-test('unsold ground is listed and in no total; a list of only unsold ground totals it all', () => {
+test('unsold ground is listed and in no total; a list of only unsold ground is 0 sales with no totals', () => {
   const sold = [{ salePrice: 500000, totalAcres: 50, saleStatus: 'sold' }, { total_acres: 40 }]
   const unsold = [{ totalAcres: 60, saleStatus: 'no_sale' }, { totalAcres: 30, pricePerAcre: 9000, price: { basis: 'asking' } }]
   const s = summarizeComps([...sold, ...unsold])
   assert.deepEqual([s.count, s.soldCount, s.totalAcres, s.totalSale], [4, 2, 90, 500000])
   assert.equal(coverageNotes(s).total_sale, '1 of 2 priced')
-  assert.equal(summarizeComps(unsold).totalAcres, 90)
+  const none = summarizeComps(unsold)
+  assert.equal(none.count, 2)
+  assert.equal(none.soldCount, 0)
+  assert.equal(savedSaleCount({ items: unsold, item_count: 2 }), 0)
+  for (const k of ['totalAcres', 'totalTillable', 'pctTillable', 'totalSale', 'avgPricePerAcre', 'avgAcres', 'avgTillable', 'soilRating'] as const) assert.equal(none[k], null, k)
+  assert.deepEqual(Object.values(coverageNotes(none)), ['', '', '', ''])
+  assert.match(readFileSync(new URL('../components/CompSummaryGrid.tsx', import.meta.url), 'utf8'), /\{title\}\{comps\.length > 0 \? ` \(\$\{nCountShown\} sale/)
 })
 
 console.log(`${passed} passed`)

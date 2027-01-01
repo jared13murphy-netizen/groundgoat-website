@@ -124,10 +124,9 @@ function isUnsold(c: CompAverageInput): boolean {
 }
 
 /** The rows every total and average is made of (owner 12/31): unsold ground is
- *  listed, never added in; a list of nothing but unsold ground totals all of it. */
+ *  listed, never added in. A list of nothing but unsold ground is 0 sales. */
 export function soldOnly<T extends CompAverageInput>(comps: T[]): T[] {
-  const sold = comps.filter(c => !isUnsold(c))
-  return sold.length ? sold : comps
+  return comps.filter(c => !isUnsold(c))
 }
 
 /** How many sales a saved report holds, counted as the opened report counts
