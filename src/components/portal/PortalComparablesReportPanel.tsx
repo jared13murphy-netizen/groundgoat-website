@@ -27,6 +27,7 @@ import { titleCase } from '@/components/map/parcelDetailFields'
 import { fmtMoney, fmtPct, fmtRating } from '@/lib/numberFormat'
 import StatCell, { StatRow } from './StatCell'
 import { shownValue, firstShown } from '@/lib/missingValue'
+import { listHeading } from '@/lib/compAverages'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -260,7 +261,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         <div className="flex items-center justify-between">
           <div>
             {/* One parcel or tract is not a comparison (owner 11/10). */}
-            <h2 className="text-lg font-semibold">{reportTracts.length === 1 ? 'Land Report' : 'Comparable Sales'}</h2>
+            <h2 className="text-lg font-semibold">{reportTracts.length === 1 ? 'Land Report' : listHeading(reportTracts, 'Comparable Sales')}</h2>
             <p className="text-xs text-gg-gray-400 mt-0.5">
               Click tracts on the map to build your report
             </p>
@@ -326,7 +327,7 @@ export default function PortalComparablesReportPanel({ subjectInfo, reportTracts
         {/* Selected Tracts */}
         {reportTracts.length > 0 ? (
           <div>
-            <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider mb-3">Selected Sales</h3>
+            <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider mb-3">{listHeading(reportTracts, 'Selected Sales')}</h3>
             <div className="space-y-4">
               {reportTracts.map((t, i) => (
                 <div
