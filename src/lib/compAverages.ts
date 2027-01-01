@@ -54,10 +54,15 @@ export interface CompAverageInput {
   /** 'asking' is not a sale: out of the totals and averages. */
   price_basis?: string | null
   priceBasis?: string | null
+  price?: { basis?: string | null } | null
+  sale_status?: string | null
+  saleStatus?: string | null
 }
 
 export interface CompSummary {
   count: number
+  /** the rows the figures are made of: unsold ground is left out */
+  soldCount: number
   totalAcres: number | null
   totalTillable: number | null
   /** totalTillable / totalAcres × 100 */
@@ -109,8 +114,24 @@ function pos(v: number | string | null | undefined): number | null {
   return n !== null && n !== undefined && Number.isFinite(n) && n > 0 ? n : null
 }
 
+/** Ground that did not sell: only an asking price, or a sale status other than
+ *  sold with no sale price. No status (a parcel) is not unsold.
+ *  (= comps_summary.is_unsold) */
+function isUnsold(c: CompAverageInput): boolean {
+  if ((c.price?.basis ?? c.price_basis ?? c.priceBasis) === 'asking') return true
+  const status = c.sale_status ?? c.saleStatus
+  return !!status && status !== 'sold' && !pos(c.sale_price ?? c.salePrice)
+}
+
+/** The rows every total and average is made of (owner 12/31): unsold ground is
+ *  listed, never added in; a list of nothing but unsold ground totals all of it. */
+export function soldOnly<T extends CompAverageInput>(comps: T[]): T[] {
+  const sold = comps.filter(c => !isUnsold(c))
+  return sold.length ? sold : comps
+}
+
 function saleOf(c: CompAverageInput): number | null {
-  if ((c.price_basis ?? c.priceBasis) === 'asking') return null // an asking price is not a sale
+  if (isUnsold(c)) return null // an asking price is not a sale
   const sale = pos(c.sale_price ?? c.salePrice)
   if (sale) return sale
   const ppa = pos(c.price_per_acre ?? c.pricePerAcre)
@@ -131,8 +152,9 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
   let soilNum = 0, soilDen = 0, rated = 0
   let priced = 0, ppaN = 0, pptaN = 0, ppsrN = 0
 
-  for (const c of comps || []) {
-    count++
+  const used = soldOnly(comps || [])
+  count = (comps || []).length
+  for (const c of used) {
     const acres = pos(c.total_acres ?? c.totalAcres)
     const till = c.remeasuring ? null : pos(c.tillable_acres ?? c.tillableAcres)
     const soil = c.remeasuring ? null : pos(c.soil_rating ?? c.soilRating)
@@ -165,6 +187,7 @@ export function summarizeComps(comps: CompAverageInput[]): CompSummary {
 
   return {
     count,
+    soldCount: used.length,
     totalAcres: anyAcres ? totAcres : null,
     totalTillable: anyTill ? totTill : null,
     pctTillable: totAcres > 0 ? (totTill / totAcres) * 100 : null,
@@ -199,7 +222,7 @@ export function computeCompAverages(comps: CompAverageInput[]): CompAverages {
  *  covers them all (owner 12/4). Same wording as the server's
  *  comps_summary.coverage_notes, which the panel prints when it has it. */
 export function coverageNotes(s: CompSummary): Record<'total_sale' | 'avg_ppa' | 'avg_ppta' | 'avg_ppsr', string> {
-  const note = (k: number, word: string) => (s.count > 0 && k < s.count ? `${k} of ${s.count} ${word}` : '')
+  const note = (k: number, word: string) => (s.soldCount > 0 && k < s.soldCount ? `${k} of ${s.soldCount} ${word}` : '')
   // "counted" is always against the priced sales, the same M for every measure
   // (owner 12/31); a figure that covers every priced sale says how many are priced.
   const measure = (k: number) => (k < s.pricedCount ? `${k} of ${s.pricedCount} counted` : note(k, 'priced'))

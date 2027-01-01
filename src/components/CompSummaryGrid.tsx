@@ -8,7 +8,7 @@
 // show the same figures for the same comps.
 
 import { useMemo } from 'react'
-import { summarizeComps, coverageNotes, type CompAverageInput } from '@/lib/compAverages'
+import { summarizeComps, coverageNotes, soldOnly, type CompAverageInput } from '@/lib/compAverages'
 import { formatAcres } from '@/lib/format'
 import FitText from '@/components/FitText'
 import TileGrid from '@/components/TileGrid'
@@ -72,9 +72,9 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
   // Server display strings win; a key the server did not send is "—".
   const sd = totals?.display ?? null
   const T = (key: string, fallback: string) => (serverMode ? (sd?.[key] || '—') : fallback)
-  const nCountShown = serverMode ? comps.length : s.count
+  const nCountShown = soldOnly(comps).length // "N sales" (owner 12/31)
   const nRated = serverMode ? totals?.ratedCount ?? null : s.ratedCount
-  const nCount = serverMode ? totals?.count ?? null : s.count
+  const nCount = serverMode ? totals?.count ?? null : s.soldCount
   // Owner 12/4: each price figure says how many of the sales it covers
   // ("9 of 28 priced") when it does not cover them all. Server wording when
   // the server totals are shown, the same rule locally otherwise.
