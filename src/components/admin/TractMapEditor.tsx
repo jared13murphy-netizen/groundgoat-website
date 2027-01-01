@@ -66,6 +66,7 @@ import { createParcelOutlines } from '@/lib/parcelOutlines'
 import { createParcelPicks } from '@/lib/parcelPicks'
 import { useSignInEnded, useUnsavedWork } from '@/lib/useUnsavedWork'
 import { attachEsriImagery, esriTransformRequest, ownTileRequest, imageryAttributionControl, imageryAttribution, imageryTileUrl } from '@/lib/esriImageryClient'
+import { parcelLayerFilter } from '@/lib/parcelHover'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -123,11 +124,13 @@ function addParcelLayers(map: maplibregl.Map, specs: ParcelSourceSpec[], shown: 
   const visibility = shown ? 'visible' as const : 'none' as const
   for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'fill'))) map.addLayer({
     id: parcelLayerId(sp, 'fill'), type: 'fill', source: sp.id, 'source-layer': sp.sourceLayer, minzoom: 11,
+    filter: parcelLayerFilter(),
     layout: { visibility },
     paint: { 'fill-color': '#22d3ee', 'fill-opacity': ['case', SELECTED, 0.25, 0] },
   }, before)
   for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'line'))) map.addLayer({
     id: parcelLayerId(sp, 'line'), type: 'line', source: sp.id, 'source-layer': sp.sourceLayer, minzoom: 11,
+    filter: parcelLayerFilter(),
     layout: { visibility },
     paint: {
       'line-color': ['case', SELECTED, '#06b6d4', '#facc15'],

@@ -56,3 +56,24 @@ assert.match(src, /\.\.\.parcelLayers\(map, 'line'\),\s*\n\s*\/\/[^\n]*\n\s*\.\.
 assert.match(src, /SELECT_LINE_LAYER/)
 
 console.log('parcelHover: all tests passed')
+
+// Ring-cap fill-only copies (gg_fill=1): tint only; every other parcel layer skips them (1/1).
+import { PARCEL_NOT_FILL_PIECE, parcelLayerFilter } from './parcelHover.ts'
+assert.deepEqual(PARCEL_NOT_FILL_PIECE, ['!=', ['get', 'gg_fill'], 1])
+assert.deepEqual(parcelLayerFilter(), PARCEL_NOT_FILL_PIECE)
+assert.deepEqual(parcelLayerFilter(null), PARCEL_NOT_FILL_PIECE)
+const gate = ['in', ['slice', ['get', 'path'], 4, 6], ['literal', ['ia']]]
+assert.deepEqual(parcelLayerFilter(gate), ['all', PARCEL_NOT_FILL_PIECE, gate])
+const block = (from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from) + 1))
+const custFill = block("id: parcelLayerId(sp, 'fill')", "id: parcelLayerId(sp, 'wash')")
+const custWash = block("id: parcelLayerId(sp, 'wash')", "id: parcelLayerId(sp, 'line')")
+const custLine = block("id: parcelLayerId(sp, 'line')", "id: parcelLayerId(sp, 'hover')")
+const custHover = block("id: parcelLayerId(sp, 'hover')", "}, beforeId)")
+for (const b of [custFill, custLine, custHover]) assert.match(b, /filter: parcelLayerFilter\(\)/)
+assert.doesNotMatch(custWash, /parcelLayerFilter/)
+assert.match(src, /map\.setFilter\(id, parcelLayerFilter\(expr\)/)
+for (const f of ['../components/admin/TractMapEditor.tsx', '../components/map/regridLayer.ts']) {
+  const s = readFileSync(new URL(f, import.meta.url), 'utf8')
+  assert.ok((s.match(/parcelLayerFilter\(/g) || []).length >= 2, f)
+}
+console.log('parcelHover: ok')

@@ -108,7 +108,7 @@ import {
   withMapVersions, MAP_VERSION_POLL_MS, MAP_VERSIONS_EVENT, MAP_VERSION_MOVED_EVENT, announceMapVersions,
   type StateTilesConfig, type MapVersions,
 } from '@/lib/parcelSources'
-import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY, PARCEL_WASH_FILTER } from '@/lib/parcelHover'
+import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY, PARCEL_WASH_FILTER, parcelLayerFilter } from '@/lib/parcelHover'
 import {
   MAP_LABELS_PREF_KEY, labelLayerVisibility, parcelTractLabelLayers, SAVED_PROJECT_LABEL_MIN_ZOOM,
 } from '@/lib/mapLabels'
@@ -7338,6 +7338,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         source: sourceId,
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        filter: parcelLayerFilter(),
         // Staff parcel overlay follows Show Parcels too (owner 12/24).
         layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
         paint: {
@@ -7372,6 +7373,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         source: sourceId,
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        filter: parcelLayerFilter(),
         layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
         paint: {
           'line-color': '#000000',
@@ -7387,6 +7389,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         source: sourceId,
         'source-layer': 'parcels',
         minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        filter: parcelLayerFilter(),
         layout: {
           visibility: labelLayerVisibility(labelsOnRef.current, parcelsShownRef.current),
           'text-field': [
@@ -7816,6 +7819,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
+      filter: parcelLayerFilter(),
       // Show Parcels (owner 12/24): the switch's state when the layer is made.
       layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: {
@@ -7850,6 +7854,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
+      filter: parcelLayerFilter(),
       layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: {
         'line-color': '#000000',
@@ -7870,6 +7875,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       source: sp.id,
       'source-layer': sp.sourceLayer,
       minzoom: REGRID_MIN_ZOOM,
+      filter: parcelLayerFilter(),
       layout: { ...PARCEL_HOVER_LINE_LAYOUT, visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: parcelHoverLinePaint(),
     }, beforeId)
@@ -10015,7 +10021,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const expr: any = regridStateFilter ?? null
     for (const id of expandParcelLayerIds(map, REGRID_PARCEL_LAYER_IDS)) {
       if (map.getLayer(id)) {
-        try { map.setFilter(id, expr as any) } catch {/* layer torn down */}
+        // the fill-only ring-cap copies stay off these layers (parcelLayerFilter)
+        try { map.setFilter(id, parcelLayerFilter(expr) as any) } catch {/* layer torn down */}
       }
     }
   }, [mapLoaded, regridStateFilter])

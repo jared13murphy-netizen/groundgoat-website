@@ -18,6 +18,7 @@ import {
   parcelSourceSpecs, parcelLayerId, setParcelFeatureState, type StateTilesConfig,
 } from '@/lib/parcelSources'
 import { fmtMoney as nfMoney, fmtAcres as nfAcres, fmtCount } from '@/lib/numberFormat'
+import { parcelLayerFilter } from '@/lib/parcelHover'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://practical-serenity-production.up.railway.app'
 
@@ -408,7 +409,7 @@ export function addRegridLayer(
     source: sp.id,
     'source-layer': sp.sourceLayer,
     minzoom,
-    ...(stateFilter ? { filter: stateFilter } : {}),
+    filter: parcelLayerFilter(stateFilter),
     paint: {
       'fill-color': '#EC4899',
       'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.22, 0.06],
@@ -420,7 +421,7 @@ export function addRegridLayer(
     source: sp.id,
     'source-layer': sp.sourceLayer,
     minzoom,
-    ...(stateFilter ? { filter: stateFilter } : {}),
+    filter: parcelLayerFilter(stateFilter),
     paint: { 'line-color': '#000000', 'line-width': 2.2, 'line-opacity': 0.85 },
   }, beforeId)
   for (const sp of specs) map.addLayer({
@@ -429,7 +430,7 @@ export function addRegridLayer(
     source: sp.id,
     'source-layer': sp.sourceLayer,
     minzoom: labelMinzoom,
-    ...(stateFilter ? { filter: stateFilter } : {}),
+    filter: parcelLayerFilter(stateFilter),
     layout: {
       // Four segments: owner (bold) → acres → sale price → sale date.
       // Conditional segments render '' when the underlying property is
