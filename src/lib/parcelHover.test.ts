@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  PARCEL_HOVER_OUTLINE, PARCEL_FILL_OPACITY, PARCEL_LINE_WIDTH,
+  PARCEL_HOVER_OUTLINE, PARCEL_FILL_OPACITY, PARCEL_WASH_FILTER, PARCEL_LINE_WIDTH,
   parcelLineWidthExpr, parcelHoverLinePaint,
 } from './parcelHover.ts'
 
@@ -28,15 +28,29 @@ assert.deepEqual(paint['line-opacity'], ['case', HOVER, 1, 0])
 
 // The fill no longer changes on hover anywhere on the Explore parcel layer.
 assert.equal(PARCEL_FILL_OPACITY, 0.06)
+assert.deepEqual(PARCEL_WASH_FILTER, ['==', ['get', 'gg_first'], 1])
 const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
 const parcelFill = src.slice(src.indexOf("id: parcelLayerId(sp, 'fill')"), src.indexOf("id: parcelLayerId(sp, 'line')"))
+// The clicked layer is clear; the tint is only on one feature per outline.
+const washAt = parcelFill.indexOf("id: parcelLayerId(sp, 'wash')")
+assert.ok(washAt > 0)
+assert.match(parcelFill.slice(0, washAt), /'fill-opacity': 0,/)
+assert.match(parcelFill.slice(washAt), /filter: PARCEL_WASH_FILTER/)
 assert.ok(parcelFill.length > 0)
 assert.doesNotMatch(parcelFill, /feature-state', 'hover'/)
 assert.match(parcelFill, /PARCEL_FILL_OPACITY/)
 // Hover outline layer exists per source, sits over the lines, and is torn down.
 assert.match(src, /id: parcelLayerId\(sp, 'hover'\)/)
 assert.match(src, /paint: parcelHoverLinePaint\(\)/)
-assert.match(src, /\['owner-label', 'label', 'hover', 'line', 'fill'\]/)
+assert.match(src, /\['owner-label', 'label', 'hover', 'line', 'wash', 'fill'\]/)
+// Every pink parcel fill (customer and staff): clear but for hover, or marked features only.
+const pink = src.split('map.addLayer(').filter((s) => s.includes("'fill-color': '#EC4899'"))
+  .map((s) => s.slice(0, s.indexOf('layerIds.push') > 0 ? s.indexOf('layerIds.push') : s.indexOf('}, beforeId)')))
+assert.equal(pink.length, 4)
+for (const layer of pink) {
+  const clear = /'fill-opacity': 0,/.test(layer) || /0\.22,\s*0,\s*\]/.test(layer)
+  assert.ok(clear || /filter: PARCEL_WASH_FILTER/.test(layer), layer)
+}
 assert.match(src, /\.\.\.parcelLayers\(map, 'line'\),\s*\n\s*\/\/[^\n]*\n\s*\.\.\.parcelLayers\(map, 'hover'\),/)
 // Selected parcel keeps its own pink look (not white).
 assert.match(src, /SELECT_LINE_LAYER/)

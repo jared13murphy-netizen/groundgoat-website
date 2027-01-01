@@ -108,7 +108,7 @@ import {
   withMapVersions, MAP_VERSION_POLL_MS, MAP_VERSIONS_EVENT, MAP_VERSION_MOVED_EVENT, announceMapVersions,
   type StateTilesConfig, type MapVersions,
 } from '@/lib/parcelSources'
-import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY } from '@/lib/parcelHover'
+import { parcelLineWidthExpr, parcelHoverLinePaint, PARCEL_HOVER_LINE_LAYOUT, PARCEL_FILL_OPACITY, PARCEL_WASH_FILTER } from '@/lib/parcelHover'
 import {
   MAP_LABELS_PREF_KEY, labelLayerVisibility, parcelTractLabelLayers, SAVED_PROJECT_LABEL_MIN_ZOOM,
 } from '@/lib/mapLabels'
@@ -7346,11 +7346,25 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             'case',
             ['boolean', ['feature-state', 'hover'], false],
             0.22,
-            0.06,
+            0,
           ],
         },
       })
       layerIds.push(fillId)
+
+      // The pink tint, once per outline (PARCEL_WASH_FILTER).
+      const washId = `admin-parcel-wash-${st}`
+      map.addLayer({
+        id: washId,
+        type: 'fill',
+        source: sourceId,
+        'source-layer': 'parcels',
+        minzoom: ADMIN_PARCEL_MIN_ZOOM,
+        filter: PARCEL_WASH_FILTER,
+        layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
+        paint: { 'fill-color': '#EC4899', 'fill-opacity': PARCEL_FILL_OPACITY },
+      })
+      layerIds.push(washId)
 
       map.addLayer({
         id: lineId,
@@ -7806,8 +7820,22 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
       paint: {
         'fill-color': '#EC4899',
-        // Owner 12/21: no fill change on hover any more — the white
-        // outline below shows the hovered parcel (src/lib/parcelHover.ts).
+        'fill-opacity': 0,
+      },
+    }, beforeId)
+
+    // The pink tint, once per outline (PARCEL_WASH_FILTER). Owner 12/21: no
+    // fill change on hover — the white outline below shows the hovered parcel.
+    for (const sp of specs) if (!map.getLayer(parcelLayerId(sp, 'wash'))) map.addLayer({
+      id: parcelLayerId(sp, 'wash'),
+      type: 'fill',
+      source: sp.id,
+      'source-layer': sp.sourceLayer,
+      minzoom: REGRID_MIN_ZOOM,
+      filter: PARCEL_WASH_FILTER,
+      layout: { visibility: parcelsShownRef.current ? 'visible' : 'none' },
+      paint: {
+        'fill-color': '#EC4899',
         'fill-opacity': regridStateFilter
           ? ['case', regridStateFilter, PARCEL_FILL_OPACITY, 0.02]
           : PARCEL_FILL_OPACITY,
@@ -8149,7 +8177,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         map.off('mouseleave', FILL_LAYERS, onLeave)
         map.off('click', FILL_LAYERS, onClick)
         for (const sp of specs) {
-          for (const kind of ['owner-label', 'label', 'hover', 'line', 'fill'] as const) {
+          for (const kind of ['owner-label', 'label', 'hover', 'line', 'wash', 'fill'] as const) {
             const id = parcelLayerId(sp, kind)
             if (map.getLayer(id)) map.removeLayer(id)
           }
@@ -12760,7 +12788,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!map || !mapLoaded) return
     const vis = parcelsShown ? 'visible' : 'none'
     try {
-      for (const kind of ['fill', 'line', 'hover'] as const) {
+      for (const kind of ['fill', 'wash', 'line', 'hover'] as const) {
         for (const id of parcelLayers(map, kind)) {
           if ((map.getLayoutProperty(id, 'visibility') ?? 'visible') !== vis) map.setLayoutProperty(id, 'visibility', vis)
         }
@@ -12770,7 +12798,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
       }
       // Staff parcel overlay (admin-parcel-*-{st}) follows the switch too.
       for (const l of (map.getStyle()?.layers || []) as { id: string }[]) {
-        if (/^admin-parcel-(fill|line)-[a-z]{2}$/.test(l.id)) {
+        if (/^admin-parcel-(fill|wash|line)-[a-z]{2}$/.test(l.id)) {
           if ((map.getLayoutProperty(l.id, 'visibility') ?? 'visible') !== vis) map.setLayoutProperty(l.id, 'visibility', vis)
         } else if (/^admin-parcel-label-[a-z]{2}$/.test(l.id)) {
           setLabelLayerVis(map, l.id, parcelsShown)
