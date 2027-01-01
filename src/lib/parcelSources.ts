@@ -53,10 +53,11 @@ export interface ParcelSourcesConfig {
   state_tiles?: StateTilesConfig | null
 }
 
-export type ParcelLayerKind = 'fill' | 'line' | 'hover' | 'label' | 'owner-label' | 'sale'
+export type ParcelLayerKind = 'fill' | 'wash' | 'line' | 'hover' | 'label' | 'owner-label' | 'sale'
 
 const LEGACY_LAYER_IDS: Record<ParcelLayerKind, string> = {
   fill: 'regrid-parcels-fill',
+  wash: 'regrid-parcels-wash',
   line: 'regrid-parcels-line',
   // Owner 12/21: the white hover outline (src/lib/parcelHover.ts).
   hover: 'regrid-parcels-hover',
@@ -67,6 +68,7 @@ const LEGACY_LAYER_IDS: Record<ParcelLayerKind, string> = {
 
 const LAYER_ID_PATTERNS: Record<ParcelLayerKind, RegExp> = {
   fill: /^(regrid-parcels|parcels-[a-z]{2})-fill$/,
+  wash: /^(regrid-parcels|parcels-[a-z]{2})-wash$/,
   line: /^(regrid-parcels|parcels-[a-z]{2})-line$/,
   hover: /^(regrid-parcels|parcels-[a-z]{2})-hover$/,
   label: /^(regrid-parcels|parcels-[a-z]{2})-label$/,

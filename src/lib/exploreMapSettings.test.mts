@@ -288,7 +288,7 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   assert.ok(src.includes("const polyVis = (nameDotsOn || !salesShown) ? 'none' : 'visible'"))
   assert.ok(src.includes('    if (!salesShownRef.current) return\n'))
   // parcels off: fill, lines, hover and labels
-  assert.ok(src.includes("for (const kind of ['fill', 'line', 'hover'] as const)"))
+  assert.ok(src.includes("for (const kind of ['fill', 'wash', 'line', 'hover'] as const)"))
   assert.ok(src.includes('labelLayerVisibility(labelsOnRef.current, parcelsShownRef.current)'))
   // modes that need parcels show them (switch untouched): Find Comps, Map It / tract editor, Choose Parcel
   assert.ok(src.includes('const parcelsShown = showParcels || !!subjectTractId || !!mappingMode || chooseArmed'))
@@ -303,7 +303,7 @@ assert.equal(relaySitePath('api', MAP_SETTINGS_PATH, 'PUT'), '/api/relay/users/m
   // no special "hidden sales" message or one-off download any more
   assert.ok(!src.includes('HIDDEN_SALES_MESSAGE') && !src.includes('Show Sales is off'))
   // staff parcel overlay follows Show Parcels
-  assert.ok(src.includes('/^admin-parcel-(fill|line)-[a-z]{2}$/'))
+  assert.ok(src.includes('/^admin-parcel-(fill|wash|line)-[a-z]{2}$/'))
   assert.ok((src.match(/labelLayerVisibility\(labelsOnRef\.current, parcelsShownRef\.current\)/g) || []).length === 2)
   // the copy is always the CURRENT token's person; nothing is sent or kept for anyone else
   assert.ok(src.includes("window.addEventListener('focus', check)"))

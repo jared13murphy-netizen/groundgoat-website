@@ -27,6 +27,11 @@ export const PARCEL_HOVER_OUTLINE = {
 
 /** Parcel fill opacity, hovered or not (the hover fill is gone). */
 export const PARCEL_FILL_OPACITY = 0.06
+/** Records that share one outline (condo units, common ground) are each their
+ *  own feature, so a tint on all of them adds up to solid pink. The parcel
+ *  'fill' layer is therefore clear (clicks only); the tint is the 'wash' layer,
+ *  on the one feature per outline that the tile build marks gg_first=1. */
+export const PARCEL_WASH_FILTER: any = ['==', ['get', 'gg_first'], 1]
 
 /** Normal parcel boundary width (unchanged from before). */
 export const PARCEL_LINE_WIDTH = 2.2
