@@ -35,7 +35,7 @@ export const PARCEL_WASH_FILTER: any = ['==', ['get', 'gg_first'], 1]
 
 /** A parcel with more rings than MapLibre fills (500) is also written as fill-only
  *  copies (gg_fill=1, gg_first=1) that split its ground into pieces the map can fill;
- *  the parcel itself keeps every ring but gg_first=0. Only the tint draws the copies:
+ *  the parcel itself keeps every ring without gg_first. Only the tint draws the copies:
  *  outlines, the clear tap layer, hover and labels skip them, so a piece's cut edge is
  *  never stroked and a tap always lands on the whole parcel. */
 export const PARCEL_NOT_FILL_PIECE: any = ['!=', ['get', 'gg_fill'], 1]
