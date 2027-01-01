@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
  *   node src/lib/compAverages.test.ts
  */
 import assert from 'node:assert/strict'
-import { summarizeComps, computeCompAverages, coverageNotes, savedSaleCount } from './compAverages.ts'
+import { summarizeComps, computeCompAverages, coverageNotes, listHeading, savedSaleCount } from './compAverages.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) {
@@ -114,6 +114,10 @@ test('unsold ground is listed and in no total; a list of only unsold ground is 0
   assert.equal(none.count, 2)
   assert.equal(none.soldCount, 0)
   assert.equal(savedSaleCount({ items: unsold, item_count: 2 }), 0)
+  assert.equal(listHeading(unsold, 'Selected Sales'), 'Comparables')
+  assert.equal(listHeading([...sold, ...unsold], 'Selected Sales'), 'Selected Sales')
+  assert.match(readFileSync(new URL('../components/CompSummaryGrid.tsx', import.meta.url), 'utf8'), /if \(comps\.length > 0 && nCountShown === 0\)/)
+  for (const p of ['PortalReportPanel', 'PortalComparablesReportPanel']) assert.doesNotMatch(readFileSync(new URL(`../components/portal/${p}.tsx`, import.meta.url), 'utf8'), />Selected Sales</)
   for (const k of ['totalAcres', 'totalTillable', 'pctTillable', 'totalSale', 'avgPricePerAcre', 'avgAcres', 'avgTillable', 'soilRating'] as const) assert.equal(none[k], null, k)
   assert.deepEqual(Object.values(coverageNotes(none)), ['', '', '', ''])
   assert.match(readFileSync(new URL('../components/CompSummaryGrid.tsx', import.meta.url), 'utf8'), /\{title\}\{comps\.length > 0 \? ` \(\$\{nCountShown\} sale/)

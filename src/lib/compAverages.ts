@@ -129,6 +129,11 @@ export function soldOnly<T extends CompAverageInput>(comps: T[]): T[] {
   return comps.filter(c => !isUnsold(c))
 }
 
+/** The heading over a report's rows: nothing sold, so never called sales. */
+export function listHeading(items: CompAverageInput[], sales: string): string {
+  return items.length && !soldOnly(items).length ? 'Comparables' : sales
+}
+
 /** How many sales a saved report holds, counted as the opened report counts
  *  them (soldOnly). The stored summary can predate that rule, so not from it. */
 export function savedSaleCount(r: { items?: CompAverageInput[] | null; item_count: number }): number {

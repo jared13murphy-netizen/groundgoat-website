@@ -19,7 +19,7 @@ import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from '@/lib/s
 import { rowPctTillable, rowCells, figShown, UPDATING } from '@/lib/parcelFigures'
 import SubjectStrip from './SubjectStrip'
 import CompSummaryGrid from '@/components/CompSummaryGrid'
-import { soldOnly } from '@/lib/compAverages'
+import { listHeading, soldOnly } from '@/lib/compAverages'
 import useServerCompTotals from '@/lib/useServerCompTotals'
 import type { TractSaleData } from './PortalTractDetail'
 import type { ServerDisplay } from '@/lib/parcelFigures'
@@ -319,7 +319,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
 
             {/* Tract List */}
             <div>
-              <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider mb-3">Selected Sales</h3>
+              <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider mb-3">{listHeading(tracts, 'Selected Sales')}</h3>
               <div className="space-y-4">
                 {tracts.map((t, i) => (
                   <div key={t.id} className="bg-[#161616] rounded-xl border border-white/15 shadow-[0_2px_10px_rgba(0,0,0,0.5)] overflow-hidden">

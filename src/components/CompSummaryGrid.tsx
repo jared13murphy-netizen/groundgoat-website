@@ -103,6 +103,15 @@ export default function CompSummaryGrid({ comps, totals, soilLabel, perSoilLabel
 
   const soilShown = T('soil_rating', fmtRating(s.soilRating))
 
+  // Nothing sold: no Totals or Averages at all, only the "0 sales" line.
+  if (comps.length > 0 && nCountShown === 0) {
+    return (
+      <div data-testid="comp-summary">
+        <h3 className="text-xs font-semibold text-gg-gray-400 uppercase tracking-wider">{title ? `${title} (0 sales)` : '0 sales'}</h3>
+      </div>
+    )
+  }
+
   return (
     <div data-testid="comp-summary">
       {title && (
