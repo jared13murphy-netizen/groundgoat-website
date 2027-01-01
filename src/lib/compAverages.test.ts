@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 /**
  * summarizeComps — the one comp-report summary. Pins the SAME fixture the
  * backend (comps_summary.SHARED_FIXTURE) and the app pin, so the three
@@ -5,7 +6,7 @@
  *   node src/lib/compAverages.test.ts
  */
 import assert from 'node:assert/strict'
-import { summarizeComps, computeCompAverages, coverageNotes } from './compAverages.ts'
+import { summarizeComps, computeCompAverages, coverageNotes, savedSaleCount } from './compAverages.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) {
@@ -113,3 +114,14 @@ test('unsold ground is listed and in no total; a list of only unsold ground tota
 })
 
 console.log(`${passed} passed`)
+
+// A saved report's card counts what the opened report counts: 7 sold + 1 unsold is "7 sales".
+{
+  const items = [...Array.from({ length: 7 }, () => ({ sale_price: 100, sale_status: 'sold' })), { sale_status: 'no_sale' }]
+  assert.equal(savedSaleCount({ items, item_count: 8 }), 7)
+  assert.equal(savedSaleCount({ item_count: 3 }), 3) // no rows sent
+  for (const f of ['../components/mapping/SavedReportsPanel.tsx', '../components/portal/PortalReportPanel.tsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.doesNotMatch(src, /\{(r\.item_count|tracts\.length)\}[^\n]*sale/, f)
+  }
+}

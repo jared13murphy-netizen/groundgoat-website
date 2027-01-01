@@ -19,6 +19,7 @@ import { soilRatingLabel, perSoilRatingLabel, avgSoilRatingLabel } from '@/lib/s
 import { rowPctTillable, rowCells, figShown, UPDATING } from '@/lib/parcelFigures'
 import SubjectStrip from './SubjectStrip'
 import CompSummaryGrid from '@/components/CompSummaryGrid'
+import { soldOnly } from '@/lib/compAverages'
 import useServerCompTotals from '@/lib/useServerCompTotals'
 import type { TractSaleData } from './PortalTractDetail'
 import type { ServerDisplay } from '@/lib/parcelFigures'
@@ -250,7 +251,7 @@ export default function PortalReportPanel({ tracts, onClose, onRemoveTract, onUp
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold">Comparable Report</h2>
-            <p className="text-xs text-gg-gray-400 mt-0.5">{tracts.length} sale{tracts.length !== 1 ? 's' : ''} selected</p>
+            <p className="text-xs text-gg-gray-400 mt-0.5">{soldOnly(tracts).length} sale{soldOnly(tracts).length !== 1 ? 's' : ''} selected</p>
           </div>
           <button
             onClick={onClose}

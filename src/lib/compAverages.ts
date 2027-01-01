@@ -130,6 +130,12 @@ export function soldOnly<T extends CompAverageInput>(comps: T[]): T[] {
   return sold.length ? sold : comps
 }
 
+/** How many sales a saved report holds, counted as the opened report counts
+ *  them (soldOnly). The stored summary can predate that rule, so not from it. */
+export function savedSaleCount(r: { items?: CompAverageInput[] | null; item_count: number }): number {
+  return r.items?.length ? soldOnly(r.items).length : r.item_count
+}
+
 function saleOf(c: CompAverageInput): number | null {
   if (isUnsold(c)) return null // an asking price is not a sale
   const sale = pos(c.sale_price ?? c.salePrice)
