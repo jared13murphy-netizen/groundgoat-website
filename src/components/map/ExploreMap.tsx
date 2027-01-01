@@ -170,9 +170,11 @@ import { terrainCameraMove } from '@/lib/terrainCamera'
 import { CountyCountsLoader, type CountyRequest, countyCountsUrl, circlesShown, mergeCountyCounts, countyCircleCount, type ViewBounds } from '@/lib/countyCountsView'
 import { createAbortSlot, restoreAfterInterrupt, type SearchInterrupt } from '@/lib/goatSearchLock'
 import { fmtAcres, fmtMoney, fmtCount, fmtRating, isNoRating } from '@/lib/numberFormat'
-import { countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, searchAreaBounds, unionArea, type CountyFeature } from '@/lib/countySearchArea'
+import { answerArea, countySearchBounds, mayShowNoMatch, noMatchMessage, padArea, unionArea, type AreaBounds, type CountyFeature } from '@/lib/countySearchArea'
 import { STATE_FIPS_TO_ABBR } from '@/data/stateFips'
 import { STATE_SEARCH_BOUNDS } from '@/data/stateSearchBounds'
+import { dotsArea, reportShown, viewHolds } from '@/lib/goatShown'
+import { postShown } from '@/lib/goatShownSend'
 import { isUsableBox, searchDotsBox } from '@/lib/mapBox'
 import { shownValue, soilRatingShown } from '@/lib/missingValue'
 
@@ -1748,7 +1750,7 @@ interface ExploreMapProps {
       current FilterState. Pass a fresh object each call (not just a
       changed property of the same object). */
   // preserveCamera: apply/clear filters WITHOUT moving the camera (Find Comps).
-  applyExternalFilters?: { filters: Partial<FilterState>; clearUnspecified?: boolean; preserveCamera?: boolean; nonce: number } | null
+  applyExternalFilters?: { filters: Partial<FilterState>; clearUnspecified?: boolean; preserveCamera?: boolean; searchId?: string; nonce: number } | null
   /** Bumped externally when the user submits a chat query. Triggers
       the map's search animation immediately, BEFORE the
       applyExternalFilters payload arrives (which can take 1-2s for the
@@ -1776,7 +1778,7 @@ interface ExploreMapProps {
       distinct-purple native circle layer, zooms to `bbox`, and shows a
       dismissible chip built from `reply`. `nonce` retriggers the
       fitBounds even if the same owner is searched twice in a row. */
-  ownerParcelsResult?: { data: OwnerParcelsResponse; reply: string; nonce: number } | null
+  ownerParcelsResult?: { data: OwnerParcelsResponse; reply: string; searchId?: string; nonce: number } | null
   /** A Goat Search is on the map (the search bubble is showing). Its
       result pins then show at any zoom (owner 11/13). */
   searchActive?: boolean
@@ -2613,8 +2615,11 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     if (!ownerParcelsResult) return
     const map = mapRef.current
     if (!map || !mapLoaded) return
-    const { data, reply } = ownerParcelsResult
-    if (!data.dots || data.dots.length === 0) return
+    const { data, reply, searchId } = ownerParcelsResult
+    if (!data.dots || data.dots.length === 0) {
+      reportShown(postShown, searchId, 0)
+      return
+    }
     // kind/path/owner ride on each feature (11/23): paint is data-driven
     // by kind and the click handler opens the exact parcel by path.
     const features = buildOwnerParcelFeatures(data.dots)
@@ -2633,6 +2638,14 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const fit = data.bbox || outlineBounds(outline)
     if (fit) {
       map.fitBounds(fit, { padding: 100, duration: 900, maxZoom: 14 })
+    }
+    // Told once the flight has landed (lib/goatShown.ts).
+    if (searchId) {
+      setTimeout(() => {
+        const b = mapRef.current?.getBounds()
+        reportShown(postShown, searchId, data.dots.length,
+          viewHolds(b ? { south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() } : null, dotsArea(data.dots)))
+      }, 2000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerParcelsResult?.nonce, mapLoaded])
@@ -5106,7 +5119,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // left to bring back.
     chatInterruptRef.current = null
     lastChatApplyRef.current = request
-    const { filters: incoming, clearUnspecified, preserveCamera } = request
+    const { filters: incoming, clearUnspecified, preserveCamera, searchId } = request
 
     // A regular filter search superseded any owner-parcels dots from a
     // prior "show me X's parcels" query — clear them so stale purple dots
@@ -5217,54 +5230,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     } else {
       qbbox = [[-125, 24], [-66, 50]]
     }
-    const [[qWest, qSouth], [qEast, qNorth]] = qbbox
+    let [[qWest, qSouth], [qEast, qNorth]] = qbbox
 
-    // TIMING FIX (owner complaint 2026-07-09): parcel-sale dots used to
-    // load ~10s after tracts because the dots fetch only ever fired off
-    // the map's 'moveend' event, and chat search's fitBounds only fires
-    // 'moveend' AFTER this tract fetch resolves + a 900ms camera
-    // animation — dots were serialized behind tracts, not parallel with
-    // them. Fire the SAME qbbox at fetchDurableDotsForBounds right here,
-    // alongside the tract fetch kickoff below, so both requests start
-    // together. bypassZoomGate: true because we already know the
-    // search's target area regardless of the camera's CURRENT zoom (the
-    // camera hasn't moved yet — fitBounds happens once tracts resolve).
-    //
-    // CODE AUDITOR FIX (gen race, 2026-07-09): this effect owns the dots
-    // lifecycle for the whole duration of a chat search — clear the
-    // accumulator HERE (so stale dots from the previous filter set don't
-    // linger) before calling fetchDurableDotsForBounds, which captures
-    // the gen this fetch's response will be checked against. The moveend
-    // effect below (which also re-runs on this same setFilters-triggered
-    // render, since its deps include filters.*) is guarded to skip BOTH
-    // its own clear/gen-bump AND its fetch kickoff while chatSearching is
-    // true — it used to only guard the kickoff, which still let it bump
-    // durableDotsGenRef out from under this fetch's already-captured gen
-    // a beat later (same commit, before either fetch resolves), silently
-    // discarding this response as "stale" and falling back to the old
-    // slow moveend-driven path. See that effect for the matching half of
-    // this fix.
-    //
-    // REGRESSION FIX (owner 2026-07-09, "sold farmland in Hancock County
-    // Illinois" hung the overlay 45s): a county-filtered search still
-    // queried the FULL STATE bbox here (qbbox = STATE_BOUNDS, since bbox
-    // picking predates county awareness) — for Hancock County, IL that's
-    // ~198K parcel-sale dots. The overlay used to only wait on the tract
-    // fetch (below); a later commit made it also await this dots fetch,
-    // so the whole-state dots payload blocked the "no loading state over
-    // 5s" rule. Two changes: (1) the overlay no longer waits on dots at
-    // all, see the .finally() below — dots always stream in the
-    // background, whatever bbox they're scoped to; (2) when the search
-    // includes countyFilters, don't fire the upfront whole-state fetch
-    // here — there's no county-boundary/bbox dataset client-side to
-    // scope it tightly (countyCentroids, used for the camera pan above,
-    // only has point centroids, not extents). Instead the county-scoped
-    // fetch is fired from inside the tract-fetch .then() below, using the
-    // ACCEPTED tracts' bbox padded ~20% — that's already computed there
-    // for fitBounds, guaranteed small (just the results about to be on
-    // screen), and needs no new lookup table. Non-county searches
-    // (state-only / nationwide) keep the original upfront parallel fetch
-    // since a state bbox (or smaller) was never the slow case.
     const hasCountyFilter = (nextFilters.countyFilters?.length ?? 0) > 0
     // Same signal drives the "large searches take longer" overlay copy —
     // county-scoped searches are small/fast and never show it.
@@ -5274,13 +5241,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // CODE AUDITOR FIX (2026-07-09): clearing the JS accumulator above
     // isn't enough on its own — the rendered GeoJSONSource still holds
     // the PREVIOUS search's dots until something calls setData again.
-    // For a county-filtered search that ends with zero accepted tracts,
-    // neither dots-fetch path below ever fires (the upfront fetch is
-    // skipped for county searches, and the accepted-bbox fetch only
-    // fires inside the `accepted.length > 0` branch), so the old dots
-    // stayed on screen next to a "No tracts matched" toast. Clear the
-    // source atomically right alongside the accumulator so there's never
-    // a stale-dots gap, regardless of which path (or neither) re-fills it.
+    // Clear the source atomically right alongside the accumulator so there's
+    // never a stale-dots gap, whichever path (or neither) re-fills it.
     ;(map.getSource(DURABLE_DOT_SOURCE) as maplibregl.GeoJSONSource)?.setData(EMPTY_FC)
     // A stale search's coincident-deed fold must not linger into the new
     // result set (new tracts, new dots — the old suppression/panel data
@@ -5289,37 +5251,43 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     // fetchDurableDotsForBounds below will re-derive both once the fresh
     // dots land.
     clearAllDeedSuppression()
-    if (!hasCountyFilter) {
-      // DOTS ARE VIEWPORT-SCOPED, ALWAYS (owner incident 2026-08-06:
-      // "Loading Ground" stuck for 4+ minutes).
-      //
-      // This used to reuse qbbox, the TRACT query's bbox — which for a
-      // "clear search" (the bubble's X, and Find Comps, which clears the
-      // same way) is the whole continental US. Tracts are few, so a wide
-      // tract query is cheap. Dots are not: parcel_sale_dots holds 2.46M
-      // rows, and a 3x4-degree viewport alone measures 140,297 dots / 21MB
-      // of JSON. A continental bbox is effectively the entire table —
-      // hundreds of MB to transfer, parse, and turn into GeoJSON features
-      // on the main thread. That is the stall, and no zoom gate caught it
-      // because this call passes bypassZoomGate.
-      //
-      // The map can only ever DRAW the dots inside the viewport, so fetch
-      // exactly that (padded, so a small pan doesn't refetch). Nothing is
-      // capped or paginated — panning still loads every dot it reaches,
-      // via the normal moveend fetch.
-      const vb = map.getBounds()
-      const padLat = (vb.getNorth() - vb.getSouth()) * 0.25 || 0.1
-      const padLng = (vb.getEast() - vb.getWest()) * 0.25 || 0.1
-      // The view clipped to the search area — or, when the map is still
-      // somewhere else (owner 12/23: the map was on Story County, IA when
-      // "hunting land sales in kentucky" ran, and the clip came out
-      // inside-out: min_lat 41.71 > max_lat 39.15, 0 dots), the search area
-      // itself. Never an inside-out box (lib/mapBox.ts).
-      const firstBox = searchDotsBox(
-        { south: vb.getSouth() - padLat, north: vb.getNorth() + padLat, west: vb.getWest() - padLng, east: vb.getEast() + padLng },
-        { south: qSouth, north: qNorth, west: qWest, east: qEast },
-      )
-      if (firstBox) fetchDurableDotsForBounds(firstBox, { bypassZoomGate: true })
+
+    // Held in chatTractsSlotRef so the next search can stop it the moment
+    // it is sent (and next() stops any download still running from before).
+    const ac = chatTractsSlotRef.current.next()
+
+    // The answer's own ground (owner 12/30): go there, THEN load — its
+    // tracts and its sales, never what the screen happened to show. A restore
+    // never moves the camera; Find Comps (preserveCamera) stays on its subject.
+    let area: AreaBounds | null = null
+    let areaDots: Promise<unknown> = Promise.resolve()
+    const goToAnswer = (outlines: CountyFeature[] | null) => {
+      if (ac.signal.aborted || myGen !== tractsGenRef.current) return
+      area = preserveCamera ? null : answerArea(nextFilters, outlines, STATE_FIPS_TO_ABBR, STATE_SEARCH_BOUNDS)
+      if (area) {
+        const box = padArea(area)
+        if (!restoring) {
+          map.fitBounds([[box.west, box.south], [box.east, box.north]], { padding: 60, duration: 900, maxZoom: 12 })
+        }
+        areaDots = fetchDurableDotsForBounds(box, { bypassZoomGate: true })
+      } else if (!hasCountyFilter) {
+        // No place: the dots are for what is on screen.
+        //
+        // DOTS ARE VIEWPORT-SCOPED (owner incident 2026-08-06: "Loading
+        // Ground" stuck for 4+ minutes). This used to reuse the TRACT
+        // query's bbox, which for a "clear search" is the whole continental
+        // US — hundreds of MB of dots. Fetch the view (padded, so a small
+        // pan doesn't refetch), clipped to the tract query's box (owner
+        // 12/23: never an inside-out box, lib/mapBox.ts).
+        const vb = map.getBounds()
+        const padLat = (vb.getNorth() - vb.getSouth()) * 0.25 || 0.1
+        const padLng = (vb.getEast() - vb.getWest()) * 0.25 || 0.1
+        const firstBox = searchDotsBox(
+          { south: vb.getSouth() - padLat, north: vb.getNorth() + padLat, west: vb.getWest() - padLng, east: vb.getEast() + padLng },
+          { south: qSouth, north: qNorth, west: qWest, east: qEast },
+        )
+        if (firstBox) areaDots = fetchDurableDotsForBounds(firstBox, { bypassZoomGate: true })
+      }
     }
 
     // Single wide-bbox query with the new filter set. The backend always
@@ -5334,12 +5302,45 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
     const filterParams = buildFilterParams(nextFilters, regridConfigRef.current?.parcel_data_states, allowedStates)
     const extra = Object.entries(filterParams)
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
-    const url = `${API_URL}/api/map/tracts?min_lat=${qSouth}&max_lat=${qNorth}&min_lng=${qWest}&max_lng=${qEast}&include_polygons=true${extra ? '&' + extra : ''}`
 
-    // Held in chatTractsSlotRef so the next search can stop it the moment
-    // it is sent (and next() stops any download still running from before).
-    const ac = chatTractsSlotRef.current.next()
-    fetchWithAuth(url, { signal: ac.signal })
+    // True once every dots request has answered (at most 20 s, the dots
+    // request's limit); false when a newer search or filter owns the map. The
+    // camera's own move asks for the same place's dots again, hence the wait.
+    const salesSettled = async () => {
+      await areaDots
+      for (let waited = 0; waited < 20_000; waited += 250) {
+        await new Promise(r => setTimeout(r, 250))
+        if (ac.signal.aborted || myGen !== tractsGenRef.current) return false
+        if (durableDotsInflightRef.current === 0 && waited >= 2000) break
+      }
+      return !ac.signal.aborted && myGen === tractsGenRef.current
+    }
+    const salesOnScreen = () => {
+      let visible = false
+      try { visible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
+      return visible ? durableDotsByIdRef.current.size : 0
+    }
+    // What this search ended up showing (lib/goatShown.ts). Never awaited.
+    const tellShown = async (tractCount: number) => {
+      if (!searchId || !(await salesSettled())) return
+      const b = area ? map.getBounds() : null
+      reportShown(postShown, searchId, tractCount + salesOnScreen(),
+        area ? viewHolds(b ? { south: b.getSouth(), north: b.getNorth(), west: b.getWest(), east: b.getEast() } : null, area) : undefined)
+    }
+
+    // Only a county answer waits for anything here: the county outlines.
+    ;(hasCountyFilter ? loadCountyOutlines() : Promise.resolve(null))
+      .then(outlines => {
+        goToAnswer(outlines)
+        // The box above is widened to hold the answer's own ground (Alaska
+        // is outside it).
+        if (area) {
+          const wide = unionArea(padArea(area), { south: qSouth, north: qNorth, west: qWest, east: qEast })
+          qSouth = wide.south; qNorth = wide.north; qEast = wide.east; qWest = Math.max(-180, wide.west)
+        }
+        const url = `${API_URL}/api/map/tracts?min_lat=${qSouth}&max_lat=${qNorth}&min_lng=${qWest}&max_lng=${qEast}&include_polygons=true${extra ? '&' + extra : ''}`
+        return fetchWithAuth(url, { signal: ac.signal })
+      })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: MapTractsResponse) => {
         // Stopped (a newer search was sent, or a clear) — drop it.
@@ -5377,7 +5378,8 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
           loadedCellsRef.current.add(key)
         }
 
-        // Snap-fit camera to the bounding box of actual ACCEPTED results
+        // With a place, the camera is already there and its sales are loading.
+        // With none, snap-fit to the bounding box of actual ACCEPTED results
         // (not raw API rows — those can include polygon-less tracts whose
         // lat/lng would skew the bbox).
         if (accepted.length > 0) {
@@ -5388,7 +5390,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
               lats.push(t.latitude); lngs.push(t.longitude)
             }
           }
-          if (lats.length > 0) {
+          if (!area && lats.length > 0) {
             let minLat = Math.min(...lats), maxLat = Math.max(...lats)
             let minLng = Math.min(...lngs), maxLng = Math.max(...lngs)
             if (minLat === maxLat) { minLat -= 0.05; maxLat += 0.05 }
@@ -5397,38 +5399,20 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             // caller is about to zoom to the subject tract itself. A
             // restore never moves it either: the user has been looking at
             // this map since.
-            if (!hasCountyFilter) {
-              if (!preserveCamera && !restoring) {
-                map.fitBounds([[minLng, minLat], [maxLng, maxLat]], {
-                  padding: 100, duration: 900, maxZoom: 12,
-                })
-              }
-            } else {
-              // A county search frames the WHOLE county (owner 12/22: "Blue
-              // Earth MN" zoomed tight on its 3 tracts and none of the
-              // county's sales were on screen until zooming out) — the box is
-              // the county outline plus the tracts, and the county's sales
-              // are loaded for that same box. Background work — NOT awaited,
-              // doesn't block or extend the chatSearching overlay. If the
-              // outline can't be found the tracts' box (padded 20% per side)
-              // is used, as before.
-              const t0 = { south: minLat, north: maxLat, west: minLng, east: maxLng }
-              void (async () => {
-                const outlines = await loadCountyOutlines()
-                if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-                const county = countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', outlines, STATE_FIPS_TO_ABBR)
-                const latPad = (maxLat - minLat) * 0.2 || 0.05
-                const lngPad = (maxLng - minLng) * 0.2 || 0.05
-                const box = county
-                  ? unionArea(padArea(county), t0)
-                  : { south: minLat - latPad, north: maxLat + latPad, west: minLng - lngPad, east: maxLng + lngPad }
-                if (!preserveCamera && !restoring) {
-                  map.fitBounds(county ? [[box.west, box.south], [box.east, box.north]] : [[minLng, minLat], [maxLng, maxLat]], {
-                    padding: county ? 60 : 100, duration: 900, maxZoom: 12,
-                  })
-                }
-                fetchDurableDotsForBounds(box, { bypassZoomGate: true })
-              })()
+            if (!preserveCamera && !restoring) {
+              map.fitBounds([[minLng, minLat], [maxLng, maxLat]], {
+                padding: 100, duration: 900, maxZoom: 12,
+              })
+            }
+            // A county with no outline: its sales for the tracts' box (padded
+            // 20% per side).
+            if (hasCountyFilter) {
+              const latPad = (maxLat - minLat) * 0.2 || 0.05
+              const lngPad = (maxLng - minLng) * 0.2 || 0.05
+              fetchDurableDotsForBounds(
+                { south: minLat - latPad, north: maxLat + latPad, west: minLng - lngPad, east: maxLng + lngPad },
+                { bypassZoomGate: true },
+              )
             }
           }
         } else {
@@ -5448,41 +5432,17 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
             const msg = noMatchMessage(askedSellerOrBuyer, salesShown)
             if (msg) onChatSearchError?.(msg, 'info')
           }
-          // A county or state with no auction tracts still has its parcel
-          // sales (owner 12/22: "Contra Costa County, CA" left the camera on
-          // the whole country and never asked for its sales; owner 12/23:
-          // "hunting land sales in Kentucky" said "Nothing matched" while
-          // Kentucky has 1,234 sales). Find the county's outline anywhere in
-          // the country, else the state's box, go there, and load its sales.
-          // Nothing is said until the sales have answered.
+          // A place with no auction tracts still has its parcel sales (owner
+          // 12/22 "Contra Costa County, CA", 12/23 "hunting land sales in
+          // Kentucky", 12/30 "near Nashville TN"): they are already loading
+          // for the place. Nothing is said until they have answered.
           void (async () => {
-            const countyArea = hasCountyFilter
-              ? countySearchBounds(nextFilters.countyFilters || [], nextFilters.stateFilter || '', await loadCountyOutlines(), STATE_FIPS_TO_ABBR)
-              : null
-            if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-            const area = searchAreaBounds(countyArea, nextFilters.stateFilter || '', STATE_SEARCH_BOUNDS)
-            if (area) {
-              const box = padArea(area)
-              if (!preserveCamera && !restoring) {
-                map.fitBounds([[box.west, box.south], [box.east, box.north]], { padding: 60, duration: 900, maxZoom: 12 })
-              }
-              await fetchDurableDotsForBounds(box, { bypassZoomGate: true })
-            }
-            // The camera's own move asks for the same place's dots again;
-            // wait until every dots request has answered before saying
-            // what is on the map (at most 20 s, the dots request's limit).
-            for (let waited = 0; durableDotsInflightRef.current > 0 && waited < 20_000; waited += 250) {
-              await new Promise(r => setTimeout(r, 250))
-              if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-            }
-            if (ac.signal.aborted || myGen !== tractsGenRef.current) return
-            let dotsVisible = false
-            try { dotsVisible = map.getLayoutProperty(DURABLE_DOT_LAYER, 'visibility') !== 'none' } catch {/* torn down */}
-            const resultsShown = dotsVisible && durableDotsByIdRef.current.size > 0
-            if (!mayShowNoMatch({ stillLoading: durableDotsInflightRef.current > 0, resultsShown })) return
-            sayNoMatch(false)
+            if (!(await salesSettled())) return
+            const resultsShown = salesOnScreen() > 0
+            if (mayShowNoMatch({ stillLoading: durableDotsInflightRef.current > 0, resultsShown })) sayNoMatch(false)
           })()
         }
+        void tellShown(accepted.length)
       })
       .catch(e => {
         // Same staleness guard as the success path — a newer reset already
@@ -5497,6 +5457,7 @@ export default function ExploreMap({ height = 'calc(100vh - 220px)', homeState, 
         if (e.name !== 'AbortError' && !ac.signal.aborted && myGen === tractsGenRef.current) {
           console.error('chat search load:', e)
           if (wasASearch) onChatSearchError?.(GOAT_SEARCH_MAP_LOAD_TEXT, 'err')
+          void tellShown(0)
         }
       })
       .finally(() => {

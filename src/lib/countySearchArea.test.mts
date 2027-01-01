@@ -3,7 +3,8 @@
 // way Goat Search and people write it, and as a "Name (ST)" pair.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countyNameKey, countyFilterTargets, countySearchBounds, noMatchMessage, padArea, unionArea, searchAreaBounds, mayShowNoMatch, type CountyFeature } from './countySearchArea.ts'
+import { STATE_SEARCH_BOUNDS } from '../data/stateSearchBounds.ts'
+import { countyNameKey, countyFilterTargets, countySearchBounds, noMatchMessage, padArea, unionArea, answerArea, mayShowNoMatch, type CountyFeature, type AnswerPlace } from './countySearchArea.ts'
 
 const FIPS: Record<string, string> = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC',
@@ -94,8 +95,7 @@ assert.deepEqual(unionArea({ south: 1, north: 2, west: 3, east: 4 }, { south: 0,
 // ExploreMap wiring: a county search with tracts frames the whole county
 // (outline + tracts) and loads the county's sales for that box.
 const em = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
-assert.ok(em.includes('? unionArea(padArea(county), t0)'), 'county + tracts box')
-assert.ok(/fetchDurableDotsForBounds\(box, \{ bypassZoomGate: true \}\)\n\s*\}\)\(\)/.test(em), 'county sales for the framed box')
+assert.ok(/areaDots = fetchDurableDotsForBounds\(box, \{ bypassZoomGate: true \}\)/.test(em), 'sales for the answer\'s ground')
 console.log(`countySearchArea: ok (${checked} counties)`)
 
 // Every row of the counties table (production, read 12/22: 3,147 rows, plus
@@ -145,13 +145,12 @@ console.log(`countySearchArea: ok (${checked} counties)`)
   // said "Nothing matched that search." while Kentucky has 1,234 sales. A state
   // search with no auction tracts goes to the state and loads its sales.
   const KY: Record<string, [[number, number], [number, number]]> = { KY: [[-89.57, 36.5], [-81.96, 39.15]], TN: [[-90.31, 34.98], [-81.65, 36.68]] }
-  assert.deepEqual(searchAreaBounds(null, 'ky', KY), { west: -89.57, south: 36.5, east: -81.96, north: 39.15 })
-  const two = searchAreaBounds(null, 'KY,TN', KY)!
+  const where = (filters: AnswerPlace) => answerArea(filters, features, FIPS, KY)
+  assert.deepEqual(where({ stateFilter: 'ky' }), { west: -89.57, south: 36.5, east: -81.96, north: 39.15 })
+  const two = where({ stateFilter: 'KY,TN' })!
   assert.equal(two.south, 34.98); assert.equal(two.north, 39.15)
-  const county = { south: 1, north: 2, west: 3, east: 4 }
-  assert.equal(searchAreaBounds(county, 'KY', KY), county)
-  assert.equal(searchAreaBounds(null, '', KY), null)
-  assert.equal(searchAreaBounds(null, 'ZZ', KY), null)
+  assert.equal(where({ stateFilter: '' }), null)
+  assert.equal(where({ stateFilter: 'ZZ' }), null)
   // Every state has a box to go to, the same numbers as the app's.
   const data = readFileSync(new URL('../data/stateSearchBounds.ts', import.meta.url), 'utf8')
   const boxes = [...data.matchAll(/^  ([A-Z]{2}): \[\[(-?[\d.]+), (-?[\d.]+)\], \[(-?[\d.]+), (-?[\d.]+)\]\],$/gm)]
@@ -164,8 +163,52 @@ console.log(`countySearchArea: ok (${checked} counties)`)
   // The map: one place that says it, after the wait, through the rule.
   const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
   const zero = src.slice(src.indexOf('const sayNoMatch = '), src.indexOf('.catch(e => {', src.indexOf('const sayNoMatch = ')))
-  assert.ok(zero.includes("searchAreaBounds(countyArea, nextFilters.stateFilter || '', STATE_SEARCH_BOUNDS)"))
+  assert.ok(zero.includes('await salesSettled()'))
   assert.equal((zero.match(/sayNoMatch\(/g) || []).length, 1, 'one call site, after the wait')
-  assert.ok(zero.indexOf('for (let waited = 0;') < zero.indexOf('mayShowNoMatch('))
+  assert.ok(zero.indexOf('await salesSettled()') < zero.indexOf('mayShowNoMatch('))
   console.log('countySearchArea: state search area + empty-message rule')
+}
+
+{
+// Every filter answer the server can send (main.py chat_filter: stateFilter,
+// countyFilters, townshipFilters, nearLat/nearLng/radiusMiles). [name, filters,
+// a point that must be inside, or null = the answer names no place]
+const NASH = { nearLat: '36.1627', nearLng: '-86.7816', radiusMiles: '50' }
+const SHAPES: Array<[string, AnswerPlace & Record<string, unknown>, [number, number] | null]> = [
+  ['near a place, no state (Nashville 12/30)', { ...NASH, salePriceMin: '5000000' }, [36.16, -86.78]],
+  ['near home with a radius', { nearLat: '40.41', nearLng: '-91.13', radiusMiles: '25' }, [40.41, -91.13]],
+  ['company in a town: empty counties + near', { countyFilters: [], ...NASH }, [36.16, -86.78]],
+  ['near + state', { stateFilter: 'TN', ...NASH }, [36.16, -86.78]],
+  ['county + state', { stateFilter: 'IL', countyFilters: ['Hancock'] }, [40.4, -91.2]],
+  ['several counties', { stateFilter: 'IL', countyFilters: ['Hancock', 'Adams'] }, [39.9, -91.2]],
+  ['county pairs across states', { stateFilter: '', countyFilters: ['Hancock (IL)', 'Lee (IA)'] }, [40.6, -91.4]],
+  ['county with no state', { countyFilters: ['Contra Costa'] }, [37.9, -122.0]],
+  ['township in a county', { stateFilter: 'IL', countyFilters: ['Hancock'], townshipFilters: ['Carthage'] }, [40.4, -91.13]],
+  ['one state', { stateFilter: 'KY' }, [37.5, -85.3]],
+  ['several states', { stateFilter: 'KY,TN' }, [36.0, -86.0]],
+  ['county not on the outlines, with its state', { stateFilter: 'KY', countyFilters: ['Nowhere'] }, [37.5, -85.3]],
+  ['near with no radius falls back to the state', { stateFilter: 'TN', nearLat: '36.16', nearLng: '-86.78' }, [35.8, -86.4]],
+  ['price only, nationwide', { salePriceMin: '5000000' }, null],
+  ['company only', { companyName: 'Sullivan Auctioneers', stateFilter: '' }, null],
+  ['township with no county or state', { townshipFilters: ['Carthage'] }, null],
+]
+for (const [name, filters, point] of SHAPES) {
+  const a = answerArea(filters, features, FIPS, STATE_SEARCH_BOUNDS)
+  if (!point) { assert.equal(a, null, name); continue }
+  assert.ok(a && a.south <= point[0] && a.north >= point[0] && a.west <= point[1] && a.east >= point[1], `${name}: ${JSON.stringify(a)}`)
+  assert.ok(a.north - a.south < 12 && a.east - a.west < 14, `${name} is the place, not the country`)
+}
+// The near box holds the whole circle.
+const a = answerArea(NASH, null, FIPS, STATE_SEARCH_BOUNDS)!
+const dLat = 50 / 69.09
+const dLng = dLat / Math.cos((36.1627 * Math.PI) / 180)
+assert.ok(a.north >= 36.1627 + dLat && a.south <= 36.1627 - dLat && a.east >= -86.7816 + dLng && a.west <= -86.7816 - dLng)
+assert.ok(a.north - a.south < 1.6 && a.east - a.west < 2)
+// Owner, parcel, section, address and place-name answers carry their own box.
+const src = readFileSync(new URL('../components/map/ExploreMap.tsx', import.meta.url), 'utf8')
+assert.ok(src.includes('const fit = data.bbox || outlineBounds(outline)'))
+// The map goes to the answer before anything is asked for.
+const go = src.indexOf('goToAnswer(outlines)')
+assert.ok(go > 0 && go < src.indexOf('return fetchWithAuth(url, { signal: ac.signal })', go), 'move first, then load')
+console.log(`countySearchArea: ${SHAPES.length} answer shapes`)
 }
